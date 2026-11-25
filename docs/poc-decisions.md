@@ -34,3 +34,25 @@ Each entry says what was decided, why, and what the alternative was.
   `LENS_EXIT_AFTER_FRAMES`) in `Core::start`. It checks the exit code, that the swapchain was recreated, and that the
   validation layer printed nothing. The hooks are tiny but they are test scaffolding inside production code;
   they should move into the application layer once there is one.
+
+## Project structure
+
+- **One include root, `include/`, with `#include <lens/<module>/X.hpp>`.** Implementation lives in
+  `src/<module>/`. Alternative: headers next to sources; rejected because a public include root makes the
+  module boundaries visible.
+- **Three static libraries so far, with dependencies pointing downwards only:**
+  `lens_engine` -> `lens_rhi_vulkan` -> `lens_platform`. The libraries have aliases (`Lens::engine`, ...).
+  `lens_rhi` (the API-neutral interface) does not exist yet: an empty library would only be a placeholder.
+  It appears when the interface is extracted.
+- **Namespaces follow the modules:** `Lens::Platform`, `Lens::Rhi::Vulkan`, `Lens::Engine`. Capital letters, as
+  requested. `Immovable` stays in `Lens` (`lens/common/`).
+- **The Vulkan backend currently depends on `lens_platform`** (it needs the GLFW window to create a surface and read
+  the framebuffer size). That edge must disappear when the interface is extracted: the platform layer will hand the
+  backend a small "native window" description instead.
+- **`Core` became `Renderer` and `Engine` became `Application`.** `Renderer` is still a prototype that owns the Vulkan
+  objects directly; it is replaced by an interface-based renderer later.
+- **`Constants.hpp` (validation on/off) moved into the Vulkan backend**; it is a Vulkan concern.
+- **The application lives in `apps/sandbox/`.** Other applications (a headless one) get their own folder.
+- **Warnings are applied per target** through `cmake/Warnings.cmake`; GLFW, GLM and VMA are `SYSTEM` includes.
+- **Shaders are compiled by the top-level CMake file** into `build/shaders` and found through the compile definition
+  `LENS_SHADER_DIR` (a deliberate stop-gap until the engine has an asset system).

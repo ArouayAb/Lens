@@ -6,6 +6,8 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
+include(cmake/Warnings.cmake)
+
 # --- Dependencies ---------------------------------------------------
 find_package(Vulkan REQUIRED COMPONENTS glslc)
 
@@ -30,28 +32,6 @@ set(GLFW_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(GLFW_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(glfw glm vma)
 
-# --- Sources --------------------------------------------------------
-file(GLOB_RECURSE LENS_SOURCES CONFIGURE_DEPENDS "src/*.cpp")
-
-file(GLOB_RECURSE LENS_HEADERS CONFIGURE_DEPENDS "headers/*.hpp")
-set(LENS_INCLUDE_DIRS "")
-foreach(h ${LENS_HEADERS})
-    get_filename_component(dir ${h} PATH)
-    list(APPEND LENS_INCLUDE_DIRS ${dir})
-endforeach()
-list(REMOVE_DUPLICATES LENS_INCLUDE_DIRS)
-
-add_executable(lens ${LENS_SOURCES})
-target_include_directories(lens PRIVATE ${LENS_INCLUDE_DIRS})
-target_link_libraries(lens PRIVATE Vulkan::Vulkan glfw glm::glm GPUOpen::VulkanMemoryAllocator)
-
-# --- Warnings -------------------------------------------------------
-option(LENS_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
-target_compile_options(lens PRIVATE
-    $<$<CXX_COMPILER_ID:MSVC>:/W4>
-    $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-Wall -Wextra -Wpedantic -Wshadow -Wold-style-cast -Wconversion -Wsign-conversion>
-    $<$<AND:$<BOOL:${LENS_WARNINGS_AS_ERRORS}>,$<NOT:$<CXX_COMPILER_ID:MSVC>>>:-Werror>)
-
 # --- Shaders: compile GLSL -> SPIR-V at build time ------------------
 set(LENS_SHADER_SRC_DIR ${CMAKE_SOURCE_DIR}/resources/shaders)
 set(LENS_SHADER_OUT_DIR ${CMAKE_BINARY_DIR}/shaders)
@@ -67,7 +47,36 @@ foreach(s ${LENS_SHADERS})
     list(APPEND LENS_SPIRV ${LENS_SHADER_OUT_DIR}/${s}.spv)
 endforeach()
 add_custom_target(lens_shaders DEPENDS ${LENS_SPIRV})
-add_dependencies(lens lens_shaders)
 
-# Tell the C++ code where the compiled shaders are
-target_compile_definitions(lens PRIVATE LENS_SHADER_DIR="${LENS_SHADER_OUT_DIR}")
+# --- Libraries ------------------------------------------------------
+# Dependencies point downwards only:  engine -> rhi_vulkan -> platform
+# Public headers live in include/lens/<module>/, implementation in src/<module>/.
+
+function(lens_add_library name)
+    file(GLOB_RECURSE sources CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/src/${ARGV1}/*.cpp")
+    add_library(lens_${name} STATIC ${sources})
+    add_library(Lens::${name} ALIAS lens_${name})
+    target_include_directories(lens_${name} PUBLIC ${CMAKE_SOURCE_DIR}/include)
+    lens_enable_warnings(lens_${name})
+endfunction()
+
+# Window creation and (later) input and time. Knows nothing about graphics APIs.
+lens_add_library(platform platform)
+target_link_libraries(lens_platform PUBLIC glfw)
+
+# The Vulkan implementation of the rendering layer.
+lens_add_library(rhi_vulkan rhi/vulkan)
+target_link_libraries(lens_rhi_vulkan
+    PUBLIC Lens::platform Vulkan::Vulkan glm::glm
+    PRIVATE GPUOpen::VulkanMemoryAllocator)
+target_compile_definitions(lens_rhi_vulkan PRIVATE LENS_SHADER_DIR="${LENS_SHADER_OUT_DIR}")
+add_dependencies(lens_rhi_vulkan lens_shaders)
+
+# Application and renderer built on top of the rendering layer.
+lens_add_library(engine engine)
+target_link_libraries(lens_engine PUBLIC Lens::rhi_vulkan)
+
+# --- Applications ---------------------------------------------------
+add_executable(lens apps/sandbox/main.cpp)
+target_link_libraries(lens PRIVATE Lens::engine)
+lens_enable_warnings(lens)

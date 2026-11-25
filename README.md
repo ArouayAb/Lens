@@ -15,4 +15,14 @@ mise run release    # optimized build in build-release/
 mise run clean
 ```
 
+## Layout
+
+```
+include/lens/<module>/   public headers      src/<module>/   implementation
+  platform/    window (GLFW), knows nothing about graphics APIs
+  rhi/vulkan/  the Vulkan implementation of the rendering layer
+  engine/      application and renderer
+apps/sandbox/  the executable
+```
+
 Decisions taken while building the proof of concept are collected in `docs/poc-decisions.md`.
