@@ -37,6 +37,13 @@ A scene file lists entities. An entity has a name and any of these parts:
   from shimmering), `"filter": "nearest"` or `"linear"` (nearest keeps hard pixels, for pixel art), `"wrap": "repeat"`, `"clamp"` or
   `"mirror"` (or `["repeat", "clamp"]` for horizontal and vertical), `"anisotropy": 16` (sharpness at grazing angles, 1 turns it
   off).
+* **Physically based materials.** A material is described the way glTF does it. Every key is optional: `"image"` (the colour picture, sRGB),
+  `"baseColor": [r, g, b]` or `[r, g, b, alpha]` (a factor, multiplied with the picture), `"metallic"` and `"roughness"` (0 to 1),
+  `"metallicRoughness"` (a picture: green is roughness, blue is metallic), `"normal"` (a normal map) with `"normalScale"`, `"occlusion"`
+  (a picture, red channel) with `"occlusionStrength"`, `"emissive": [r, g, b]` (light the surface gives off by itself, linear values like
+  lights) with `"emissiveImage"`, `"alphaMode"`: `"opaque"`, `"mask"` (cut out below `"alphaCutoff"`, 0.5 by default) or `"blend"`
+  (transparent: drawn after the opaque objects, far to near), and `"doubleSided": true` (draw the back of the triangles too). Pictures other
+  than `"image"` and `"emissiveImage"` are read as data, not as colours. Without `"image"` the surface is just its `baseColor`.
 * **Lights.** `"light"` is the sun: it shines in one direction everywhere (`direction`), with a `color` and an `intensity`. `"pointLight"` shines in
   all directions from the entity's position, fades to nothing at `radius`, and has a `color` and an `intensity`. `"ambient"` at the top is the light
   that reaches everything. Colours are `[red, green, blue]` in linear light (1 is full brightness; more is allowed), not sRGB. What is left out keeps

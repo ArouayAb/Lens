@@ -129,6 +129,92 @@ namespace {
         return quad;
     }
 
+    // A normal map made in code: round bumps in a 4x4 pattern. Each pixel stores the direction the surface faces (x, y, z mapped from -1..1
+    // to 0..255), worked out from how steeply the height changes next to it.
+    Lens::ImageData bumpyNormalMap(uint32_t size = 128, float strength = 3.0f)
+    {
+        constexpr float pi = 3.14159265f;
+        const auto height = [&](int x, int y) {
+            const float u = static_cast<float>((x % static_cast<int>(size)) + static_cast<int>(size)) / static_cast<float>(size);
+            const float v = static_cast<float>((y % static_cast<int>(size)) + static_cast<int>(size)) / static_cast<float>(size);
+            return std::sin(u * 8.0f * pi) * std::sin(v * 8.0f * pi) * 0.5f;
+        };
+        Lens::ImageData image{size, size, std::vector<uint8_t>(static_cast<size_t>(size) * size * 4)};
+        for (uint32_t y = 0; y < size; ++y) {
+            for (uint32_t x = 0; x < size; ++x) {
+                const int ix = static_cast<int>(x);
+                const int iy = static_cast<int>(y);
+                // The picture's y grows downwards and the normal map's green is "up in the picture", so the slope along y is flipped.
+                const Lens::Vec3 normal = Lens::normalize(Lens::Vec3{(height(ix - 1, iy) - height(ix + 1, iy)) * strength,
+                                                                     (height(ix, iy + 1) - height(ix, iy - 1)) * strength, 1.0f});
+                const size_t offset = (static_cast<size_t>(y) * size + x) * 4;
+                image.pixels[offset + 0] = static_cast<uint8_t>(std::lround((normal.x * 0.5f + 0.5f) * 255.0f));
+                image.pixels[offset + 1] = static_cast<uint8_t>(std::lround((normal.y * 0.5f + 0.5f) * 255.0f));
+                image.pixels[offset + 2] = static_cast<uint8_t>(std::lround((normal.z * 0.5f + 0.5f) * 255.0f));
+                image.pixels[offset + 3] = 255;
+            }
+        }
+        return image;
+    }
+
+    // Physically based materials, side by side: on the left two rows of spheres from mirror-smooth to rough, plastic above and gold below
+    // (the highlight of a metal is tinted, a plastic one is white); on the right a bumpy stone (a normal map made in code), a lamp that glows by
+    // itself, and a pane of glass in front of a red ball.
+    void addMaterialShowcase(Lens::Engine& engine)
+    {
+        Lens::Assets& assets = engine.assets();
+        Lens::Scene& scene = engine.scene();
+        const Lens::MeshHandle ball = assets.createMesh(Lens::makeSphere(0.38f, 48, 24), "showcase.ball");
+        if (!ball.valid()) throw Lens::Error(Lens::lastError());
+
+        const auto place = [&](const char* name, Lens::MeshHandle mesh, Lens::MaterialHandle material, const Lens::Vec3& at, const Lens::Vec3& scale = Lens::Vec3{1.0f}) {
+            const Lens::Entity entity = scene.create(name).setMesh(mesh, material);
+            scene.transform(entity).position = at;
+            scene.transform(entity).scale = scale;
+        };
+        const auto make = [&](const Lens::MaterialDesc& desc) {
+            const Lens::MaterialHandle handle = assets.createMaterial(desc);
+            if (!handle.valid()) throw Lens::Error(Lens::lastError());
+            return handle;
+        };
+
+        for (int i = 0; i < 5; ++i) {
+            const float roughness = 0.05f + 0.225f * static_cast<float>(i);
+            const float x = -7.5f + 0.85f * static_cast<float>(i);
+            Lens::MaterialDesc plastic;
+            plastic.baseColor = Lens::Color::fromHex(0xC8321E).toLinear();
+            plastic.roughness = roughness;
+            place("Plastic ball", ball, make(plastic), {x, 1.5f, 3.0f});
+            Lens::MaterialDesc gold;
+            gold.baseColor = Lens::Color::fromHex(0xFFC93C).toLinear();
+            gold.metallic = 1.0f;
+            gold.roughness = roughness;
+            place("Gold ball", ball, make(gold), {x, 0.5f, 3.0f});
+        }
+
+        Lens::MaterialDesc stone;
+        stone.baseColor = Lens::Color::fromHex(0x8A8F98).toLinear();
+        stone.roughness = 0.55f;
+        stone.normalTexture = assets.createTexture(bumpyNormalMap(), Lens::ColorSpace::Linear, "showcase.bumps");
+        place("Bumpy ball", ball, make(stone), {4.9f, 1.0f, 3.0f}, Lens::Vec3{1.4f});
+
+        Lens::MaterialDesc lamp;
+        lamp.baseColor = Lens::Color{0.05f, 0.05f, 0.05f};
+        lamp.emissive = {2.2f, 0.9f, 0.2f, 1.0f};
+        place("Glowing ball", ball, make(lamp), {6.0f, 0.4f, 3.0f});
+
+        Lens::MaterialDesc red;
+        red.baseColor = Lens::Color::fromHex(0xE63946).toLinear();
+        red.roughness = 0.4f;
+        place("Red ball", ball, make(red), {7.0f, 0.8f, 2.0f}, Lens::Vec3{1.4f});
+        Lens::MaterialDesc glass;
+        glass.baseColor = {0.55f, 0.75f, 1.0f, 0.35f};
+        glass.roughness = 0.1f;
+        glass.alphaMode = Lens::AlphaMode::Blend;
+        glass.doubleSided = true;
+        place("Glass", assets.cube(), make(glass), {7.0f, 0.9f, 3.4f}, {1.4f, 1.8f, 0.05f});
+    }
+
     // A light that moves in a circle around a point, to show what lights do to everything near them.
     class OrbitingLight final : public Lens::Script {
     public:
@@ -196,6 +282,8 @@ namespace {
             blue_ = scene.create("Blue light").setPointLight({.color = {0.15f, 0.35f, 1.0f}, .intensity = 6.0f, .radius = 7.0f});
             scene.addScript<OrbitingLight>(red_, center, 3.5f, 0.9f, 0.0f);
             scene.addScript<OrbitingLight>(blue_, center, 3.5f, 0.9f, 3.14159f);
+
+            addMaterialShowcase(engine);
 
             // The engine lists these (and its own overlay key) in the title bar and the overlay while the developer tools are on.
             const Lens::ControlHint hints[] = {

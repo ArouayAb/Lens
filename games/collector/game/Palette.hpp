@@ -10,8 +10,11 @@ namespace Collector {
     struct Palette {
         // How big one repeat of the floor picture is on the ground, in world units (one picture of paving stones).
         static constexpr float floorTileSize = 6.0f;
+        // The same for the walls: one picture of stone blocks every this many units, along the wall and up it.
+        static constexpr float wallTileSize = 3.0f;
 
         Lens::MeshHandle cube;
+        bool fromFiles{false}; // the pictures and models come from the asset folder (false: plain colours and the cube)
 
         Lens::MaterialHandle floor;      // a tiled picture: `floor.jpg` from the asset folder, or a plain two-tone grid
         Lens::MaterialHandle wall;
@@ -22,9 +25,16 @@ namespace Collector {
         Lens::MaterialHandle coin;
         Lens::MaterialHandle hazard;
 
-        // Creates every material. The floor texture is loaded from `<assetDir>/floor.jpg`; with an empty `assetDir` a
-        // plain grid is generated instead, so the game also runs without its asset folder.
-        // Throws Lens::Error if the engine refuses a material or the texture file cannot be read.
+        // The models of the game objects, loaded from `<assetDir>/models`. Invalid without an asset folder: the world then makes its
+        // objects from the cube and the plain materials above.
+        Lens::ModelHandle coinModel;
+        Lens::ModelHandle hazardModel;
+        Lens::ModelHandle playerModel;   // a glowing core (part 0, the part that changes colour) inside a glass shell
+
+        // Creates every material and loads the models. The floor and the walls get their pictures (colour, normal map, roughness, occlusion)
+        // from `<assetDir>/textures`, the objects their models from `<assetDir>/models`; with an empty `assetDir` a plain grid and plain
+        // colours are made instead, so the game also runs without its asset folder.
+        // Throws Lens::Error if the engine refuses a material or a file cannot be read.
         [[nodiscard]] static Palette create(Lens::Assets& assets, const std::string& assetDir);
     };
 

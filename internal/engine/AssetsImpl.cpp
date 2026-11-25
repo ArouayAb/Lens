@@ -2,6 +2,7 @@
 
 #include <stdexcept>
 #include "engine/GltfImporter.hpp"
+#include "engine/Tangents.hpp"
 #include "platform/ImageIO.hpp"
 #include "util/Errors.hpp"
 
@@ -9,11 +10,24 @@ namespace Lens::Internal {
 
     AssetsImpl::AssetsImpl(Rhi::Device& device) : device_(device)
     {
+        // Set 1, the material: its numbers, then the textures: base colour, metallic-roughness, normal, emissive, occlusion.
+        const Rhi::ShaderStage fragment = Rhi::ShaderStage::Fragment;
         materialLayout_ = device.createBindGroupLayout({{
-            {0, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment},
+            {0, Rhi::BindingType::UniformBuffer, fragment},
+            {1, Rhi::BindingType::SampledTexture, fragment},
+            {2, Rhi::BindingType::SampledTexture, fragment},
+            {3, Rhi::BindingType::SampledTexture, fragment},
+            {4, Rhi::BindingType::SampledTexture, fragment},
+            {5, Rhi::BindingType::SampledTexture, fragment},
         }});
 
-        white_ = addMaterial(ImageData{1, 1, {255, 255, 255, 255}}, "white");
+        TextureOptions single;
+        single.mipmaps = false; // one pixel
+        plainColor_ = addTexture(ImageData{1, 1, {255, 255, 255, 255}}, ColorSpace::Srgb, {}, single);
+        plainData_ = addTexture(ImageData{1, 1, {255, 255, 255, 255}}, ColorSpace::Linear, {}, single);
+        plainNormal_ = addTexture(ImageData{1, 1, {128, 128, 255, 255}}, ColorSpace::Linear, {}, single); // (0, 0, 1) once unpacked
+
+        white_ = addMaterial(MaterialDesc{}, "white");
         checker_ = addMaterial(makeCheckerboard(), "checker");
         cube_ = addMesh(makeCube(), "cube");
     }
@@ -28,24 +42,59 @@ namespace Lens::Internal {
                 throw std::invalid_argument("A mesh index points past the last vertex");
             }
         }
-        meshes_.push_back(std::make_unique<Mesh>(device_, data));
+        // Normal maps need tangents; meshes that come without get them here (and meshes that have them keep theirs).
+        MeshData prepared;
+        const MeshData* source = &data;
+        if (!hasTangents(data)) {
+            prepared = data;
+            generateTangents(prepared);
+            source = &prepared;
+        }
+        meshes_.push_back(std::make_unique<Mesh>(device_, *source));
         meshBytes_ += meshes_.back()->bytes();
         const MeshHandle handle{static_cast<uint32_t>(meshes_.size() - 1)};
         if (!name.empty()) meshNames_[name] = handle;
         return handle;
     }
 
-    MaterialHandle AssetsImpl::addMaterial(const ImageData& baseColor, const std::string& name, const TextureOptions& options)
+    TextureHandle AssetsImpl::addTexture(const ImageData& image, ColorSpace colorSpace, const std::string& name, const TextureOptions& options)
     {
-        if (baseColor.width == 0 || baseColor.height == 0 ||
-            baseColor.pixels.size() != static_cast<size_t>(baseColor.width) * baseColor.height * 4) {
-            throw std::invalid_argument("A material image needs 4 bytes per pixel");
+        if (image.width == 0 || image.height == 0 || image.pixels.size() != static_cast<size_t>(image.width) * image.height * 4) {
+            throw std::invalid_argument("A texture image needs 4 bytes per pixel");
         }
-        materials_.push_back(std::make_unique<Material>(device_, *materialLayout_, baseColor, options));
-        textureBytes_ += materials_.back()->textureBytes();
+        textures_.push_back(device_.createTexture(textureDesc(image, options, colorSpace), image.pixels.data()));
+        textureBytes_ += textureMemory(*textures_.back());
+        const TextureHandle handle{static_cast<uint32_t>(textures_.size() - 1)};
+        if (!name.empty()) textureNames_[name] = handle;
+        return handle;
+    }
+
+    MaterialHandle AssetsImpl::addMaterial(const MaterialDesc& description, const std::string& name)
+    {
+        // A slot shows the user's texture, or a stand-in where there is none. A handle that is not ours is a mistake worth reporting.
+        const auto slot = [&](TextureHandle handle, TextureHandle standIn, const char* what) -> const Rhi::Texture* {
+            if (!handle.valid()) return textures_[standIn.index].get();
+            if (handle.index >= textures_.size()) throw std::invalid_argument(std::string("The ") + what + " texture of the material is not a texture of these assets");
+            return textures_[handle.index].get();
+        };
+        MaterialTextures textures;
+        textures.baseColor = slot(description.baseColorTexture, plainColor_, "base colour");
+        textures.metallicRoughness = slot(description.metallicRoughnessTexture, plainData_, "metallic-roughness");
+        textures.normal = slot(description.normalTexture, plainNormal_, "normal");
+        textures.emissive = slot(description.emissiveTexture, plainColor_, "emissive");
+        textures.occlusion = slot(description.occlusionTexture, plainData_, "occlusion");
+
+        materials_.push_back(std::make_unique<Material>(device_, *materialLayout_, description, textures));
         const MaterialHandle handle{static_cast<uint32_t>(materials_.size() - 1)};
         if (!name.empty()) materialNames_[name] = handle;
         return handle;
+    }
+
+    MaterialHandle AssetsImpl::addMaterial(const ImageData& baseColor, const std::string& name, const TextureOptions& options)
+    {
+        MaterialDesc description;
+        description.baseColorTexture = addTexture(baseColor, ColorSpace::Srgb, {}, options);
+        return addMaterial(description, name);
     }
 
     ModelHandle AssetsImpl::addModel(ModelData model)
@@ -66,6 +115,12 @@ namespace Lens::Internal {
         return *materials_[handle.index];
     }
 
+    const Rhi::Texture& AssetsImpl::texture(TextureHandle handle) const
+    {
+        if (!handle.valid() || handle.index >= textures_.size()) throw std::out_of_range("Invalid texture handle");
+        return *textures_[handle.index];
+    }
+
     const ModelData& AssetsImpl::model(ModelHandle handle) const
     {
         if (!handle.valid() || handle.index >= models_.size()) throw std::out_of_range("Invalid model handle");
@@ -84,6 +139,30 @@ namespace Lens::Internal {
             data.indices.assign(indices, indices + indexCount);
             return addMesh(data, name != nullptr ? name : "");
         });
+    }
+
+    TextureHandle AssetsImpl::createTexture(uint32_t width, uint32_t height, const uint8_t* rgbaPixels, ColorSpace colorSpace, const char* name,
+                                            const TextureOptions& options)
+    {
+        return guarded(TextureHandle{}, [&] {
+            if (rgbaPixels == nullptr) throw std::invalid_argument("createTexture needs pixels");
+            ImageData image{width, height, {}};
+            image.pixels.assign(rgbaPixels, rgbaPixels + static_cast<size_t>(width) * height * 4);
+            return addTexture(image, colorSpace, name != nullptr ? name : "", options);
+        });
+    }
+
+    TextureHandle AssetsImpl::loadTexture(const char* imagePath, ColorSpace colorSpace, const char* name, const TextureOptions& options)
+    {
+        return guarded(TextureHandle{}, [&] {
+            if (imagePath == nullptr) throw std::invalid_argument("loadTexture needs a path");
+            return addTexture(loadImage(imagePath), colorSpace, name != nullptr ? name : "", options);
+        });
+    }
+
+    MaterialHandle AssetsImpl::createMaterial(const MaterialDesc& description, const char* name)
+    {
+        return guarded(MaterialHandle{}, [&] { return addMaterial(description, name != nullptr ? name : ""); });
     }
 
     MaterialHandle AssetsImpl::createMaterial(uint32_t width, uint32_t height, const uint8_t* rgbaPixels, const char* name,
@@ -117,6 +196,12 @@ namespace Lens::Internal {
     {
         const auto found = materialNames_.find(name != nullptr ? name : "");
         return found != materialNames_.end() ? found->second : MaterialHandle{};
+    }
+
+    TextureHandle AssetsImpl::findTexture(const char* name) const
+    {
+        const auto found = textureNames_.find(name != nullptr ? name : "");
+        return found != textureNames_.end() ? found->second : TextureHandle{};
     }
 
     size_t AssetsImpl::modelPartCount(ModelHandle handle) const

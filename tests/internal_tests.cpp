@@ -5,6 +5,7 @@
 #include <doctest/doctest.h>
 
 #include <cmath>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <lens/core/Geometry.hpp>
@@ -21,6 +22,7 @@
 #include "engine/SceneImpl.hpp"
 #include "engine/SceneLoader.hpp"
 #include "engine/SettingsImpl.hpp"
+#include "engine/Tangents.hpp"
 #include "engine/StatsCollector.hpp"
 #include "engine/ScriptSystem.hpp"
 #include "platform/Clock.hpp"
@@ -209,10 +211,10 @@ TEST_CASE("importing a glTF model creates the meshes, materials and textures it 
     CHECK(assets.model(handle).parts.size() == 2);
     CHECK(assets.meshCount() == meshesBefore + 2);
     CHECK(assets.materialCount() == materialsBefore + 2); // a textured and a plain one
-    CHECK(device.stats().textures == before.textures + 2);
-    CHECK(device.stats().buffers == before.buffers + 4);  // each mesh: vertex and index buffer
+    CHECK(device.stats().textures == before.textures + 1); // the crate; the plain material uses the stand-ins the assets already have
+    CHECK(device.stats().buffers == before.buffers + 4 + 2); // each mesh: vertex and index buffer; each material: its numbers
     // The sample file asks for a nearest sampler without mip levels, so its 64x64 crate texture has 1 level, not 7.
-    CHECK(device.stats().textureMipLevels == before.textureMipLevels + 2);
+    CHECK(device.stats().textureMipLevels == before.textureMipLevels + 1);
 
     // Placing the model many times uploads nothing more.
     ScriptRegistryImpl registry;
@@ -348,11 +350,11 @@ TEST_CASE("the renderer creates its resources once and draws the whole scene eve
     NullWorld world;
 
     const Rhi::Null::NullStats created = world.device.stats();
-    CHECK(created.pipelines == 1);
-    CHECK(created.textures == 2);         // the default material's white pixel and the demo's checkerboard
+    CHECK(created.pipelines == 4);        // opaque and blended, each with back faces culled or drawn
+    CHECK(created.textures == 4);         // the three stand-ins (white colour, white data, flat normal) and the demo's checkerboard
     CHECK(created.bindGroupLayouts == 2); // frame uniforms and materials
     CHECK(created.bindGroups == 4);       // two materials plus one per frame in flight
-    CHECK(created.buffers == 4);          // cube vertices and indices, plus one uniform buffer per frame in flight
+    CHECK(created.buffers == 6);          // cube vertices and indices, one uniform buffer per frame in flight, one per material
 
     for (int i = 0; i < 3; ++i) world.renderer.drawFrame(world.scene);
 
@@ -1188,7 +1190,7 @@ TEST_CASE("the renderer draws the overlay as one extra 2D draw with its own pipe
     const RenderStats stats = world.renderer.drawFrame(world.scene, &frame);
     CHECK(world.device.stats().draws == 3 + 3 + 1);              // three objects, and one draw for the overlay
     CHECK(world.device.stats().pipelines == pipelinesBefore + 1);
-    CHECK(world.device.stats().blendedPipelines == 1);           // the overlay blends with the picture
+    CHECK(world.device.stats().blendedPipelines == 3);           // the overlay blends with the picture, and so do the two for blended materials
     CHECK(stats.drawCalls == 3);                                 // the overlay is not counted among the scene's draws
 
     world.renderer.drawFrame(world.scene, &frame);               // the overlay's resources are made once
@@ -1358,7 +1360,7 @@ TEST_CASE("the renderer makes its pipelines again when the target's anti-aliasin
 
     target->setSamples(4);
     CHECK_NOTHROW(renderer.drawFrame(scene));     // would throw if the pipeline still had one sample
-    CHECK(device.stats().pipelines == pipelines + 1);
+    CHECK(device.stats().pipelines == pipelines + 4);
     CHECK(device.stats().lastTargetSamples == 4);
 
     // The overlay's pipeline follows too.
@@ -1625,10 +1627,15 @@ namespace {
     ShaderInterface meshInterface()
     {
         ShaderInterface expected;
-        expected.vertexInputs = {{0, 3}, {1, 3}, {2, 2}};                 // position, normal, uv
+        expected.vertexInputs = {{0, 3}, {1, 3}, {2, 2}, {3, 4}};         // position, normal, uv, tangent
         expected.bindings = {
             {0, 0, Rhi::BindingType::UniformBuffer, Rhi::ShaderStage::Vertex | Rhi::ShaderStage::Fragment, sizeof(FrameUniforms)},
-            {1, 0, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment, 0},
+            {1, 0, Rhi::BindingType::UniformBuffer, Rhi::ShaderStage::Fragment, sizeof(MaterialUniforms)},
+            {1, 1, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment, 0}, // base colour
+            {1, 2, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment, 0}, // metallic-roughness
+            {1, 3, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment, 0}, // normal
+            {1, 4, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment, 0}, // emissive
+            {1, 5, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment, 0}, // occlusion
         };
         expected.pushConstantSize = sizeof(MeshPushConstants);
         return expected;
@@ -1673,7 +1680,7 @@ TEST_CASE("the vertex layout must give every input of the vertex shader")
 {
     SUBCASE("an input the layout does not have") {
         ShaderInterface expected = meshInterface();
-        expected.vertexInputs.pop_back(); // no uv
+        expected.vertexInputs.erase(expected.vertexInputs.begin() + 2); // no uv
         CHECK_THROWS_WITH_AS(checkMesh(expected), doctest::Contains("location 2"), std::runtime_error);
         CHECK_THROWS_WITH_AS(checkMesh(expected), doctest::Contains("no attribute"), std::runtime_error);
     }
@@ -1694,13 +1701,13 @@ TEST_CASE("every resource the shaders use must be bound, as the right kind, and 
 {
     SUBCASE("a missing binding") {
         ShaderInterface expected = meshInterface();
-        expected.bindings.pop_back(); // no material texture
-        CHECK_THROWS_WITH_AS(checkMesh(expected), doctest::Contains("set 1 binding 0"), std::runtime_error);
+        expected.bindings.pop_back(); // no occlusion texture
+        CHECK_THROWS_WITH_AS(checkMesh(expected), doctest::Contains("set 1 binding 5"), std::runtime_error);
         CHECK_THROWS_WITH_AS(checkMesh(expected), doctest::Contains("no resource bound"), std::runtime_error);
     }
     SUBCASE("the wrong kind of resource") {
         ShaderInterface expected = meshInterface();
-        expected.bindings[1].type = Rhi::BindingType::UniformBuffer; // the texture bound as a buffer
+        expected.bindings[2].type = Rhi::BindingType::UniformBuffer; // the base colour texture bound as a buffer
         CHECK_THROWS_WITH_AS(checkMesh(expected), doctest::Contains("declares something else"), std::runtime_error);
     }
     SUBCASE("a resource hidden from the stage that uses it") {
@@ -1730,9 +1737,9 @@ TEST_CASE("the two stages of a pair must agree about what passes between them")
     // The mesh vertex shader writes a normal, a uv and a world position; the overlay fragment shader reads a uv and a colour.
     ShaderInterface expected = meshInterface();
     CHECK_THROWS_AS(validateShaderInterface("mixed", embeddedSpirv("mesh.vert"), embeddedSpirv("overlay.frag"), expected), std::runtime_error);
-    // Reversed: location 0 is a vec2 (a uv) in the overlay vertex shader and a vec3 (a normal) in the mesh fragment shader.
+    // Reversed: location 1 is a vec4 (a colour) in the overlay vertex shader and a vec2 (a uv) in the mesh fragment shader.
     CHECK_THROWS_WITH_AS(validateShaderInterface("mixed", embeddedSpirv("overlay.vert"), embeddedSpirv("mesh.frag"), overlayInterface()),
-                         doctest::Contains("vec2 in the vertex shader but a vec3 in the fragment shader"), std::runtime_error);
+                         doctest::Contains("vec4 in the vertex shader but a vec2 in the fragment shader"), std::runtime_error);
 }
 
 TEST_CASE("something that is not a shader is reported, not crashed on")
@@ -2100,4 +2107,249 @@ TEST_CASE("lines and unindexed draws are checked by the null backend")
     CHECK_NOTHROW(commands->draw(2));
     commands->endRendering();
     target->endFrame();
+}
+
+// --- Physically based materials: tangents, the material's numbers, glTF import ---------------------------------------------------
+
+TEST_CASE("tangents point the way the texture's u axis grows, with the sign of its mirroring")
+{
+    // A quad in the XY plane facing +Z. u grows with x, v grows downwards (as in images), so the picture's top is +y.
+    MeshData quad;
+    const Vec3 forward{0.0f, 0.0f, 1.0f};
+    quad.vertices = {{{0, 0, 0}, forward, {0, 1}}, {{1, 0, 0}, forward, {1, 1}}, {{1, 1, 0}, forward, {1, 0}}, {{0, 1, 0}, forward, {0, 0}}};
+    quad.indices = {0, 1, 2, 0, 2, 3};
+    REQUIRE_FALSE(hasTangents(quad));
+
+    generateTangents(quad);
+    REQUIRE(hasTangents(quad));
+    for (const Vertex& vertex : quad.vertices) {
+        CHECK(vertex.tangent.x == doctest::Approx(1.0f));
+        CHECK(vertex.tangent.y == doctest::Approx(0.0f));
+        CHECK(vertex.tangent.z == doctest::Approx(0.0f));
+        CHECK(vertex.tangent.w == 1.0f); // cross(normal, tangent) = +y = towards the picture's top: not mirrored
+    }
+
+    // The same quad with the texture mirrored (u grows with -x): the tangent flips, and the bitangent still points up, so w stays +1.
+    MeshData mirrored = quad;
+    for (Vertex& vertex : mirrored.vertices) {
+        vertex.tangent = {};
+        vertex.uv.x = 1.0f - vertex.uv.x;
+    }
+    generateTangents(mirrored);
+    CHECK(mirrored.vertices[0].tangent.x == doctest::Approx(-1.0f));
+    CHECK(mirrored.vertices[0].tangent.w == -1.0f); // cross(normal, tangent) = -y, but the picture's top is +y: mirrored
+}
+
+TEST_CASE("tangents that are already there are kept, and triangles with no uv area do not break anything")
+{
+    MeshData cube = makeCube();
+    cube.vertices[0].tangent = {0.0f, 0.0f, 1.0f, -1.0f};
+    const Vec4 given = cube.vertices[0].tangent;
+    generateTangents(cube);
+    CHECK(cube.vertices[0].tangent.z == given.z);
+    CHECK(cube.vertices[0].tangent.w == given.w);
+    CHECK(cube.vertices[1].tangent.x == 0.0f); // the others were not filled in: the mesh had some
+
+    MeshData flat; // every uv the same: no direction can be read from them
+    for (int i = 0; i < 3; ++i) flat.vertices.push_back({{static_cast<float>(i), 0, 0}, {0, 1, 0}, {0.5f, 0.5f}});
+    flat.indices = {0, 1, 2};
+    generateTangents(flat);
+    for (const Vertex& vertex : flat.vertices) {
+        CHECK(length(vertex.tangent.xyz()) == doctest::Approx(1.0f));
+        CHECK(dot(vertex.tangent.xyz(), vertex.normal) == doctest::Approx(0.0f).epsilon(1e-5)); // along the surface
+    }
+}
+
+TEST_CASE("every mesh the assets take in gets tangents, so normal maps work on shapes made in code")
+{
+    Rhi::Null::NullDevice device;
+    AssetsImpl assets(device);
+    const MeshData sphere = makeSphere();
+    REQUIRE_FALSE(hasTangents(sphere));
+    const MeshHandle handle = assets.addMesh(sphere);
+    CHECK(assets.mesh(handle).indexCount() == sphere.indices.size());
+}
+
+TEST_CASE("a sphere's triangles all face outwards")
+{
+    const MeshData sphere = makeSphere(2.0f, 12, 6);
+    int checked = 0;
+    for (size_t i = 0; i + 2 < sphere.indices.size(); i += 3) {
+        const Vec3 a = sphere.vertices[sphere.indices[i]].position;
+        const Vec3 b = sphere.vertices[sphere.indices[i + 1]].position;
+        const Vec3 c = sphere.vertices[sphere.indices[i + 2]].position;
+        const Vec3 faceNormal = cross(b - a, c - a);
+        if (length(faceNormal) < 1e-6f) continue; // the triangles at the poles have no area
+        CHECK(dot(faceNormal, a + b + c) > 0.0f);
+        ++checked;
+    }
+    CHECK(checked > 100);
+    for (const Vertex& vertex : sphere.vertices) {
+        CHECK(length(vertex.position) == doctest::Approx(2.0f));
+        CHECK(length(vertex.normal) == doctest::Approx(1.0f));
+    }
+}
+
+TEST_CASE("materials are made from a description, share textures, and bring numbers back into range")
+{
+    Rhi::Null::NullDevice device;
+    AssetsImpl assets(device);
+    const size_t texturesBefore = assets.textureCount();
+    const size_t buffersBefore = device.stats().buffers;
+    const uint64_t bytesBefore = assets.textureBytes();
+
+    const TextureHandle picture = assets.addTexture(ImageData{4, 4, std::vector<uint8_t>(64, 200)}, ColorSpace::Srgb, "bricks");
+    CHECK(assets.textureCount() == texturesBefore + 1);
+    CHECK(assets.textureBytes() == bytesBefore + (16 + 4 + 1) * 4); // 4x4, 2x2 and 1x1
+
+    MaterialDesc desc;
+    desc.baseColorTexture = picture;
+    desc.roughness = 1.5f;
+    desc.metallic = -1.0f;
+    desc.alphaCutoff = 3.0f;
+    const MaterialHandle first = assets.addMaterial(desc, "first");
+    desc.baseColor = {1.0f, 0.0f, 0.0f, 1.0f};
+    const MaterialHandle second = assets.addMaterial(desc, "second");
+
+    // Two materials use the same picture: nothing was uploaded for the second one, except its own numbers.
+    CHECK(assets.textureCount() == texturesBefore + 1);
+    CHECK(device.stats().buffers == buffersBefore + 2);
+    CHECK(assets.material(first).description().roughness == 1.0f);
+    CHECK(assets.material(first).description().metallic == 0.0f);
+    CHECK(assets.material(first).description().alphaCutoff == 1.0f);
+    CHECK(assets.material(second).description().baseColor.r == 1.0f);
+    CHECK(assets.findMaterial("second") == second);
+
+    // A handle that is not one of these assets' textures is refused.
+    MaterialDesc broken;
+    broken.normalTexture = TextureHandle{9999};
+    CHECK_THROWS_AS(static_cast<void>(assets.addMaterial(broken)), std::invalid_argument);
+}
+
+TEST_CASE("blended materials are drawn after the opaque ones, farthest first, with their own pipeline")
+{
+    NullWorld world;
+    AssetsImpl& assets = world.assets;
+    MaterialDesc glass;
+    glass.alphaMode = AlphaMode::Blend;
+    glass.baseColor = {1.0f, 1.0f, 1.0f, 0.5f};
+    const MaterialHandle glassMaterial = assets.addMaterial(glass);
+
+    const uint64_t drawsBefore = world.device.stats().draws;
+    world.scene.create("Near glass").setMesh(assets.cube(), glassMaterial);
+    world.scene.create("Far glass").setMesh(assets.cube(), glassMaterial);
+    const RenderStats stats = world.renderer.drawFrame(world.scene);
+    CHECK(stats.drawCalls == 3 + 2); // the scene's three objects and the two panes
+    CHECK(world.device.stats().draws == drawsBefore + 5);
+}
+
+namespace {
+
+    std::string base64(const std::vector<uint8_t>& bytes)
+    {
+        static const char* const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        std::string out;
+        for (size_t i = 0; i < bytes.size(); i += 3) {
+            const uint32_t chunk = (static_cast<uint32_t>(bytes[i]) << 16) |
+                                   (i + 1 < bytes.size() ? static_cast<uint32_t>(bytes[i + 1]) << 8 : 0u) |
+                                   (i + 2 < bytes.size() ? static_cast<uint32_t>(bytes[i + 2]) : 0u);
+            out += alphabet[(chunk >> 18) & 63];
+            out += alphabet[(chunk >> 12) & 63];
+            out += i + 1 < bytes.size() ? alphabet[(chunk >> 6) & 63] : '=';
+            out += i + 2 < bytes.size() ? alphabet[chunk & 63] : '=';
+        }
+        return out;
+    }
+
+    // A glTF file in a folder of its own: one triangle (with tangents, if asked) and one material that uses every feature, with two
+    // images: `picture.png` serves as base colour and as metallic-roughness (two colour spaces), `bumps.png` as the normal map.
+    std::filesystem::path writePbrModel(bool withTangents)
+    {
+        const std::filesystem::path directory = std::filesystem::temp_directory_path() / (withTangents ? "lens_pbr_tangents" : "lens_pbr");
+        std::filesystem::create_directories(directory);
+        savePng(directory / "picture.png", ImageData{2, 2, std::vector<uint8_t>(16, 255)});
+        savePng(directory / "bumps.png", ImageData{2, 2, std::vector<uint8_t>(16, 128)});
+
+        std::vector<uint8_t> bytes;
+        const auto addFloats = [&](std::initializer_list<float> values) {
+            for (const float value : values) {
+                uint8_t raw[4];
+                std::memcpy(raw, &value, 4);
+                bytes.insert(bytes.end(), raw, raw + 4);
+            }
+        };
+        addFloats({0, 0, 0, 1, 0, 0, 0, 1, 0});       // positions: 36 bytes
+        addFloats({0, 0, 1, 0, 0, 1, 0, 0, 1});       // normals: 36 bytes, from 36
+        addFloats({0, 1, 1, 1, 0, 0});                // uvs: 24 bytes, from 72
+        addFloats({0, 0, 1, -1, 0, 0, 1, -1, 0, 0, 1, -1}); // tangents: 48 bytes, from 96 (deliberately not what would be worked out)
+        const std::string attributes = withTangents ? R"(, "TANGENT": 3)" : "";
+        std::ofstream(directory / "model.gltf") << R"({
+  "asset": {"version": "2.0"},
+  "scene": 0, "scenes": [{"nodes": [0]}], "nodes": [{"mesh": 0}],
+  "meshes": [{"primitives": [{"attributes": {"POSITION": 0, "NORMAL": 1, "TEXCOORD_0": 2)" << attributes << R"(}, "material": 0}]}],
+  "materials": [{
+    "pbrMetallicRoughness": {
+      "baseColorFactor": [0.5, 0.25, 0.125, 0.75], "metallicFactor": 0.8, "roughnessFactor": 0.3,
+      "baseColorTexture": {"index": 0}, "metallicRoughnessTexture": {"index": 0}},
+    "normalTexture": {"index": 1, "scale": 0.7}, "occlusionTexture": {"index": 0, "strength": 0.6},
+    "emissiveFactor": [1.0, 0.5, 0.0], "emissiveTexture": {"index": 0},
+    "alphaMode": "MASK", "alphaCutoff": 0.4, "doubleSided": true,
+    "extensions": {"KHR_materials_emissive_strength": {"emissiveStrength": 2.0}}}],
+  "extensionsUsed": ["KHR_materials_emissive_strength"],
+  "textures": [{"source": 0}, {"source": 1}],
+  "images": [{"uri": "picture.png"}, {"uri": "bumps.png"}],
+  "buffers": [{"byteLength": )" << bytes.size() << R"(, "uri": "data:application/octet-stream;base64,)" << base64(bytes) << R"("}],
+  "bufferViews": [
+    {"buffer": 0, "byteOffset": 0, "byteLength": 36}, {"buffer": 0, "byteOffset": 36, "byteLength": 36},
+    {"buffer": 0, "byteOffset": 72, "byteLength": 24}, {"buffer": 0, "byteOffset": 96, "byteLength": 48}],
+  "accessors": [
+    {"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3", "min": [0, 0, 0], "max": [1, 1, 0]},
+    {"bufferView": 1, "componentType": 5126, "count": 3, "type": "VEC3"},
+    {"bufferView": 2, "componentType": 5126, "count": 3, "type": "VEC2"},
+    {"bufferView": 3, "componentType": 5126, "count": 3, "type": "VEC4"}]
+})";
+        return directory / "model.gltf";
+    }
+
+} // namespace
+
+TEST_CASE("the importer keeps everything a glTF material says")
+{
+    Rhi::Null::NullDevice device;
+    AssetsImpl assets(device);
+    const size_t texturesBefore = assets.textureCount();
+    const size_t materialsBefore = assets.materialCount();
+
+    const ModelHandle handle = assets.loadModel(writePbrModel(false).string().c_str());
+    REQUIRE(handle.valid());
+    REQUIRE(assets.model(handle).parts.size() == 1);
+    CHECK(assets.materialCount() == materialsBefore + 1);
+    // picture.png is read as colour (base colour, emissive) and as data (metallic-roughness, occlusion): two uploads; bumps.png once.
+    CHECK(assets.textureCount() == texturesBefore + 3);
+
+    const MaterialDesc& desc = assets.material(assets.model(handle).parts[0].material).description();
+    CHECK(desc.baseColor.r == 0.5f);
+    CHECK(desc.baseColor.g == 0.25f);
+    CHECK(desc.baseColor.b == 0.125f);
+    CHECK(desc.baseColor.a == 0.75f);
+    CHECK(desc.metallic == doctest::Approx(0.8f));
+    CHECK(desc.roughness == doctest::Approx(0.3f));
+    CHECK(desc.normalScale == doctest::Approx(0.7f));
+    CHECK(desc.occlusionStrength == doctest::Approx(0.6f));
+    CHECK(desc.emissive.r == doctest::Approx(2.0f)); // the factor times the extension's strength
+    CHECK(desc.emissive.g == doctest::Approx(1.0f));
+    CHECK(desc.emissive.b == 0.0f);
+    CHECK(desc.alphaMode == AlphaMode::Mask);
+    CHECK(desc.alphaCutoff == doctest::Approx(0.4f));
+    CHECK(desc.doubleSided);
+    CHECK(desc.baseColorTexture.valid());
+    CHECK(desc.metallicRoughnessTexture.valid());
+    CHECK(desc.baseColorTexture != desc.metallicRoughnessTexture); // the same picture, read in two colour spaces
+    CHECK(desc.normalTexture.valid());
+    CHECK(desc.emissiveTexture == desc.baseColorTexture);          // shared, not uploaded again
+    CHECK(desc.occlusionTexture == desc.metallicRoughnessTexture);
+
+    // The same file with tangents loads too (the file's tangents are used as they are).
+    const ModelHandle withTangents = assets.loadModel(writePbrModel(true).string().c_str());
+    CHECK(withTangents.valid());
 }

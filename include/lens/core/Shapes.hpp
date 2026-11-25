@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <lens/core/Geometry.hpp>
 
@@ -39,6 +40,37 @@ namespace Lens {
             mesh.vertices.push_back({centre - face.u * h + face.v * h, face.normal, {0.0f, 0.0f}});
             for (uint32_t index : {0u, 1u, 2u, 0u, 2u, 3u}) {
                 mesh.indices.push_back(base + index);
+            }
+        }
+        return mesh;
+    }
+
+    // A sphere centred on the origin: `segments` slices around the vertical axis, `rings` bands from the top to the bottom. The uvs wrap once
+    // around (u) and run from the top pole to the bottom pole (v). Tangents are left for the engine to work out.
+    [[nodiscard]] inline MeshData makeSphere(float radius = 0.5f, uint32_t segments = 32, uint32_t rings = 16)
+    {
+        segments = segments < 3 ? 3 : segments;
+        rings = rings < 2 ? 2 : rings;
+
+        MeshData mesh;
+        for (uint32_t ring = 0; ring <= rings; ++ring) {
+            const float v = static_cast<float>(ring) / static_cast<float>(rings);
+            const float polar = pi * v;
+            for (uint32_t segment = 0; segment <= segments; ++segment) {
+                const float u = static_cast<float>(segment) / static_cast<float>(segments);
+                const float around = 2.0f * pi * u;
+                const Vec3 normal{std::sin(polar) * std::cos(around), std::cos(polar), std::sin(polar) * std::sin(around)};
+                mesh.vertices.push_back({normal * radius, normal, {u, v}});
+            }
+        }
+        const uint32_t row = segments + 1;
+        for (uint32_t ring = 0; ring < rings; ++ring) {
+            for (uint32_t segment = 0; segment < segments; ++segment) {
+                const uint32_t a = ring * row + segment;
+                const uint32_t b = a + row;
+                for (const uint32_t index : {a, a + 1, b, a + 1, b + 1, b}) {
+                    mesh.indices.push_back(index);
+                }
             }
         }
         return mesh;

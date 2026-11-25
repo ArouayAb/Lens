@@ -64,6 +64,14 @@ namespace Collector {
         transform.position.y = config_.baseHeight + config_.bobHeight * std::sin(time * config_.bobSpeed + config_.phase);
     }
 
+    void Attached::onUpdate(Lens::ScriptContext& context)
+    {
+        if (!context.scene.exists(parent_)) {
+            return;
+        }
+        context.transform() = Lens::Transform::fromMatrix(context.scene.transform(parent_).matrix() * local_.matrix());
+    }
+
     void Patrol::onUpdate(Lens::ScriptContext& context)
     {
         const auto time = static_cast<float>(context.time);

@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <lens/Handles.hpp>
+#include <lens/core/Color.hpp>
 #include <lens/core/Geometry.hpp>
 #include <lens/core/Shapes.hpp>
 
@@ -25,6 +26,40 @@ namespace Lens {
         float anisotropy = 16.0f;
     };
 
+    // What the numbers in a picture mean. Colours (what you see) are stored in sRGB, which the GPU converts to real light amounts when it reads
+    // them. Data (normals, roughness, metallic, occlusion) must NOT be converted, or the values come out wrong.
+    enum class ColorSpace { Srgb, Linear };
+
+    // How a surface treats transparency. Opaque ignores the alpha. Mask is all-or-nothing: pixels with alpha below `alphaCutoff` are cut out
+    // (leaves, fences). Blend mixes with what is behind (glass); blended objects are drawn after the opaque ones, far to near.
+    enum class AlphaMode { Opaque, Mask, Blend };
+
+    // What a surface is made of, in the way glTF describes it ("metallic-roughness" physically based material). Every texture is optional; an
+    // invalid handle means "none", and then only the number next to it counts. When both are there they are multiplied.
+    // Colours here are light amounts used as they are, like the colours of lights; turn a colour picked from an sRGB source (a hex code, a
+    // paint program) into one with Color::toLinear().
+    struct MaterialDesc {
+        // The colour of the surface. For metals it is the colour of the reflection.
+        TextureHandle baseColorTexture;       // sRGB
+        Color baseColor{1.0f, 1.0f, 1.0f, 1.0f};
+        // metallic: 0 = plastic, wood, stone ... 1 = bare metal. roughness: 0 = mirror, 1 = chalk.
+        float metallic = 0.0f;
+        float roughness = 1.0f;
+        TextureHandle metallicRoughnessTexture; // linear; roughness in the green channel, metallic in the blue channel (the glTF convention)
+        // Fake bumps: a picture of surface directions. Needs tangents (the engine creates them when a mesh has none).
+        TextureHandle normalTexture;          // linear
+        float normalScale = 1.0f;             // how strong the bumps are
+        // Light the surface gives off by itself (a lamp, a screen). Not affected by lights.
+        TextureHandle emissiveTexture;        // sRGB
+        Color emissive{0.0f, 0.0f, 0.0f, 1.0f};
+        // Baked darkness in creases, where ambient light cannot reach.
+        TextureHandle occlusionTexture;       // linear, red channel
+        float occlusionStrength = 1.0f;       // 0 = ignore the texture, 1 = fully used
+        AlphaMode alphaMode = AlphaMode::Opaque;
+        float alphaCutoff = 0.5f;             // only for AlphaMode::Mask
+        bool doubleSided = false;             // draw the back of the triangles too (leaves, paper, anything open)
+    };
+
     struct ModelPart {
         const char* name;         // valid as long as the model exists
         MeshHandle mesh;
@@ -45,7 +80,15 @@ namespace Lens {
         // Your own shapes. `name` is optional; named assets can be found again and used by scene files.
         virtual MeshHandle createMesh(const Vertex* vertices, size_t vertexCount, const uint32_t* indices, size_t indexCount,
                                       const char* name = nullptr) = 0;
-        // 4 bytes per pixel (red, green, blue, alpha), `width * height` pixels.
+        // A picture for materials to use; one texture can be shared by many materials. 4 bytes per pixel (red, green, blue, alpha).
+        virtual TextureHandle createTexture(uint32_t width, uint32_t height, const uint8_t* rgbaPixels, ColorSpace colorSpace,
+                                            const char* name, const TextureOptions& options) = 0;
+        // A texture from an image file (PNG, JPEG, ...).
+        virtual TextureHandle loadTexture(const char* imagePath, ColorSpace colorSpace, const char* name, const TextureOptions& options) = 0;
+        // A material from its description. Numbers outside their range (roughness 1.5) are brought back into it. A texture handle that does
+        // not belong to these assets makes the call fail (invalid handle, Lens::lastError() says why).
+        virtual MaterialHandle createMaterial(const MaterialDesc& description, const char* name) = 0;
+        // The simple way: a material that is just a colour picture (sRGB, rough, not metallic). 4 bytes per pixel, `width * height` pixels.
         virtual MaterialHandle createMaterial(uint32_t width, uint32_t height, const uint8_t* rgbaPixels, const char* name,
                                               const TextureOptions& options) = 0;
         // A material from an image file (PNG, JPEG, ...).
@@ -55,6 +98,7 @@ namespace Lens {
 
         [[nodiscard]] virtual MeshHandle findMesh(const char* name) const = 0;
         [[nodiscard]] virtual MaterialHandle findMaterial(const char* name) const = 0;
+        [[nodiscard]] virtual TextureHandle findTexture(const char* name) const = 0;
 
         [[nodiscard]] virtual size_t modelPartCount(ModelHandle model) const = 0;
         [[nodiscard]] virtual ModelPart modelPart(ModelHandle model, size_t index) const = 0;
@@ -63,6 +107,18 @@ namespace Lens {
         MeshHandle createMesh(const MeshData& data, const char* name = nullptr)
         {
             return createMesh(data.vertices.data(), data.vertices.size(), data.indices.data(), data.indices.size(), name);
+        }
+        TextureHandle createTexture(const ImageData& image, ColorSpace colorSpace, const char* name = nullptr, const TextureOptions& options = {})
+        {
+            return createTexture(image.width, image.height, image.pixels.data(), colorSpace, name, options);
+        }
+        TextureHandle loadTexture(const char* imagePath, ColorSpace colorSpace, const char* name = nullptr)
+        {
+            return loadTexture(imagePath, colorSpace, name, TextureOptions{});
+        }
+        MaterialHandle createMaterial(const MaterialDesc& description)
+        {
+            return createMaterial(description, nullptr);
         }
         MaterialHandle createMaterial(uint32_t width, uint32_t height, const uint8_t* rgbaPixels, const char* name = nullptr)
         {

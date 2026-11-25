@@ -30,9 +30,11 @@ namespace Lens {
     };
 
     struct MeshTag;
+    struct TextureTag;
     struct MaterialTag;
     struct ModelTag;
     using MeshHandle = Handle<MeshTag>;         // a shape: vertices and triangles
+    using TextureHandle = Handle<TextureTag>;   // a picture on the GPU that materials can use
     using MaterialHandle = Handle<MaterialTag>; // how a surface looks
     using ModelHandle = Handle<ModelTag>;       // an imported file: several meshes and materials
 

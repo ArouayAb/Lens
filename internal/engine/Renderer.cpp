@@ -1,5 +1,6 @@
 #include "engine/Renderer.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include "engine/CameraMath.hpp"
 
@@ -32,18 +33,30 @@ namespace Lens::Internal {
     void Renderer::createPipeline()
     {
         pipelineSamples_ = target_.samples();
-        pipeline_ = device_.createPipeline({
-            .shader = "mesh",
-            .colorFormat = target_.colorFormat(),
-            .depthFormat = target_.depthFormat(),
-            .depthTest = true,
-            .cull = Rhi::CullMode::Back,
-            .samples = pipelineSamples_,
-            .bindGroupLayouts = {frameLayout_.get(), &assets_.materialLayout()},
-            .uniformBlockSizes = {{0, 0, sizeof(FrameUniforms)}}, // checked against FrameData in the shaders when the pipeline is made
-            .pushConstantSize = sizeof(MeshPushConstants),
-            .pushConstantStages = Rhi::ShaderStage::Vertex,
-        });
+        for (const bool blended : {false, true}) {
+            for (const bool doubleSided : {false, true}) {
+                pipelines_[blended][doubleSided] = device_.createPipeline({
+                    .shader = "mesh",
+                    .colorFormat = target_.colorFormat(),
+                    .depthFormat = target_.depthFormat(),
+                    .depthTest = true,
+                    .depthWrite = !blended, // what is seen through glass must not be hidden by the glass
+                    .cull = doubleSided ? Rhi::CullMode::None : Rhi::CullMode::Back,
+                    .blend = blended ? Rhi::BlendMode::Alpha : Rhi::BlendMode::None,
+                    .samples = pipelineSamples_,
+                    .bindGroupLayouts = {frameLayout_.get(), &assets_.materialLayout()},
+                    // Checked against the blocks in the shaders when the pipeline is made.
+                    .uniformBlockSizes = {{0, 0, sizeof(FrameUniforms)}, {1, 0, sizeof(MaterialUniforms)}},
+                    .pushConstantSize = sizeof(MeshPushConstants),
+                    .pushConstantStages = Rhi::ShaderStage::Vertex,
+                });
+            }
+        }
+    }
+
+    const Rhi::Pipeline& Renderer::pipelineFor(const Material& material) const noexcept
+    {
+        return *pipelines_[material.alphaMode() == AlphaMode::Blend][material.doubleSided()];
     }
 
     void Renderer::adaptToTargetSamples()
@@ -59,7 +72,7 @@ namespace Lens::Internal {
         debug_.reset();
     }
 
-    void Renderer::updateUniforms(uint32_t frame, const SceneImpl& scene)
+    Vec3 Renderer::updateUniforms(uint32_t frame, const SceneImpl& scene)
     {
         const Rhi::Extent extent = target_.extent();
         const float aspect = static_cast<float>(extent.width) / static_cast<float>(extent.height);
@@ -92,6 +105,7 @@ namespace Lens::Internal {
             uniforms.pointLights[i] = lights.pointLights[i];
         }
         frames_[frame].uniforms->write(&uniforms, sizeof(uniforms));
+        return camera.position;
     }
 
     RenderStats Renderer::drawFrame(const SceneImpl& scene, const OverlayFrame* overlay, const std::vector<DebugVertex>* debugLines)
@@ -113,34 +127,60 @@ namespace Lens::Internal {
         }
 
         const uint32_t frame = target_.frameIndex();
-        updateUniforms(frame, scene);
+        const Vec3 cameraPosition = updateUniforms(frame, scene);
 
         // Named regions: capture tools show them, and the GPU time of each is measured. "Frame" is all of it.
         commandList->beginRegion("Frame");
         commandList->beginRendering({{0.02f, 0.02f, 0.05f, 1.0f}, 1.0f});
         commandList->beginRegion("Scene");
-        commandList->setPipeline(*pipeline_);
-        commandList->setBindGroup(0, *frames_[frame].bindGroup);
 
-        // Draw everything that has a place and a mesh. The depth buffer sorts out what hides what, so the order
-        // does not matter. The material is only rebound when it changes.
+        // Draw everything that has a place and a mesh. The depth buffer sorts out what hides what, so the order of the opaque objects does not
+        // matter. Blended ones are drawn afterwards, farthest first, because each needs what is behind it already on the screen.
+        // State is only set again when it changes.
+        const Rhi::Pipeline* boundPipeline = nullptr;
         const Rhi::BindGroup* boundMaterial = nullptr;
-        for (const auto [entity, transform, renderer] : scene.registry().view<const Transform, const MeshRenderer>().each()) {
-            if (!renderer.mesh.valid()) {
-                continue;
-            }
+        struct Blended {
+            const Transform* transform;
+            const MeshRenderer* renderer;
+            float distance;
+        };
+        std::vector<Blended> blended;
+
+        const auto draw = [&](const Transform& transform, const MeshRenderer& renderer) {
             const Material& material = assets_.material(renderer.material.valid() ? renderer.material : assets_.defaultMaterial());
+            const Rhi::Pipeline& pipeline = pipelineFor(material);
+            if (&pipeline != boundPipeline) {
+                commandList->setPipeline(pipeline);
+                commandList->setBindGroup(0, *frames_[frame].bindGroup);
+                boundPipeline = &pipeline;
+                boundMaterial = nullptr; // the bind groups are compatible, but binding again is cheap and keeps the rule simple
+            }
             if (&material.bindGroup() != boundMaterial) {
                 commandList->setBindGroup(1, material.bindGroup());
                 boundMaterial = &material.bindGroup();
             }
-
             const MeshPushConstants push{transform.matrix()};
             commandList->pushConstants(&push, sizeof(push));
             const Mesh& mesh = assets_.mesh(renderer.mesh);
             mesh.draw(*commandList);
             ++stats.drawCalls;
             stats.triangles += mesh.indexCount() / 3;
+        };
+
+        for (const auto [entity, transform, renderer] : scene.registry().view<const Transform, const MeshRenderer>().each()) {
+            if (!renderer.mesh.valid()) {
+                continue;
+            }
+            const Material& material = assets_.material(renderer.material.valid() ? renderer.material : assets_.defaultMaterial());
+            if (material.alphaMode() == AlphaMode::Blend) {
+                blended.push_back({&transform, &renderer, length(transform.position - cameraPosition)});
+            } else {
+                draw(transform, renderer);
+            }
+        }
+        std::stable_sort(blended.begin(), blended.end(), [](const Blended& a, const Blended& b) { return a.distance > b.distance; });
+        for (const Blended& item : blended) {
+            draw(*item.transform, *item.renderer);
         }
         commandList->endRegion(); // Scene
 

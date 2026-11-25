@@ -1,6 +1,9 @@
 #pragma once
 
 #include <lens/lens.hpp>
+#include <array>
+#include <map>
+#include <unordered_map>
 #include <vector>
 #include "Behaviours.hpp"
 #include "Level.hpp"
@@ -47,6 +50,13 @@ namespace Collector {
 
     private:
         Lens::Entity spawn(const char* name, const Lens::Vec3& position, const Lens::Vec3& scale, Lens::MaterialHandle material);
+        // A wall: a box whose picture repeats every Palette::wallTileSize units, so a long wall shows more stones, not bigger ones.
+        Lens::Entity spawnWall(const char* name, const Lens::Vec3& position, const Lens::Vec3& size);
+        // Places a model as a game object: an entity to move (give it scripts and lights) with the parts of the model following it. `scale` sizes
+        // the model. Without a model (no asset folder) it is a cube with the fallback material instead, `fallbackScale` big. `body` receives the
+        // entity of the first part (or the object itself), the one whose material a game may change.
+        Lens::Entity spawnObject(const char* name, Lens::ModelHandle model, const Lens::Vec3& position, float scale,
+                                 Lens::MaterialHandle fallbackMaterial, float fallbackScale, Lens::Entity* body = nullptr);
         void buildArena(float halfExtent);
         // A flat square for the floor whose picture repeats every Palette::floorTileSize units. One mesh is made per
         // arena size and reused for the next rounds, because assets are only freed with the engine.
@@ -61,6 +71,10 @@ namespace Collector {
         std::vector<Lens::Entity> hazards_;
         PlayerController* playerController_{nullptr}; // owned by the engine; valid while the player entity exists
         Lens::MaterialHandle playerMaterial_;
+        Lens::Entity playerBody_{Lens::NullEntity}; // the part of the player that changes colour (the player itself without a model)
+        Lens::MeshHandle playerBodyMesh_;
+        std::unordered_map<Lens::Entity, std::vector<Lens::Entity>> parts_; // the entities that follow an object, to remove with it
+        std::map<std::array<float, 3>, Lens::MeshHandle> wallMeshes_; // one per wall size, because assets are only freed with the engine
         Lens::MeshHandle floorMesh_;
         float floorHalfExtent_{0.0f};
     };

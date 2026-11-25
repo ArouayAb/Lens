@@ -15,6 +15,44 @@ namespace Collector {
         // Coins glow gold and hazards red, on the floor around them: the point lights take their position from the entity.
         constexpr Lens::PointLight coinGlow{{1.0f, 0.72f, 0.2f}, 1.4f, 2.6f};
         constexpr Lens::PointLight hazardGlow{{1.0f, 0.12f, 0.08f}, 3.2f, 4.6f};
+        constexpr Lens::PointLight playerGlow{{0.45f, 0.85f, 1.0f}, 2.4f, 5.0f}; // the orb lights the floor and the coins around it
+
+        // The sizes of the models are what the artist made; these scales bring them to the size the rules use (a coin is 0.35 around, a hazard 0.5).
+        constexpr float coinModelScale = 1.0f;   // 0.74 wide as made
+        constexpr float hazardModelScale = 0.85f; // 1.18 wide as made
+        constexpr float playerModelScale = 1.3f; // the shell is 0.6 wide as made
+
+        // A box with its sides facing out, and uvs that count `tileSize` world units to one repeat of the picture (v grows downwards, as in images).
+        Lens::MeshData makeTiledBox(const Lens::Vec3& size, float tileSize)
+        {
+            struct Face {
+                Lens::Vec3 normal;
+                Lens::Vec3 u; // to the right, seen from outside
+                Lens::Vec3 v; // up
+            };
+            const Face faces[6] = {
+                {{0, 0, 1}, {1, 0, 0}, {0, 1, 0}},   {{0, 0, -1}, {-1, 0, 0}, {0, 1, 0}}, {{1, 0, 0}, {0, 0, -1}, {0, 1, 0}},
+                {{-1, 0, 0}, {0, 0, 1}, {0, 1, 0}},  {{0, 1, 0}, {1, 0, 0}, {0, 0, -1}},  {{0, -1, 0}, {1, 0, 0}, {0, 0, 1}},
+            };
+            const Lens::Vec3 half = size * 0.5f;
+            Lens::MeshData mesh;
+            for (const Face& face : faces) {
+                const float hu = std::abs(face.u.x * half.x + face.u.y * half.y + face.u.z * half.z);
+                const float hv = std::abs(face.v.x * half.x + face.v.y * half.y + face.v.z * half.z);
+                const float hn = std::abs(face.normal.x * half.x + face.normal.y * half.y + face.normal.z * half.z);
+                const Lens::Vec3 centre = face.normal * hn;
+                const auto base = static_cast<uint32_t>(mesh.vertices.size());
+                // bottom-left, bottom-right, top-right, top-left
+                for (const auto [su, sv] : {std::pair{-1.0f, -1.0f}, {1.0f, -1.0f}, {1.0f, 1.0f}, {-1.0f, 1.0f}}) {
+                    mesh.vertices.push_back({centre + face.u * (su * hu) + face.v * (sv * hv), face.normal,
+                                             {(su * hu + hu) / tileSize, (hv - sv * hv) / tileSize}});
+                }
+                for (const uint32_t index : {0u, 1u, 2u, 0u, 2u, 3u}) {
+                    mesh.indices.push_back(base + index);
+                }
+            }
+            return mesh;
+        }
 
     } // namespace
 
@@ -34,6 +72,58 @@ namespace Collector {
         transform.scale = scale;
         spawned_.push_back(entity);
         return entity;
+    }
+
+    Lens::Entity World::spawnWall(const char* name, const Lens::Vec3& position, const Lens::Vec3& size)
+    {
+        if (!palette_.fromFiles) {
+            return spawn(name, position, size, palette_.wall); // no asset folder: the plain cube, scaled
+        }
+        const std::array<float, 3> key{size.x, size.y, size.z};
+        Lens::MeshHandle& mesh = wallMeshes_[key];
+        if (!mesh.valid()) {
+            mesh = engine_.assets().createMesh(makeTiledBox(size, Palette::wallTileSize));
+            if (!mesh.valid()) {
+                throw Lens::Error(Lens::lastError());
+            }
+        }
+        Lens::Scene& scene = engine_.scene();
+        const Lens::Entity entity = scene.create(name).setMesh(mesh, palette_.wall);
+        scene.transform(entity).position = position;
+        spawned_.push_back(entity);
+        return entity;
+    }
+
+    Lens::Entity World::spawnObject(const char* name, Lens::ModelHandle model, const Lens::Vec3& position, float scale,
+                                    Lens::MaterialHandle fallbackMaterial, float fallbackScale, Lens::Entity* body)
+    {
+        if (!model.valid()) {
+            const Lens::Entity entity = spawn(name, position, Lens::Vec3{fallbackScale}, fallbackMaterial);
+            if (body != nullptr) *body = entity;
+            return entity;
+        }
+
+        Lens::Scene& scene = engine_.scene();
+        const Lens::Entity root = scene.create(name);
+        scene.transform(root).position = position;
+        spawned_.push_back(root);
+
+        const Lens::Assets& assets = engine_.assets();
+        const size_t count = assets.modelPartCount(model);
+        for (size_t i = 0; i < count; ++i) {
+            const Lens::ModelPart part = assets.modelPart(model, i);
+            Lens::Transform local = Lens::Transform::fromMatrix(part.transform); // where the part sits in the model ...
+            local.position = local.position * scale;                             // ... sized to the game
+            local.scale = local.scale * scale;
+
+            const Lens::Entity entity = scene.create(part.name).setMesh(part.mesh, part.material);
+            scene.addScript<Attached>(entity, root, local);
+            scene.transform(entity) = Lens::Transform::fromMatrix(scene.transform(root).matrix() * local.matrix()); // right from the first frame
+            spawned_.push_back(entity);
+            parts_[root].push_back(entity);
+            if (i == 0 && body != nullptr) *body = entity;
+        }
+        return root;
     }
 
     Lens::MeshHandle World::floorMesh(float halfExtent)
@@ -65,10 +155,10 @@ namespace Collector {
 
         const float outside = halfExtent + wallThickness * 0.5f;
         const float wallLength = span + wallThickness * 2.0f;
-        spawn("Wall North", {0.0f, wallHeight * 0.5f, -outside}, {wallLength, wallHeight, wallThickness}, palette_.wall);
-        spawn("Wall South", {0.0f, wallHeight * 0.5f, outside}, {wallLength, wallHeight, wallThickness}, palette_.wall);
-        spawn("Wall West", {-outside, wallHeight * 0.5f, 0.0f}, {wallThickness, wallHeight, span}, palette_.wall);
-        spawn("Wall East", {outside, wallHeight * 0.5f, 0.0f}, {wallThickness, wallHeight, span}, palette_.wall);
+        spawnWall("Wall North", {0.0f, wallHeight * 0.5f, -outside}, {wallLength, wallHeight, wallThickness});
+        spawnWall("Wall South", {0.0f, wallHeight * 0.5f, outside}, {wallLength, wallHeight, wallThickness});
+        spawnWall("Wall West", {-outside, wallHeight * 0.5f, 0.0f}, {wallThickness, wallHeight, span});
+        spawnWall("Wall East", {outside, wallHeight * 0.5f, 0.0f}, {wallThickness, wallHeight, span});
     }
 
     void World::build(const LevelLayout& layout)
@@ -80,8 +170,11 @@ namespace Collector {
 
         // The player
         constexpr float playerHeight = playerSize * 0.5f + 0.05f;
-        player_ = spawn("Player", {layout.playerStart.x, playerHeight, layout.playerStart.y}, Lens::Vec3{playerSize}, palette_.player);
+        player_ = spawnObject("Player", palette_.playerModel, {layout.playerStart.x, playerHeight, layout.playerStart.y}, playerModelScale, 
+                              palette_.player, playerSize, &playerBody_);
+        playerBodyMesh_ = palette_.playerModel.valid() ? scene.meshRenderer(playerBody_).mesh : palette_.cube;
         playerMaterial_ = palette_.player;
+        if (palette_.playerModel.valid()) scene.setPointLight(player_, playerGlow);
         PlayerController::Config controls;
         controls.halfExtent = layout.halfExtent;
         controls.radius = playerRadius;
@@ -93,7 +186,7 @@ namespace Collector {
             const Lens::Vec2 at = layout.coins[i];
             Spinner::Config spin;
             spin.phase = static_cast<float>(i) * 0.9f;
-            const Lens::Entity coin = spawn("Coin", {at.x, spin.baseHeight, at.y}, Lens::Vec3{coinSize}, palette_.coin);
+            const Lens::Entity coin = spawnObject("Coin", palette_.coinModel, {at.x, spin.baseHeight, at.y}, coinModelScale, palette_.coin, coinSize);
             scene.addScript<Spinner>(coin, spin);
             scene.setPointLight(coin, coinGlow);
             coins_.push_back(coin);
@@ -103,7 +196,7 @@ namespace Collector {
         for (const HazardPath& path : layout.hazards) {
             const Lens::Vec2 at = path.positionAt(0.0f);
             constexpr float hazardHeight = hazardSize * 0.5f;
-            const Lens::Entity hazard = spawn("Hazard", {at.x, hazardHeight, at.y}, Lens::Vec3{hazardSize}, palette_.hazard);
+            const Lens::Entity hazard = spawnObject("Hazard", palette_.hazardModel, {at.x, hazardHeight, at.y}, hazardModelScale, palette_.hazard, hazardSize);
             scene.addScript<Patrol>(hazard, path, hazardHeight);
             scene.setPointLight(hazard, hazardGlow);
             hazards_.push_back(hazard);
@@ -135,6 +228,8 @@ namespace Collector {
         spawned_.clear();
         coins_.clear();
         hazards_.clear();
+        parts_.clear();
+        playerBody_ = Lens::NullEntity;
         player_ = Lens::NullEntity;
         playerController_ = nullptr;
         playerMaterial_ = {};
@@ -148,7 +243,12 @@ namespace Collector {
 
     void World::removeCoin(size_t index)
     {
-        engine_.scene().destroy(coins_.at(index));
+        const Lens::Entity coin = coins_.at(index);
+        if (const auto found = parts_.find(coin); found != parts_.end()) {
+            for (const Lens::Entity part : found->second) engine_.scene().destroy(part); // the model's parts go with the coin
+            parts_.erase(found);
+        }
+        engine_.scene().destroy(coin);
         coins_.erase(coins_.begin() + static_cast<std::ptrdiff_t>(index));
     }
 
@@ -164,7 +264,7 @@ namespace Collector {
         if (player_.isNull() || material == playerMaterial_) {
             return;
         }
-        engine_.scene().setMesh(player_, palette_.cube, material);
+        engine_.scene().setMesh(playerBody_, playerBodyMesh_, material);
         playerMaterial_ = material;
     }
 

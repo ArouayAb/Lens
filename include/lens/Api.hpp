@@ -18,12 +18,12 @@
 #endif
 
 #define LENS_VERSION_MAJOR 0
-#define LENS_VERSION_MINOR 1
+#define LENS_VERSION_MINOR 2
 #define LENS_VERSION_PATCH 0
 
 namespace Lens {
 
-    // "0.1.0"
+    // "0.2.0"
     LENS_API const char* version();
 
     // The message of the last call on this thread that failed, or "" if none did. Functions that can fail report

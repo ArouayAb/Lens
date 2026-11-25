@@ -156,7 +156,7 @@ timing smoke test (every pass reports a non-negative time); debug-draw test chec
 
 ---
 
-## 11.6 PBR materials
+## 11.6 PBR materials (done, see docs/poc-decisions.md)
 **Changes** [API]
 - `TextureHandle` plus `Assets::createTexture/loadTexture` (colour space: sRGB or linear), so textures can be shared by materials.
 - `MaterialDesc { baseColor texture and factor, metallic, roughness, metallicRoughness texture, normal texture and scale, emissive texture and factor,

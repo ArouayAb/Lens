@@ -3,21 +3,111 @@
 
 #include "frame.glsl"
 
-// The object's texture (set 1).
-layout(set = 1, binding = 0) uniform sampler2D baseColor;
+// The material (set 1). Must match MaterialUniforms in internal/engine/MaterialUniforms.hpp.
+layout(set = 1, binding = 0) uniform MaterialData {
+    vec4 baseColor;  // rgb: colour factor, a: opacity
+    vec4 emissive;   // rgb: emitted light, a: strength of the normal map
+    vec4 params;     // x: metallic, y: roughness, z: occlusion strength, w: alpha cutoff
+    uvec4 modes;     // x: alpha mode (0 opaque, 1 mask, 2 blend)
+} material;
+layout(set = 1, binding = 1) uniform sampler2D baseColorMap;
+layout(set = 1, binding = 2) uniform sampler2D metallicRoughnessMap; // green: roughness, blue: metallic
+layout(set = 1, binding = 3) uniform sampler2D normalMap;
+layout(set = 1, binding = 4) uniform sampler2D emissiveMap;
+layout(set = 1, binding = 5) uniform sampler2D occlusionMap;       // red
 
 layout(location = 0) in vec3 worldNormal;
 layout(location = 1) in vec2 uv;
 layout(location = 2) in vec3 worldPosition;
+layout(location = 3) in vec4 worldTangent;
 
 layout(location = 0) out vec4 outColor;
 
-void main() {
-    vec3 normal = normalize(worldNormal);
+const float PI = 3.14159265359;
 
-    // Diffuse lighting: a surface is lit by how much it faces each light, plus the ambient light that reaches everything.
-    vec3 light = frame.ambient.rgb;
-    light += frame.lightColor.rgb * max(dot(normal, -normalize(frame.lightDirection.xyz)), 0.0);
+// How many of the tiny mirrors that make up the surface face the half-way direction (GGX). Rough surfaces spread them out.
+float distribution(float NdotH, float alpha) {
+    float a2 = alpha * alpha;
+    float d = NdotH * NdotH * (a2 - 1.0) + 1.0;
+    return a2 / (PI * d * d);
+}
+
+// How much the tiny bumps of the surface hide each other from the light or the eye (Smith, with Schlick's form).
+float geometry(float x, float k) {
+    return x / (x * (1.0 - k) + k);
+}
+
+// The light one source gives to this point, as diffuse plus a specular highlight. `radiance` is colour times attenuation. Light amounts
+// in Lens are already multiplied by pi (a white surface under a white light of intensity 1 shows white), hence the factor on the highlight.
+vec3 direct(vec3 N, vec3 V, vec3 L, vec3 radiance, vec3 diffuseColor, vec3 F0, float roughness) {
+    float NdotL = dot(N, L);
+    if (NdotL <= 0.0) {
+        return vec3(0.0);
+    }
+    vec3 H = normalize(V + L);
+    float NdotV = max(dot(N, V), 0.0001);
+    float NdotH = max(dot(N, H), 0.0);
+    float VdotH = max(dot(V, H), 0.0);
+
+    float alpha = roughness * roughness;
+    float k = (roughness + 1.0) * (roughness + 1.0) / 8.0;
+    float D = distribution(NdotH, alpha);
+    float G = geometry(NdotL, k) * geometry(NdotV, k);
+    vec3 F = F0 + (1.0 - F0) * pow(1.0 - VdotH, 5.0); // more mirror-like at grazing angles
+    vec3 specular = D * G * F / (4.0 * NdotL * NdotV) * PI;
+    return ((1.0 - F) * diffuseColor + specular) * radiance * NdotL;
+}
+
+// A stand-in for light from all around (Karis): how much ambient light a surface reflects towards the eye.
+vec3 ambientSpecular(vec3 F0, float roughness, float NdotV) {
+    const vec4 c0 = vec4(-1.0, -0.0275, -0.572, 0.022);
+    const vec4 c1 = vec4(1.0, 0.0425, 1.04, -0.04);
+    vec4 r = roughness * c0 + c1;
+    float a004 = min(r.x * r.x, exp2(-9.28 * NdotV)) * r.x + r.y;
+    vec2 AB = vec2(-1.04, 1.04) * a004 + r.zw;
+    return F0 * AB.x + AB.y;
+}
+
+void main() {
+    vec4 base = texture(baseColorMap, uv) * material.baseColor;
+    if (material.modes.x == 1u && base.a < material.params.w) {
+        discard; // cut out
+    }
+    vec4 packedMaterial = texture(metallicRoughnessMap, uv);
+    float metallic = clamp(material.params.x * packedMaterial.b, 0.0, 1.0);
+    float roughness = clamp(material.params.y * packedMaterial.g, 0.045, 1.0); // a perfect mirror would need a perfect light to show
+    float occlusion = 1.0 + material.params.z * (texture(occlusionMap, uv).r - 1.0);
+
+    // The surface frame: normal, and the two directions along the texture. A normal map tilts the normal inside that frame.
+    vec3 N = normalize(worldNormal);
+    vec3 T = worldTangent.xyz - N * dot(N, worldTangent.xyz);
+    vec3 B = vec3(0.0);
+    bool hasFrame = dot(T, T) > 1e-10;
+    if (hasFrame) {
+        T = normalize(T);
+        B = cross(N, T) * worldTangent.w;
+    }
+    if (!gl_FrontFacing) { // the back of a double-sided surface faces the other way
+        N = -N;
+        T = -T;
+        B = -B;
+    }
+    if (hasFrame) {
+        vec3 tangentNormal = texture(normalMap, uv).xyz * 2.0 - 1.0;
+        tangentNormal.xy *= material.emissive.a;
+        N = normalize(mat3(T, B, N) * tangentNormal);
+    }
+
+    vec3 cameraPosition = -(transpose(mat3(frame.view)) * frame.view[3].xyz);
+    vec3 V = normalize(cameraPosition - worldPosition);
+
+    // Metals have no diffuse colour: their colour is the colour of the reflection.
+    vec3 diffuseColor = base.rgb * (1.0 - metallic);
+    vec3 F0 = mix(vec3(0.04), base.rgb, metallic);
+
+    // Ambient light reaches everything; occlusion darkens it in creases.
+    vec3 light = frame.ambient.rgb * (diffuseColor + ambientSpecular(F0, roughness, max(dot(N, V), 0.0))) * occlusion;
+    light += direct(N, V, -normalize(frame.lightDirection.xyz), frame.lightColor.rgb, diffuseColor, F0, roughness);
 
     for (uint i = 0u; i < frame.counts.x; ++i) {
         vec3 toLight = frame.pointLights[i].positionRadius.xyz - worldPosition;
@@ -26,8 +116,9 @@ void main() {
         // Fades smoothly to nothing at the radius (so lights can be skipped beyond it), and with the square of the distance before that.
         float window = clamp(1.0 - pow(distance / radius, 4.0), 0.0, 1.0);
         float attenuation = window * window / (distance * distance + 1.0);
-        light += frame.pointLights[i].colorIntensity.rgb * attenuation * max(dot(normal, toLight / max(distance, 0.0001)), 0.0);
+        light += direct(N, V, toLight / max(distance, 0.0001), frame.pointLights[i].colorIntensity.rgb * attenuation, diffuseColor, F0, roughness);
     }
 
-    outColor = vec4(texture(baseColor, uv).rgb * light, 1.0);
+    vec3 emitted = material.emissive.rgb * texture(emissiveMap, uv).rgb;
+    outColor = vec4(light + emitted, material.modes.x == 2u ? base.a : 1.0);
 }

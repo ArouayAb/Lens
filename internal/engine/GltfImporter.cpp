@@ -54,6 +54,7 @@ namespace Lens::Internal {
             }
             const cgltf_accessor* normals = findAttribute(primitive, cgltf_attribute_type_normal);
             const cgltf_accessor* uvs = findAttribute(primitive, cgltf_attribute_type_texcoord);
+            const cgltf_accessor* tangents = findAttribute(primitive, cgltf_attribute_type_tangent);
 
             MeshData mesh;
             mesh.vertices.resize(positions->count);
@@ -64,6 +65,8 @@ namespace Lens::Internal {
                 vertex.uv = {0.0f, 0.0f};
                 if (normals != nullptr) cgltf_accessor_read_float(normals, i, &vertex.normal.x, 3);
                 if (uvs != nullptr) cgltf_accessor_read_float(uvs, i, &vertex.uv.x, 2);
+                // Tangents the file has are kept; without them the assets work them out when the mesh is added.
+                if (tangents != nullptr) cgltf_accessor_read_float(tangents, i, &vertex.tangent.x, 4);
             }
 
             if (primitive.indices != nullptr) {
@@ -94,15 +97,11 @@ namespace Lens::Internal {
             return mesh;
         }
 
-        // The sampler of the base colour texture (how the file wants it filtered and wrapped), as texture options.
+        // How the file wants a texture sampled (filtered and wrapped), as texture options.
         // glTF uses OpenGL's numbers: 9728 nearest, 9729 linear, 9984-9987 mipmapped variants; 33071 clamp, 33648 mirror, 10497 repeat.
-        TextureOptions readBaseColorOptions(const cgltf_material* material)
+        TextureOptions readTextureOptions(const cgltf_texture* texture)
         {
             TextureOptions options;
-            if (material == nullptr || !material->has_pbr_metallic_roughness) {
-                return options;
-            }
-            const cgltf_texture* texture = material->pbr_metallic_roughness.base_color_texture.texture;
             if (texture == nullptr || texture->sampler == nullptr) {
                 return options;
             }
@@ -120,33 +119,83 @@ namespace Lens::Internal {
             return options;
         }
 
-        ImageData readBaseColor(const cgltf_material* material, const std::filesystem::path& directory)
+        ImageData readImage(const cgltf_image& image, const std::filesystem::path& directory)
         {
-            if (material != nullptr && material->has_pbr_metallic_roughness) {
-                const cgltf_pbr_metallic_roughness& pbr = material->pbr_metallic_roughness;
-                const cgltf_image* image = pbr.base_color_texture.texture != nullptr ? pbr.base_color_texture.texture->image : nullptr;
-
-                if (image != nullptr && image->buffer_view != nullptr) { // embedded in a .glb
-                    const auto* bytes = static_cast<const uint8_t*>(cgltf_buffer_view_data(image->buffer_view));
-                    return loadImageFromMemory({bytes, image->buffer_view->size});
-                }
-                if (image != nullptr && image->uri != nullptr) {
-                    const std::string uri = image->uri;
-                    if (uri.rfind("data:", 0) == 0) {
-                        throw std::runtime_error("glTF images stored as data: URIs are not supported; use a file or a .glb");
-                    }
-                    std::string decoded = uri;
-                    cgltf_decode_uri(decoded.data()); // turns %20 and friends back into characters
-                    return loadImage(directory / decoded.c_str());
-                }
-
-                // No texture: a 1x1 image of the base colour factor (glTF stores it as linear values, the
-                // texture is read as sRGB, so convert).
-                const float* factor = pbr.base_color_factor;
-                const auto bytes = Color{factor[0], factor[1], factor[2], 1.0f}.toSrgb().toBytes();
-                return ImageData{1, 1, {bytes[0], bytes[1], bytes[2], 255}};
+            if (image.buffer_view != nullptr) { // embedded in a .glb
+                const auto* bytes = static_cast<const uint8_t*>(cgltf_buffer_view_data(image.buffer_view));
+                return loadImageFromMemory({bytes, image.buffer_view->size});
             }
-            return ImageData{1, 1, {255, 255, 255, 255}};
+            if (image.uri != nullptr) {
+                const std::string uri = image.uri;
+                if (uri.rfind("data:", 0) == 0) {
+                    throw std::runtime_error("glTF images stored as data: URIs are not supported; use a file or a .glb");
+                }
+                std::string decoded = uri;
+                cgltf_decode_uri(decoded.data()); // turns %20 and friends back into characters
+                return loadImage(directory / decoded.c_str());
+            }
+            throw std::runtime_error("A glTF image has neither a file nor embedded data");
+        }
+
+        // Uploads the textures of a file as they are needed, once each per colour space (one picture can be read as colour in one
+        // material and as data in another).
+        class TextureCache {
+        public:
+            TextureCache(AssetsImpl& assets, const std::filesystem::path& directory) : assets_(assets), directory_(directory) {}
+
+            TextureHandle get(const cgltf_texture* texture, ColorSpace colorSpace)
+            {
+                if (texture == nullptr || texture->image == nullptr) {
+                    return {};
+                }
+                const auto key = std::make_pair(texture, colorSpace);
+                if (const auto found = uploaded_.find(key); found != uploaded_.end()) {
+                    return found->second;
+                }
+                const TextureHandle handle = assets_.addTexture(readImage(*texture->image, directory_), colorSpace, {}, readTextureOptions(texture));
+                uploaded_[key] = handle;
+                return handle;
+            }
+
+        private:
+            AssetsImpl& assets_;
+            std::filesystem::path directory_;
+            std::map<std::pair<const cgltf_texture*, ColorSpace>, TextureHandle> uploaded_;
+        };
+
+        // What the file says about a material: the metallic-roughness model with its textures, emissive, occlusion, alpha and sides.
+        // Primitives without a material get Lens' default material (glTF would make them fully metallic, which looks black without an
+        // environment to reflect).
+        MaterialDesc readMaterial(const cgltf_material* material, TextureCache& textures)
+        {
+            MaterialDesc desc;
+            if (material == nullptr) {
+                return desc;
+            }
+            if (material->has_pbr_metallic_roughness) {
+                const cgltf_pbr_metallic_roughness& pbr = material->pbr_metallic_roughness;
+                desc.baseColorTexture = textures.get(pbr.base_color_texture.texture, ColorSpace::Srgb);
+                desc.baseColor = {pbr.base_color_factor[0], pbr.base_color_factor[1], pbr.base_color_factor[2], pbr.base_color_factor[3]};
+                desc.metallic = pbr.metallic_factor;
+                desc.roughness = pbr.roughness_factor;
+                desc.metallicRoughnessTexture = textures.get(pbr.metallic_roughness_texture.texture, ColorSpace::Linear);
+            }
+            desc.normalTexture = textures.get(material->normal_texture.texture, ColorSpace::Linear);
+            desc.normalScale = material->normal_texture.scale;
+            desc.occlusionTexture = textures.get(material->occlusion_texture.texture, ColorSpace::Linear);
+            desc.occlusionStrength = material->occlusion_texture.scale;
+            desc.emissiveTexture = textures.get(material->emissive_texture.texture, ColorSpace::Srgb);
+            const float strength = material->has_emissive_strength ? material->emissive_strength.emissive_strength : 1.0f;
+            desc.emissive = {material->emissive_factor[0] * strength, material->emissive_factor[1] * strength,
+                             material->emissive_factor[2] * strength, 1.0f};
+            switch (material->alpha_mode) {
+                case cgltf_alpha_mode_mask: desc.alphaMode = AlphaMode::Mask; break;
+                case cgltf_alpha_mode_blend: desc.alphaMode = AlphaMode::Blend; break;
+                default: desc.alphaMode = AlphaMode::Opaque; break;
+            }
+            desc.alphaCutoff = material->alpha_cutoff;
+            desc.doubleSided = material->double_sided != 0;
+            return desc;
         }
 
     } // namespace
@@ -166,6 +215,7 @@ namespace Lens::Internal {
         // A mesh or material used by several nodes is uploaded once.
         std::map<const cgltf_primitive*, MeshHandle> uploadedMeshes;
         std::map<const cgltf_material*, MaterialHandle> uploadedMaterials;
+        TextureCache textures(assets, directory);
 
         for (cgltf_size n = 0; n < file.data->nodes_count; ++n) {
             const cgltf_node& node = file.data->nodes[n];
@@ -194,7 +244,7 @@ namespace Lens::Internal {
                 if (const auto found = uploadedMaterials.find(primitive.material); found != uploadedMaterials.end()) {
                     materialHandle = found->second;
                 } else {
-                    materialHandle = assets.addMaterial(readBaseColor(primitive.material, directory), {}, readBaseColorOptions(primitive.material));
+                    materialHandle = assets.addMaterial(readMaterial(primitive.material, textures));
                     uploadedMaterials[primitive.material] = materialHandle;
                 }
 

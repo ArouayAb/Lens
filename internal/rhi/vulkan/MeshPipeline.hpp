@@ -17,7 +17,7 @@ namespace Lens::Rhi::Vulkan {
         bool depthWrite{true};
         VkPrimitiveTopology topology{VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST};
         VkCullModeFlags cullMode{VK_CULL_MODE_BACK_BIT};
-        // The layout of one vertex. Empty `attributes` means Lens::Vertex (position, normal, uv).
+        // The layout of one vertex. Empty `attributes` means Lens::Vertex (position, normal, uv, tangent).
         uint32_t vertexStride{0};
         std::vector<VkVertexInputAttributeDescription> vertexAttributes;
         bool alphaBlend{false};

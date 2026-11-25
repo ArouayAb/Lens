@@ -1,5 +1,8 @@
 #include "engine/Material.hpp"
 
+#include <array>
+#include "engine/MaterialUniforms.hpp"
+
 namespace Lens::Internal {
 
     namespace {
@@ -21,12 +24,13 @@ namespace Lens::Internal {
 
     } // namespace
 
-    Rhi::TextureDesc textureDesc(const ImageData& image, const TextureOptions& options)
+    Rhi::TextureDesc textureDesc(const ImageData& image, const TextureOptions& options, ColorSpace colorSpace)
     {
         Rhi::TextureDesc desc;
         desc.width = image.width;
         desc.height = image.height;
-        desc.format = Rhi::Format::Rgba8Srgb; // colour data: the GPU converts from sRGB when sampling
+        // Colour data: the GPU converts from sRGB when sampling. Data (normals, roughness ...) is read as it is.
+        desc.format = colorSpace == ColorSpace::Srgb ? Rhi::Format::Rgba8Srgb : Rhi::Format::Rgba8Unorm;
         desc.mipLevels = options.mipmaps ? 0 : 1; // 0 = the full chain
         desc.sampler.filter = toRhi(options.filter);
         // With a nearest filter the mip levels are chosen, not blended, so pixel art stays crisp.
@@ -37,13 +41,13 @@ namespace Lens::Internal {
         return desc;
     }
 
-    uint64_t Material::textureBytes() const
+    uint64_t textureMemory(const Rhi::Texture& texture)
     {
         // 4 bytes per pixel; every level is half as wide and high as the one before.
         uint64_t total = 0;
-        uint64_t width = baseColor_->extent().width;
-        uint64_t height = baseColor_->extent().height;
-        for (uint32_t level = 0; level < baseColor_->mipLevels(); ++level) {
+        uint64_t width = texture.extent().width;
+        uint64_t height = texture.extent().height;
+        for (uint32_t level = 0; level < texture.mipLevels(); ++level) {
             total += width * height * 4;
             width = width > 1 ? width / 2 : 1;
             height = height > 1 ? height / 2 : 1;
@@ -51,11 +55,44 @@ namespace Lens::Internal {
         return total;
     }
 
-    Material::Material(Rhi::Device& device, const Rhi::BindGroupLayout& layout, const ImageData& baseColor, const TextureOptions& options) :
-        baseColor_(device.createTexture(textureDesc(baseColor, options), baseColor.pixels.data()))
+    Material::Material(Rhi::Device& device, const Rhi::BindGroupLayout& layout, const MaterialDesc& description, const MaterialTextures& textures) :
+        description_(description)
     {
-        const Rhi::BindGroupEntry entry{0, nullptr, baseColor_.get()};
-        bindGroup_ = device.createBindGroup(layout, {&entry, 1});
+        // Out-of-range numbers are brought back into range rather than rejected: a slider that overshoots should not break a material.
+        const auto unit = [](float value) { return value < 0.0f ? 0.0f : (value > 1.0f ? 1.0f : value); };
+        description_.metallic = unit(description_.metallic);
+        description_.roughness = unit(description_.roughness);
+        description_.occlusionStrength = unit(description_.occlusionStrength);
+        description_.alphaCutoff = unit(description_.alphaCutoff);
+
+        // Colour factors are given in linear light already (a Color holds linear values; see Color::toSrgb).
+        MaterialUniforms data{};
+        data.baseColor[0] = description_.baseColor.r;
+        data.baseColor[1] = description_.baseColor.g;
+        data.baseColor[2] = description_.baseColor.b;
+        data.baseColor[3] = unit(description_.baseColor.a);
+        data.emissive[0] = description_.emissive.r;
+        data.emissive[1] = description_.emissive.g;
+        data.emissive[2] = description_.emissive.b;
+        data.normalScale = description_.normalScale;
+        data.metallic = description_.metallic;
+        data.roughness = description_.roughness;
+        data.occlusionStrength = description_.occlusionStrength;
+        data.alphaCutoff = description_.alphaCutoff;
+        data.alphaMode = static_cast<uint32_t>(description_.alphaMode);
+
+        uniforms_ = device.createBuffer({sizeof(MaterialUniforms), Rhi::BufferUsage::Uniform, Rhi::MemoryKind::CpuWritable});
+        uniforms_->write(&data, sizeof(data));
+
+        const std::array<Rhi::BindGroupEntry, 6> entries{{
+            {0, uniforms_.get(), nullptr},
+            {1, nullptr, textures.baseColor},
+            {2, nullptr, textures.metallicRoughness},
+            {3, nullptr, textures.normal},
+            {4, nullptr, textures.emissive},
+            {5, nullptr, textures.occlusion},
+        }};
+        bindGroup_ = device.createBindGroup(layout, {entries.data(), entries.size()});
     }
 
 } // Lens::Internal

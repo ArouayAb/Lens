@@ -59,6 +59,18 @@ namespace Collector {
         Config config_;
     };
 
+    // Keeps an entity in place relative to another one: its transform is the other's, then `local` on top. Models are placed as one entity per part
+    // (there is no parent and child in the scene yet), so the game moves one root entity and every part of the model follows it with this.
+    class Attached final : public Lens::Script {
+    public:
+        Attached(Lens::Entity parent, const Lens::Transform& local) : parent_(parent), local_(local) {}
+        void onUpdate(Lens::ScriptContext& context) override;
+
+    private:
+        Lens::Entity parent_;
+        Lens::Transform local_;
+    };
+
     // Slides an entity back and forth along a HazardPath.
     class Patrol final : public Lens::Script {
     public:

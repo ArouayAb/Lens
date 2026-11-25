@@ -36,7 +36,7 @@ need it.
 | 11.3 | **(done)** **MSAA** (anti-aliasing), a setting | Multisampled targets that resolve at the end |
 | 11.4 | **(done)** **Lights:** colour and intensity, several lights, point lights | Per-frame light array in the uniform buffer, shader loop |
 | 11.5 | **(done)** **Shader tooling, GPU timing, debug drawing:** shader reflection checks, shader includes, debug labels and GPU timestamps, `engine->debug()` | Render textures, layout tracking and an ordered pass list moved to 11.7, their first real user |
-| 11.6 | **PBR materials:** base colour, metallic-roughness, normal map, emissive, occlusion, with factors; the glTF importer keeps that data | |
+| 11.6 | **(done)** **PBR materials:** base colour, metallic-roughness, normal map, emissive, occlusion, with factors; alpha modes and double-sided; the glTF importer keeps that data | Library version 0.2.0 (`Vertex` got a tangent) |
 | 11.7 | **HDR and tone mapping** | Floating-point scene target and a final pass; brings render textures, automatic layout tracking and the ordered pass list |
 | 11.8 | **Shadow maps**, quality as a setting | First feature that needs a depth-only pass |
 | later | Image-based lighting, bloom, SSAO, optional game-supplied shaders / custom materials | |

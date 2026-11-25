@@ -104,7 +104,7 @@ namespace Lens::Rhi {
     };
 
     // How the vertices in a vertex buffer are laid out: `stride` bytes per vertex, with these attributes in them.
-    // An empty layout (no attributes) means the mesh layout of Lens::Vertex (position, normal, uv).
+    // An empty layout (no attributes) means the mesh layout of Lens::Vertex (position, normal, uv, tangent).
     struct VertexLayout {
         uint32_t stride{0};
         std::vector<VertexAttribute> attributes;

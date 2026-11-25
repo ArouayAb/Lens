@@ -141,7 +141,7 @@ target_include_directories(lens PUBLIC
 set_target_properties(lens PROPERTIES
     CXX_VISIBILITY_PRESET hidden
     VISIBILITY_INLINES_HIDDEN ON
-    VERSION 0.1.0
+    VERSION 0.2.0
     SOVERSION 0)
 # Once installed, the library looks for the libraries it depends on in its own folder first, so a program can ship
 # them next to it.
@@ -202,7 +202,7 @@ install(FILES resources/fonts/OFL.txt RENAME RobotoMono-OFL.txt DESTINATION ${CM
 install(DIRECTORY include/lens DESTINATION ${CMAKE_INSTALL_INCLUDEDIR} FILES_MATCHING PATTERN "*.hpp")
 install(EXPORT LensTargets NAMESPACE Lens:: DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/Lens)
 write_basic_package_version_file(${CMAKE_CURRENT_BINARY_DIR}/LensConfigVersion.cmake
-    VERSION 0.1.0 COMPATIBILITY SameMinorVersion)
+    VERSION 0.2.0 COMPATIBILITY SameMinorVersion)
 configure_file(cmake/LensConfig.cmake.in ${CMAKE_CURRENT_BINARY_DIR}/LensConfig.cmake COPYONLY)
 install(FILES ${CMAKE_CURRENT_BINARY_DIR}/LensConfig.cmake ${CMAKE_CURRENT_BINARY_DIR}/LensConfigVersion.cmake
     DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/Lens)

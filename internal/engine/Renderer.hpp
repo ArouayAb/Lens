@@ -7,6 +7,7 @@
 #include "engine/AssetsImpl.hpp"
 #include "engine/DebugRenderer.hpp"
 #include "engine/FrameUniforms.hpp"
+#include "engine/MaterialUniforms.hpp"
 #include "engine/Lights.hpp"
 #include "engine/OverlayContent.hpp"
 #include "engine/OverlayRenderer.hpp"
@@ -57,7 +58,8 @@ namespace Lens::Internal {
             std::unique_ptr<Rhi::BindGroup> bindGroup;
         };
 
-        void updateUniforms(uint32_t frame, const SceneImpl& scene);
+        // Writes the frame's uniforms and returns where the camera is (blended objects are sorted by their distance to it).
+        Vec3 updateUniforms(uint32_t frame, const SceneImpl& scene);
         // Pipelines are made for one sample count (the anti-aliasing of the target). When the target's count changes they are made again.
         void createPipeline();
         void adaptToTargetSamples();
@@ -66,7 +68,9 @@ namespace Lens::Internal {
         Rhi::RenderTarget& target_;
         const AssetsImpl& assets_;
         std::unique_ptr<Rhi::BindGroupLayout> frameLayout_; // set 0: per-frame uniforms
-        std::unique_ptr<Rhi::Pipeline> pipeline_;
+        // The mesh pipelines: opaque or blended (alpha mixing, no depth writes), each with back faces culled or drawn (double-sided materials).
+        const Rhi::Pipeline& pipelineFor(const Material& material) const noexcept;
+        std::unique_ptr<Rhi::Pipeline> pipelines_[2][2]; // [blended][doubleSided]
         uint32_t pipelineSamples_{1}; // the sample count the pipelines were made for
         std::vector<FrameResources> frames_;
         std::unique_ptr<DebugRenderer> debug_;     // made the first time debug lines are drawn

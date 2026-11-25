@@ -576,6 +576,68 @@ TEST_CASE("the floor texture is loaded from the asset folder")
     CHECK(engine->scene().meshRenderer(floor).material == engine->assets().findMaterial("collector.floor"));
 }
 
+TEST_CASE("with the asset folder the objects are models, and their parts follow them")
+{
+    auto engine = makeEngine();
+    GameConfig config;
+    config.assetDir = COLLECTOR_ASSET_DIR;
+    Game game(*engine, config);
+    Lens::Scene& scene = engine->scene();
+
+    // A root entity per object, with one entity more per part of its model: the orb has a core and a shell, a hazard three parts, a coin one.
+    CHECK(scene.entityCount() == 1 + 4 + (1 + 2) + 8 * (1 + 1) + 4 * (1 + 3) + 1 + 1);
+    CHECK_FALSE(scene.hasMesh(game.world().player())); // the root only moves things; its parts are what is drawn
+    CHECK(scene.hasPointLight(game.world().player()));  // the orb lights what is around it
+
+    // Picking a coin up removes its parts too.
+    const Lens::Entity coin = game.world().coins().front();
+    const size_t before = scene.entityCount();
+    movePlayerTo(*engine, game, coin);
+    game.update(0.016f);
+    CHECK(scene.entityCount() == before - 2);
+}
+
+TEST_CASE("an attached entity follows its parent, with its own offset on top")
+{
+    auto engine = makeEngine();
+    Lens::Scene& scene = engine->scene();
+    const Lens::Entity parent = scene.create("Parent");
+    const Lens::Entity child = scene.create("Child");
+    Lens::Transform local;
+    local.position = {1.0f, 0.0f, 0.0f};
+    local.scale = {2.0f, 2.0f, 2.0f};
+    scene.addScript<Attached>(child, parent, local);
+
+    scene.transform(parent).position = {0.0f, 3.0f, 0.0f};
+    scene.transform(parent).rotation = Lens::Quat::angleAxis(Lens::Angle::degrees(90.0f), Lens::Vec3::unitY());
+    runFrames(*engine, 2);
+
+    // A quarter turn about Y takes +x to -z; the child is one unit along the parent's x axis.
+    const Lens::Transform& result = scene.transform(child);
+    CHECK(result.position.x == doctest::Approx(0.0f).epsilon(1e-4).scale(1.0));
+    CHECK(result.position.y == doctest::Approx(3.0f));
+    CHECK(result.position.z == doctest::Approx(-1.0f));
+    CHECK(result.scale.x == doctest::Approx(2.0f));
+
+    // When the parent is gone the child stays where it was, and nothing crashes.
+    scene.destroy(parent);
+    CHECK_NOTHROW(runFrames(*engine, 2));
+}
+
+TEST_CASE("the walls repeat their picture with the length of the wall")
+{
+    auto engine = makeEngine();
+    GameConfig config;
+    config.assetDir = COLLECTOR_ASSET_DIR;
+    const Game game(*engine, config);
+    const Lens::Entity north = engine->scene().find("Wall North");
+    const Lens::Entity west = engine->scene().find("Wall West");
+    REQUIRE(north != Lens::NullEntity);
+    REQUIRE(west != Lens::NullEntity);
+    CHECK(engine->scene().meshRenderer(north).material == engine->assets().findMaterial("collector.wall"));
+    CHECK(engine->scene().meshRenderer(north).mesh != engine->scene().meshRenderer(west).mesh); // different sizes, different uvs
+}
+
 TEST_CASE("without an asset folder the game makes a plain floor")
 {
     auto engine = makeEngine();
@@ -589,7 +651,7 @@ TEST_CASE("a missing floor texture is reported with the file name")
     auto engine = makeEngine();
     GameConfig config;
     config.assetDir = "/definitely/not/here";
-    CHECK_THROWS_WITH_AS(Game(*engine, config), doctest::Contains("floor.jpg"), Lens::Error);
+    CHECK_THROWS_WITH_AS(Game(*engine, config), doctest::Contains("floor_color.jpg"), Lens::Error);
 }
 
 TEST_CASE("the floor is reused when a new round starts")

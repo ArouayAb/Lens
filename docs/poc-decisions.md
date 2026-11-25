@@ -481,3 +481,51 @@ around the hearts and a sphere around each light. Key `9` toggles `developer.deb
 
 **Deferred on purpose.** Render textures, automatic image-layout tracking and an ordered pass list were planned here but nothing needs them yet; they move
 to 11.7, where the HDR target is the first real user. Building them now would be guessing at the requirements.
+
+## Physically based materials (step 11.6)
+
+**What was built.** A material is now described the way glTF describes one, so models import without losing their look.
+
+- **Public API:** `TextureHandle`, `Assets::createTexture/loadTexture/findTexture` (with a `ColorSpace`: sRGB for colours, linear for data such as normals), `MaterialDesc`
+  (base colour, metallic, roughness, metallic-roughness texture, normal texture and scale, emissive, occlusion and strength, `AlphaMode` opaque/mask/blend, cutoff,
+  double-sided) and `Assets::createMaterial(const MaterialDesc&, name)`. The old `createMaterial(width, height, pixels ...)` and `loadMaterial` stay as shortcuts.
+  `Vertex` got a `tangent` (Vec4, with a default so old `{position, normal, uv}` code still compiles), and `makeSphere` joined the header-only shapes.
+  **Library version 0.2.0**, because a public struct grew.
+- **Tangents:** a mesh that comes without them gets them when it is added (from positions and uvs; w is the mirroring sign, with green meaning "up in the picture" as in glTF).
+  Meshes that bring their own (glTF files) keep them.
+- **Materials on the GPU:** set 1 is now the material's numbers (a 64-byte uniform block, `MaterialUniforms`, checked against the shader by reflection) plus five textures.
+  A slot without a texture shows a shared 1x1 stand-in (white colour, white data, flat normal), so the shader has no "is there a texture" branches and the number alone counts.
+  Textures are shared: one picture in two slots, or in many materials, is uploaded once.
+- **Shader:** Cook-Torrance (GGX distribution, Smith-Schlick geometry, Schlick Fresnel, `F0 = mix(0.04, base, metallic)`), normal mapping through the tangent frame,
+  emissive added last, occlusion applied to the ambient light only. **Light units were kept:** a light amount already contains the factor pi, so a white surface under a white
+  light of intensity 1 is still white and every earlier lighting test stayed valid; only the highlight is multiplied by pi to match. Ambient light gets a cheap
+  analytic stand-in for reflections (Karis' environment BRDF approximation) until image-based lighting exists.
+- **Transparency and sides:** four mesh pipelines (opaque or blended, back faces culled or drawn). Blended objects are collected, sorted far to near by distance to the camera
+  and drawn after all opaque ones with depth testing but no depth writing. Back faces of double-sided materials flip normal, tangent and bitangent. Sorting is per object, not
+  per triangle, which is the usual limit of this method (two interlocking transparent meshes can still be wrong).
+- **glTF import** keeps the factors, all five textures (deduplicated per texture and colour space), sampler settings per texture, alpha mode and cutoff, double-sidedness and
+  `KHR_materials_emissive_strength`. Primitives with no material get Lens' default (not metallic), because glTF's default of fully metallic looks black without an environment.
+- **Scene files** can describe the same materials (`metallic`, `roughness`, `baseColor`, `normal`, `emissive`, `alphaMode` ...), see `docs/scripting.md`.
+
+**Examples.** The testbed has a showcase (a roughness sweep of plastic and gold spheres, a bumpy stone with a normal map made in code, a glowing lamp, a pane of glass in front of a
+red ball). Collector's coins are half-metal gold with a glow of their own and the hazards glow a little: a full metal came out dark brown because there is no environment to reflect yet.
+
+**Decisions and honest limits.**
+- A generated "grid of spheres" glTF file as golden image was replaced by smaller, sharper tests: pixel tests with known values (a rough white metal under a head-on sun is exactly a
+  quarter of the light; normal-map tilt towards and away from the light; green channel direction; occlusion only on ambient; mask/blend/cull behaviour; blend order independent of creation order)
+  and an importer test that writes a glTF with every material feature and reads it back. The grid itself is in the testbed.
+- Metals look dark until image-based lighting (later) gives them something to reflect. Lights alone only produce highlights.
+- Only the first uv set is used, and `KHR_texture_transform` and other extensions are ignored.
+
+### Collector gets real assets (follow-up to 11.6)
+
+The game now loads what a shipped game would: **models** (`coin.glb`, `hazard.glb` from Quaternius via poly.pizza, CC0; `player.glb`, a glowing orb inside a glass shell, built by the
+asset script) and **material pictures** (stone-block wall and a normal and roughness map for the floor, from ambientCG, CC0). `scripts/make_collector_assets.py` fetches the sources again and
+rewrites only the *material* part of the downloaded `.glb` files (the originals were plain colours; ours say metal, roughness and glow); the geometry is untouched.
+
+- **Objects with several parts:** a model is placed as one entity per part (the scene has no parent and child yet, that is step 12.1). The game keeps one root entity per object, which its scripts
+  (spin, patrol, controls) and its point light use, and a small `Attached` script makes each part follow the root. Parts lag the root by at most one frame. When hierarchy arrives this script goes away.
+- **Walls** are boxes with uvs counted in world units (`Palette::wallTileSize`), so a long wall shows more stones, not bigger ones. One mesh per wall size, reused.
+- **Without the asset folder** (`--assets ""`, and most tests) nothing changes: cubes, plain colours, a generated grid. The game never needs the files to run.
+- The orb's colour states (hit, won, lost) are lights of other colours on the core; the shell stays glass.
+- Cost: about 10 MB of 1K textures in the repository.

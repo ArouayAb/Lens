@@ -30,7 +30,7 @@ mise run game                       # build and play
 ./build/games/collector/lens_collector --devtools      # overlay, controls in the title bar, settings keys
 ./build/games/collector/lens_collector --seed 7
 ./build/games/collector/lens_collector --selftest         # presses the settings keys by itself and exits
-./build/games/collector/lens_collector --assets ""     # no asset folder: a plain generated floor
+./build/games/collector/lens_collector --assets ""     # no asset folder: a plain floor, plain walls and cubes
 ./build/games/collector/lens_collector --headless --frames 5 --screenshot captures/collector.png
 ```
 
@@ -44,12 +44,13 @@ logic/    plain C++, no engine: knows nothing about Lens except the header-only 
   Random     small deterministic generator
   Hud        turns the rules into the status text
 game/     everything that talks to the engine
-  Palette    the meshes and materials, created once; the floor texture comes from assets/floor.jpg
+  Palette    the meshes and materials, created once; the floor and wall materials (colour, normal, roughness, occlusion pictures) and the models of the coin, hazard and player come from assets/
   Behaviours scripts: PlayerController, Spinner, Patrol, ChaseCamera (one job each, no game rules)
   World      the entities of one round; builds them from a LevelLayout, removes them again
   Game       each frame: watches the world for events, tells the rules, shows the result; R and Escape
   SettingsKeys  the keys 3, 4, 5, F5, F9 that change the engine settings, and where the settings file lives
-assets/   floor.jpg, a CC0 texture from ambientCG (see LICENSE.md); a game that ships puts such files next to its executable
+assets/   models/ (coin, hazard, player as .glb) and textures/ (floor and wall maps), all CC0 (see LICENSE.md), rebuilt by scripts/make_collector_assets.py;
+          a game that ships puts such files next to its executable
 main.cpp  options and the Lens::Engine::run loop
 tests/    the logic with plain numbers; the game on a headless engine with the null backend (no GPU, no window)
 ```

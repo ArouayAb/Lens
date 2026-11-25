@@ -139,7 +139,39 @@ namespace Lens::Internal {
 
             for (const Json& material : root.value("materials", Json::array())) {
                 const std::string name = material.at("name").get<std::string>();
-                assets.addMaterial(loadImage(directory / material.at("image").get<std::string>()), name, reader.textureOptions(material));
+                const TextureOptions options = reader.textureOptions(material);
+
+                // Every key is optional. The pictures: "image" is the base colour (sRGB); the others are data (linear).
+                MaterialDesc desc;
+                const auto picture = [&](const char* key, ColorSpace space) {
+                    if (!material.contains(key)) return TextureHandle{};
+                    return assets.addTexture(loadImage(directory / material[key].get<std::string>()), space, {}, options);
+                };
+                desc.baseColorTexture = picture("image", ColorSpace::Srgb);
+                desc.metallicRoughnessTexture = picture("metallicRoughness", ColorSpace::Linear);
+                desc.normalTexture = picture("normal", ColorSpace::Linear);
+                desc.emissiveTexture = picture("emissiveImage", ColorSpace::Srgb);
+                desc.occlusionTexture = picture("occlusion", ColorSpace::Linear);
+                if (material.contains("baseColor")) {
+                    const Json& color = material["baseColor"];
+                    if (!color.is_array() || (color.size() != 3 && color.size() != 4)) reader.fail("material baseColor must be [red, green, blue] or [red, green, blue, alpha]");
+                    desc.baseColor = {color[0].get<float>(), color[1].get<float>(), color[2].get<float>(), color.size() == 4 ? color[3].get<float>() : 1.0f};
+                }
+                if (material.contains("emissive")) desc.emissive = reader.lightColor(material["emissive"], "material emissive");
+                desc.metallic = material.value("metallic", desc.metallic);
+                desc.roughness = material.value("roughness", desc.roughness);
+                desc.normalScale = material.value("normalScale", desc.normalScale);
+                desc.occlusionStrength = material.value("occlusionStrength", desc.occlusionStrength);
+                desc.alphaCutoff = material.value("alphaCutoff", desc.alphaCutoff);
+                desc.doubleSided = material.value("doubleSided", desc.doubleSided);
+                if (material.contains("alphaMode")) {
+                    const std::string mode = material["alphaMode"].get<std::string>();
+                    if (mode == "opaque") desc.alphaMode = AlphaMode::Opaque;
+                    else if (mode == "mask") desc.alphaMode = AlphaMode::Mask;
+                    else if (mode == "blend") desc.alphaMode = AlphaMode::Blend;
+                    else reader.fail("unknown alphaMode '" + mode + "' (use \"opaque\", \"mask\" or \"blend\")");
+                }
+                assets.addMaterial(desc, name);
             }
 
             for (const Json& placement : root.value("models", Json::array())) {
