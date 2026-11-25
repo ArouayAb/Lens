@@ -1,0 +1,153 @@
+// Tests of ShaderReflection.
+#include <doctest/doctest.h>
+
+#include "engine/EngineImpl.hpp"
+#include "rhi/vulkan/EmbeddedShaders.hpp"
+#include "rhi/vulkan/ShaderReflection.hpp"
+
+using namespace Lens;
+using namespace Lens::Internal;
+
+namespace {
+
+    using namespace Lens::Rhi::Vulkan;
+
+    // What the renderer promises the mesh shaders.
+    ShaderInterface meshInterface()
+    {
+        ShaderInterface expected;
+        expected.vertexInputs = {{0, 3}, {1, 3}, {2, 2}, {3, 4}};         // position, normal, uv, tangent
+        expected.bindings = {
+            {0, 0, Rhi::BindingType::UniformBuffer, Rhi::ShaderStage::Vertex | Rhi::ShaderStage::Fragment, sizeof(FrameUniforms)},
+            {1, 0, Rhi::BindingType::UniformBuffer, Rhi::ShaderStage::Fragment, sizeof(MaterialUniforms)},
+            {1, 1, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment, 0}, // base colour
+            {1, 2, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment, 0}, // metallic-roughness
+            {1, 3, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment, 0}, // normal
+            {1, 4, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment, 0}, // emissive
+            {1, 5, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment, 0}, // occlusion
+        };
+        expected.pushConstantSize = sizeof(MeshPushConstants);
+        return expected;
+    }
+
+    // What the overlay renderer promises the overlay shaders.
+    ShaderInterface overlayInterface()
+    {
+        ShaderInterface expected;
+        expected.vertexInputs = {{0, 2}, {1, 2}, {2, 4}};                 // position, uv, colour
+        expected.bindings = {{0, 0, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment, 0}};
+        expected.pushConstantSize = 2 * sizeof(float);
+        return expected;
+    }
+
+    void checkMesh(const ShaderInterface& expected)
+    {
+        validateShaderInterface("mesh", embeddedSpirv("mesh.vert"), embeddedSpirv("mesh.frag"), expected);
+    }
+
+} // namespace
+
+TEST_CASE("the real shaders fit what the renderer gives them")
+{
+    CHECK_NOTHROW(checkMesh(meshInterface()));
+    CHECK_NOTHROW(validateShaderInterface("overlay", embeddedSpirv("overlay.vert"), embeddedSpirv("overlay.frag"), overlayInterface()));
+}
+
+TEST_CASE("a uniform struct that drifts from the shader's block is caught with both sizes")
+{
+    ShaderInterface expected = meshInterface();
+    expected.bindings[0].blockSize = sizeof(FrameUniforms) - 32; // as if a light was removed from the C++ struct only
+    CHECK_THROWS_WITH_AS(checkMesh(expected), doctest::Contains("704 bytes"), std::runtime_error);
+    CHECK_THROWS_WITH_AS(checkMesh(expected), doctest::Contains("672 bytes"), std::runtime_error);
+    CHECK_THROWS_WITH_AS(checkMesh(expected), doctest::Contains("'mesh'"), std::runtime_error);
+
+    expected.bindings[0].blockSize = 0; // not checked
+    CHECK_NOTHROW(checkMesh(expected));
+}
+
+TEST_CASE("the vertex layout must give every input of the vertex shader")
+{
+    SUBCASE("an input the layout does not have") {
+        ShaderInterface expected = meshInterface();
+        expected.vertexInputs.erase(expected.vertexInputs.begin() + 2); // no uv
+        CHECK_THROWS_WITH_AS(checkMesh(expected), doctest::Contains("location 2"), std::runtime_error);
+        CHECK_THROWS_WITH_AS(checkMesh(expected), doctest::Contains("no attribute"), std::runtime_error);
+    }
+    SUBCASE("an input with the wrong number of components") {
+        ShaderInterface expected = meshInterface();
+        expected.vertexInputs[1].components = 2; // the normal as a vec2
+        CHECK_THROWS_WITH_AS(checkMesh(expected), doctest::Contains("vec3"), std::runtime_error);
+        CHECK_THROWS_WITH_AS(checkMesh(expected), doctest::Contains("gives 2"), std::runtime_error);
+    }
+    SUBCASE("an attribute the shader does not read is harmless") {
+        ShaderInterface expected = meshInterface();
+        expected.vertexInputs.push_back({7, 4});
+        CHECK_NOTHROW(checkMesh(expected));
+    }
+}
+
+TEST_CASE("every resource the shaders use must be bound, as the right kind, and visible to the stage that uses it")
+{
+    SUBCASE("a missing binding") {
+        ShaderInterface expected = meshInterface();
+        expected.bindings.pop_back(); // no occlusion texture
+        CHECK_THROWS_WITH_AS(checkMesh(expected), doctest::Contains("set 1 binding 5"), std::runtime_error);
+        CHECK_THROWS_WITH_AS(checkMesh(expected), doctest::Contains("no resource bound"), std::runtime_error);
+    }
+    SUBCASE("the wrong kind of resource") {
+        ShaderInterface expected = meshInterface();
+        expected.bindings[2].type = Rhi::BindingType::UniformBuffer; // the base colour texture bound as a buffer
+        CHECK_THROWS_WITH_AS(checkMesh(expected), doctest::Contains("declares something else"), std::runtime_error);
+    }
+    SUBCASE("a resource hidden from the stage that uses it") {
+        ShaderInterface expected = meshInterface();
+        expected.bindings[0].stages = Rhi::ShaderStage::Vertex; // the fragment shader reads the lights
+        CHECK_THROWS_WITH_AS(checkMesh(expected), doctest::Contains("fragment shader"), std::runtime_error);
+        CHECK_THROWS_WITH_AS(checkMesh(expected), doctest::Contains("visible"), std::runtime_error);
+    }
+}
+
+TEST_CASE("the push constants must have the size of the struct that is sent")
+{
+    ShaderInterface expected = meshInterface();
+    SUBCASE("the wrong size") {
+        expected.pushConstantSize = 16;
+        CHECK_THROWS_WITH_AS(checkMesh(expected), doctest::Contains("64 bytes"), std::runtime_error);
+        CHECK_THROWS_WITH_AS(checkMesh(expected), doctest::Contains("16 bytes"), std::runtime_error);
+    }
+    SUBCASE("none at all") {
+        expected.pushConstantSize = 0;
+        CHECK_THROWS_WITH_AS(checkMesh(expected), doctest::Contains("without any"), std::runtime_error);
+    }
+}
+
+TEST_CASE("the two stages of a pair must agree about what passes between them")
+{
+    // The mesh vertex shader writes a normal, a uv and a world position; the overlay fragment shader reads a uv and a colour.
+    ShaderInterface expected = meshInterface();
+    CHECK_THROWS_AS(validateShaderInterface("mixed", embeddedSpirv("mesh.vert"), embeddedSpirv("overlay.frag"), expected), std::runtime_error);
+    // Reversed: location 1 is a vec4 (a colour) in the overlay vertex shader and a vec2 (a uv) in the mesh fragment shader.
+    CHECK_THROWS_WITH_AS(validateShaderInterface("mixed", embeddedSpirv("overlay.vert"), embeddedSpirv("mesh.frag"), overlayInterface()),
+                         doctest::Contains("vec4 in the vertex shader but a vec2 in the fragment shader"), std::runtime_error);
+}
+
+TEST_CASE("something that is not a shader is reported, not crashed on")
+{
+    CHECK_THROWS_WITH_AS(validateShaderInterface("broken", {}, embeddedSpirv("mesh.frag"), meshInterface()),
+                         doctest::Contains("could not be read"), std::runtime_error);
+    CHECK_THROWS_AS(validateShaderInterface("broken", std::vector<uint32_t>{1, 2, 3, 4}, embeddedSpirv("mesh.frag"), meshInterface()), std::runtime_error);
+}
+
+TEST_CASE("the debug shaders fit what the debug renderer gives them")
+{
+    using namespace Lens::Rhi::Vulkan;
+    ShaderInterface expected;
+    expected.vertexInputs = {{0, 3}, {1, 4}}; // position, colour
+    expected.bindings = {{0, 0, Rhi::BindingType::UniformBuffer, Rhi::ShaderStage::Vertex | Rhi::ShaderStage::Fragment, sizeof(FrameUniforms)}};
+    expected.pushConstantSize = 0;
+    CHECK_NOTHROW(validateShaderInterface("debug", embeddedSpirv("debug.vert"), embeddedSpirv("debug.frag"), expected));
+
+    expected.bindings[0].blockSize = 64; // a struct that drifted
+    CHECK_THROWS_WITH_AS(validateShaderInterface("debug", embeddedSpirv("debug.vert"), embeddedSpirv("debug.frag"), expected),
+                         doctest::Contains("704 bytes"), std::runtime_error);
+}

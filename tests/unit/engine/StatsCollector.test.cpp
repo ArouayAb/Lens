@@ -1,0 +1,68 @@
+// Tests of StatsCollector.
+#include <doctest/doctest.h>
+
+#include "engine/EngineImpl.hpp"
+#include "engine/StatsCollector.hpp"
+
+using namespace Lens;
+using namespace Lens::Internal;
+
+TEST_CASE("frame time statistics are computed from the recent frames")
+{
+    StatsCollector collector;
+    for (const double milliseconds : {10.0, 20.0, 30.0}) collector.addFrameTime(milliseconds);
+
+    const FrameTimeStats& frameTime = collector.stats().frameTime;
+    CHECK(frameTime.latest == doctest::Approx(30.0));
+    CHECK(frameTime.average == doctest::Approx(20.0));
+    CHECK(frameTime.minimum == doctest::Approx(10.0));
+    CHECK(frameTime.maximum == doctest::Approx(30.0));
+    CHECK(collector.stats().fps == doctest::Approx(50.0)); // 1000 / 20
+}
+
+TEST_CASE("only the last 120 frames count, and the history is oldest first")
+{
+    StatsCollector collector;
+    for (int i = 1; i <= 200; ++i) collector.addFrameTime(static_cast<double>(i)); // 1 .. 200
+
+    REQUIRE(collector.historyCount() == StatsCollector::historySize);
+    CHECK(collector.historyAt(0) == doctest::Approx(81.0));    // 200 - 120 + 1
+    CHECK(collector.historyAt(119) == doctest::Approx(200.0));
+    CHECK(collector.stats().frameTime.minimum == doctest::Approx(81.0));
+    CHECK(collector.stats().frameTime.maximum == doctest::Approx(200.0));
+    CHECK(collector.historyAt(120) == 0.0); // past the end
+}
+
+TEST_CASE("the one percent low is the slowest frames, not the average")
+{
+    StatsCollector collector;
+    for (int i = 0; i < 119; ++i) collector.addFrameTime(10.0);
+    collector.addFrameTime(100.0); // one stutter in 120 frames
+
+    CHECK(collector.stats().frameTime.average == doctest::Approx(10.75));
+    CHECK(collector.stats().frameTime.maximum == doctest::Approx(100.0));
+    // 99th percentile of 120 values is the 119th: with a single outlier that is still 10, the outlier is the 120th.
+    CHECK(collector.stats().frameTime.onePercentLow == doctest::Approx(10.0));
+
+    collector.addFrameTime(100.0); // two stutters now
+    CHECK(collector.stats().frameTime.onePercentLow == doctest::Approx(100.0));
+}
+
+TEST_CASE("the statistics keep the GPU times, cut to fit")
+{
+    StatsCollector collector;
+    std::vector<Rhi::GpuTiming> timings;
+    for (int i = 0; i < 12; ++i) timings.push_back({"Pass number " + std::to_string(i), 0.5 * i});
+    timings[3].name = "A name that is much longer than the room that is kept for it";
+    collector.setGpuPasses(timings);
+
+    const EngineStats& stats = collector.stats();
+    CHECK(stats.gpuPassCount == static_cast<uint32_t>(maxGpuPasses)); // 8 of the 12
+    CHECK(std::string(stats.gpuPasses[0].name) == "Pass number 0");
+    CHECK(stats.gpuPasses[2].milliseconds == doctest::Approx(1.0));
+    CHECK(std::string(stats.gpuPasses[3].name).size() == sizeof(stats.gpuPasses[3].name) - 1); // cut, and still a proper string
+    CHECK(std::string(stats.gpuPasses[3].name) == "A name that is much lon"); // 23 letters and the terminator
+
+    collector.setGpuPasses({});
+    CHECK(collector.stats().gpuPassCount == 0);
+}

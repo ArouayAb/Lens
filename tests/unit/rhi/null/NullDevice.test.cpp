@@ -1,0 +1,277 @@
+// Tests of NullDevice.
+#include <doctest/doctest.h>
+
+#include "NullWorld.hpp"
+#include "rhi/null/NullDevice.hpp"
+
+using namespace Lens;
+using namespace Lens::Internal;
+using namespace LensTest;
+
+TEST_CASE("the frame index cycles through the frames in flight")
+{
+    NullWorld world;
+    CHECK(world.target->framesInFlight() == 2);
+    CHECK(world.target->frameIndex() == 0);
+    world.renderer.drawFrame(world.scene);
+    CHECK(world.target->frameIndex() == 1);
+    world.renderer.drawFrame(world.scene);
+    CHECK(world.target->frameIndex() == 0);
+}
+
+TEST_CASE("the null backend rejects wrong use of the interface")
+{
+    Rhi::Null::NullDevice nullDevice;
+    Rhi::Device& device = nullDevice; // through the interface, as the engine uses it (default arguments live there)
+    auto target = device.createOffscreenTarget({16, 16});
+    Rhi::CommandList* commands = target->beginFrame();
+    REQUIRE(commands != nullptr);
+
+    SUBCASE("drawing outside a rendering pass") {
+        CHECK_THROWS_AS(commands->drawIndexed(3), std::logic_error);
+    }
+    SUBCASE("binding a group before a pipeline") {
+        auto layout = device.createBindGroupLayout({{{0, Rhi::BindingType::UniformBuffer, Rhi::ShaderStage::Vertex}}});
+        auto buffer = device.createBuffer({64, Rhi::BufferUsage::Uniform, Rhi::MemoryKind::CpuWritable});
+        const Rhi::BindGroupEntry entry{0, buffer.get(), nullptr};
+        auto group = device.createBindGroup(*layout, {&entry, 1});
+        commands->beginRendering({});
+        CHECK_THROWS_AS(commands->setBindGroup(0, *group), std::logic_error);
+        commands->endRendering();
+    }
+    SUBCASE("a bind group entry that does not match the layout") {
+        auto layout = device.createBindGroupLayout({{{0, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment}}});
+        auto buffer = device.createBuffer({64, Rhi::BufferUsage::Uniform, Rhi::MemoryKind::CpuWritable});
+        const Rhi::BindGroupEntry entry{0, buffer.get(), nullptr};
+        CHECK_THROWS_AS(static_cast<void>(device.createBindGroup(*layout, {&entry, 1})), std::invalid_argument);
+    }
+    SUBCASE("writing to a GPU-only buffer") {
+        auto buffer = device.createBuffer({16, Rhi::BufferUsage::Vertex, Rhi::MemoryKind::GpuOnly});
+        const char byte = 0;
+        CHECK_THROWS_AS(buffer->write(&byte, 1), std::logic_error);
+    }
+    target->endFrame();
+}
+
+TEST_CASE("offscreen readback returns the clear colour the renderer used")
+{
+    NullWorld world;
+    world.renderer.drawFrame(world.scene);
+
+    const ImageData image = world.target->readback();
+    CHECK(image.width == 640);
+    CHECK(image.height == 360);
+    CHECK(image.pixels.size() == 640u * 360u * 4u);
+    CHECK(image.pixels[0] == 5);
+    CHECK(image.pixels[2] == 13);
+    CHECK(image.pixels[3] == 255);
+}
+
+TEST_CASE("the null backend resolves and checks the mip levels of a texture")
+{
+    Rhi::Null::NullDevice nullDevice;
+    Rhi::Device& device = nullDevice;
+    const std::vector<uint8_t> pixels(64 * 32 * 4, 255);
+
+    SUBCASE("0 means the full chain") {
+        const auto texture = device.createTexture({64, 32, Rhi::Format::Rgba8Srgb, 0, {}}, pixels.data());
+        CHECK(texture->mipLevels() == 7); // 64, 32, 16, 8, 4, 2, 1
+        CHECK(nullDevice.stats().textureMipLevels == 7);
+    }
+    SUBCASE("1 means no mipmaps") {
+        const auto texture = device.createTexture({64, 32, Rhi::Format::Rgba8Srgb, 1, {}}, pixels.data());
+        CHECK(texture->mipLevels() == 1);
+    }
+    SUBCASE("more than a full chain is an error") {
+        CHECK_THROWS_AS(static_cast<void>(device.createTexture({64, 32, Rhi::Format::Rgba8Srgb, 8, {}}, pixels.data())), std::invalid_argument);
+    }
+    SUBCASE("a texture needs a size") {
+        CHECK_THROWS_AS(static_cast<void>(device.createTexture({0, 32, Rhi::Format::Rgba8Srgb, 0, {}}, pixels.data())), std::invalid_argument);
+    }
+    SUBCASE("anisotropy below 1 is an error") {
+        Rhi::TextureDesc desc{64, 32, Rhi::Format::Rgba8Srgb, 0, {}};
+        desc.sampler.anisotropy = 0.5f;
+        CHECK_THROWS_AS(static_cast<void>(device.createTexture(desc, pixels.data())), std::invalid_argument);
+    }
+}
+
+TEST_CASE("the null backend counts anisotropy ceiling changes and checks the value")
+{
+    Rhi::Null::NullDevice nullDevice;
+    Rhi::Device& device = nullDevice;
+    CHECK(device.maxAnisotropy() == doctest::Approx(16.0f));
+
+    device.setAnisotropyCeiling(4.0f);
+    CHECK(nullDevice.stats().anisotropyCeiling == doctest::Approx(4.0f));
+    CHECK(nullDevice.stats().anisotropyChanges == 1);
+    CHECK_THROWS_AS(device.setAnisotropyCeiling(0.5f), std::invalid_argument);
+}
+
+TEST_CASE("a window target remembers its pacing mode")
+{
+    Rhi::Null::NullDevice device;
+    const Rhi::NativeWindow window{nullptr, []() { return Rhi::Extent{640, 360}; }};
+    auto target = device.createWindowTarget(window);
+    CHECK(target->vsync() == Rhi::VsyncMode::On);
+    CHECK((target->supportedVsyncModes() & Rhi::vsyncBit(Rhi::VsyncMode::Off)) != 0);
+    target->setVsync(Rhi::VsyncMode::LowLatency);
+    CHECK(target->vsync() == Rhi::VsyncMode::LowLatency);
+}
+
+TEST_CASE("memory usage follows the buffers and textures that exist")
+{
+    Rhi::Null::NullDevice nullDevice;
+    Rhi::Device& device = nullDevice;
+    CHECK(device.memoryUsage().used == 0);
+
+    {
+        const auto buffer = device.createBuffer({1000, Rhi::BufferUsage::Uniform, Rhi::MemoryKind::CpuWritable});
+        CHECK(device.memoryUsage().used == 1000);
+
+        const std::vector<uint8_t> pixels(8 * 8 * 4, 0);
+        const auto texture = device.createTexture({8, 8, Rhi::Format::Rgba8Srgb, 0, {}}, pixels.data()); // 8, 4, 2, 1
+        CHECK(device.memoryUsage().used == 1000 + (64 + 16 + 4 + 1) * 4);
+    }
+    CHECK(device.memoryUsage().used == 0); // freed again
+}
+
+TEST_CASE("the null backend checks vertex layouts")
+{
+    Rhi::Null::NullDevice nullDevice;
+    Rhi::Device& device = nullDevice;
+    Rhi::PipelineDesc desc;
+    desc.shader = "overlay";
+
+    SUBCASE("a good layout") {
+        desc.vertexLayout = {20, {{0, Rhi::VertexFormat::Float2, 0}, {1, Rhi::VertexFormat::Float2, 8}, {2, Rhi::VertexFormat::UByte4Norm, 16}}};
+        CHECK_NOTHROW(static_cast<void>(device.createPipeline(desc)));
+    }
+    SUBCASE("an attribute that reaches past the vertex") {
+        desc.vertexLayout = {16, {{0, Rhi::VertexFormat::Float4, 4}}};
+        CHECK_THROWS_AS(static_cast<void>(device.createPipeline(desc)), std::invalid_argument);
+    }
+    SUBCASE("two attributes for the same input") {
+        desc.vertexLayout = {16, {{0, Rhi::VertexFormat::Float2, 0}, {0, Rhi::VertexFormat::Float2, 8}}};
+        CHECK_THROWS_AS(static_cast<void>(device.createPipeline(desc)), std::invalid_argument);
+    }
+    SUBCASE("a layout without a stride") {
+        desc.vertexLayout = {0, {{0, Rhi::VertexFormat::Float2, 0}}};
+        CHECK_THROWS_AS(static_cast<void>(device.createPipeline(desc)), std::invalid_argument);
+    }
+    SUBCASE("an empty layout is the mesh layout") {
+        CHECK_NOTHROW(static_cast<void>(device.createPipeline(desc)));
+    }
+}
+
+TEST_CASE("targets are made with a sample count, and only real ones are accepted")
+{
+    Rhi::Null::NullDevice device;
+    CHECK(device.sampleCounts() == (1u | 2u | 4u | 8u));
+    CHECK(device.createOffscreenTarget({16, 16})->samples() == 1);
+    CHECK(device.createOffscreenTarget({16, 16}, 4)->samples() == 4);
+    CHECK_THROWS_AS(static_cast<void>(device.createOffscreenTarget({16, 16}, 3)), std::invalid_argument);
+    CHECK_THROWS_AS(static_cast<void>(device.createOffscreenTarget({16, 16}, 16)), std::invalid_argument);
+    CHECK_THROWS_AS(static_cast<void>(device.createOffscreenTarget({16, 16}, 0)), std::invalid_argument);
+
+    const Rhi::NativeWindow window{nullptr, []() { return Rhi::Extent{640, 360}; }};
+    auto target = device.createWindowTarget(window);
+    CHECK(target->samples() == 1);
+    target->setSamples(8);
+    CHECK(target->samples() == 8);
+    CHECK_THROWS_AS(target->setSamples(5), std::invalid_argument);
+    CHECK(target->samples() == 8); // a refused change leaves it as it was
+}
+
+TEST_CASE("a pipeline must have the sample count of the target it draws into")
+{
+    Rhi::Null::NullDevice nullDevice;
+    Rhi::Device& device = nullDevice;
+    auto target = device.createOffscreenTarget({16, 16}, 4);
+
+    Rhi::PipelineDesc matching;
+    matching.shader = "mesh";
+    matching.samples = 4;
+    const auto fourSamples = device.createPipeline(matching);
+    Rhi::PipelineDesc other = matching;
+    other.samples = 1;
+    const auto oneSample = device.createPipeline(other);
+    CHECK_THROWS_AS(static_cast<void>(device.createPipeline([&] { Rhi::PipelineDesc bad = matching; bad.samples = 3; return bad; }())),
+                    std::invalid_argument);
+
+    Rhi::CommandList* commands = target->beginFrame();
+    REQUIRE(commands != nullptr);
+    commands->beginRendering({});
+    CHECK_NOTHROW(commands->setPipeline(*fourSamples));
+    CHECK_THROWS_WITH_AS(commands->setPipeline(*oneSample), doctest::Contains("the target has 4"), std::logic_error);
+    commands->endRendering();
+    target->endFrame();
+    CHECK(nullDevice.stats().lastTargetSamples == 4);
+}
+
+TEST_CASE("regions must begin with a name and be balanced, and the null backend checks it")
+{
+    Rhi::Null::NullDevice nullDevice;
+    Rhi::Device& device = nullDevice;
+    auto target = device.createOffscreenTarget({16, 16});
+
+    SUBCASE("an unbalanced frame") {
+        Rhi::CommandList* commands = target->beginFrame();
+        REQUIRE(commands != nullptr);
+        commands->beginRegion("Frame");
+        CHECK_THROWS_WITH_AS(target->endFrame(), doctest::Contains("not ended"), std::logic_error);
+    }
+    SUBCASE("an end without a begin") {
+        Rhi::CommandList* commands = target->beginFrame();
+        REQUIRE(commands != nullptr);
+        CHECK_THROWS_AS(commands->endRegion(), std::logic_error);
+        target->endFrame();
+    }
+    SUBCASE("a region without a name") {
+        Rhi::CommandList* commands = target->beginFrame();
+        REQUIRE(commands != nullptr);
+        CHECK_THROWS_AS(commands->beginRegion(""), std::invalid_argument);
+        CHECK_THROWS_AS(commands->beginRegion(nullptr), std::invalid_argument);
+        target->endFrame();
+    }
+    SUBCASE("nested regions are reported in the order they began") {
+        Rhi::CommandList* commands = target->beginFrame();
+        REQUIRE(commands != nullptr);
+        commands->beginRegion("Outer");
+        commands->beginRegion("Inner");
+        commands->endRegion();
+        commands->beginRegion("Second");
+        commands->endRegion();
+        commands->endRegion();
+        target->endFrame();
+        REQUIRE(target->gpuTimings().size() == 3);
+        CHECK(target->gpuTimings()[0].name == "Outer");
+        CHECK(target->gpuTimings()[1].name == "Inner");
+        CHECK(target->gpuTimings()[2].name == "Second");
+        CHECK(nullDevice.stats().regions == 3);
+    }
+}
+
+TEST_CASE("lines and unindexed draws are checked by the null backend")
+{
+    Rhi::Null::NullDevice nullDevice;
+    Rhi::Device& device = nullDevice;
+    auto target = device.createOffscreenTarget({16, 16});
+    Rhi::PipelineDesc desc;
+    desc.shader = "debug";
+    desc.topology = Rhi::Topology::Lines;
+    desc.depthWrite = false;
+    const auto pipeline = device.createPipeline(desc);
+    const auto vertices = device.createBuffer({1024, Rhi::BufferUsage::Vertex, Rhi::MemoryKind::CpuWritable});
+
+    Rhi::CommandList* commands = target->beginFrame();
+    REQUIRE(commands != nullptr);
+    CHECK_THROWS_AS(commands->draw(2), std::logic_error);        // outside beginRendering
+    commands->beginRendering({});
+    CHECK_THROWS_AS(commands->draw(2), std::logic_error);        // no pipeline yet
+    commands->setPipeline(*pipeline);
+    CHECK_THROWS_WITH_AS(commands->draw(2), doctest::Contains("vertex buffer"), std::logic_error);
+    commands->setVertexBuffer(*vertices);
+    CHECK_NOTHROW(commands->draw(2));
+    commands->endRendering();
+    target->endFrame();
+}

@@ -1,7 +1,6 @@
 // Tests written exactly as a user of Lens would write them: only the public headers (include/lens/) and the shared
 // library. Nothing from src/ is visible here. Most run headless on the null backend, so no GPU is needed;
 // the picture tests use Vulkan and skip themselves when there is no GPU.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest/doctest.h>
 
 #include <cmath>

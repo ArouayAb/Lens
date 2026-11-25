@@ -6,7 +6,7 @@ FetchContent_Declare(doctest
     SYSTEM)
 FetchContent_MakeAvailable(doctest)
 
-# GLM is only a reference for checking our own math (see math_tests.cpp). Nothing else uses it.
+# GLM is only a reference for checking our own math (see unit/core/GlmReference.test.cpp). Nothing else uses it.
 set(GLM_BUILD_INSTALL OFF CACHE BOOL "" FORCE)
 FetchContent_Declare(glm
     GIT_REPOSITORY https://github.com/g-truc/glm.git
@@ -15,28 +15,37 @@ FetchContent_Declare(glm
     SYSTEM)
 FetchContent_MakeAvailable(glm)
 
-# The tests a user of Lens could write: public headers and the shared library only. Most run headless on the null
-# backend (no GPU); the picture tests use Vulkan and skip themselves when there is no GPU.
-add_executable(lens_api_tests api_tests.cpp)
-target_link_libraries(lens_api_tests PRIVATE Lens::lens doctest::doctest)
-target_compile_definitions(lens_api_tests PRIVATE LENS_RESOURCE_DIR="${LENS_RESOURCE_DIR}")
-lens_enable_warnings(lens_api_tests)
-add_test(NAME lens_api_tests COMMAND lens_api_tests)
+# --- How the tests are organised --------------------------------------------------------------------------------------------
+# One executable per layer, made from every `*.test.cpp` below its folder (a new test file needs no edit here):
+#   unit/         one file per class, in the same folders as internal/ (and include/lens/core for the math types)
+#   integration/  several real classes working together (still without a window, mostly on the null backend)
+#   api/          what a user of Lens can do: public headers and the shared library only
+#   e2e/          the built programs, run as a user would (see e2e/CMakeLists.txt)
+# Every doctest test case becomes a CTest test of its own, named "<layer>: <case>", and carries the label of its layer
+# (`ctest -L unit`). A case that does not run exactly once and pass is a failure, so a name that cannot be found is never a silent pass.
+# Cases that need a GPU skip themselves when there is none.
+include(${doctest_SOURCE_DIR}/scripts/cmake/doctest.cmake)
 
-# White-box tests of the private parts: they link the static copy of the internals.
-add_executable(lens_internal_tests internal_tests.cpp)
-target_link_libraries(lens_internal_tests PRIVATE lens_internal doctest::doctest)
-target_compile_definitions(lens_internal_tests PRIVATE LENS_RESOURCE_DIR="${LENS_RESOURCE_DIR}")
-lens_enable_warnings(lens_internal_tests)
-add_test(NAME lens_internal_tests COMMAND lens_internal_tests)
+function(lens_add_test_suite target layer folder)
+    cmake_parse_arguments(ARG "" "" "LIBS" ${ARGN})
+    file(GLOB_RECURSE sources CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/${folder}/*.test.cpp")
+    add_executable(${target} ${sources} ${CMAKE_CURRENT_SOURCE_DIR}/support/TestMain.cpp)
+    target_link_libraries(${target} PRIVATE doctest::doctest ${ARG_LIBS})
+    target_include_directories(${target} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/support)
+    target_compile_definitions(${target} PRIVATE LENS_RESOURCE_DIR="${LENS_RESOURCE_DIR}")
+    lens_enable_warnings(${target})
+    doctest_discover_tests(${target}
+        TEST_PREFIX "${layer}: "
+        PROPERTIES LABELS ${layer} PASS_REGULAR_EXPRESSION "test cases: +1 \\| +1 passed \\| +0 failed")
+endfunction()
 
-# Our own math types, checked against GLM. Needs only the headers of the public math types.
+# The public headers of Lens, for tests (and Collector's logic) that need nothing else. GLM is only a reference for checking our own math.
 add_library(lens_headers INTERFACE)
 target_include_directories(lens_headers INTERFACE ${CMAKE_SOURCE_DIR}/include)
-add_executable(lens_math_tests math_tests.cpp)
-target_link_libraries(lens_math_tests PRIVATE lens_headers glm::glm doctest::doctest)
-lens_enable_warnings(lens_math_tests)
-add_test(NAME lens_math_tests COMMAND lens_math_tests)
+
+lens_add_test_suite(lens_unit_tests unit unit LIBS lens_internal glm::glm)
+lens_add_test_suite(lens_integration_tests integration integration LIBS lens_internal)
+lens_add_test_suite(lens_api_tests api api LIBS Lens::lens)
 
 # Every public header must compile on its own (one that only works after another header was included is a bug).
 # The core headers must also need nothing but the standard library. Each header is compiled in a file of its own

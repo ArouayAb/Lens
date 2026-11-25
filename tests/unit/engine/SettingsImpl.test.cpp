@@ -1,0 +1,267 @@
+// Tests of SettingsImpl.
+#include <doctest/doctest.h>
+
+#include <fstream>
+#include "engine/SettingsImpl.hpp"
+
+using namespace Lens;
+using namespace Lens::Internal;
+
+namespace {
+
+    Capabilities windowCapabilities()
+    {
+        Capabilities capabilities;
+        capabilities.vsyncModes = 0b110; // On and LowLatency, but no way to turn vsync off
+        capabilities.windowModes = 0b111;
+        capabilities.maxAnisotropy = 8.0f;
+        return capabilities;
+    }
+
+    std::filesystem::path settingsPath(const std::string& name)
+    {
+        return std::filesystem::temp_directory_path() / name;
+    }
+
+} // namespace
+
+TEST_CASE("settings that fit the machine are left alone")
+{
+    EngineSettings wanted;
+    wanted.graphics.anisotropy = 8.0f; // the machine's limit
+    bool adjusted = true;
+    const EngineSettings result = clampSettings(wanted, windowCapabilities(), &adjusted);
+    CHECK_FALSE(adjusted);
+    CHECK(result.graphics.vsync == VsyncMode::On);
+    CHECK(result.graphics.anisotropy == doctest::Approx(8.0f));
+}
+
+TEST_CASE("the default anisotropy is limited to what the GPU can do")
+{
+    bool adjusted = false;
+    const EngineSettings result = clampSettings(EngineSettings{}, windowCapabilities(), &adjusted); // asks for 16, the machine has 8
+    CHECK(adjusted);
+    CHECK(result.graphics.anisotropy == doctest::Approx(8.0f));
+}
+
+TEST_CASE("settings are limited to what the machine supports")
+{
+    EngineSettings wanted;
+    wanted.graphics.vsync = VsyncMode::Off;               // not offered
+    wanted.graphics.windowSize = {10, 100000};            // too small, too large
+    wanted.graphics.anisotropy = 100.0f;                  // above the GPU's limit
+    Capabilities capabilities = windowCapabilities();
+    capabilities.windowModes = 0b001;                     // only windowed
+    wanted.graphics.windowMode = WindowMode::Fullscreen;  // not offered
+
+    bool adjusted = false;
+    const EngineSettings result = clampSettings(wanted, capabilities, &adjusted);
+    CHECK(adjusted);
+    CHECK(result.graphics.vsync == VsyncMode::On);
+    CHECK(result.graphics.windowMode == WindowMode::Windowed);
+    CHECK(result.graphics.windowSize.width == minimumWindowSide);
+    CHECK(result.graphics.windowSize.height == maximumWindowSide);
+    CHECK(result.graphics.anisotropy == doctest::Approx(8.0f));
+}
+
+TEST_CASE("fullscreen becomes borderless where it is not offered, and windowed where nothing is")
+{
+    Capabilities noFullscreen = windowCapabilities();
+    noFullscreen.windowModes = 0b011; // windowed and borderless: like macOS
+    EngineSettings wanted;
+    wanted.graphics.windowMode = WindowMode::Fullscreen;
+
+    bool adjusted = false;
+    EngineSettings result = clampSettings(wanted, noFullscreen, &adjusted);
+    CHECK(adjusted);
+    CHECK(result.graphics.windowMode == WindowMode::Borderless);   // the closest thing: the whole screen
+
+    Capabilities noWindow = windowCapabilities();
+    noWindow.windowModes = 0;                                       // no window at all
+    CHECK(clampSettings(wanted, noWindow, nullptr).graphics.windowMode == WindowMode::Windowed);
+
+    wanted.graphics.windowMode = WindowMode::Borderless;
+    noFullscreen.windowModes = 0b001;                               // only windowed
+    CHECK(clampSettings(wanted, noFullscreen, nullptr).graphics.windowMode == WindowMode::Windowed);
+}
+
+TEST_CASE("the overlay scale is limited and survives a file")
+{
+    EngineSettings wanted;
+    wanted.developer.overlayScale = 100.0f;
+    CHECK(clampSettings(wanted, windowCapabilities(), nullptr).developer.overlayScale == doctest::Approx(maximumOverlayScale));
+    wanted.developer.overlayScale = 0.0f;
+    CHECK(clampSettings(wanted, windowCapabilities(), nullptr).developer.overlayScale == doctest::Approx(minimumOverlayScale));
+    wanted.developer.overlayScale = std::nanf("");
+    CHECK(clampSettings(wanted, windowCapabilities(), nullptr).developer.overlayScale == doctest::Approx(1.0f));
+    wanted.developer.overlayScale = 1.5f;
+    bool adjusted = true;
+    CHECK(clampSettings(wanted, windowCapabilities(), &adjusted).developer.overlayScale == doctest::Approx(1.5f));
+    CHECK(adjusted); // only because the default anisotropy of 16 is above this machine's 8
+
+    const auto path = settingsPath("lens_settings_overlayscale.json");
+    saveSettingsFile(path, wanted);
+    EngineSettings loaded;
+    loadSettingsFile(path, loaded);
+    std::filesystem::remove(path);
+    CHECK(loaded.developer.overlayScale == doctest::Approx(1.5f));
+}
+
+TEST_CASE("nonsense anisotropy becomes off")
+{
+    EngineSettings wanted;
+    wanted.graphics.anisotropy = std::nanf("");
+    CHECK(clampSettings(wanted, windowCapabilities(), nullptr).graphics.anisotropy == doctest::Approx(1.0f));
+    wanted.graphics.anisotropy = -3.0f;
+    CHECK(clampSettings(wanted, windowCapabilities(), nullptr).graphics.anisotropy == doctest::Approx(1.0f));
+}
+
+TEST_CASE("nextVsyncMode cycles through the supported modes")
+{
+    Capabilities capabilities;
+    capabilities.vsyncModes = 0b111; // all three
+    CHECK(nextVsyncMode(capabilities, VsyncMode::Off) == VsyncMode::On);
+    CHECK(nextVsyncMode(capabilities, VsyncMode::On) == VsyncMode::LowLatency);
+    CHECK(nextVsyncMode(capabilities, VsyncMode::LowLatency) == VsyncMode::Off);
+
+    capabilities.vsyncModes = 0b011; // Off and On only (macOS offers no mailbox mode)
+    CHECK(nextVsyncMode(capabilities, VsyncMode::On) == VsyncMode::Off); // LowLatency is skipped
+    CHECK(nextVsyncMode(capabilities, VsyncMode::Off) == VsyncMode::On);
+
+    capabilities.vsyncModes = 0b010; // only On
+    CHECK(nextVsyncMode(capabilities, VsyncMode::On) == VsyncMode::On);
+}
+
+TEST_CASE("settings survive a trip through a file")
+{
+    EngineSettings original;
+    original.graphics.vsync = VsyncMode::LowLatency;
+    original.graphics.windowMode = WindowMode::Borderless;
+    original.graphics.windowSize = {1920, 1080};
+    original.graphics.anisotropy = 4.0f;
+    original.developer.collectStats = false;
+    original.developer.enabled = true;
+    original.developer.overlay = false;
+    original.developer.overlayKey = Key::F9;
+
+    const auto path = settingsPath("lens_settings_roundtrip.json");
+    saveSettingsFile(path, original);
+    EngineSettings loaded;
+    loadSettingsFile(path, loaded);
+    std::filesystem::remove(path);
+
+    CHECK(loaded.graphics.vsync == VsyncMode::LowLatency);
+    CHECK(loaded.graphics.windowMode == WindowMode::Borderless);
+    CHECK(loaded.graphics.windowSize == SizeI{1920, 1080});
+    CHECK(loaded.graphics.anisotropy == doctest::Approx(4.0f));
+    CHECK_FALSE(loaded.developer.collectStats);
+    CHECK(loaded.developer.enabled);
+    CHECK_FALSE(loaded.developer.overlay);
+    CHECK(loaded.developer.overlayKey == Key::F9);
+}
+
+TEST_CASE("a settings file may hold only some of the settings, and unknown things are ignored")
+{
+    const auto path = settingsPath("lens_settings_partial.json");
+    std::ofstream(path) << R"({
+        // comments are allowed
+        "version": 99,
+        "somethingNew": [1, 2, 3],
+        "graphics": { "vsync": "off", "futureOption": true, "anisotropy": "lots", "windowMode": "sideways" },
+        "developer": { "overlayKey": "none" }
+    })";
+
+    EngineSettings settings;
+    settings.graphics.anisotropy = 4.0f;
+    settings.graphics.windowMode = WindowMode::Fullscreen;
+    loadSettingsFile(path, settings);
+    std::filesystem::remove(path);
+
+    CHECK(settings.graphics.vsync == VsyncMode::Off);                   // read
+    CHECK(settings.graphics.anisotropy == doctest::Approx(4.0f));        // "lots" is not a number: kept
+    CHECK(settings.graphics.windowMode == WindowMode::Fullscreen);       // "sideways" is not a mode: kept
+    CHECK(settings.graphics.windowSize == SizeI{1280, 720});             // not in the file: kept
+    CHECK(settings.developer.overlayKey == Key::Count);                  // "none" means no key
+}
+
+TEST_CASE("settings file errors name the file")
+{
+    EngineSettings settings;
+    CHECK_THROWS_WITH_AS(loadSettingsFile("/no/such/settings.json", settings), doctest::Contains("settings.json"), std::runtime_error);
+
+    const auto broken = settingsPath("lens_settings_broken.json");
+    std::ofstream(broken) << "{ \"graphics\": ";
+    CHECK_THROWS_WITH_AS(loadSettingsFile(broken, settings), doctest::Contains("lens_settings_broken.json"), std::runtime_error);
+    std::filesystem::remove(broken);
+
+    const auto array = settingsPath("lens_settings_array.json");
+    std::ofstream(array) << "[1, 2]";
+    CHECK_THROWS_WITH_AS(loadSettingsFile(array, settings), doctest::Contains("JSON object"), std::runtime_error);
+    std::filesystem::remove(array);
+
+    CHECK_THROWS_WITH_AS(saveSettingsFile("/no/such/folder/settings.json", settings), doctest::Contains("cannot be written"), std::runtime_error);
+}
+
+TEST_CASE("anti-aliasing is limited to a count the machine supports")
+{
+    Capabilities capabilities = windowCapabilities();
+    capabilities.msaaSamples = 1 | 2 | 4;           // no 8
+
+    EngineSettings wanted;
+    wanted.graphics.anisotropy = 8.0f;              // keep the other limits out of this test
+    const auto clamped = [&](int msaa, bool* adjusted) {
+        wanted.graphics.msaa = msaa;
+        return clampSettings(wanted, capabilities, adjusted).graphics.msaa;
+    };
+    bool adjusted = true;
+    CHECK(clamped(4, &adjusted) == 4);
+    CHECK_FALSE(adjusted);
+    CHECK(clamped(8, &adjusted) == 4);              // the highest there is
+    CHECK(adjusted);
+    CHECK(clamped(3, &adjusted) == 2);              // not a power of two: the count below
+    CHECK(clamped(100, &adjusted) == 4);
+    CHECK(clamped(0, &adjusted) == 1);
+    CHECK(clamped(-5, &adjusted) == 1);
+    capabilities.msaaSamples = 1;                   // a machine that cannot anti-alias
+    CHECK(clamped(4, &adjusted) == 1);
+}
+
+TEST_CASE("nextMsaaSamples cycles through the supported counts")
+{
+    Capabilities capabilities;
+    capabilities.msaaSamples = 1 | 2 | 4 | 8;
+    CHECK(nextMsaaSamples(capabilities, 1) == 2);
+    CHECK(nextMsaaSamples(capabilities, 2) == 4);
+    CHECK(nextMsaaSamples(capabilities, 4) == 8);
+    CHECK(nextMsaaSamples(capabilities, 8) == 1);
+
+    capabilities.msaaSamples = 1 | 4;               // 2 and 8 are not offered
+    CHECK(nextMsaaSamples(capabilities, 1) == 4);
+    CHECK(nextMsaaSamples(capabilities, 4) == 1);
+
+    capabilities.msaaSamples = 1;
+    CHECK(nextMsaaSamples(capabilities, 1) == 1);
+
+    CHECK(capabilities.supportsMsaa(1));
+    CHECK_FALSE(capabilities.supportsMsaa(4));
+    CHECK_FALSE(capabilities.supportsMsaa(3));      // not a count at all
+    CHECK_FALSE(capabilities.supportsMsaa(0));
+}
+
+TEST_CASE("the anti-aliasing setting survives a file, and a wrong type keeps the old value")
+{
+    EngineSettings original;
+    original.graphics.msaa = 4;
+    const auto path = settingsPath("lens_settings_msaa.json");
+    saveSettingsFile(path, original);
+    EngineSettings loaded;
+    loadSettingsFile(path, loaded);
+    CHECK(loaded.graphics.msaa == 4);
+
+    std::ofstream(path) << R"({ "graphics": { "msaa": "lots" } })";
+    EngineSettings keeps;
+    keeps.graphics.msaa = 2;
+    loadSettingsFile(path, keeps);
+    std::filesystem::remove(path);
+    CHECK(keeps.graphics.msaa == 2);
+}
