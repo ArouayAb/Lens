@@ -1,0 +1,63 @@
+#pragma once
+
+#include <lens/lens.hpp>
+#include <vector>
+#include "Behaviours.hpp"
+#include "Level.hpp"
+#include "Palette.hpp"
+
+namespace Collector {
+
+    // The entities of one round: the arena, the player, the coins, the hazards, the camera and the light.
+    // It builds them from a LevelLayout, remembers which entity is which, and removes them all again for a new round.
+    // It does not decide anything about the rules.
+    class World {
+    public:
+        // Sizes shared with the rules of collision.
+        static constexpr float playerRadius = 0.4f;
+        static constexpr float coinRadius = 0.35f;
+        static constexpr float hazardRadius = 0.5f;
+
+        World(Lens::Engine& engine, const Palette& palette);
+        ~World();
+        World(const World&) = delete;
+        World& operator=(const World&) = delete;
+
+        // Replaces everything with a new round built from `layout`.
+        void build(const LevelLayout& layout);
+
+        // Removes every entity this world created.
+        void clear();
+
+        [[nodiscard]] Lens::Entity player() const { return player_; }
+        [[nodiscard]] const std::vector<Lens::Entity>& coins() const { return coins_; }
+        [[nodiscard]] const std::vector<Lens::Entity>& hazards() const { return hazards_; }
+
+        // Where something is on the ground.
+        [[nodiscard]] Lens::Vec2 groundPositionOf(Lens::Entity entity) const;
+
+        // Removes one coin (it was picked up).
+        void removeCoin(size_t index);
+
+        // Lets the keys move the player, or not.
+        void setPlayerControlled(bool controlled);
+
+        // Changes the player's colour. Does nothing if it is already that colour.
+        void setPlayerMaterial(Lens::MaterialHandle material);
+
+    private:
+        Lens::Entity spawn(const char* name, const Lens::Vec3& position, const Lens::Vec3& scale, Lens::MaterialHandle material);
+        void buildArena(float halfExtent);
+
+        Lens::Engine& engine_;
+        Palette palette_;
+
+        std::vector<Lens::Entity> spawned_; // everything, so clear() can remove it
+        Lens::Entity player_{Lens::NullEntity};
+        std::vector<Lens::Entity> coins_;
+        std::vector<Lens::Entity> hazards_;
+        PlayerController* playerController_{nullptr}; // owned by the engine; valid while the player entity exists
+        Lens::MaterialHandle playerMaterial_;
+    };
+
+} // Collector

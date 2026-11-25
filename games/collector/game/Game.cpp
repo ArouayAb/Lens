@@ -1,0 +1,114 @@
+#include "Game.hpp"
+
+#include <algorithm>
+#include "Collision.hpp"
+#include "Hud.hpp"
+
+namespace Collector {
+
+    namespace {
+
+        // Frames can take very long (a window being dragged); do not let the rules jump with them.
+        constexpr float longestFrame = 0.1f;
+
+        // How fast the player flashes while protected, in flashes per second.
+        constexpr float flashRate = 8.0f;
+
+    } // namespace
+
+    Game::Game(Lens::Engine& engine, const GameConfig& config) :
+        engine_(engine),
+        config_(config),
+        seed_(config.seed),
+        palette_(Palette::create(engine.assets())),
+        rules_(config.rules),
+        world_(engine, palette_)
+    {
+        world_.build(generateLevel(config_.level, seed_));
+        showState();
+    }
+
+    void Game::restart()
+    {
+        ++seed_;
+        rules_.restart();
+        world_.build(generateLevel(config_.level, seed_));
+        showState();
+    }
+
+    void Game::update(float deltaTime)
+    {
+        handleKeys();
+        if (!rules_.isPlaying()) {
+            showState();
+            return;
+        }
+
+        rules_.tick(std::min(deltaTime, longestFrame));
+        collectCoins();
+        checkHazards();
+        showState();
+    }
+
+    void Game::handleKeys()
+    {
+        const Lens::Input& input = engine_.input();
+        if (input.wasPressed(Lens::Key::Escape)) {
+            engine_.requestQuit();
+        }
+        if (input.wasPressed(Lens::Key::R)) {
+            restart();
+        }
+    }
+
+    void Game::collectCoins()
+    {
+        const Circle player{world_.groundPositionOf(world_.player()), World::playerRadius};
+
+        // Walk backwards so removing a coin does not disturb the ones still to be checked.
+        const std::vector<Lens::Entity>& coins = world_.coins();
+        for (size_t i = coins.size(); i-- > 0;) {
+            const Circle coin{world_.groundPositionOf(coins[i]), World::coinRadius};
+            if (overlaps(player, coin) && rules_.collectCoin()) {
+                world_.removeCoin(i);
+            }
+        }
+    }
+
+    void Game::checkHazards()
+    {
+        const Circle player{world_.groundPositionOf(world_.player()), World::playerRadius};
+        for (const Lens::Entity hazard : world_.hazards()) {
+            const Circle other{world_.groundPositionOf(hazard), World::hazardRadius};
+            // Rules::hit() says no while the player is protected, so touching a hazard for several frames costs one life.
+            if (overlaps(player, other) && rules_.hit()) {
+                break;
+            }
+        }
+    }
+
+    void Game::showState()
+    {
+        // The player's colour shows the state of the round.
+        switch (rules_.phase()) {
+            case Phase::Won: world_.setPlayerMaterial(palette_.playerWon); break;
+            case Phase::Lost: world_.setPlayerMaterial(palette_.playerLost); break;
+            case Phase::Playing: {
+                const bool flashOn = rules_.invulnerable() && (static_cast<int>(rules_.elapsed() * flashRate) % 2) == 0;
+                world_.setPlayerMaterial(flashOn ? palette_.playerHit : palette_.player);
+                break;
+            }
+        }
+        world_.setPlayerControlled(rules_.isPlaying());
+
+        // The status text only changes a few times a second; set the title only when it did.
+        std::string status = formatStatus(rules_);
+        if (status != status_) {
+            status_ = std::move(status);
+            if (Lens::Window* window = engine_.window()) {
+                window->setTitle(status_.c_str());
+            }
+        }
+    }
+
+} // Collector

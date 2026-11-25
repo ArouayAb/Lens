@@ -25,6 +25,7 @@ Requirements: CMake 3.25+, Ninja, the [LunarG Vulkan SDK](https://vulkan.lunarg.
 
 ```
 mise run run        # build and start the demo scene (or: ./build/lens_demo my_scene.json | model.gltf)
+mise run game       # play Collector, the sample game
 mise run inspect    # list what a scene file contains
 mise run headless   # (the lens_offscreen example) render the scene to captures/headless.png without a window
 mise run test       # API tests, internal tests and math tests (the picture tests skip without a GPU)
@@ -48,6 +49,7 @@ internal/            PRIVATE implementation, compiled into the shared library wi
   backends/            picks the backend (LENS_BACKEND=vulkan|null in the examples)
 examples/            programs written against the public API only
   hello/ demo/ offscreen/ inspect/
+games/collector/    Collector, a small game built only on the public API (see its README)
 resources/           shaders and sample models/scenes
 tests/               api_tests (public API only), internal_tests (white-box), math_tests (against GLM)
 ```

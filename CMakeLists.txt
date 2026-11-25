@@ -140,6 +140,9 @@ lens_add_example(lens_demo examples/demo/main.cpp)         # the windowed demo (
 lens_add_example(lens_offscreen examples/offscreen/main.cpp)   # renders to a PNG without a window
 lens_add_example(lens_inspect examples/inspect/main.cpp)   # lists what a scene or model contains
 
+# --- A small game built on the public API (also serves as a test of the engine) ---
+add_subdirectory(games/collector)
+
 # --- Install: the library file, the public headers and a CMake package ---
 #   cmake --install build --prefix /some/where
 # Users then drop /some/where/lib/liblens.* next to their program (or use find_package(Lens) and link Lens::lens).

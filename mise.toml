@@ -44,3 +44,8 @@ run = "mkdir -p captures && ./build/lens_offscreen --output captures/headless.pn
 description = "List what a scene file contains (default: the demo scene)"
 depends = ["build"]
 run = "./build/lens_inspect resources/scenes/demo.json"
+
+[tasks.game]
+description = "Build and play Collector, the sample game built on the Lens public API"
+depends = ["build"]
+run = "./build/games/collector/lens_collector"

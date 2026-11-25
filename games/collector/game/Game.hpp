@@ -1,0 +1,53 @@
+#pragma once
+
+#include <cstdint>
+#include <lens/lens.hpp>
+#include <string>
+#include "Level.hpp"
+#include "Palette.hpp"
+#include "Rules.hpp"
+#include "World.hpp"
+
+namespace Collector {
+
+    struct GameConfig {
+        uint32_t seed{1};
+        LevelConfig level;
+        RulesConfig rules;
+    };
+
+    // Ties the three parts together every frame:
+    //   Rules  decides what the events mean (score, lives, time, win or lose),
+    //   World  holds the entities,
+    //   Game   watches the world for events (a pickup, a hit) and tells the rules, then shows the result.
+    // It also reads the keys that are about the game itself: R restarts, Escape quits.
+    class Game {
+    public:
+        Game(Lens::Engine& engine, const GameConfig& config);
+
+        // Call once per frame, after the scripts have moved things (Engine::run does that for its callback).
+        void update(float deltaTime);
+
+        // Starts a new round with the next level (the seed goes up by one).
+        void restart();
+
+        [[nodiscard]] const Rules& rules() const { return rules_; }
+        [[nodiscard]] const World& world() const { return world_; }
+        [[nodiscard]] const std::string& status() const { return status_; }
+
+    private:
+        void handleKeys();
+        void collectCoins();
+        void checkHazards();
+        void showState();
+
+        Lens::Engine& engine_;
+        GameConfig config_;
+        uint32_t seed_;
+        Palette palette_;
+        Rules rules_;
+        World world_;
+        std::string status_;
+    };
+
+} // Collector
