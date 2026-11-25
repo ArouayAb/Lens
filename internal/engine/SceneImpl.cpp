@@ -66,8 +66,13 @@ namespace Lens::Internal {
 
     Entity SceneImpl::find(const char* name) const
     {
-        for (const auto [entity, entityName] : registry_.view<const Name>().each()) {
-            if (entityName.value == (name != nullptr ? name : "")) return toEntity(entity);
+        // The first one in the order the entities were made. (A view visits the newest first, so walk the storage from its start.)
+        const std::string wanted = name != nullptr ? name : "";
+        const auto* storage = registry_.storage<Name>(); // null while no entity was ever made
+        if (storage == nullptr) return NullEntity;
+        for (size_t i = 0; i < storage->size(); ++i) {
+            const entt::entity entity = *(storage->data() + i);
+            if (storage->get(entity).value == wanted) return toEntity(entity);
         }
         return NullEntity;
     }

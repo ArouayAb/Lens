@@ -8,6 +8,13 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 include(cmake/Warnings.cmake)
 
+# Coverage of the tests (clang source-based coverage). Use scripts/coverage.sh, which builds with this on and prints a report per file.
+option(LENS_COVERAGE "Instrument the build to measure which lines the tests run" OFF)
+if(LENS_COVERAGE)
+    add_compile_options(-fprofile-instr-generate -fcoverage-mapping)
+    add_link_options(-fprofile-instr-generate)
+endif()
+
 # --- Dependencies ---------------------------------------------------
 find_package(Vulkan REQUIRED COMPONENTS glslc)
 
