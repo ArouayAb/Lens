@@ -1,6 +1,6 @@
 #include "QueueFamilyIndices.hpp"
 
-namespace dvk {
+namespace Lens {
     bool QueueFamilyIndices::isComplete() const
     {
         return graphicsFamily.has_value() && presentationFamily.has_value();

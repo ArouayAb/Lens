@@ -10,8 +10,8 @@
 #include <fstream>
 #include <vulkan/vulkan_core.h>
 
-namespace dvk::utils {
+namespace Lens::utils {
 
     std::vector<char> readFile(const std::string& fileName);
 
-} // dvk
+} // Lens

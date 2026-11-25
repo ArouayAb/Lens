@@ -14,7 +14,7 @@
 #include <cstring>
 #include <GLFW/glfw3.h>
 
-namespace dvk::utils {
+namespace Lens::utils {
     extern std::vector<const char*> deviceExtensions;
     std::vector<const char*> getRequiredExtensions();
     void checkExtensionsCompatibility(

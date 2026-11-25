@@ -7,7 +7,7 @@
 #include <vulkan/vulkan_core.h>
 #include <vector>
 
-namespace dvk {
+namespace Lens {
 
     class Framebuffers {
     private:
@@ -25,4 +25,4 @@ namespace dvk {
         std::vector<VkFramebuffer>* getFramebuffers();
     };
 
-} // dvk
+} // Lens

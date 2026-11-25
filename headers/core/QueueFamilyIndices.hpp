@@ -6,7 +6,7 @@
 #include <vector>
 #include "Device.hpp"
 
-namespace dvk {
+namespace Lens {
 
     class QueueFamilyIndices
     {

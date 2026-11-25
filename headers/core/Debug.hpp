@@ -8,7 +8,7 @@
 #include <vulkan/vulkan_core.h>
 #include <cstring>
 
-namespace dvk {
+namespace Lens {
 
     class Debug {
     private:
@@ -35,4 +35,4 @@ namespace dvk {
         static const std::vector<const char *> &getValidationLayers();
     };
 
-} // dvk
+} // Lens

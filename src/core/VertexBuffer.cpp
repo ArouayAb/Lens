@@ -8,7 +8,7 @@
 #include <cstring>
 #include <utility>
 
-namespace dvk {
+namespace Lens {
     VertexBuffer::VertexBuffer(VkDevice* device, VkPhysicalDevice* physicalDevice, VkQueue* graphicsQueue, VkSurfaceKHR* surface) :
         device(device),
         physicalDevice(physicalDevice),
@@ -175,4 +175,4 @@ namespace dvk {
     std::vector<Vertex>* VertexBuffer::getVertices() {
         return &vertices;
     }
-} // dvk
+} // Lens

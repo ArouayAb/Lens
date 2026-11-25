@@ -8,7 +8,7 @@
 #include <GLFW/glfw3.h>
 #include <vector>
 
-namespace dvk {
+namespace Lens {
 
     struct WindowHint {
         int hint;
@@ -54,4 +54,4 @@ namespace dvk {
         }
     };
 
-} // dvk
+} // Lens

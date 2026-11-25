@@ -7,7 +7,7 @@
 #include <vector>
 #include <vulkan/vulkan_core.h>
 
-namespace dvk {
+namespace Lens {
 
     class Synchronization {
     private:
@@ -31,4 +31,4 @@ namespace dvk {
         std::vector<VkFence>* getImagesInFlight();
     };
 
-} // dvk
+} // Lens

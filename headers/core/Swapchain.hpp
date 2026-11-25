@@ -8,7 +8,7 @@
 #include <vector>
 #include <GLFW/glfw3.h>
 
-namespace dvk {
+namespace Lens {
 
     class Swapchain {
     private:

@@ -3,7 +3,7 @@
 //
 
 #pragma once
-namespace dvk::constants {
+namespace Lens::constants {
 
     #ifdef NDEBUG
             inline constexpr bool enable_Validation_Layers = false;

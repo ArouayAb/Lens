@@ -9,7 +9,7 @@
 #include <array>
 #include <cstddef>
 
-namespace dvk {
+namespace Lens {
 
     struct Vertex {
         glm::vec2 pos;
@@ -40,4 +40,4 @@ namespace dvk {
         }
     };
 
-} // dvk
+} // Lens

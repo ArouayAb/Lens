@@ -7,7 +7,7 @@
 
 #include "Core.hpp"
 
-namespace dvk {
+namespace Lens {
     class Engine {
     private:
         Core::Core core;

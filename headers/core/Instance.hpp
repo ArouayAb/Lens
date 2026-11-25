@@ -8,7 +8,7 @@
 #include <vector>
 #include "Debug.hpp"
 
-namespace dvk {
+namespace Lens {
 
     class Instance {
     private:
@@ -24,4 +24,4 @@ namespace dvk {
         VkInstance* getInstance();
     };
 
-} // dvk
+} // Lens

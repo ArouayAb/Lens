@@ -5,7 +5,7 @@
 #include "CommandBuffers.hpp"
 #include "QueueFamilyIndices.hpp"
 
-namespace dvk {
+namespace Lens {
 
     CommandBuffers::CommandBuffers(
                 VkPhysicalDevice* physicalDevice,
@@ -120,4 +120,4 @@ namespace dvk {
             throw std::runtime_error("Failed to record command buffer!");
         }
     }
-} // dvk
+} // Lens

@@ -5,7 +5,7 @@
 #include <stdexcept>
 #include "SwapchainImageViews.hpp"
 
-namespace dvk {
+namespace Lens {
 
     SwapchainImageViews::SwapchainImageViews(VkDevice* device, std::vector<VkImage>* swapChainImages, VkFormat* swapChainImageFormat) :
         device(device),
@@ -54,4 +54,4 @@ namespace dvk {
     std::vector<VkImageView> *SwapchainImageViews::getSwapchainImageViews() {
         return &swapChainImageViews;
     }
-} // dvk
+} // Lens

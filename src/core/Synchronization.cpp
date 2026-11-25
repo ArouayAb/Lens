@@ -6,7 +6,7 @@
 #include <stdexcept>
 #include "Synchronization.hpp"
 
-namespace dvk {
+namespace Lens {
     Synchronization::Synchronization(VkDevice* device, std::vector<VkImage>* swapchainImages, VkQueue* graphicsQueue, const uint32_t MAX_FRAMES_IN_FLIGHT) :
         MAX_FRAMES_IN_FLIGHT(MAX_FRAMES_IN_FLIGHT),
         device(device),
@@ -76,4 +76,4 @@ namespace dvk {
     std::vector<VkFence>* Synchronization::getImagesInFlight() {
         return &imagesInFlight;
     }
-} // dvk
+} // Lens

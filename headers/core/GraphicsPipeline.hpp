@@ -7,7 +7,7 @@
 #include <vulkan/vulkan_core.h>
 #include <vector>
 
-namespace dvk {
+namespace Lens {
 
     class GraphicsPipeline {
     private:
@@ -27,4 +27,4 @@ namespace dvk {
         VkPipeline* getGraphicsPipeline();
     };
 
-} // dvk
+} // Lens

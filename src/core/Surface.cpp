@@ -5,7 +5,7 @@
 #include <stdexcept>
 #include "Surface.hpp"
 
-namespace dvk {
+namespace Lens {
     Surface::Surface(GLFWwindow* window, VkInstance* instance) : window(window), instance(instance) {
         if (glfwCreateWindowSurface(*this->instance, this->window, nullptr, &surface) != VK_SUCCESS)
         {
@@ -22,4 +22,4 @@ namespace dvk {
     }
 
 
-} // dvk
+} // Lens

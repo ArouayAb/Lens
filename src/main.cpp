@@ -5,7 +5,7 @@
 int main()
 {
     try {
-        dvk::Engine engine;
+        Lens::Engine engine;
         engine.run();
     } catch (const std::exception& e) {
         std::cerr << e.what() << '\n';

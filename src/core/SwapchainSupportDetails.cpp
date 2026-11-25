@@ -1,6 +1,6 @@
 #include "SwapchainSupportDetails.hpp"
 
-namespace dvk {
+namespace Lens {
 
     void SwapchainSupportDetails::querySwapChainSupportDetails(VkPhysicalDevice device, VkSurfaceKHR surface)
     {

@@ -6,7 +6,7 @@
 #include <stdexcept>
 #include "RenderPass.hpp"
 
-namespace dvk {
+namespace Lens {
 
     RenderPass::RenderPass(VkDevice* device, VkFormat* swapchainImageFormat) :
         device(device),
@@ -65,4 +65,4 @@ namespace dvk {
     VkRenderPass *RenderPass::getRenderPass() {
         return &renderPass;
     }
-} // dvk
+} // Lens

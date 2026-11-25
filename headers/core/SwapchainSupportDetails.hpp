@@ -3,7 +3,7 @@
 #include <vulkan/vulkan_core.h>
 #include <vector>
 
-namespace dvk {
+namespace Lens {
 
     struct SwapchainSupportDetails
     {

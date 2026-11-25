@@ -4,7 +4,7 @@
 
 #include "Engine.hpp"
 
-namespace dvk {
+namespace Lens {
 
     void Engine::run() {
         core.start();

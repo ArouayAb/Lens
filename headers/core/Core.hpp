@@ -17,7 +17,7 @@
 #include "Synchronization.hpp"
 #include "VertexBuffer.hpp"
 
-namespace dvk::Core {
+namespace Lens::Core {
 
     class Core {
     private:
@@ -45,4 +45,4 @@ namespace dvk::Core {
         void start();
     };
 
-} // dvk
+} // Lens

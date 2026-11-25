@@ -7,9 +7,9 @@
 #include "SwapchainSupportDetails.hpp"
 #include "QueueFamilyIndices.hpp"
 
-namespace dvk {
+namespace Lens {
 
-    dvk::Swapchain::Swapchain(GLFWwindow* window, VkSurfaceKHR* surface, VkPhysicalDevice* physicalDevice, VkDevice* device) :
+    Lens::Swapchain::Swapchain(GLFWwindow* window, VkSurfaceKHR* surface, VkPhysicalDevice* physicalDevice, VkDevice* device) :
         window(window),
         surface(surface),
         physicalDevice(physicalDevice),
@@ -18,7 +18,7 @@ namespace dvk {
         createSwapChain();
     }
 
-    dvk::Swapchain::~Swapchain() {
+    Lens::Swapchain::~Swapchain() {
         vkDestroySwapchainKHR(*device, swapChain, nullptr);
     }
 

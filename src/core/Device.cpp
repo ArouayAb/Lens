@@ -4,7 +4,7 @@
 
 #include "Device.hpp"
 
-namespace dvk {
+namespace Lens {
     Device::Device(VkInstance* instance, VkSurfaceKHR* surface) :
         instance(instance),
         surface(surface)
@@ -140,4 +140,4 @@ namespace dvk {
     VkQueue *Device::getPresentationQueue() {
         return &presentationQueue;
     }
-} // dvk
+} // Lens

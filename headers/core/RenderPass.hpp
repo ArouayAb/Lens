@@ -6,7 +6,7 @@
 
 #include <vulkan/vulkan_core.h>
 
-namespace dvk {
+namespace Lens {
 
     class RenderPass {
     private:
@@ -22,4 +22,4 @@ namespace dvk {
         VkRenderPass* getRenderPass();
     };
 
-} // dvk
+} // Lens

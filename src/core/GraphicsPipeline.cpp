@@ -8,7 +8,7 @@
 #include "ShadersUtils.hpp"
 #include "Vertex.hpp"
 
-namespace dvk {
+namespace Lens {
     GraphicsPipeline::GraphicsPipeline(VkDevice *device, VkRenderPass *renderPass) :
         device(device),
         renderPass(renderPass)
@@ -42,8 +42,8 @@ namespace dvk {
 
     void GraphicsPipeline::createGraphicsPipeline()
     {
-        auto vertShaderCode = utils::readFile(DVK_SHADER_DIR "/shader.vert.spv");
-        auto fragShaderCode = utils::readFile(DVK_SHADER_DIR "/shader.frag.spv");
+        auto vertShaderCode = utils::readFile(LENS_SHADER_DIR "/shader.vert.spv");
+        auto fragShaderCode = utils::readFile(LENS_SHADER_DIR "/shader.frag.spv");
 
         auto bindingDescription = Vertex::getBindingDescription();
         auto attributeDescription = Vertex::getAttributeDescription();
@@ -176,4 +176,4 @@ namespace dvk {
     VkPipeline *GraphicsPipeline::getGraphicsPipeline() {
         return &graphicsPipeline;
     }
-} // dvk
+} // Lens

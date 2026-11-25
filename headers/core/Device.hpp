@@ -13,7 +13,7 @@
 #include "ExtentionsUtils.hpp"
 #include "Constants.hpp"
 
-namespace dvk {
+namespace Lens {
 
     class Device {
     private:
@@ -37,4 +37,4 @@ namespace dvk {
         VkQueue* getPresentationQueue();
     };
 
-} // dvk
+} // Lens

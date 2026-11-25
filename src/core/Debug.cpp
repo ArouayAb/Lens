@@ -6,7 +6,7 @@
 #include "Debug.hpp"
 #include "Constants.hpp"
 
-namespace dvk {
+namespace Lens {
 
     std::vector<const char*> Debug::validationLayers = { "VK_LAYER_KHRONOS_validation" };
 
@@ -126,4 +126,4 @@ namespace dvk {
         return validationLayers;
     }
 
-} // dvk
+} // Lens

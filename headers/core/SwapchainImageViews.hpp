@@ -7,7 +7,7 @@
 #include <vulkan/vulkan_core.h>
 #include <vector>
 
-namespace dvk {
+namespace Lens {
 
     class SwapchainImageViews {
     private:
@@ -24,4 +24,4 @@ namespace dvk {
         std::vector<VkImageView>* getSwapchainImageViews();
     };
 
-} // dvk
+} // Lens

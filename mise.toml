@@ -10,7 +10,7 @@ run = "cmake --build build"
 [tasks.run]
 description = "Build and launch"
 depends = ["build"]
-run = "./build/vk-draft"
+run = "./build/lens"
 
 [tasks.clean]
 description = "Delete the build folder"

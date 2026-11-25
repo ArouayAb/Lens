@@ -7,7 +7,7 @@
 #include <vulkan/vulkan.h>
 #include "Vertex.hpp"
 
-namespace dvk {
+namespace Lens {
 
     class VertexBuffer {
     private:
@@ -41,4 +41,4 @@ namespace dvk {
         std::vector<Vertex>* getVertices();
     };
 
-} // dvk
+} // Lens

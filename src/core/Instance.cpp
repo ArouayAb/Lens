@@ -7,7 +7,7 @@
 #include "Constants.hpp"
 #include "ExtentionsUtils.hpp"
 
-namespace dvk {
+namespace Lens {
     Instance::Instance() {
         init();
     }
@@ -19,14 +19,14 @@ namespace dvk {
     void Instance::init() {
 
         appInfo.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
-        appInfo.pApplicationName = "First Triangle!";
+        appInfo.pApplicationName = "Lens";
         // Khronos's version macros contain C-style casts that we cannot change.
 #if defined(__clang__) || defined(__GNUC__)
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wold-style-cast"
 #endif
         appInfo.applicationVersion = VK_MAKE_API_VERSION(0, 1, 0, 0);
-        appInfo.pEngineName = "No Engine";
+        appInfo.pEngineName = "Lens";
         appInfo.engineVersion = VK_MAKE_API_VERSION(0, 1, 0, 0);
         appInfo.apiVersion = VK_API_VERSION_1_3;
 #if defined(__clang__) || defined(__GNUC__)
@@ -82,4 +82,4 @@ namespace dvk {
     VkInstance* Instance::getInstance() {
         return &instance;
     }
-} // dvk
+} // Lens

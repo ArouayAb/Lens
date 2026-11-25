@@ -3,7 +3,7 @@
 //
 #include "ShadersUtils.hpp"
 
-namespace dvk::utils {
+namespace Lens::utils {
     std::vector<char> readFile(const std::string& fileName)
     {
         std::ifstream file(fileName, std::ios::ate | std::ios::binary);
@@ -22,4 +22,4 @@ namespace dvk::utils {
 
         return buffer;
     }
-} // dvk
+} // Lens

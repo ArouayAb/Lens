@@ -5,7 +5,7 @@
 #include <stdexcept>
 #include "Framebuffers.hpp"
 
-namespace dvk {
+namespace Lens {
     Framebuffers::Framebuffers(VkDevice *device, std::vector<VkImageView>* swapChainImageViews, VkRenderPass* renderPass, VkExtent2D* swapchainExtent) :
         device(device),
         swapChainImageViews(swapChainImageViews),
@@ -50,4 +50,4 @@ namespace dvk {
         return &swapchainFramebuffers;
     }
 
-} // dvk
+} // Lens

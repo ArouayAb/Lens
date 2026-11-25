@@ -7,7 +7,7 @@
 #include <iostream>
 #include <memory>
 
-namespace dvk::Core {
+namespace Lens::Core {
     Core::Core() :
             window(std::make_unique<Window>()),
             instance(std::make_unique<Instance>()),
@@ -208,4 +208,4 @@ namespace dvk::Core {
         std::cout << "Swapchain recreated - time taken: " << time_taken << " " << "milliseconds" << '\n';
     }
 
-} // dvk
+} // Lens

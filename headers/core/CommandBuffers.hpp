@@ -8,7 +8,7 @@
 #include <vector>
 #include "Vertex.hpp"
 
-namespace dvk {
+namespace Lens {
 
     class CommandBuffers {
     private:
@@ -45,4 +45,4 @@ namespace dvk {
         void recordCommandBuffer(uint32_t currentFrame, uint32_t imageIndex);
     };
 
-} // dvk
+} // Lens

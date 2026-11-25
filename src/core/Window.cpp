@@ -6,7 +6,7 @@
 #include <sstream>
 #include "Window.hpp"
 
-namespace dvk {
+namespace Lens {
 
     GLFWwindow* Window::getRawWindow() {
         return this->window.get();
@@ -27,7 +27,7 @@ namespace dvk {
         }
 
         std::unique_ptr<GLFWwindow, DestroyGLFWwindow> adaptedWindowHandle(
-                glfwCreateWindow(static_cast<int>(WIDTH), static_cast<int>(HEIGHT), "Vulkan", nullptr, nullptr)
+                glfwCreateWindow(static_cast<int>(WIDTH), static_cast<int>(HEIGHT), "Lens", nullptr, nullptr)
         );
         window = std::move(adaptedWindowHandle);
 
@@ -71,4 +71,4 @@ namespace dvk {
             lastTime = currentTime;
         }
     }
-} // dvk
+} // Lens

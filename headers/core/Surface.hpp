@@ -7,7 +7,7 @@
 #include <vulkan/vulkan_core.h>
 #include <GLFW/glfw3.h>
 
-namespace dvk {
+namespace Lens {
 
     class Surface {
     private:
@@ -21,4 +21,4 @@ namespace dvk {
         VkSurfaceKHR* getSurface();
     };
 
-} // dvk
+} // Lens
