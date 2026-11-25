@@ -4,6 +4,7 @@
 
 #include <filesystem>
 #include <fstream>
+#include <random>
 #include <string>
 
 #ifndef LENS_RESOURCE_DIR
@@ -16,10 +17,19 @@ namespace LensTest {
     inline const char* const demoScene = LENS_RESOURCE_DIR "/scenes/demo.json";
     inline const char* const checkerImage = LENS_RESOURCE_DIR "/models/checker.png";
 
+    // A file name that no other test process will use at the same time (tests run in parallel, one process each): the name given,
+    // with a random number inserted before the extension.
+    inline std::string uniqueName(const std::string& name)
+    {
+        static std::random_device device;
+        const std::filesystem::path path(name);
+        return path.stem().string() + "_" + std::to_string(device()) + path.extension().string();
+    }
+
     // Writes a text file into the temporary folder and returns its path. The caller removes it.
     inline std::filesystem::path writeTempFile(const std::string& name, const std::string& content)
     {
-        const auto path = std::filesystem::temp_directory_path() / name;
+        const auto path = std::filesystem::temp_directory_path() / uniqueName(name);
         std::ofstream(path) << content;
         return path;
     }

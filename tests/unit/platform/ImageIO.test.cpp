@@ -1,4 +1,4 @@
-// Tests of ImageIO.
+// Tests of ImageIO: ImageIO.
 #include <doctest/doctest.h>
 
 #include <lens/core/Shapes.hpp>

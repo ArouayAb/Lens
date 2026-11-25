@@ -1,11 +1,9 @@
-// Tests of EmbeddedShaders.
+// Tests of EmbeddedShaders: the shaders that are part of the library.
 #include <doctest/doctest.h>
 
-#include "engine/DebugDrawImpl.hpp"
 #include "rhi/vulkan/EmbeddedShaders.hpp"
 
 using namespace Lens;
-using namespace Lens::Internal;
 
 TEST_CASE("the shaders are inside the library and are valid SPIR-V")
 {

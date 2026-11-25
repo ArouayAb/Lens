@@ -1,7 +1,6 @@
-// Tests of InputImpl.
+// Tests of InputImpl: the keyboard and mouse state of one engine.
 #include <doctest/doctest.h>
 
-#include "engine/EngineImpl.hpp"
 #include "platform/InputImpl.hpp"
 
 using namespace Lens;

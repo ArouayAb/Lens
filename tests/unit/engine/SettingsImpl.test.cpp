@@ -1,4 +1,4 @@
-// Tests of SettingsImpl.
+// Tests of SettingsImpl: limiting, reading and writing the engine's settings.
 #include <doctest/doctest.h>
 
 #include <filesystem>

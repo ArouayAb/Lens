@@ -1,4 +1,4 @@
-// Tests of ScriptSystem.
+// Tests of ScriptSystem: scripts, their settings and the ones that come with the engine.
 #include <doctest/doctest.h>
 
 #include <algorithm>

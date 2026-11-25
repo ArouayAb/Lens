@@ -1,7 +1,6 @@
-// Tests of StatsCollector.
+// Tests of StatsCollector: collects the numbers of Engine::stats().
 #include <doctest/doctest.h>
 
-#include "engine/EngineImpl.hpp"
 #include "engine/StatsCollector.hpp"
 
 using namespace Lens;

@@ -1,4 +1,4 @@
-// Tests of GpuTimer.
+// Tests of GpuTimer: measures how long regions of a frame take on the GPU, with timestamp queries.
 #include <doctest/doctest.h>
 
 #include "backends/DeviceFactory.hpp"

@@ -1,4 +1,4 @@
-// Tests of DebugDrawImpl.
+// Tests of DebugDrawImpl: collects the lines a game asks for during a frame.
 #include <doctest/doctest.h>
 
 #include "engine/DebugDrawImpl.hpp"

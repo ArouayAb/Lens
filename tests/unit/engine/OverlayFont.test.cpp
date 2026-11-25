@@ -1,4 +1,4 @@
-// Tests of OverlayFont.
+// Tests of OverlayFont: the font of the developer overlay (Roboto Mono, embedded in the library), drawn at one size into a texture atlas.
 #include <doctest/doctest.h>
 
 #include "engine/OverlayContent.hpp"

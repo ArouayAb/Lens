@@ -1,4 +1,4 @@
-// Tests of KeyNames.
+// Tests of KeyNames: names for keys, and keys for names.
 #include <doctest/doctest.h>
 
 #include "platform/KeyNames.hpp"

@@ -1,4 +1,4 @@
-// Tests of DebugRenderer.
+// Tests of DebugRenderer: draws the debug lines of a frame with a pipeline of its own: lines, depth tested but not depth written, seen through ...
 #include <doctest/doctest.h>
 
 #include "NullWorld.hpp"

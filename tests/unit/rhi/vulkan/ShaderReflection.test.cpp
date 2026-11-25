@@ -1,7 +1,9 @@
-// Tests of ShaderReflection.
+// Tests of ShaderReflection: checking the compiled shaders against what the code gives them.
 #include <doctest/doctest.h>
+#include "engine/Renderer.hpp"
+#include "engine/MaterialUniforms.hpp"
+#include "engine/FrameUniforms.hpp"
 
-#include "engine/EngineImpl.hpp"
 #include "rhi/vulkan/EmbeddedShaders.hpp"
 #include "rhi/vulkan/ShaderReflection.hpp"
 

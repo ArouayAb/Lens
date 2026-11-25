@@ -1,4 +1,4 @@
-// Tests of CameraMath.
+// Tests of CameraMath: the view and projection of a camera.
 #include <doctest/doctest.h>
 
 #include "engine/CameraMath.hpp"

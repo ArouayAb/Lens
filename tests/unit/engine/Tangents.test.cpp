@@ -1,4 +1,4 @@
-// Tests of Tangents.
+// Tests of Tangents: the directions normal maps need, worked out from a mesh.
 #include <doctest/doctest.h>
 
 #include "engine/AssetsImpl.hpp"

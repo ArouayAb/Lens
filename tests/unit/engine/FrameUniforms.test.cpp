@@ -1,4 +1,4 @@
-// Tests of FrameUniforms.
+// Tests of FrameUniforms: data that is the same for every object in a frame.
 #include <doctest/doctest.h>
 
 #include "engine/FrameUniforms.hpp"

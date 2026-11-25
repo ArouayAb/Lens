@@ -1,7 +1,8 @@
-// Tests of OverlayContent.
+// Tests of OverlayContent: the text, the numbers and the layout of the developer overlay.
 #include <doctest/doctest.h>
+#include "engine/OverlayRenderer.hpp"
+#include "engine/ControlHints.hpp"
 
-#include "engine/EngineImpl.hpp"
 #include "engine/OverlayContent.hpp"
 
 using namespace Lens;

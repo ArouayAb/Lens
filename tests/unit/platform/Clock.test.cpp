@@ -1,7 +1,6 @@
-// Tests of Clock.
+// Tests of Clock: measures time for the frame loop.
 #include <doctest/doctest.h>
 
-#include "engine/EngineImpl.hpp"
 #include "platform/Clock.hpp"
 
 using namespace Lens;

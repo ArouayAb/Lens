@@ -1,11 +1,9 @@
-// Tests of Resources.
+// Tests of Resources: the descriptions of buffers, textures and pipelines.
 #include <doctest/doctest.h>
 
-#include "engine/DebugDrawImpl.hpp"
 #include "rhi/Resources.hpp"
 
 using namespace Lens;
-using namespace Lens::Internal;
 
 TEST_CASE("a full mip chain halves the picture down to one pixel")
 {

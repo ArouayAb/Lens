@@ -1,4 +1,4 @@
-// Tests of NullDevice.
+// Tests of NullDevice: a backend that does no GPU work.
 #include <doctest/doctest.h>
 
 #include "NullWorld.hpp"

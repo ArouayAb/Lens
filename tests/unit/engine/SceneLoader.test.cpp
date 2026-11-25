@@ -1,4 +1,4 @@
-// Tests of SceneLoader.
+// Tests of SceneLoader: building a scene from a JSON file.
 #include <doctest/doctest.h>
 
 #include <filesystem>

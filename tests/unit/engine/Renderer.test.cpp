@@ -1,4 +1,4 @@
-// Tests of Renderer.
+// Tests of Renderer: draws a scene into a render target: every entity with a Transform and a MeshRenderer, seen through the scene's active camera ...
 #include <doctest/doctest.h>
 
 #include "SceneHelpers.hpp"

@@ -1,4 +1,4 @@
-// Tests of Material.
+// Tests of Material: what a surface looks like: its numbers (in a small uniform buffer) and its textures, in one bind group the draw call binds ...
 #include <doctest/doctest.h>
 
 #include "engine/AssetsImpl.hpp"

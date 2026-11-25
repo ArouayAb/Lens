@@ -1,4 +1,4 @@
-// Tests of ControlHints.
+// Tests of ControlHints: the list of a game's controls, written for the title bar and the overlay.
 #include <doctest/doctest.h>
 
 #include "engine/ControlHints.hpp"

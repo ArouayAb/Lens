@@ -1,7 +1,8 @@
-// Tests of Lights.
+// Tests of Lights: collecting the lights of a scene for the shader.
 #include <doctest/doctest.h>
 
-#include "engine/EngineImpl.hpp"
+#include "engine/AssetsImpl.hpp"
+#include "engine/ScriptSystem.hpp"
 #include "rhi/null/NullDevice.hpp"
 #include "SceneHelpers.hpp"
 #include "engine/Lights.hpp"

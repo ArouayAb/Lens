@@ -1,4 +1,4 @@
-// Tests of ProcessInfo.
+// Tests of ProcessInfo: what the operating system says about this program.
 #include <doctest/doctest.h>
 
 #include "platform/ProcessInfo.hpp"

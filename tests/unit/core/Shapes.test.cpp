@@ -1,11 +1,9 @@
-// Tests of Shapes.
+// Tests of Shapes: Shapes.
 #include <doctest/doctest.h>
 
-#include "engine/AssetsImpl.hpp"
 #include <lens/core/Shapes.hpp>
 
 using namespace Lens;
-using namespace Lens::Internal;
 
 TEST_CASE("a cube has 24 vertices, 12 triangles and unit normals")
 {

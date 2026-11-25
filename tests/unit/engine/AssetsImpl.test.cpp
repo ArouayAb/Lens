@@ -1,4 +1,4 @@
-// Tests of AssetsImpl.
+// Tests of AssetsImpl: owns the meshes, materials and models.
 #include <doctest/doctest.h>
 
 #include <string>
