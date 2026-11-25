@@ -2,7 +2,7 @@
 #define VMA_DYNAMIC_VULKAN_FUNCTIONS 0
 #include <vk_mem_alloc.h>
 
-#include <lens/rhi/vulkan/Buffer.hpp>
+#include "rhi/vulkan/Buffer.hpp"
 
 #include <cstring>
 #include <stdexcept>

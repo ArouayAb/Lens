@@ -1,6 +1,6 @@
-#include <lens/engine/Mesh.hpp>
+#include "engine/Mesh.hpp"
 
-namespace Lens::Engine {
+namespace Lens::Internal {
 
     Mesh::Mesh(Rhi::Device& device, const MeshData& data) :
         vertices_(device.createBuffer(
@@ -20,4 +20,4 @@ namespace Lens::Engine {
         commandList.drawIndexed(indexCount_);
     }
 
-} // Lens::Engine
+} // Lens::Internal

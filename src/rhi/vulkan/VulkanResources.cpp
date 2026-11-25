@@ -1,4 +1,4 @@
-#include <lens/rhi/vulkan/VulkanResources.hpp>
+#include "rhi/vulkan/VulkanResources.hpp"
 
 #include <stdexcept>
 

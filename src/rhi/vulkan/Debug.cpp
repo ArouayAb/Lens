@@ -1,10 +1,10 @@
-#include <lens/rhi/vulkan/Debug.hpp>
+#include "rhi/vulkan/Debug.hpp"
 
 #include <algorithm>
 #include <cstring>
 #include <iostream>
 #include <stdexcept>
-#include <lens/rhi/vulkan/Constants.hpp>
+#include "rhi/vulkan/Constants.hpp"
 
 namespace Lens::Rhi::Vulkan {
 

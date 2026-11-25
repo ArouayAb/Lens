@@ -1,0 +1,65 @@
+#pragma once
+
+#include <lens/Assets.hpp>
+#include <lens/core/Immovable.hpp>
+#include <memory>
+#include <string>
+#include <unordered_map>
+#include <vector>
+#include "engine/Material.hpp"
+#include "engine/Mesh.hpp"
+#include "engine/ModelData.hpp"
+#include "rhi/Device.hpp"
+
+namespace Lens::Internal {
+
+    // Owns the meshes, materials and models. The functions without an Assets-interface signature are for the
+    // engine's own use and throw on failure; the interface functions catch and report through Lens::lastError().
+    // The device must outlive the assets.
+    class AssetsImpl final : public Assets, Immovable {
+    public:
+        explicit AssetsImpl(Rhi::Device& device);
+
+        // --- engine-internal (throwing) -----------------------------------------------------------------------
+        MeshHandle addMesh(const MeshData& data, const std::string& name = {});
+        MaterialHandle addMaterial(const ImageData& baseColor, const std::string& name = {});
+        ModelHandle addModel(ModelData model);
+
+        [[nodiscard]] const Mesh& mesh(MeshHandle handle) const;
+        [[nodiscard]] const Material& material(MaterialHandle handle) const;
+        [[nodiscard]] const ModelData& model(ModelHandle handle) const;
+        [[nodiscard]] const Rhi::BindGroupLayout& materialLayout() const noexcept { return *materialLayout_; }
+        [[nodiscard]] MaterialHandle defaultMaterial() const noexcept { return white_; }
+        [[nodiscard]] size_t meshCount() const noexcept { return meshes_.size(); }
+        [[nodiscard]] size_t materialCount() const noexcept { return materials_.size(); }
+
+        // --- Assets interface -----------------------------------------------------------------------------------
+        MeshHandle cube() const override { return cube_; }
+        MaterialHandle whiteMaterial() const override { return white_; }
+        MaterialHandle checkerMaterial() const override { return checker_; }
+
+        MeshHandle createMesh(const Vertex* vertices, size_t vertexCount, const uint32_t* indices, size_t indexCount,
+                              const char* name = nullptr) override;
+        MaterialHandle createMaterial(uint32_t width, uint32_t height, const uint8_t* rgbaPixels, const char* name = nullptr) override;
+        MaterialHandle loadMaterial(const char* imagePath, const char* name = nullptr) override;
+        ModelHandle loadModel(const char* path) override;
+
+        MeshHandle findMesh(const char* name) const override;
+        MaterialHandle findMaterial(const char* name) const override;
+        size_t modelPartCount(ModelHandle model) const override;
+        ModelPart modelPart(ModelHandle model, size_t index) const override;
+
+    private:
+        Rhi::Device& device_;
+        std::unique_ptr<Rhi::BindGroupLayout> materialLayout_;
+        std::vector<std::unique_ptr<Mesh>> meshes_;
+        std::vector<std::unique_ptr<Material>> materials_;
+        std::vector<ModelData> models_;
+        std::unordered_map<std::string, MeshHandle> meshNames_;
+        std::unordered_map<std::string, MaterialHandle> materialNames_;
+        MeshHandle cube_;
+        MaterialHandle white_;
+        MaterialHandle checker_;
+    };
+
+} // Lens::Internal

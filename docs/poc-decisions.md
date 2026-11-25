@@ -223,3 +223,31 @@ a code-only API*, so:
   through a small stable C interface.
 - **A header bug the tests did not catch at first:** `Angle.hpp` forgot `<compare>` and only compiled because the test
   framework included it first. Every core header is now also compiled on its own.
+
+
+## One shared library with a strict public API (phase 9b)
+
+The goal was refined again: users should drop **one library file** next to their game, plus headers, and write `main`.
+
+- **Public headers moved to a small, stable surface.** `include/lens/` now holds only abstract interfaces (`Engine`, `Scene`,
+  `Assets`, `Window`, `Input`, `Script`, `ScriptParams`), plain types (`Transform`, handles, math) and inline helpers.
+  Everything else moved to `src/` and is private: EnTT, GLFW, Vulkan, the renderer, the rhi and the backends.
+- **ABI rules** (the library is a binary built with another compiler than the user's): pure virtual interfaces with
+  protected destructors; objects created and released by the library (`Ptr<T>` calls `release()`); no `std::` types or
+  exceptions in virtual signatures; errors as return values plus `lastError()`; the user's `Script` objects are allocated and
+  freed on the user's side.
+- **One entry point.** `Engine::create()` builds the window (or none), the device, assets, scene, scripts and renderer;
+  `engine->run()` runs the loop, or `beginFrame()`/`endFrame()` for control. `renderToImage` gives offscreen rendering.
+  Application-level environment variables (`LENS_BACKEND`, fixed time, resize/exit frames used by the self test) moved out of the
+  library into the `demo` example: a library should not read the environment on its own.
+- **Build:** the sources are compiled once as an object library and linked twice: the shared library `lens` (symbols hidden,
+  exports limited to `Lens::createEngine/version/lastError`, third-party code statically linked and its symbols not exported)
+  and a static `lens_internal` used only by the white-box tests.
+- **Tests:** `api_tests` use only public headers and the shared library, as a user would; `internal_tests` reach private
+  classes (exact-time scripts, renderer calls on the null backend); a build-time check compiles each public header alone
+  against `include/` only, so a third-party include in a public header breaks the build.
+- **Verified:** warning-free Debug and Release builds, all tests pass, the self test passes without validation messages, a
+  program built outside the project with only the headers and `liblens` runs, a CMake consumer through `find_package(Lens)` builds,
+  Debug and Release pictures are identical, and the window picture equals the offscreen picture (0 of 3,686,400 pixels differ).
+- **Known limit (next, 9c):** `libvulkan` is still linked at build time, so "drop in" still needs the Vulkan loader on the user's
+  machine. Loading it at run time (volk) removes that, and also lets `Backend::Auto` fall back to the null backend cleanly.

@@ -1,4 +1,4 @@
-#include <lens/rhi/vulkan/Synchronization.hpp>
+#include "rhi/vulkan/Synchronization.hpp"
 
 namespace Lens::Rhi::Vulkan {
 

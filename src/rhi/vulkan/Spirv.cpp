@@ -1,4 +1,4 @@
-#include <lens/rhi/vulkan/Spirv.hpp>
+#include "rhi/vulkan/Spirv.hpp"
 
 #include <fstream>
 #include <stdexcept>

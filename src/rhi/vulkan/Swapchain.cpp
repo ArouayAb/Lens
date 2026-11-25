@@ -1,8 +1,8 @@
-#include <lens/rhi/vulkan/Swapchain.hpp>
+#include "rhi/vulkan/Swapchain.hpp"
 
 #include <algorithm>
 #include <limits>
-#include <lens/rhi/vulkan/SwapchainSupportDetails.hpp>
+#include "rhi/vulkan/SwapchainSupportDetails.hpp"
 
 namespace Lens::Rhi::Vulkan {
 

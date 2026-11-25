@@ -36,8 +36,8 @@ A scene file lists entities. An entity has a name and any of these parts:
 * Mistakes give an error with the file name and the problem, for example
   `Scene file demo.json: unknown mesh 'dragon'`.
 
-Load one with `./build/lens my_scene.json`, or render it without a window:
-`./build/lens_headless --scene my_scene.json --time 2 --output out.png`.
+Load one with `./build/lens_demo my_scene.json`, or render it without a window:
+`./build/lens_offscreen --scene my_scene.json --time 2 --output out.png`.
 `./build/lens_inspect my_scene.json` lists what it contains, and needs no GPU.
 
 ## Scripts
@@ -45,17 +45,15 @@ Load one with `./build/lens my_scene.json`, or render it without a window:
 A script is a class with two optional functions. `onStart` runs once, `onUpdate` runs every frame.
 
 ```cpp
-#include <lens/engine/ScriptRegistry.hpp>
-
-using namespace Lens::Engine;
+#include <lens/lens.hpp>
 
 // Makes the entity slide up when W is held. Vec3, Angle, Quat... are Lens' own math types, see docs/conventions.md.
-class Climber final : public Script {
+class Climber final : public Lens::Script {
 public:
-    explicit Climber(const ScriptParams& params) : speed_(static_cast<float>(params.number("speed", 1.0))) {}
+    explicit Climber(const Lens::ScriptParams& params) : speed_(static_cast<float>(params.number("speed", 1.0))) {}
 
-    void onUpdate(ScriptContext& context) override {
-        if (context.input.isDown(Lens::Platform::Key::W)) {
+    void onUpdate(Lens::ScriptContext& context) override {
+        if (context.input.isDown(Lens::Key::W)) {
             context.transform().position.y += speed_ * static_cast<float>(context.deltaTime);
         }
     }
@@ -68,7 +66,7 @@ private:
 Register it under a name (once, at startup), and scenes can use it:
 
 ```cpp
-application.scripts().add<Climber>("Climber");   // then: { "type": "Climber", "speed": 2 }
+engine->registerScript<Climber>("Climber");   // then: { "type": "Climber", "speed": 2 }
 ```
 
 What a script can use through `ScriptContext`:
@@ -77,7 +75,7 @@ What a script can use through `ScriptContext`:
 |---|---|
 | `context.transform()` | this entity's position, rotation and scale; write to them to move it |
 | `context.deltaTime`, `context.time` | seconds since the last frame, and since the start |
-| `context.input` | keyboard and mouse: `isDown`, `wasPressed`, `mouseDeltaX()` ... |
+| `context.input` | keyboard and mouse: `isDown`, `wasPressed`, `mouseDelta()` ... |
 | `context.scene` | create entities, find them by name, read or change their components |
 | `context.assets` | meshes, materials and models |
 | `context.self` | this entity |
@@ -86,16 +84,21 @@ Good habits:
 
 * **Move with `deltaTime`** (`position += velocity * deltaTime`), so speed does not depend on the frame rate.
 * Or compute the pose from `time` (as `Spin` and `Orbit` do): the same time always gives the same picture, which is handy for tests and screenshots.
-* **Remove entities with `context.scene.queueDestroy(entity)`**, including `context.self`. The entity disappears after all
+* **Remove entities with `context.scene.destroyLater(entity)`**, including `context.self`. The entity disappears after all
   scripts have run this frame, so nobody is deleted while still executing.
 
 Scripts that come with the engine: `Spin` (axis, speed), `Orbit` (center, radius, speed, phase, bob, spin),
 `FlyCamera` (moveSpeed, lookSensitivity; W A S D, Q/E, Shift, hold the right mouse button to look).
 
+A script that is not registered by name can be attached from code: `scene.addScript<Climber>(entity, params)` or
+`scene.create("Player").addScript<Climber>(...)`. The script object is allocated in your program and destroyed by it
+(through `Script::destroy()`), never by the library's allocator.
+
 ## Where things live
 
 ```
-include/lens/engine/Script.hpp          Script, ScriptContext, ScriptParams
-include/lens/engine/ScriptRegistry.hpp  registry, built-in scripts, updateScripts
-include/lens/engine/SceneLoader.hpp     the scene file loader
+include/lens/Script.hpp          Script, ScriptContext, ScriptParams
+include/lens/Scene.hpp           the scene interface (Scene::loadFile reads scene files)
+src/engine/ScriptSystem.*        private: the registry, the built-in scripts, the per-frame update
+src/engine/SceneLoader.*         private: the scene file loader
 ```

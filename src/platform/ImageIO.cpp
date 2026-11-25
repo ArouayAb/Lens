@@ -4,7 +4,7 @@
 #include <stb_image.h>
 #include <stb_image_write.h>
 
-#include <lens/platform/ImageIO.hpp>
+#include "platform/ImageIO.hpp"
 
 #include <fstream>
 #include <stdexcept>

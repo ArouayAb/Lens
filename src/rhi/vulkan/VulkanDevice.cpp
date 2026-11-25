@@ -1,10 +1,10 @@
-#include <lens/rhi/vulkan/VulkanDevice.hpp>
+#include "rhi/vulkan/VulkanDevice.hpp"
 
 #include <array>
 #include <stdexcept>
-#include <lens/rhi/vulkan/VulkanOffscreenTarget.hpp>
-#include <lens/rhi/vulkan/VulkanResources.hpp>
-#include <lens/rhi/vulkan/VulkanWindowTarget.hpp>
+#include "rhi/vulkan/VulkanOffscreenTarget.hpp"
+#include "rhi/vulkan/VulkanResources.hpp"
+#include "rhi/vulkan/VulkanWindowTarget.hpp"
 
 namespace Lens::Rhi::Vulkan {
 

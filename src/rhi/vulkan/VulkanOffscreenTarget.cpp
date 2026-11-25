@@ -1,8 +1,8 @@
-#include <lens/rhi/vulkan/VulkanOffscreenTarget.hpp>
+#include "rhi/vulkan/VulkanOffscreenTarget.hpp"
 
 #include <stdexcept>
-#include <lens/rhi/vulkan/Barriers.hpp>
-#include <lens/rhi/vulkan/Buffer.hpp>
+#include "rhi/vulkan/Barriers.hpp"
+#include "rhi/vulkan/Buffer.hpp"
 
 namespace Lens::Rhi::Vulkan {
 

@@ -1,11 +1,14 @@
-#include <lens/engine/SceneLoader.hpp>
+#include "engine/SceneLoader.hpp"
 
 #include <fstream>
-#include <lens/platform/ImageIO.hpp>
 #include <nlohmann/json.hpp>
 #include <stdexcept>
+#include "engine/AssetsImpl.hpp"
+#include "engine/SceneImpl.hpp"
+#include "engine/ScriptSystem.hpp"
+#include "platform/ImageIO.hpp"
 
-namespace Lens::Engine {
+namespace Lens::Internal {
 
     namespace {
 
@@ -46,9 +49,9 @@ namespace Lens::Engine {
             }
         };
 
-        ScriptParams toParams(const Json& json, const Reader& reader)
+        ParamsImpl toParams(const Json& json, const Reader& reader)
         {
-            ScriptParams params;
+            ParamsImpl params;
             for (const auto& [key, value] : json.items()) {
                 if (key == "type") continue;
                 if (value.is_number()) params.set(key, value.get<double>());
@@ -61,7 +64,7 @@ namespace Lens::Engine {
 
     } // namespace
 
-    size_t loadScene(const std::filesystem::path& path, Scene& scene, Assets& assets, const ScriptRegistry& scripts)
+    size_t loadSceneFile(const std::filesystem::path& path, SceneImpl& scene, AssetsImpl& assets, const ScriptRegistryImpl& scripts)
     {
         const Reader reader{path};
 
@@ -80,52 +83,58 @@ namespace Lens::Engine {
         try {
             for (const Json& material : root.value("materials", Json::array())) {
                 const std::string name = material.at("name").get<std::string>();
-                assets.addMaterial(name, loadImage(directory / material.at("image").get<std::string>()));
+                assets.addMaterial(loadImage(directory / material.at("image").get<std::string>()), name);
             }
 
             for (const Json& placement : root.value("models", Json::array())) {
-                const Model model = assets.loadModel(directory / placement.at("file").get<std::string>());
-                const auto entities = scene.instantiate(model, reader.transform(placement));
-                created += entities.size();
+                const ModelHandle model = assets.loadModel((directory / placement.at("file").get<std::string>()).string().c_str());
+                if (!model.valid()) throw std::runtime_error("cannot load model " + placement.at("file").get<std::string>());
+                created += scene.instantiate(model, reader.transform(placement), nullptr, 0);
             }
 
             for (const Json& json : root.value("entities", Json::array())) {
-                const Entity entity = scene.createEntity(json.value("name", std::string{}), reader.transform(json));
+                const std::string name = json.value("name", std::string{});
+                const Entity entity = scene.createEntity(name.c_str());
+                scene.transform(entity) = reader.transform(json);
                 ++created;
 
                 if (json.contains("mesh")) {
                     const std::string meshName = json["mesh"].get<std::string>();
-                    MeshRenderer renderer;
-                    renderer.mesh = assets.findMesh(meshName);
-                    if (!renderer.mesh.valid()) reader.fail("unknown mesh '" + meshName + "'");
+                    const MeshHandle mesh = assets.findMesh(meshName.c_str());
+                    if (!mesh.valid()) reader.fail("unknown mesh '" + meshName + "'");
+                    MaterialHandle material;
                     if (json.contains("material")) {
                         const std::string materialName = json["material"].get<std::string>();
-                        renderer.material = assets.findMaterial(materialName);
-                        if (!renderer.material.valid()) reader.fail("unknown material '" + materialName + "'");
+                        material = assets.findMaterial(materialName.c_str());
+                        if (!material.valid()) reader.fail("unknown material '" + materialName + "'");
                     }
-                    scene.add<MeshRenderer>(entity, renderer);
+                    scene.setMesh(entity, mesh, material);
                 }
 
                 if (json.contains("camera")) {
-                    CameraComponent camera;
+                    CameraSettings camera;
                     const Json& settings = json["camera"];
                     camera.fovY = Angle::degrees(settings.value("fov", camera.fovY.degrees())); // written in degrees in the file
                     camera.nearPlane = settings.value("near", camera.nearPlane);
                     camera.farPlane = settings.value("far", camera.farPlane);
-                    scene.add<CameraComponent>(entity, camera);
+                    scene.setCamera(entity, camera);
                     if (settings.value("active", true)) scene.setActiveCamera(entity);
                 }
 
                 if (json.contains("light")) {
                     DirectionalLight light;
                     if (json["light"].contains("direction")) light.direction = reader.vec3(json["light"]["direction"], "light direction");
-                    scene.add<DirectionalLight>(entity, light);
+                    scene.setLight(entity, light);
                 }
 
                 for (const Json& script : json.value("scripts", Json::array())) {
                     const std::string type = script.at("type").get<std::string>();
                     try {
-                        attachScript(scene, entity, type, scripts.create(type, toParams(script, reader)));
+                        const ParamsImpl params = toParams(script, reader);
+                        Script* instance = scripts.create(type, params);
+                        scene.addScript(entity, instance);
+                        // remember the registered name for tools that list an entity's scripts
+                        scene.registry().get<ScriptList>(static_cast<entt::entity>(entity.id)).entries.back().type = type;
                     } catch (const std::out_of_range& error) {
                         reader.fail(error.what());
                     }
@@ -137,4 +146,4 @@ namespace Lens::Engine {
         return created;
     }
 
-} // Lens::Engine
+} // Lens::Internal

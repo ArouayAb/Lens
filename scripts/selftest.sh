@@ -5,7 +5,7 @@
 # Usage: scripts/selftest.sh [executable]
 set -uo pipefail
 
-exe=${1:-build/lens}
+exe=${1:-build/lens_demo}
 log=$(mktemp)
 
 LENS_RESIZE_AT_FRAME=60 LENS_EXIT_AFTER_FRAMES=240 "$exe" >"$log" 2>&1

@@ -3,14 +3,14 @@ description = "Generate the Ninja build files (downloads GLFW/GLM on first run)"
 run = "cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug"
 
 [tasks.build]
-description = "Compile the engine and shaders"
+description = "Compile the Lens library, shaders and examples"
 depends = ["configure"]
 run = "cmake --build build"
 
 [tasks.run]
 description = "Build and launch"
 depends = ["build"]
-run = "./build/lens"
+run = "./build/lens_demo"
 
 [tasks.clean]
 description = "Delete the build folder"
@@ -38,7 +38,7 @@ run = "ctest --test-dir build --output-on-failure"
 [tasks.headless]
 description = "Render the scene to captures/headless.png without a window"
 depends = ["build"]
-run = "mkdir -p captures && ./build/lens_headless --output captures/headless.png"
+run = "mkdir -p captures && ./build/lens_offscreen --output captures/headless.png"
 
 [tasks.inspect]
 description = "List what a scene file contains (default: the demo scene)"

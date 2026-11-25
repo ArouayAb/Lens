@@ -2,17 +2,17 @@
 #define CGLTF_IMPLEMENTATION
 #include <cgltf.h>
 
-#include <lens/engine/GltfImporter.hpp>
+#include "engine/GltfImporter.hpp"
 
 #include <iostream>
-#include <lens/platform/ImageIO.hpp>
-#include <lens/engine/Assets.hpp>
+#include "engine/AssetsImpl.hpp"
+#include "platform/ImageIO.hpp"
 #include <map>
 #include <optional>
 #include <stdexcept>
 #include <string>
 
-namespace Lens::Engine {
+namespace Lens::Internal {
 
     namespace {
 
@@ -125,7 +125,7 @@ namespace Lens::Engine {
 
     } // namespace
 
-    Model importGltf(Assets& assets, const std::filesystem::path& path)
+    ModelData importGltf(AssetsImpl& assets, const std::filesystem::path& path)
     {
         cgltf_options options{};
         GltfData file;
@@ -134,7 +134,7 @@ namespace Lens::Engine {
         expectSuccess(cgltf_validate(file.data), path, "validating it");
 
         const std::filesystem::path directory = path.parent_path();
-        Model model;
+        ModelData model;
         model.name = path.stem().string();
 
         // A mesh or material used by several nodes is uploaded once.
@@ -174,10 +174,10 @@ namespace Lens::Engine {
 
                 std::string name = node.name != nullptr ? node.name : "node_" + std::to_string(n);
                 if (node.mesh->primitives_count > 1) name += "_" + std::to_string(p);
-                model.parts.push_back({std::move(name), meshHandle, materialHandle, transform});
+                model.parts.push_back(ModelPartData{std::move(name), meshHandle, materialHandle, transform});
             }
         }
         return model;
     }
 
-} // Lens::Engine
+} // Lens::Internal

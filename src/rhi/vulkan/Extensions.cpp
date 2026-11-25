@@ -1,4 +1,4 @@
-#include <lens/rhi/vulkan/Extensions.hpp>
+#include "rhi/vulkan/Extensions.hpp"
 
 #include <GLFW/glfw3.h>
 #include <algorithm>
@@ -6,7 +6,7 @@
 #include <set>
 #include <stdexcept>
 #include <string>
-#include <lens/rhi/vulkan/Constants.hpp>
+#include "rhi/vulkan/Constants.hpp"
 
 namespace Lens::Rhi::Vulkan::utils {
 

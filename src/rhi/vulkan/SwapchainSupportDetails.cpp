@@ -1,6 +1,6 @@
-#include <lens/rhi/vulkan/SwapchainSupportDetails.hpp>
+#include "rhi/vulkan/SwapchainSupportDetails.hpp"
 
-#include <lens/rhi/vulkan/VkUtils.hpp>
+#include "rhi/vulkan/VkUtils.hpp"
 
 namespace Lens::Rhi::Vulkan {
 

@@ -1,4 +1,4 @@
-#include <lens/rhi/null/NullDevice.hpp>
+#include "rhi/null/NullDevice.hpp"
 
 #include <algorithm>
 #include <cstring>

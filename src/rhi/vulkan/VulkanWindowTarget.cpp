@@ -1,10 +1,10 @@
-#include <lens/rhi/vulkan/VulkanWindowTarget.hpp>
+#include "rhi/vulkan/VulkanWindowTarget.hpp"
 
 #include <chrono>
 #include <iostream>
 #include <utility>
-#include <lens/rhi/vulkan/Barriers.hpp>
-#include <lens/rhi/vulkan/VulkanResources.hpp>
+#include "rhi/vulkan/Barriers.hpp"
+#include "rhi/vulkan/VulkanResources.hpp"
 
 namespace Lens::Rhi::Vulkan {
 

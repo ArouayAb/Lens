@@ -8,7 +8,7 @@ set -euo pipefail
 seconds=${1:-5}
 frame=${2:-120}
 out=${3:-captures}
-exe=${4:-build/lens}
+exe=${4:-build/lens_demo}
 
 mkdir -p "$out"
 rm -f "$out"/*.ppm "$out"/frame.png

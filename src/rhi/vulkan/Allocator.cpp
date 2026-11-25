@@ -4,7 +4,7 @@
 #define VMA_IMPLEMENTATION
 #include <vk_mem_alloc.h>
 
-#include <lens/rhi/vulkan/Allocator.hpp>
+#include "rhi/vulkan/Allocator.hpp"
 
 namespace Lens::Rhi::Vulkan {
 

@@ -1,3 +1,4 @@
+set(DOCTEST_NO_INSTALL ON CACHE BOOL "" FORCE)
 FetchContent_Declare(doctest
     GIT_REPOSITORY https://github.com/doctest/doctest.git
     GIT_TAG v2.4.12
@@ -6,6 +7,7 @@ FetchContent_Declare(doctest
 FetchContent_MakeAvailable(doctest)
 
 # GLM is only a reference for checking our own math (see math_tests.cpp). Nothing else uses it.
+set(GLM_BUILD_INSTALL OFF CACHE BOOL "" FORCE)
 FetchContent_Declare(glm
     GIT_REPOSITORY https://github.com/g-truc/glm.git
     GIT_TAG 1.0.3
@@ -13,31 +15,43 @@ FetchContent_Declare(glm
     SYSTEM)
 FetchContent_MakeAvailable(glm)
 
-# Most tests need neither a GPU nor a window: the engine runs against the null backend.
-# gpu_tests.cpp is the exception: it renders headlessly with Vulkan and skips itself when there is no GPU.
-add_executable(lens_tests engine_tests.cpp scene_tests.cpp script_tests.cpp platform_tests.cpp gpu_tests.cpp)
-target_link_libraries(lens_tests PRIVATE Lens::engine Lens::platform Lens::backends Lens::rhi_null doctest::doctest)
-lens_enable_warnings(lens_tests)
-add_test(NAME lens_tests COMMAND lens_tests)
+# The tests a user of Lens could write: public headers and the shared library only. Most run headless on the null
+# backend (no GPU); the picture tests use Vulkan and skip themselves when there is no GPU.
+add_executable(lens_api_tests api_tests.cpp)
+target_link_libraries(lens_api_tests PRIVATE Lens::lens doctest::doctest)
+target_compile_definitions(lens_api_tests PRIVATE LENS_RESOURCE_DIR="${LENS_RESOURCE_DIR}")
+lens_enable_warnings(lens_api_tests)
+add_test(NAME lens_api_tests COMMAND lens_api_tests)
 
-# Our own math types, checked against GLM. Needs only the core library (headers).
+# White-box tests of the private parts: they link the static copy of the internals.
+add_executable(lens_internal_tests internal_tests.cpp)
+target_link_libraries(lens_internal_tests PRIVATE lens_internal doctest::doctest)
+target_compile_definitions(lens_internal_tests PRIVATE LENS_RESOURCE_DIR="${LENS_RESOURCE_DIR}")
+lens_enable_warnings(lens_internal_tests)
+add_test(NAME lens_internal_tests COMMAND lens_internal_tests)
+
+# Our own math types, checked against GLM. Needs only the headers of the public math types.
+add_library(lens_headers INTERFACE)
+target_include_directories(lens_headers INTERFACE ${CMAKE_SOURCE_DIR}/include)
 add_executable(lens_math_tests math_tests.cpp)
-target_link_libraries(lens_math_tests PRIVATE Lens::core glm::glm doctest::doctest)
+target_link_libraries(lens_math_tests PRIVATE lens_headers glm::glm doctest::doctest)
 lens_enable_warnings(lens_math_tests)
 add_test(NAME lens_math_tests COMMAND lens_math_tests)
 
-# Every header of the core library must compile on its own (one that only works after another header was included is a
-# bug), and must not need anything but the standard library: each is compiled in a file of its own that links only
-# Lens::core. A header that pulls in GLM, a graphics API or a window library fails to build here.
-file(GLOB LENS_CORE_HEADERS CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/include/lens/core/*.hpp")
-set(LENS_CORE_HEADER_CHECKS "")
-foreach(header ${LENS_CORE_HEADERS})
-    get_filename_component(header_name ${header} NAME_WE)
-    set(check_file ${CMAKE_CURRENT_BINARY_DIR}/header_checks/check_${header_name}.cpp)
-    file(GENERATE OUTPUT ${check_file} CONTENT "#include <lens/core/${header_name}.hpp>\n")
-    list(APPEND LENS_CORE_HEADER_CHECKS ${check_file})
+# Every public header must compile on its own (one that only works after another header was included is a bug).
+# The core headers must also need nothing but the standard library. Each header is compiled in a file of its own
+# that sees only include/ : a header that pulls in GLM, EnTT, GLFW or a graphics API fails to build here.
+file(GLOB LENS_PUBLIC_HEADERS CONFIGURE_DEPENDS
+    "${CMAKE_SOURCE_DIR}/include/lens/*.hpp" "${CMAKE_SOURCE_DIR}/include/lens/core/*.hpp")
+set(LENS_HEADER_CHECKS "")
+foreach(header ${LENS_PUBLIC_HEADERS})
+    file(RELATIVE_PATH relative ${CMAKE_SOURCE_DIR}/include ${header})
+    string(REPLACE "/" "_" check_name ${relative})
+    set(check_file ${CMAKE_CURRENT_BINARY_DIR}/header_checks/check_${check_name}.cpp)
+    file(GENERATE OUTPUT ${check_file} CONTENT "#include <${relative}>\n")
+    list(APPEND LENS_HEADER_CHECKS ${check_file})
 endforeach()
-add_library(lens_core_header_checks OBJECT ${LENS_CORE_HEADER_CHECKS})
-set_source_files_properties(${LENS_CORE_HEADER_CHECKS} PROPERTIES GENERATED TRUE)
-target_link_libraries(lens_core_header_checks PRIVATE Lens::core)
-lens_enable_warnings(lens_core_header_checks)
+add_library(lens_header_checks OBJECT ${LENS_HEADER_CHECKS})
+set_source_files_properties(${LENS_HEADER_CHECKS} PROPERTIES GENERATED TRUE)
+target_link_libraries(lens_header_checks PRIVATE lens_headers)
+lens_enable_warnings(lens_header_checks)

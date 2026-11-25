@@ -47,6 +47,11 @@ FetchContent_Declare(json
 set(GLFW_BUILD_DOCS OFF CACHE BOOL "" FORCE)
 set(GLFW_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(GLFW_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+# Third-party code is linked into the library; none of it is installed next to it.
+set(GLFW_INSTALL OFF CACHE BOOL "" FORCE)
+set(JSON_Install OFF CACHE BOOL "" FORCE)
+set(ENTT_INSTALL OFF CACHE BOOL "" FORCE)
+set(VMA_ENABLE_INSTALL OFF CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(glfw vma stb entt cgltf json)
 
 # --- Shaders: compile GLSL -> SPIR-V at build time ------------------
@@ -65,76 +70,89 @@ foreach(s ${LENS_SHADERS})
 endforeach()
 add_custom_target(lens_shaders DEPENDS ${LENS_SPIRV})
 
-# --- Libraries ------------------------------------------------------
-# Dependencies point downwards only:  engine -> rhi, platform, core    backends -> rhi_vulkan, rhi_null -> rhi, core
-# Public headers live in include/lens/<module>/, implementation in src/<module>/.
+# --- The library ----------------------------------------------------
+# Lens ships as ONE shared library (lens.dll, liblens.dylib, liblens.so) plus the headers in include/lens/.
+# Everything in src/ is private: it is compiled into the library with hidden symbols, and only what is marked LENS_API
+# (the public interfaces' factory functions) can be reached from outside. All third-party code (GLFW, EnTT, VMA,
+# cgltf, stb, json) is linked in statically, so users need nothing but the library file.
+# The internals are compiled once as an object library, then linked twice: into the shared library, and into a static
+# one (lens_internal) that the white-box tests use to reach the private classes.
 
-function(lens_add_library name)
-    file(GLOB_RECURSE sources CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/src/${ARGV1}/*.cpp")
-    add_library(lens_${name} STATIC ${sources})
-    add_library(Lens::${name} ALIAS lens_${name})
-    target_include_directories(lens_${name} PUBLIC ${CMAKE_SOURCE_DIR}/include)
-    lens_enable_warnings(lens_${name})
-endfunction()
+file(GLOB_RECURSE LENS_SOURCES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/src/*.cpp")
+add_library(lens_objects OBJECT ${LENS_SOURCES})
+target_include_directories(lens_objects
+    PUBLIC ${CMAKE_SOURCE_DIR}/include
+    PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_include_directories(lens_objects SYSTEM PRIVATE ${stb_SOURCE_DIR} ${cgltf_SOURCE_DIR})
+target_link_libraries(lens_objects PUBLIC glfw Vulkan::Vulkan EnTT::EnTT nlohmann_json::nlohmann_json GPUOpen::VulkanMemoryAllocator)
+target_compile_definitions(lens_objects
+    PUBLIC LENS_BUILDING_LIBRARY
+    PRIVATE LENS_SHADER_DIR="${LENS_SHADER_OUT_DIR}")
+set_target_properties(lens_objects PROPERTIES
+    POSITION_INDEPENDENT_CODE ON
+    CXX_VISIBILITY_PRESET hidden
+    VISIBILITY_INLINES_HIDDEN ON)
+add_dependencies(lens_objects lens_shaders)
+lens_enable_warnings(lens_objects)
 
-# The bottom layer: math types (Vec2, Vec3, Vec4, Mat4, Quat, Angle, Rect, Color), plain data types (vertices,
-# meshes, images) and small utilities. Depends on nothing, not even GLM or a graphics API.
-lens_add_library(core core)
+add_library(lens SHARED $<TARGET_OBJECTS:lens_objects>)
+add_library(Lens::lens ALIAS lens)
+target_link_libraries(lens PRIVATE lens_objects)
+target_include_directories(lens PUBLIC
+    $<BUILD_INTERFACE:${CMAKE_SOURCE_DIR}/include>
+    $<INSTALL_INTERFACE:include>)
+set_target_properties(lens PROPERTIES
+    CXX_VISIBILITY_PRESET hidden
+    VISIBILITY_INLINES_HIDDEN ON
+    VERSION 0.1.0
+    SOVERSION 0)
 
-# The API-neutral rendering interface: buffers, textures, pipelines, command lists, render targets.
-# Header-only, plain C++, no graphics API. Backends implement it; the engine only ever sees this.
-add_library(lens_rhi INTERFACE)
-add_library(Lens::rhi ALIAS lens_rhi)
-target_include_directories(lens_rhi INTERFACE ${CMAKE_SOURCE_DIR}/include)
-target_link_libraries(lens_rhi INTERFACE Lens::core)
+# Third-party code is linked in statically; keep its symbols out of the public surface.
+if(APPLE)
+    target_link_options(lens PRIVATE "LINKER:-exported_symbols_list,${CMAKE_SOURCE_DIR}/cmake/exports.txt")
+elseif(NOT WIN32)
+    target_link_options(lens PRIVATE "LINKER:--exclude-libs,ALL")
+endif()
 
-# Window, keyboard and mouse input, clock, image files. Knows nothing about graphics APIs.
-lens_add_library(platform platform)
-target_link_libraries(lens_platform PUBLIC Lens::core glfw)
-target_include_directories(lens_platform SYSTEM PRIVATE ${stb_SOURCE_DIR}) # reading and writing image files
+add_library(lens_internal STATIC $<TARGET_OBJECTS:lens_objects>)
+target_link_libraries(lens_internal PUBLIC lens_objects)
+target_include_directories(lens_internal PUBLIC ${CMAKE_SOURCE_DIR}/src)
+target_compile_definitions(lens_internal PUBLIC LENS_STATIC)
 
-# The Vulkan implementation of the rendering interface. Does not know the platform library; it needs GLFW only
-# to create a surface from the window pointer it is given.
-lens_add_library(rhi_vulkan rhi/vulkan)
-target_link_libraries(lens_rhi_vulkan
-    PUBLIC Lens::rhi Lens::core Vulkan::Vulkan
-    PRIVATE glfw GPUOpen::VulkanMemoryAllocator)
-target_compile_definitions(lens_rhi_vulkan PRIVATE LENS_SHADER_DIR="${LENS_SHADER_OUT_DIR}")
-add_dependencies(lens_rhi_vulkan lens_shaders)
-
-# A backend that does no GPU work: it validates how the interface is used and counts what is drawn.
-lens_add_library(rhi_null rhi/null)
-target_link_libraries(lens_rhi_null PUBLIC Lens::rhi)
-
-# Picks the backend. The only library that links all of them.
-lens_add_library(backends backends)
-target_link_libraries(lens_backends PUBLIC Lens::rhi PRIVATE Lens::rhi_vulkan Lens::rhi_null)
-
-# Application, renderer and scene. Talks to graphics only through Lens::rhi, so it cannot even include
-# Vulkan headers (they are not on its include path).
-lens_add_library(engine engine)
-target_link_libraries(lens_engine
-    PUBLIC Lens::rhi Lens::platform Lens::core EnTT::EnTT
-    PRIVATE nlohmann_json::nlohmann_json)
-target_include_directories(lens_engine SYSTEM PRIVATE ${cgltf_SOURCE_DIR}) # glTF parsing
-# Where the sample models live; used by the applications and the tests.
-target_compile_definitions(lens_engine PUBLIC LENS_RESOURCE_DIR="${CMAKE_SOURCE_DIR}/resources")
+# Where the sample models and scenes live; used by the examples and the tests.
+set(LENS_RESOURCE_DIR ${CMAKE_SOURCE_DIR}/resources)
 
 # --- Tests ----------------------------------------------------------
 enable_testing()
 add_subdirectory(tests)
 
-# --- Applications ---------------------------------------------------
-add_executable(lens apps/sandbox/main.cpp)
-target_link_libraries(lens PRIVATE Lens::engine Lens::backends)
-lens_enable_warnings(lens)
+# --- Examples: programs written against the public API only --------------
+# They link the shared library and see only include/lens/, exactly like a user's game would.
+function(lens_add_example name source)
+    add_executable(${name} ${source})
+    target_link_libraries(${name} PRIVATE Lens::lens)
+    target_compile_definitions(${name} PRIVATE LENS_RESOURCE_DIR="${LENS_RESOURCE_DIR}")
+    lens_enable_warnings(${name})
+endfunction()
 
-# Prints what a scene file or glTF model contains. Needs no GPU: it uses the null backend.
-add_executable(lens_inspect apps/inspect/main.cpp)
-target_link_libraries(lens_inspect PRIVATE Lens::engine Lens::rhi_null)
-lens_enable_warnings(lens_inspect)
+lens_add_example(lens_hello examples/hello/main.cpp)
+lens_add_example(lens_demo examples/demo/main.cpp)         # the windowed demo (mise run run)
+lens_add_example(lens_offscreen examples/offscreen/main.cpp)   # renders to a PNG without a window
+lens_add_example(lens_inspect examples/inspect/main.cpp)   # lists what a scene or model contains
 
-# Renders the scene to a PNG without a window.
-add_executable(lens_headless apps/headless/main.cpp)
-target_link_libraries(lens_headless PRIVATE Lens::engine Lens::backends)
-lens_enable_warnings(lens_headless)
+# --- Install: the library file, the public headers and a CMake package ---
+#   cmake --install build --prefix /some/where
+# Users then drop /some/where/lib/liblens.* next to their program (or use find_package(Lens) and link Lens::lens).
+include(GNUInstallDirs)
+include(CMakePackageConfigHelpers)
+install(TARGETS lens EXPORT LensTargets
+    LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+    ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
+install(DIRECTORY include/lens DESTINATION ${CMAKE_INSTALL_INCLUDEDIR} FILES_MATCHING PATTERN "*.hpp")
+install(EXPORT LensTargets NAMESPACE Lens:: DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/Lens)
+write_basic_package_version_file(${CMAKE_CURRENT_BINARY_DIR}/LensConfigVersion.cmake
+    VERSION 0.1.0 COMPATIBILITY SameMinorVersion)
+configure_file(cmake/LensConfig.cmake.in ${CMAKE_CURRENT_BINARY_DIR}/LensConfig.cmake COPYONLY)
+install(FILES ${CMAKE_CURRENT_BINARY_DIR}/LensConfig.cmake ${CMAKE_CURRENT_BINARY_DIR}/LensConfigVersion.cmake
+    DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/Lens)

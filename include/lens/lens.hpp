@@ -1,0 +1,21 @@
+#pragma once
+
+// Lens: include this one header to use everything.
+//
+//     #include <lens/lens.hpp>
+//     int main() { auto engine = Lens::Engine::create({.title = "My game"}); engine->run(); }
+
+#include <lens/Api.hpp>
+#include <lens/Assets.hpp>
+#include <lens/Components.hpp>
+#include <lens/Engine.hpp>
+#include <lens/Error.hpp>
+#include <lens/Handles.hpp>
+#include <lens/Input.hpp>
+#include <lens/Ptr.hpp>
+#include <lens/Scene.hpp>
+#include <lens/Script.hpp>
+#include <lens/Window.hpp>
+#include <lens/core/Math.hpp>
+#include <lens/core/Geometry.hpp>
+#include <lens/core/Shapes.hpp>

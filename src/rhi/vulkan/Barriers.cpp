@@ -1,4 +1,4 @@
-#include <lens/rhi/vulkan/Barriers.hpp>
+#include "rhi/vulkan/Barriers.hpp"
 
 namespace Lens::Rhi::Vulkan {
 

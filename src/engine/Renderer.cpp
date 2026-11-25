@@ -1,10 +1,10 @@
-#include <lens/engine/Renderer.hpp>
+#include "engine/Renderer.hpp"
 
-#include <lens/engine/Camera.hpp>
+#include "engine/CameraMath.hpp"
 
-namespace Lens::Engine {
+namespace Lens::Internal {
 
-    Renderer::Renderer(Rhi::Device& device, Rhi::RenderTarget& target, const Assets& assets) :
+    Renderer::Renderer(Rhi::Device& device, Rhi::RenderTarget& target, const AssetsImpl& assets) :
         target_(target),
         assets_(assets)
     {
@@ -36,7 +36,7 @@ namespace Lens::Engine {
         }
     }
 
-    void Renderer::updateUniforms(uint32_t frame, const Scene& scene)
+    void Renderer::updateUniforms(uint32_t frame, const SceneImpl& scene)
     {
         const Rhi::Extent extent = target_.extent();
         const float aspect = static_cast<float>(extent.width) / static_cast<float>(extent.height);
@@ -44,9 +44,9 @@ namespace Lens::Engine {
         // The camera: the scene's active camera entity, or a default viewpoint when there is none.
         Camera camera;
         const Entity cameraEntity = scene.activeCamera();
-        if (scene.valid(cameraEntity) && scene.has<Transform>(cameraEntity) && scene.has<CameraComponent>(cameraEntity)) {
-            const Transform& transform = scene.get<Transform>(cameraEntity);
-            const CameraComponent& settings = scene.get<CameraComponent>(cameraEntity);
+        if (scene.hasCamera(cameraEntity)) {
+            const Transform& transform = scene.transform(cameraEntity);
+            const CameraSettings settings = scene.camera(cameraEntity);
             camera.position = transform.position;
             camera.target = transform.position + transform.forward();
             camera.up = transform.up();
@@ -69,7 +69,7 @@ namespace Lens::Engine {
         frames_[frame].uniforms->write(&uniforms, sizeof(uniforms));
     }
 
-    void Renderer::drawFrame(const Scene& scene)
+    void Renderer::drawFrame(const SceneImpl& scene)
     {
         Rhi::CommandList* commandList = target_.beginFrame();
         if (commandList == nullptr) {
@@ -105,4 +105,4 @@ namespace Lens::Engine {
         target_.endFrame();
     }
 
-} // Lens::Engine
+} // Lens::Internal

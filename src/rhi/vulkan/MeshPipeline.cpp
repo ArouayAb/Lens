@@ -1,9 +1,9 @@
-#include <lens/rhi/vulkan/MeshPipeline.hpp>
+#include "rhi/vulkan/MeshPipeline.hpp"
 
 #include <array>
 #include <cstddef>
 #include <lens/core/Geometry.hpp>
-#include <lens/rhi/vulkan/ShaderModule.hpp>
+#include "rhi/vulkan/ShaderModule.hpp"
 
 namespace Lens::Rhi::Vulkan {
 

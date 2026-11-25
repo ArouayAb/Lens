@@ -1,7 +1,7 @@
-#include <lens/rhi/vulkan/VulkanCommandList.hpp>
+#include "rhi/vulkan/VulkanCommandList.hpp"
 
 #include <stdexcept>
-#include <lens/rhi/vulkan/VulkanResources.hpp>
+#include "rhi/vulkan/VulkanResources.hpp"
 
 namespace Lens::Rhi::Vulkan {
 

@@ -1,6 +1,6 @@
-#include <lens/rhi/vulkan/ShaderModule.hpp>
+#include "rhi/vulkan/ShaderModule.hpp"
 
-#include <lens/rhi/vulkan/Spirv.hpp>
+#include "rhi/vulkan/Spirv.hpp"
 
 namespace Lens::Rhi::Vulkan {
 

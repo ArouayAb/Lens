@@ -1,10 +1,10 @@
-#include <lens/backends/DeviceFactory.hpp>
+#include "backends/DeviceFactory.hpp"
 
 #include <cstdlib>
 #include <stdexcept>
 #include <string>
-#include <lens/rhi/null/NullDevice.hpp>
-#include <lens/rhi/vulkan/VulkanDevice.hpp>
+#include "rhi/null/NullDevice.hpp"
+#include "rhi/vulkan/VulkanDevice.hpp"
 
 namespace Lens::Backends {
 
