@@ -4,6 +4,9 @@
 #include <lens/Input.hpp>
 #include <lens/Window.hpp>
 #include <memory>
+#if defined(__APPLE__)
+#include "platform/MacFullscreen.hpp"
+#endif
 #include <string>
 
 namespace Lens::Internal {
@@ -50,6 +53,8 @@ namespace Lens::Internal {
 
         std::unique_ptr<GLFWwindow, DestroyGLFWwindow> window_;
         void showTitle();
+        // Makes the window undecorated and as big as the screen.
+        void applyBorderless();
 
         std::string baseTitle_;
         std::string titleSuffix_;
@@ -60,6 +65,13 @@ namespace Lens::Internal {
         int windowedY_{100};
         int windowedWidth_{1280};
         int windowedHeight_{720};
+#if defined(__APPLE__)
+        // Full screen is the native one on macOS. It is asynchronous (the system animates it): mode_ is what is wanted, `transitioning_` says a
+        // change that we started is under way, and the notifications of the system settle it (also when the player uses the green button).
+        std::unique_ptr<MacFullscreen> nativeFullscreen_;
+        bool transitioning_{false};
+        void nativeFullscreenChanged(bool entered);
+#endif
     };
 
 } // Lens::Internal

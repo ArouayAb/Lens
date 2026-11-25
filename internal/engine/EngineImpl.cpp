@@ -126,11 +126,9 @@ namespace Lens::Internal {
         capabilities_.windowModes = window_ ? ((1u << static_cast<uint32_t>(WindowMode::Windowed)) |
                                                (1u << static_cast<uint32_t>(WindowMode::Borderless)))
                                             : 0u;
-#if !defined(__APPLE__)
-        // Exclusive fullscreen changes the resolution of the display. On macOS that means a lower, non-Retina mode that the system
-        // stretches to the panel, which blurs everything; there borderless (native resolution) is the full-screen mode.
+        // Fullscreen is exclusive fullscreen elsewhere. On macOS that would switch the display to a lower, non-Retina mode that the system
+        // stretches to the panel, which blurs everything, so the window uses the system's own full screen there (see MacFullscreen).
         if (window_) capabilities_.windowModes |= 1u << static_cast<uint32_t>(WindowMode::Fullscreen);
-#endif
         bool adjusted = false;
         settings_ = clampSettings(settings_, capabilities_, &adjusted);
         putIntoEffect(settings_);
@@ -245,6 +243,8 @@ namespace Lens::Internal {
         if (window_) {
             window_->pollEvents();
             if (window_->closeRequested()) quit_ = true;
+            // The player can change the mode without us (the green button on macOS, the system's own shortcuts): the setting follows the window.
+            if (window_->mode() != settings_.graphics.windowMode) settings_.graphics.windowMode = window_->mode();
         }
         if (quit_) return false;
 

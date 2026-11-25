@@ -165,11 +165,80 @@ namespace Lens::Internal {
         glfwSetWindowSize(window_.get(), size.width, size.height);
     }
 
+    void GlfwWindow::applyBorderless()
+    {
+        GLFWwindow* window = window_.get();
+        GLFWmonitor* monitor = glfwGetPrimaryMonitor();
+        const GLFWvidmode* video = monitor != nullptr ? glfwGetVideoMode(monitor) : nullptr;
+        if (video == nullptr) {
+            return;
+        }
+        int monitorX = 0;
+        int monitorY = 0;
+        glfwGetMonitorPos(monitor, &monitorX, &monitorY);
+        // Leave exclusive fullscreen first, then make an undecorated window as big as the screen.
+        glfwSetWindowMonitor(window, nullptr, monitorX, monitorY, video->width, video->height, GLFW_DONT_CARE);
+        glfwSetWindowAttrib(window, GLFW_DECORATED, GLFW_FALSE);
+        glfwSetWindowPos(window, monitorX, monitorY);
+        glfwSetWindowSize(window, video->width, video->height);
+    }
+
+#if defined(__APPLE__)
+    void GlfwWindow::nativeFullscreenChanged(bool entered)
+    {
+        const bool ours = transitioning_;
+        transitioning_ = false;
+        if (!ours) { // the player did it: the green button, or the system's keys
+            mode_ = entered ? WindowMode::Fullscreen : WindowMode::Windowed;
+            return;
+        }
+        // A change we started has finished. A different mode may have been asked for meanwhile (a key pressed during the animation): go on.
+        if (entered) {
+            if (mode_ != WindowMode::Fullscreen) transitioning_ = nativeFullscreen_->request(false);
+            return;
+        }
+        if (mode_ == WindowMode::Fullscreen) {
+            transitioning_ = nativeFullscreen_->request(true);
+        } else if (mode_ == WindowMode::Borderless) {
+            applyBorderless();
+        }
+    }
+#endif
+
     void GlfwWindow::setMode(WindowMode mode)
     {
         if (mode == mode_) {
             return;
         }
+#if defined(__APPLE__)
+        if (!nativeFullscreen_) {
+            nativeFullscreen_ = std::make_unique<MacFullscreen>(window_.get(), [this](bool entered) { nativeFullscreenChanged(entered); });
+        }
+        if (transitioning_) {
+            mode_ = mode; // the system is still animating: this is settled when it is done
+            return;
+        }
+        if (mode_ == WindowMode::Fullscreen) {
+            // Out of native full screen first; the window is only back (and can be made borderless) when the system says so.
+            mode_ = mode;
+            transitioning_ = nativeFullscreen_->request(false);
+            if (!transitioning_ && mode == WindowMode::Borderless) applyBorderless();
+            return;
+        }
+        if (mode == WindowMode::Fullscreen) {
+            if (mode_ == WindowMode::Windowed) { // remember the window before it leaves
+                glfwGetWindowPos(window_.get(), &windowedX_, &windowedY_);
+                glfwGetWindowSize(window_.get(), &windowedWidth_, &windowedHeight_);
+            } else { // borderless: only a window with a title bar can go full screen, so make it one again, where it was
+                glfwSetWindowAttrib(window_.get(), GLFW_DECORATED, GLFW_TRUE);
+                glfwSetWindowPos(window_.get(), windowedX_, windowedY_);
+                glfwSetWindowSize(window_.get(), windowedWidth_, windowedHeight_);
+            }
+            mode_ = WindowMode::Fullscreen;
+            transitioning_ = nativeFullscreen_->request(true);
+            return;
+        }
+#endif
         GLFWwindow* window = window_.get();
         GLFWmonitor* monitor = glfwGetPrimaryMonitor();
         const GLFWvidmode* video = monitor != nullptr ? glfwGetVideoMode(monitor) : nullptr;
@@ -187,17 +256,9 @@ namespace Lens::Internal {
                 glfwSetWindowAttrib(window, GLFW_DECORATED, GLFW_TRUE);
                 glfwSetWindowMonitor(window, nullptr, windowedX_, windowedY_, windowedWidth_, windowedHeight_, GLFW_DONT_CARE);
                 break;
-            case WindowMode::Borderless: {
-                int monitorX = 0;
-                int monitorY = 0;
-                glfwGetMonitorPos(monitor, &monitorX, &monitorY);
-                // Leave exclusive fullscreen first, then make an undecorated window as big as the screen.
-                glfwSetWindowMonitor(window, nullptr, monitorX, monitorY, video->width, video->height, GLFW_DONT_CARE);
-                glfwSetWindowAttrib(window, GLFW_DECORATED, GLFW_FALSE);
-                glfwSetWindowPos(window, monitorX, monitorY);
-                glfwSetWindowSize(window, video->width, video->height);
+            case WindowMode::Borderless:
+                applyBorderless();
                 break;
-            }
             case WindowMode::Fullscreen:
                 glfwSetWindowMonitor(window, monitor, 0, 0, video->width, video->height, video->refreshRate);
                 break;

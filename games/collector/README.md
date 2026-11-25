@@ -14,7 +14,7 @@ shows the overlay, adds the list of the game's controls to the end of the window
 | Key | What |
 |---|---|
 | `3` | vsync: cycles through the modes this machine offers (macOS: off, on) |
-| `4` | window mode: windowed, borderless (and fullscreen where offered: not on macOS, where borderless is the full-screen mode at native resolution) |
+| `4` | window mode: windowed, borderless, fullscreen (on macOS the system's own full screen, the same as the green button of the window) |
 | `5` | anisotropy ceiling for every texture: 1, 4, 16 |
 | `6` | size of the overlay text: 0.75x, 1x, 1.5x, 2x |
 | `7` | anti-aliasing (MSAA): cycles through the sample counts the GPU supports (1, 2, 4, 8) |

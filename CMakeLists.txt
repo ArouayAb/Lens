@@ -116,6 +116,13 @@ set_target_properties(lens_spirv_reflect PROPERTIES POSITION_INDEPENDENT_CODE ON
 target_compile_options(lens_spirv_reflect PRIVATE -w)
 
 file(GLOB_RECURSE LENS_SOURCES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/internal/*.cpp")
+if(APPLE)
+    # The one piece of Objective-C++: macOS' native full screen (internal/platform/MacFullscreen.mm).
+    # It is compiled as C++ with the compiler told to read Objective-C++, so no extra language has to be enabled (GLFW brings its own).
+    list(APPEND LENS_SOURCES ${CMAKE_SOURCE_DIR}/internal/platform/MacFullscreen.mm)
+    set_source_files_properties(${CMAKE_SOURCE_DIR}/internal/platform/MacFullscreen.mm PROPERTIES
+        LANGUAGE CXX COMPILE_OPTIONS "-x;objective-c++;-fobjc-arc")
+endif()
 add_library(lens_objects OBJECT ${LENS_SOURCES} ${LENS_EMBEDDED_SHADERS_CPP} ${LENS_EMBEDDED_FONT_CPP})
 target_include_directories(lens_objects
     PUBLIC ${CMAKE_SOURCE_DIR}/include

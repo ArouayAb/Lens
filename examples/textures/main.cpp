@@ -96,7 +96,14 @@ namespace {
             else if (name == "--selftest") options.selftest = true;
             else throw std::invalid_argument("Unknown option " + name);
         }
-        if (options.settingsFile.empty()) options.settingsFile = defaultSettingsFile();
+        if (options.settingsFile.empty()) {
+            if (options.selftest) { // a test must not read or overwrite the player's own settings, and starts from the defaults every time
+                options.settingsFile = (std::filesystem::temp_directory_path() / "lens_textures_selftest_settings.json").string();
+                std::filesystem::remove(options.settingsFile);
+            } else {
+                options.settingsFile = defaultSettingsFile();
+            }
+        }
         return options;
     }
 

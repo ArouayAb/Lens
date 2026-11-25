@@ -60,7 +60,8 @@ namespace Lens {
     };
 
     // What this machine supports. Read only; use it to offer only valid choices.
-    // Window modes: macOS has no Fullscreen (use Borderless: it runs at the screen's native resolution).
+    // Window modes: Windowed, Borderless (an undecorated window as big as the screen) and Fullscreen. On macOS Fullscreen is the system's own
+    // full screen (its own Space, the green button of the window), which keeps the screen's native resolution.
     struct Capabilities {
         uint32_t vsyncModes = 0;   // bits: 1 << VsyncMode
         uint32_t windowModes = 0;  // bits: 1 << WindowMode (0 without a window)

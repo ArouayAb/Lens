@@ -529,3 +529,27 @@ rewrites only the *material* part of the downloaded `.glb` files (the originals 
 - **Without the asset folder** (`--assets ""`, and most tests) nothing changes: cubes, plain colours, a generated grid. The game never needs the files to run.
 - The orb's colour states (hit, won, lost) are lights of other colours on the core; the shell stays glass.
 - Cost: about 10 MB of 1K textures in the repository.
+
+## Native full screen on macOS (follow-up to the overlay fixes)
+
+Exclusive fullscreen through GLFW switches the display to a lower, non-Retina mode, which is why Fullscreen had been removed on macOS (see "Fix 2" above). The player pointed out that the
+window's own full screen (green button) renders normally: it is a different mechanism that keeps the display mode. So Fullscreen is offered on macOS again, **implemented as that native
+full screen**: `internal/platform/MacFullscreen.{hpp,mm}` (the one Objective-C++ file, compiled by CMake as C++ with `-x objective-c++ -fobjc-arc`, only on Apple) calls `toggleFullScreen:` on the window
+and listens to the system's enter and exit notifications.
+
+- **It is asynchronous:** macOS animates the change (about half a second). `GlfwWindow` keeps `mode_` as the mode that is *wanted*, a `transitioning_` flag for a change we started, and settles
+  everything when the notification arrives. A different mode asked for during the animation (a key pressed too soon) is carried out right after it, so no request is lost.
+- **The player can change it without us** (green button, the system's keys): the notification updates the window's mode and the engine copies it into the settings each frame, so the
+  settings never disagree with what is on screen.
+- **Borderless to Fullscreen:** a window without a title bar cannot enter native full screen, so it gets its title bar and old place back first. Fullscreen to Borderless goes through windowed
+  (leave full screen, then become borderless when the system says it is done).
+- **Checked:** the scripted self-test goes through all modes with keys 50 frames apart (less than the animation), ends where it should, with 0 validation errors; a frame taken in native
+  full screen is 3024 px wide, the display's native width. Only the notification logic is not unit-tested (it needs a real window).
+- **Self-tests no longer touch the player's settings:** they now use a settings file in the temporary folder, emptied at the start. Before, they read and overwrote the per-user file, which made
+  a run depend on what the previous run had saved (this showed up as a self-test that started in full screen).
+
+### Why native full screen is faster than borderless on macOS (measured)
+
+Same scene (testbed, MacBook Pro M4 Pro, 3024x1964 panel), frame 1500: borderless 119 fps with frame times between 6.6 and 16 ms (vsync on), 560 fps (vsync off); native full screen 120 fps flat
+at 8.2-8.5 ms (vsync on), 945 fps (vsync off). Pixels explain 3 percent of that (full screen avoids the notch: 3024x1898). The rest fits the window server compositing a borderless window with the
+rest of the desktop on every frame, while a full-screen window can be put on the display directly. Not verified in the window server itself, only by these measurements.

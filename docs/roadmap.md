@@ -103,5 +103,13 @@ Physics is built in three levels, all of them, one after the other.
   a scene writer, culling and instancing, an editor as a separate tool.
 
 ## Alongside the phases
+- **TODO: window modes and macOS full screen** (works, to be polished; found while measuring, see the end of `docs/poc-decisions.md`):
+  - A unit test of the mode changes. The transition logic of `GlfwWindow` needs a real window today; put the system calls behind a small interface so the "key pressed during the
+    animation" cases can be tested with a fake.
+  - Full screen and borderless always use the primary monitor; they should use the monitor the window is on, and remember it.
+  - Borderless is an ordinary window covering the screen, so macOS composites it: measured 560 fps (vsync off) and uneven frame times against 945 fps and flat frame times in
+    native full screen. Say so in the docs for games, and consider making Fullscreen the default "full screen" choice in options menus on macOS.
+  - Native full screen keeps clear of the notch (3024x1898 against the panel's 3024x1964): decide whether a game should be told the safe area.
+  - Linux and Windows full screen and borderless are still unverified.
 - API reference docs and a versioning policy for the public headers; what is thread-safe.
 - Sanitizer builds (ASan, UBSan) and fuzzing of the glTF and scene loaders.

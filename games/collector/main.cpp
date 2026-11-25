@@ -17,6 +17,7 @@
 //   --screenshot FILE   with --headless: save the last frame as a PNG (needs the Vulkan backend)
 //   --selftest          presses the settings keys by itself (the window modes briefly fill the screen), then exits
 #include <cstdlib>
+#include <filesystem>
 #include <iostream>
 #include <lens/lens.hpp>
 #include <stdexcept>
@@ -76,7 +77,14 @@ int main(int argc, char** argv)
 
         // The player's saved settings, if there are any, are what the engine starts with. A game that is run without a window
         // (tests, screenshots) neither reads nor writes them.
-        const std::string settingsFile = options.headless ? std::string{} : (options.settings.empty() ? Collector::userSettingsFile("collector_settings.json") : options.settings);
+        // A self-test must not read or overwrite the player's own settings: it has a file of its own, empty at the start.
+        std::string settingsFile;
+        if (!options.headless) {
+            if (!options.settings.empty()) settingsFile = options.settings;
+            else if (options.selftest) settingsFile = (std::filesystem::temp_directory_path() / "lens_collector_selftest_settings.json").string();
+            else settingsFile = Collector::userSettingsFile("collector_settings.json");
+            if (options.selftest && options.settings.empty()) std::filesystem::remove(settingsFile);
+        }
         if (!settingsFile.empty() && Lens::loadSettings(settingsFile.c_str(), &engineConfig.settings)) {
             std::cout << "Loaded settings from " << settingsFile << '\n';
         }
