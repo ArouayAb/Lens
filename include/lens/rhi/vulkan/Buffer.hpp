@@ -13,6 +13,7 @@ namespace Lens::Rhi::Vulkan {
     enum class BufferMemory {
         DeviceLocal,  // fastest for the GPU, filled through a staging buffer
         HostWritable, // the CPU can write to it directly (uniforms, staging)
+        HostReadable, // the GPU writes it and the CPU reads the result (screenshots)
     };
 
     // A GPU buffer and its memory. Both are released together.
@@ -23,6 +24,9 @@ namespace Lens::Rhi::Vulkan {
 
         [[nodiscard]] VkBuffer handle() const noexcept { return buffer_; }
         [[nodiscard]] VkDeviceSize size() const noexcept { return size_; }
+
+        // Copies bytes out of a HostReadable buffer. Call only after the GPU finished writing it.
+        void read(void* destination, VkDeviceSize size, VkDeviceSize offset = 0) const;
 
         // Copies bytes into a HostWritable buffer.
         void write(const void* data, VkDeviceSize size, VkDeviceSize offset = 0);

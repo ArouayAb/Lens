@@ -1,6 +1,8 @@
 #include <lens/engine/Application.hpp>
 
 #include <cstdlib>
+#include <format>
+#include <lens/platform/Clock.hpp>
 
 namespace Lens::Engine {
 
@@ -30,14 +32,38 @@ namespace Lens::Engine {
         const uint64_t exitAfter = readEnv("LENS_EXIT_AFTER_FRAMES");
         const uint64_t resizeAt = readEnv("LENS_RESIZE_AT_FRAME");
 
+        Platform::Clock clock;
         uint64_t frame = 0;
-        window_.startLoop([&]() {
+        uint64_t framesThisSecond = 0;
+        double secondTimer = 0.0;
+
+        while (!window_.shouldClose()) {
+            window_.input().newFrame();
+            window_.pollEvents();
+            const double deltaTime = clock.tick();
+
+            if (window_.input().wasPressed(Platform::Key::Escape)) {
+                window_.requestClose();
+            }
+
+            // Show the frame rate in the title once per second.
+            ++framesThisSecond;
+            secondTimer += deltaTime;
+            if (secondTimer >= 1.0) {
+                const double fps = static_cast<double>(framesThisSecond) / secondTimer;
+                window_.setTitle(std::format("Lens [{:.2f} ms - {:.0f} FPS]", 1000.0 / fps, fps));
+                framesThisSecond = 0;
+                secondTimer = 0.0;
+            }
+
+            renderer_->setTime(clock.elapsed());
             renderer_->drawFrame();
+
             ++frame;
             if (resizeAt != 0 && frame == resizeAt) window_.resize(900, 500);
             if (resizeAt != 0 && frame == 2 * resizeAt) window_.resize(1300, 700);
             if (exitAfter != 0 && frame >= exitAfter) window_.requestClose();
-        }, true);
+        }
     }
 
 } // Lens::Engine

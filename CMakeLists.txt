@@ -27,10 +27,15 @@ FetchContent_Declare(vma
     GIT_TAG v3.3.0
     GIT_SHALLOW TRUE
     SYSTEM)
+# stb has no releases, so it is pinned to a commit. It is plain header files, there is nothing to build.
+FetchContent_Declare(stb
+    GIT_REPOSITORY https://github.com/nothings/stb.git
+    GIT_TAG 6b5799bae8a1fe3792691ef4b72ae26434c3e799
+    SYSTEM)
 set(GLFW_BUILD_DOCS OFF CACHE BOOL "" FORCE)
 set(GLFW_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(GLFW_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
-FetchContent_MakeAvailable(glfw glm vma)
+FetchContent_MakeAvailable(glfw glm vma stb)
 
 # --- Shaders: compile GLSL -> SPIR-V at build time ------------------
 set(LENS_SHADER_SRC_DIR ${CMAKE_SOURCE_DIR}/resources/shaders)
@@ -63,6 +68,7 @@ endfunction()
 # Types shared by every layer: vertices, mesh and image data, the Immovable base class. No graphics API here.
 lens_add_library(common common)
 target_link_libraries(lens_common PUBLIC glm::glm)
+target_include_directories(lens_common SYSTEM PRIVATE ${stb_SOURCE_DIR}) # image loading and writing
 # Vulkan's depth range is 0..1 (OpenGL's is -1..1); tell GLM so its projection matrices match.
 target_compile_definitions(lens_common PUBLIC GLM_FORCE_DEPTH_ZERO_TO_ONE)
 
@@ -107,3 +113,8 @@ add_subdirectory(tests)
 add_executable(lens apps/sandbox/main.cpp)
 target_link_libraries(lens PRIVATE Lens::engine Lens::backends)
 lens_enable_warnings(lens)
+
+# Renders the scene to a PNG without a window.
+add_executable(lens_headless apps/headless/main.cpp)
+target_link_libraries(lens_headless PRIVATE Lens::engine Lens::backends)
+lens_enable_warnings(lens_headless)

@@ -29,7 +29,8 @@ fi
 
 if [ -f "$out/$frame.ppm" ]; then
     python3 "$(dirname "$0")/ppm2png.py" "$out/$frame.ppm" "$out/frame.png"
-    rm -f "$out"/*.ppm
+    # KEEP_PPM=1 keeps the full-resolution raw frame, for exact pixel comparisons.
+    [ -n "${KEEP_PPM:-}" ] || rm -f "$out"/*.ppm
 else
     echo "no frame was captured, see $out/log.txt" >&2
     exit 1

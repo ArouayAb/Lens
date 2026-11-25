@@ -34,3 +34,8 @@ run = "scripts/selftest.sh"
 description = "Run the unit tests (no GPU needed)"
 depends = ["build"]
 run = "ctest --test-dir build --output-on-failure"
+
+[tasks.headless]
+description = "Render the scene to captures/headless.png without a window"
+depends = ["build"]
+run = "mkdir -p captures && ./build/lens_headless --output captures/headless.png"

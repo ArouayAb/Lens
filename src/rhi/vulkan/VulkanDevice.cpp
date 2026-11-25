@@ -2,6 +2,7 @@
 
 #include <array>
 #include <stdexcept>
+#include <lens/rhi/vulkan/VulkanOffscreenTarget.hpp>
 #include <lens/rhi/vulkan/VulkanResources.hpp>
 #include <lens/rhi/vulkan/VulkanWindowTarget.hpp>
 
@@ -83,9 +84,9 @@ namespace Lens::Rhi::Vulkan {
         return std::make_unique<VulkanWindowTarget>(*surface_, device_, allocator_, window);
     }
 
-    std::unique_ptr<OffscreenTarget> VulkanDevice::createOffscreenTarget(Extent /*extent*/)
+    std::unique_ptr<OffscreenTarget> VulkanDevice::createOffscreenTarget(Extent extent)
     {
-        throw std::runtime_error("Offscreen targets are not implemented in the Vulkan backend yet");
+        return std::make_unique<VulkanOffscreenTarget>(device_, allocator_, extent);
     }
 
     void VulkanDevice::waitIdle()

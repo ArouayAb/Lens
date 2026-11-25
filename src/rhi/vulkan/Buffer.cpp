@@ -23,6 +23,9 @@ namespace Lens::Rhi::Vulkan {
         allocInfo.usage = VMA_MEMORY_USAGE_AUTO;
         if (memory == BufferMemory::HostWritable) {
             allocInfo.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT;
+        } else if (memory == BufferMemory::HostReadable) {
+            allocInfo.usage = VMA_MEMORY_USAGE_AUTO_PREFER_HOST;
+            allocInfo.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_RANDOM_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT;
         } else {
             allocInfo.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE;
         }
@@ -35,6 +38,19 @@ namespace Lens::Rhi::Vulkan {
     Buffer::~Buffer()
     {
         vmaDestroyBuffer(allocator_, buffer_, allocation_);
+    }
+
+    void Buffer::read(void* destination, VkDeviceSize size, VkDeviceSize offset) const
+    {
+        if (mapped_ == nullptr) {
+            throw std::logic_error("Buffer::read needs a HostReadable buffer");
+        }
+        if (offset + size > size_) {
+            throw std::out_of_range("Buffer::read past the end of the buffer");
+        }
+        // Needed when the memory is not coherent: make the GPU's writes visible to the CPU.
+        LENS_VK_CHECK(vmaInvalidateAllocation(allocator_, allocation_, offset, size));
+        std::memcpy(destination, static_cast<const char*>(mapped_) + offset, static_cast<size_t>(size));
     }
 
     void Buffer::write(const void* data, VkDeviceSize size, VkDeviceSize offset)

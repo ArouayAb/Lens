@@ -48,13 +48,13 @@ namespace Lens::Engine {
         materialGroup_ = device.createBindGroup(*materialLayout_, {&textureEntry, 1});
     }
 
-    // Test hook: LENS_FIXED_TIME=<seconds> freezes the animation so captured frames are reproducible.
+    // Test hook: LENS_FIXED_TIME=<seconds> overrides the time so captured frames are reproducible.
     double Renderer::sceneTime() const
     {
         if (const char* fixed = std::getenv("LENS_FIXED_TIME")) {
             return std::strtod(fixed, nullptr);
         }
-        return std::chrono::duration<double>(std::chrono::steady_clock::now() - start_).count();
+        return time_;
     }
 
     void Renderer::updateUniforms(uint32_t frame)

@@ -114,3 +114,29 @@ Each entry says what was decided, why, and what the alternative was.
   colour format at creation and are not rebuilt if it changes; `dynamic_cast` checks every resource passed back to the
   Vulkan backend (cheap, and it turns a wrong-backend bug into an exception).
 - **Offscreen targets are in the interface and implemented by the null backend only.** The Vulkan implementation is next.
+
+## Platform, input and headless rendering
+
+- **The window no longer owns the loop.** `Window` offers `pollEvents()`, `shouldClose()`, `requestClose()`; the engine's
+  `Application` runs the loop. A headless program simply never creates a window. (Before, `Window::startLoop` was a
+  template that called back into the renderer.)
+- **`Input` is plain state, fed by events.** Keys and buttons have `isDown` / `wasPressed` / `wasReleased`, the mouse has
+  position, per-frame delta and scroll. `Window` translates GLFW callbacks into those events, and the events are public so
+  tests (and future input sources, e.g. a replay file) can feed it. Only a small, fixed set of keys exists for now.
+  OS key repeat is deliberately not a new press.
+- **`Clock`** gives delta time and elapsed time; `Application` passes elapsed time to the renderer with `setTime`.
+  Headless tools set the time explicitly, which makes renders reproducible.
+- **Frame-rate display moved to `Application`** (it only sets the title once per second).
+- **The Vulkan offscreen target renders to an `R8G8B8A8_SRGB` image.** sRGB so the bytes equal what a window shows and
+  what a PNG expects. A render of the same scene in a window and offscreen is **pixel-identical** (checked on 5.5 million
+  pixels with `scripts/compare_ppm.py`).
+- **`readback()` waits for the whole GPU** (`vkDeviceWaitIdle`) and copies through a host-readable buffer. Simple and
+  correct; pipelined readback would be a later optimization.
+- **Headless devices have no surface:** the Vulkan instance skips the windowing extensions and the device skips the
+  swapchain extension. The validation layer caught a real ordering mistake while building `lens_headless` (resources were
+  destroyed before the GPU finished), which is now fixed.
+- **stb (image loading/writing) is pinned to a commit** because it has no releases. `lens_common` exposes `loadImage`,
+  `savePng` and `saveImage` (PNG, or raw PPM by extension for exact comparisons).
+- **`lens_headless`** renders the scene to a PNG/PPM: `--output --width --height --time --backend`.
+- **GPU tests skip themselves** when no Vulkan device exists, so the suite still passes on machines or CI without a GPU.
+- **Not done:** gamepads, text input, key rebinding, high-DPI scale reporting.

@@ -5,7 +5,6 @@
 #include <lens/engine/Camera.hpp>
 #include <lens/engine/Mesh.hpp>
 #include <lens/rhi/Device.hpp>
-#include <chrono>
 #include <memory>
 #include <vector>
 
@@ -30,6 +29,9 @@ namespace Lens::Engine {
         // The device and the target must outlive the renderer.
         Renderer(Rhi::Device& device, Rhi::RenderTarget& target);
 
+        // The time (in seconds) the animation shows. The application advances it; headless tools can fix it.
+        void setTime(double seconds) noexcept { time_ = seconds; }
+
         // Draws and presents one frame. Does nothing if the target cannot be drawn to right now.
         void drawFrame();
 
@@ -52,7 +54,7 @@ namespace Lens::Engine {
         std::unique_ptr<Rhi::Pipeline> pipeline_;
         std::vector<FrameResources> frames_;
         std::unique_ptr<Rhi::BindGroup> materialGroup_;
-        std::chrono::steady_clock::time_point start_{std::chrono::steady_clock::now()};
+        double time_{0.0};
     };
 
 } // Lens::Engine

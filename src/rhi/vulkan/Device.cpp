@@ -1,7 +1,6 @@
 #include <lens/rhi/vulkan/Device.hpp>
 
 #include <cstring>
-#include <iostream>
 #include <set>
 #include <stdexcept>
 #include <vector>
@@ -86,10 +85,6 @@ namespace Lens::Rhi::Vulkan {
         if (physical_ == VK_NULL_HANDLE) {
             throw std::runtime_error("Unable to find suitable GPU!");
         }
-
-        VkPhysicalDeviceProperties chosen;
-        vkGetPhysicalDeviceProperties(physical_, &chosen);
-        std::clog << "GPU: " << chosen.deviceName << '\n';
 
         families_ = *findQueueFamilies(physical_, surface_);
     }

@@ -2,12 +2,15 @@
 
 #include <GLFW/glfw3.h>
 #include <cstdint>
+#include <lens/platform/Input.hpp>
 #include <memory>
+#include <string>
 #include <utility>
 
 namespace Lens::Platform {
 
-    // A GLFW window without any graphics API attached (Vulkan creates its own surface for it).
+    // A GLFW window without any graphics API attached (the rendering layer creates its own surface for it).
+    // It does not run a loop: the application polls events and decides when to stop.
     class Window {
     public:
         Window();
@@ -16,45 +19,33 @@ namespace Lens::Platform {
         Window& operator=(const Window&) = delete;
 
         [[nodiscard]] GLFWwindow* handle() const noexcept { return window_.get(); }
-        [[nodiscard]] bool isFramebufferResized() const noexcept { return framebufferResized_; }
-        void setFramebufferResized(bool resized) noexcept { framebufferResized_ = resized; }
 
+        // Processes pending window and input events. Call once per frame, after Input::newFrame().
+        void pollEvents();
+        [[nodiscard]] bool shouldClose() const;
         void requestClose() noexcept { glfwSetWindowShouldClose(window_.get(), GLFW_TRUE); }
+
+        void setTitle(const std::string& title);
         void resize(int width, int height) noexcept { glfwSetWindowSize(window_.get(), width, height); }
 
-        // Seconds since the window system was initialized.
-        [[nodiscard]] static double time() noexcept { return glfwGetTime(); }
+        // Hides the cursor and reports unlimited relative movement, as used by mouse-look cameras.
+        void setCursorCaptured(bool captured);
+
+        [[nodiscard]] Input& input() noexcept { return input_; }
+        [[nodiscard]] const Input& input() const noexcept { return input_; }
 
         // Size of the drawable area in pixels (twice the window size on Retina displays).
         [[nodiscard]] std::pair<int, int> framebufferSize() const;
-
-        // Runs cb once per iteration until the user closes the window.
-        template<typename Callback>
-        void startLoop(Callback&& cb, bool showStats)
-        {
-            while (!glfwWindowShouldClose(window_.get())) {
-                if (showStats) {
-                    updateStatsInTitle();
-                }
-                glfwPollEvents();
-                cb();
-            }
-        }
 
     private:
         struct DestroyGLFWwindow {
             void operator()(GLFWwindow* ptr) const { glfwDestroyWindow(ptr); }
         };
 
-        static void framebufferResizeCallback(GLFWwindow* window, int width, int height);
-        void updateStatsInTitle();
-
         static constexpr uint32_t width_ = 1920;
         static constexpr uint32_t height_ = 1080;
 
-        uint32_t frameCount_{0};
-        double lastTime_{0.0};
-        bool framebufferResized_{false};
+        Input input_;
         std::unique_ptr<GLFWwindow, DestroyGLFWwindow> window_;
     };
 
