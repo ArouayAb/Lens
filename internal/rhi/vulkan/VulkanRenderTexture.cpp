@@ -33,8 +33,12 @@ namespace Lens::Rhi::Vulkan {
     {
         LENS_LOG_BEGIN(debug, "VulkanRenderTexture::VulkanRenderTexture", allocator, device, desc);
         if (desc.extent.width == 0 || desc.extent.height == 0) throw std::invalid_argument("A render texture needs a size");
-        if (desc.colorFormat != Format::Rgba16Float && desc.colorFormat != Format::Rgba8Unorm && desc.colorFormat != Format::Rgba8Srgb) {
-            throw std::invalid_argument("A render texture's colour format must be Rgba16Float, Rgba8Unorm or Rgba8Srgb");
+        const bool depthOnly = desc.colorFormat == Format::Undefined;
+        if (!depthOnly && desc.colorFormat != Format::Rgba16Float && desc.colorFormat != Format::Rgba8Unorm && desc.colorFormat != Format::Rgba8Srgb) {
+            throw std::invalid_argument("A render texture's colour format must be Rgba16Float, Rgba8Unorm or Rgba8Srgb, or Undefined for a depth texture");
+        }
+        if (depthOnly && (desc.depthFormat == Format::Undefined || desc.samples != 1)) {
+            throw std::invalid_argument("A depth texture needs a depth format and one sample");
         }
         if (desc.depthFormat != Format::Undefined && desc.depthFormat != Format::Depth32Float) {
             throw std::invalid_argument("A render texture's depth format must be Depth32Float, or Undefined for none");
@@ -46,15 +50,19 @@ namespace Lens::Rhi::Vulkan {
         const VkExtent2D size{desc.extent.width, desc.extent.height};
         const VkFormat color = toVk(desc.colorFormat);
         const auto sampleFlag = static_cast<VkSampleCountFlagBits>(desc.samples); // the flag values are the counts
-        color_ = std::make_unique<Image>(allocator, device, ImageInfo{
-            size, color, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_COLOR_BIT});
+        if (!depthOnly) {
+            color_ = std::make_unique<Image>(allocator, device, ImageInfo{
+                size, color, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_COLOR_BIT});
+        }
         if (desc.samples > 1) {
             multisampled_ = std::make_unique<Image>(allocator, device, ImageInfo{
                 size, color, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT, VK_IMAGE_ASPECT_COLOR_BIT, 1, sampleFlag});
         }
         if (desc.depthFormat != Format::Undefined) {
+            // A depth texture is read by shaders, so its depth image can be sampled.
+            const VkImageUsageFlags sampled = depthOnly ? VK_IMAGE_USAGE_SAMPLED_BIT : 0;
             depth_ = std::make_unique<Image>(allocator, device, ImageInfo{
-                size, toVk(desc.depthFormat), VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT, VK_IMAGE_ASPECT_DEPTH_BIT, 1, sampleFlag});
+                size, toVk(desc.depthFormat), VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | sampled, VK_IMAGE_ASPECT_DEPTH_BIT, 1, sampleFlag});
         }
 
         VkSamplerCreateInfo samplerInfo{};

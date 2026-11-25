@@ -16,5 +16,7 @@ layout(set = 0, binding = 0) uniform FrameData {
     vec4 lightColor;       // rgb: colour times intensity of the directional light (black if there is none)
     vec4 ambient;          // rgb: light that reaches everything from everywhere
     uvec4 counts;          // x: how many of the point lights below are used
+    mat4 lightViewProjection; // world -> the directional light's shadow map (x, y: -1..1 across it, z: depth 0..1)
+    vec4 shadowParams;     // x: 1 if there is a shadow map to look at (0: nothing is in shadow), y: size of a pixel of it (0..1), z: depth bias, w: normal offset (world units)
     PointLight pointLights[MAX_POINT_LIGHTS];
 } frame;

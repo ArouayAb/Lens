@@ -150,6 +150,8 @@ TEST_CASE("settings survive a trip through a file")
     original.developer.frameRateInTitle = true;
     original.graphics.exposure = -1.5f;
     original.graphics.toneMapper = ToneMapper::Neutral;
+    original.graphics.hdr = false;
+    original.graphics.shadows = ShadowQuality::High;
 
     const auto path = settingsPath("lens_settings_roundtrip.json");
     saveSettingsFile(path, original);
@@ -168,6 +170,40 @@ TEST_CASE("settings survive a trip through a file")
     CHECK(loaded.developer.frameRateInTitle);
     CHECK(loaded.graphics.exposure == doctest::Approx(-1.5f));
     CHECK(loaded.graphics.toneMapper == ToneMapper::Neutral);
+    CHECK_FALSE(loaded.graphics.hdr);
+    CHECK(loaded.graphics.shadows == ShadowQuality::High);
+}
+
+TEST_CASE("every shadow quality has a name in the file and is read back, an unknown name is ignored, and a quality that does not exist becomes Medium")
+{
+    for (const ShadowQuality quality : {ShadowQuality::Off, ShadowQuality::Low, ShadowQuality::Medium, ShadowQuality::High}) {
+        EngineSettings original;
+        original.graphics.shadows = quality;
+        const auto path = settingsPath("lens_settings_shadows.json");
+        saveSettingsFile(path, original);
+        EngineSettings loaded;
+        loaded.graphics.shadows = quality == ShadowQuality::Off ? ShadowQuality::High : ShadowQuality::Off; // something else, so a read must change it
+        loadSettingsFile(path, loaded);
+        std::filesystem::remove(path);
+        CHECK(loaded.graphics.shadows == quality);
+    }
+    const auto path = settingsPath("lens_settings_shadows_unknown.json");
+    {
+        std::ofstream file(path);
+        file << R"({ "graphics": { "shadows": "ultra" } })";
+    }
+    EngineSettings loaded;
+    loaded.graphics.shadows = ShadowQuality::Low;
+    loadSettingsFile(path, loaded);
+    std::filesystem::remove(path);
+    CHECK(loaded.graphics.shadows == ShadowQuality::Low);
+
+    EngineSettings wanted;
+    wanted.graphics.anisotropy = 8.0f;
+    wanted.graphics.shadows = static_cast<ShadowQuality>(42);
+    bool adjusted = false;
+    CHECK(clampSettings(wanted, windowCapabilities(), &adjusted).graphics.shadows == ShadowQuality::Medium);
+    CHECK(adjusted);
 }
 
 TEST_CASE("every tone mapper has a name in the file and is read back from it, and an unknown name is ignored")

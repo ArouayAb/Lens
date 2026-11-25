@@ -25,8 +25,10 @@ namespace Lens::Rhi::Vulkan {
         [[nodiscard]] Rhi::Format depthFormat() const noexcept override { return desc_.depthFormat; }
         [[nodiscard]] uint32_t samples() const noexcept override { return desc_.samples; }
 
-        // The image shaders read.
-        [[nodiscard]] const Image& color() const noexcept { return *color_; }
+        // The image shaders read: the colour image, or the depth image of a depth texture.
+        [[nodiscard]] const Image& readImage() const noexcept { return color_ ? *color_ : *depth_; }
+        // The colour image; null in a depth texture.
+        [[nodiscard]] const Image* color() const noexcept { return color_.get(); }
         // The image that is drawn into when the texture is anti-aliased; null otherwise.
         [[nodiscard]] const Image* multisampled() const noexcept { return multisampled_.get(); }
         [[nodiscard]] const Image* depth() const noexcept { return depth_.get(); }

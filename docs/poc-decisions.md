@@ -673,3 +673,26 @@ all became flat patches). The scene is now drawn in 16-bit floating point and a 
   The tests that compare exact light values (the material and light picture tests) ask for `Linear` explicitly, because a curve changes every value.
 - **Not done:** output to HDR displays (10-bit, EDR), auto-exposure, bloom (the floating-point image is what they need), and a render scale. Memory: the scene image is 8 bytes a pixel
   (and 8 more per sample with anti-aliasing), about twice what the colour image cost before.
+
+## The HDR switch and shadow maps (11.8, 2026-11-25)
+
+**HDR on/off (`graphics.hdr`, on by default).** Off, the scene image is `Rgba8Srgb` instead of `Rgba16Float` (half the memory) and the tone mapping pass uses the linear curve with no
+exposure, because whatever was above 1 is gone by then; it looks as the engine did before 11.7. The Renderer makes the scene image and the mesh and debug pipelines again when the format
+changes (it waits for the GPU first). Collector key `2`, testbed `F7`.
+
+**Shadows of the sun.** One directional light, one shadow map, `graphics.shadows` = off / low / medium / high (1024, 2048, 4096 pixels; default medium).
+- **A shadow pass before the scene.** Every drawn mesh that is not see-through (blended materials do not cast) is drawn from the sun into a depth-only render texture, with its own
+  pipeline (positions only, no colour, no bind groups: the per-object matrix `lightViewProjection * model` is the push constant, so the pass never binds the texture it draws into).
+  The pass list is Shadows, Scene, Tone mapping, Overlay. Without shadows the map is one pixel, cleared once, so that it can still be bound and read.
+- **Depth textures (rhi).** A render texture with no colour format is a depth texture: its depth image is what shaders read (usage depth-attachment and sampled; the pass stores its
+  depth, and ends by moving it to the read layout). It needs a depth format and one sample. The pipeline for it has no colour attachment (`colorFormat Undefined`).
+- **The sun's view is fitted by `ShadowMath`** (pure, tested): an orthographic box around the sphere of everything that casts, along the light's direction. The sphere does not change when
+  the light turns, and the centre moves in whole pixels of the map so edges do not shimmer when things move. The depth bias and the normal offset follow the size of a pixel.
+- **The shader** (`mesh.frag`) looks the point up in the map (moved along its normal by the offset), compares the stored depth with its own less the bias for a 3 by 3 block of pixels, and
+  takes the mean, so edges are soft; points outside the map are lit; only the directional light is shadowed (point lights are not). The frame uniforms grew by a matrix and four numbers.
+- **The comparison is done in the shader, not by a comparing sampler.** The first version used `sampler2DShadow`, and the validation layer on macOS (MoltenVK, a portability device) said
+  "sampler comparison not available": comparing samplers cannot be used in an ordinary descriptor there. A depth read through a plain nearest sampler and compared by hand is the same
+  result and works everywhere. (Found by the window tests, which fail on any validation message; the unit tests print such messages but do not fail on them.)
+- **Not done, on purpose:** cascades (a big world gets one map for all of it, so shadows get blurry; the fit is the whole scene, not the part the camera sees), shadows of point lights,
+  alpha-cut shadows (a masked material casts a solid shadow), soft shadows by distance (the blur is a fixed block), and a shadow map that is not recreated on the quality change in the
+  middle of a frame in flight (it waits for the GPU, which can show as a hitch). The default look changed again (shadows are on): the golden picture was regenerated.

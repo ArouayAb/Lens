@@ -29,7 +29,7 @@ namespace Collector {
         // are enabled (the game does not have to check).
         const Lens::ControlHint hints[] = {
             {"W A S D", "move"}, {"R", "new round"}, {"Esc", "quit"},
-            {"3", "vsync"}, {"4", "window mode"}, {"5", "anisotropy"}, {"6", "overlay size"}, {"7", "msaa"}, {"8", "exposure"}, {"0", "tone mapping"}, {"9", "debug shapes"}, {"F5", "save settings"}, {"F9", "load settings"},
+            {"3", "vsync"}, {"4", "window mode"}, {"5", "anisotropy"}, {"6", "overlay size"}, {"7", "msaa"}, {"1", "shadows"}, {"2", "hdr"}, {"8", "exposure"}, {"0", "tone mapping"}, {"9", "debug shapes"}, {"F5", "save settings"}, {"F9", "load settings"},
         };
         engine_.setControlHints(hints);
 

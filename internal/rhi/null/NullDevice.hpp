@@ -21,6 +21,7 @@ namespace Lens::Rhi::Null {
         size_t bindGroups{0};
         size_t pipelines{0};
         size_t blendedPipelines{0};    // pipelines that mix with what is already on screen
+        Format lastRenderTextureFormat{Format::Undefined}; // the colour format of the render texture the last texture pass drew into
         uint32_t lastRenderTextureSamples{0}; // the sample count of the render texture the last texture pass drew into (0: none yet)
         size_t targets{0};
         size_t bytesInUse{0};          // buffers and textures that exist right now

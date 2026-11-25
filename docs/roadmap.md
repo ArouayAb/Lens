@@ -53,7 +53,7 @@ need it.
 | 11.5 | **(done)** **Shader tooling, GPU timing, debug drawing:** shader reflection checks, shader includes, debug labels and GPU timestamps, `engine->debug()` | Render textures, layout tracking and an ordered pass list moved to 11.7, their first real user |
 | 11.6 | **(done)** **PBR materials:** base colour, metallic-roughness, normal map, emissive, occlusion, with factors; alpha modes and double-sided; the glTF importer keeps that data | Library version 0.2.0 (`Vertex` got a tangent) |
 | 11.7 | **(done)** **HDR and tone mapping:** the scene is drawn in 16-bit floating point into a render texture, anti-aliased by the Renderer, and a tone mapping pass (ACES, Reinhard, Neutral, Linear, with an exposure in stops; both settings) brings it into the target; the overlay is drawn after it | Brought render textures, automatic layout changes and the ordered pass list (Scene, Tone mapping, Overlay); the targets no longer anti-alias |
-| 11.8 | **Shadow maps**, quality as a setting | First feature that needs a depth-only pass |
+| 11.8 | **(done)** **Shadow maps** for the sun, quality as a setting (`graphics.shadows`: off, low 1024, medium 2048, high 4096); **HDR on/off** as a setting (`graphics.hdr`) | The first depth-only pass: depth textures in the rendering interface, a pass list of Shadows, Scene, Tone mapping, Overlay |
 | later | Image-based lighting, bloom, SSAO, optional game-supplied shaders / custom materials | |
 
 ## Engine settings (starts in 11.2, grows with the features)

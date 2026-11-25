@@ -21,6 +21,7 @@ namespace {
         expected.vertexInputs = {{0, 3}, {1, 3}, {2, 2}, {3, 4}};         // position, normal, uv, tangent
         expected.bindings = {
             {0, 0, Rhi::BindingType::UniformBuffer, Rhi::ShaderStage::Vertex | Rhi::ShaderStage::Fragment, sizeof(FrameUniforms)},
+            {0, 1, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment, 0}, // the shadow map
             {1, 0, Rhi::BindingType::UniformBuffer, Rhi::ShaderStage::Fragment, sizeof(MaterialUniforms)},
             {1, 1, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment, 0}, // base colour
             {1, 2, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment, 0}, // metallic-roughness
@@ -55,12 +56,24 @@ TEST_CASE("the real shaders fit what the renderer gives them")
     CHECK_NOTHROW(validateShaderInterface("overlay", embeddedSpirv("overlay.vert"), embeddedSpirv("overlay.frag"), overlayInterface()));
 }
 
+TEST_CASE("the shadow shaders fit what the shadow pass gives them: positions, one matrix, nothing bound")
+{
+    ShaderInterface expected;
+    expected.vertexInputs = {{0, 3}}; // positions only
+    expected.pushConstantSize = sizeof(Mat4);
+    CHECK_NOTHROW(validateShaderInterface("shadow", embeddedSpirv("shadow.vert"), embeddedSpirv("shadow.frag"), expected));
+
+    expected.pushConstantSize = 16; // a push struct of another size is caught
+    CHECK_THROWS_WITH_AS(validateShaderInterface("shadow", embeddedSpirv("shadow.vert"), embeddedSpirv("shadow.frag"), expected), doctest::Contains("64 bytes"),
+                         std::runtime_error);
+}
+
 TEST_CASE("a uniform struct that drifts from the shader's block is caught with both sizes")
 {
     ShaderInterface expected = meshInterface();
     expected.bindings[0].blockSize = sizeof(FrameUniforms) - 32; // as if a light was removed from the C++ struct only
-    CHECK_THROWS_WITH_AS(checkMesh(expected), doctest::Contains("704 bytes"), std::runtime_error);
-    CHECK_THROWS_WITH_AS(checkMesh(expected), doctest::Contains("672 bytes"), std::runtime_error);
+    CHECK_THROWS_WITH_AS(checkMesh(expected), doctest::Contains("784 bytes"), std::runtime_error);
+    CHECK_THROWS_WITH_AS(checkMesh(expected), doctest::Contains("752 bytes"), std::runtime_error);
     CHECK_THROWS_WITH_AS(checkMesh(expected), doctest::Contains("'mesh'"), std::runtime_error);
 
     expected.bindings[0].blockSize = 0; // not checked
@@ -98,7 +111,7 @@ TEST_CASE("every resource the shaders use must be bound, as the right kind, and 
     }
     SUBCASE("the wrong kind of resource") {
         ShaderInterface expected = meshInterface();
-        expected.bindings[2].type = Rhi::BindingType::UniformBuffer; // the base colour texture bound as a buffer
+        expected.bindings[3].type = Rhi::BindingType::UniformBuffer; // the base colour texture bound as a buffer
         CHECK_THROWS_WITH_AS(checkMesh(expected), doctest::Contains("declares something else"), std::runtime_error);
     }
     SUBCASE("a resource hidden from the stage that uses it") {
@@ -151,5 +164,5 @@ TEST_CASE("the debug shaders fit what the debug renderer gives them")
 
     expected.bindings[0].blockSize = 64; // a struct that drifted
     CHECK_THROWS_WITH_AS(validateShaderInterface("debug", embeddedSpirv("debug.vert"), embeddedSpirv("debug.frag"), expected),
-                         doctest::Contains("704 bytes"), std::runtime_error);
+                         doctest::Contains("784 bytes"), std::runtime_error);
 }

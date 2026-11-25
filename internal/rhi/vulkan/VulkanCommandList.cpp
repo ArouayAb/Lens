@@ -50,9 +50,10 @@ namespace Lens::Rhi::Vulkan {
         LENS_LOG_END(trace, "VulkanCommandList::endRegion");
     }
 
-    void VulkanCommandList::beginPass(VkImageView colorView, VkImageView resolveView, VkImageView depthView, VkExtent2D extent, const RenderingDesc& desc)
+    void VulkanCommandList::beginPass(VkImageView colorView, VkImageView resolveView, VkImageView depthView, VkExtent2D extent, const RenderingDesc& desc,
+                                      bool keepDepth)
     {
-        LENS_LOG_BEGIN(trace, "VulkanCommandList::beginPass", colorView, resolveView, depthView, extent, desc);
+        LENS_LOG_BEGIN(trace, "VulkanCommandList::beginPass", colorView, resolveView, depthView, extent, desc, keepDepth);
         VkRenderingAttachmentInfo colorAttachment{};
         colorAttachment.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
         colorAttachment.imageView = colorView;
@@ -73,14 +74,14 @@ namespace Lens::Rhi::Vulkan {
         depthAttachment.imageView = depthView;
         depthAttachment.imageLayout = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL;
         depthAttachment.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
-        depthAttachment.storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+        depthAttachment.storeOp = keepDepth ? VK_ATTACHMENT_STORE_OP_STORE : VK_ATTACHMENT_STORE_OP_DONT_CARE; // a depth texture is read afterwards
         depthAttachment.clearValue.depthStencil = {desc.clearDepth, 0};
 
         VkRenderingInfo renderingInfo{};
         renderingInfo.sType = VK_STRUCTURE_TYPE_RENDERING_INFO;
         renderingInfo.renderArea.extent = extent;
         renderingInfo.layerCount = 1;
-        renderingInfo.colorAttachmentCount = 1;
+        renderingInfo.colorAttachmentCount = colorView != VK_NULL_HANDLE ? 1u : 0u; // none in a depth-only pass
         renderingInfo.pColorAttachments = &colorAttachment;
         renderingInfo.pDepthAttachment = depthView != VK_NULL_HANDLE ? &depthAttachment : nullptr;
         vkCmdBeginRendering(commandBuffer_, &renderingInfo);
@@ -121,7 +122,7 @@ namespace Lens::Rhi::Vulkan {
                                              anything, anyAccess, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
                                              VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT});
         };
-        toColorAttachment(texture->color());
+        if (texture->color() != nullptr) toColorAttachment(*texture->color());
         if (texture->multisampled() != nullptr) toColorAttachment(*texture->multisampled());
         if (texture->depth() != nullptr) {
             transitionImage(commandBuffer_, {texture->depth()->handle(), VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_UNDEFINED,
@@ -133,10 +134,12 @@ namespace Lens::Rhi::Vulkan {
         drawingInto_ = texture;
         const VkExtent2D size{texture->extent().width, texture->extent().height};
         const VkImageView depthView = texture->depth() != nullptr ? texture->depth()->view() : VK_NULL_HANDLE;
-        if (texture->multisampled() != nullptr) {
-            beginPass(texture->multisampled()->view(), texture->color().view(), depthView, size, desc);
+        if (texture->color() == nullptr) {
+            beginPass(VK_NULL_HANDLE, VK_NULL_HANDLE, depthView, size, desc, /*keepDepth=*/true); // a depth texture
+        } else if (texture->multisampled() != nullptr) {
+            beginPass(texture->multisampled()->view(), texture->color()->view(), depthView, size, desc);
         } else {
-            beginPass(texture->color().view(), VK_NULL_HANDLE, depthView, size, desc);
+            beginPass(texture->color()->view(), VK_NULL_HANDLE, depthView, size, desc);
         }
         LENS_LOG_END(trace, "VulkanCommandList::beginRendering");
     }
@@ -147,10 +150,19 @@ namespace Lens::Rhi::Vulkan {
         vkCmdEndRendering(commandBuffer_);
         if (drawingInto_ != nullptr) {
             // The texture is done: what the pass wrote becomes readable by fragment shaders in the passes that follow.
-            transitionImage(commandBuffer_, {drawingInto_->color().handle(), VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
-                                             VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
-                                             VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
-                                             VK_ACCESS_2_SHADER_SAMPLED_READ_BIT});
+            if (drawingInto_->color() != nullptr) {
+                transitionImage(commandBuffer_, {drawingInto_->color()->handle(), VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                                                 VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+                                                 VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+                                                 VK_ACCESS_2_SHADER_SAMPLED_READ_BIT});
+            } else {
+                // A depth texture: its depth was written by the depth tests, and is read by fragment shaders next.
+                transitionImage(commandBuffer_, {drawingInto_->depth()->handle(), VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL,
+                                                 VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                                                 VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
+                                                 VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+                                                 VK_ACCESS_2_SHADER_SAMPLED_READ_BIT});
+            }
             drawingInto_ = nullptr;
         }
         LENS_LOG_END(trace, "VulkanCommandList::endRendering");

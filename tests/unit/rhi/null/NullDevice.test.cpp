@@ -477,3 +477,50 @@ TEST_CASE("passes cannot be nested, and a pass into a texture ends like any othe
     CHECK_THROWS_AS(commands->endRendering(), std::logic_error);
     target->endFrame();
 }
+
+TEST_CASE("a depth texture has only depth, is drawn into with a pipeline that has no colour, and is read like any texture")
+{
+    Rhi::Null::NullDevice nullDevice;
+    Rhi::Device& device = nullDevice;
+    auto target = device.createOffscreenTarget({16, 16});
+    Rhi::RenderTextureDesc desc;
+    desc.extent = {32, 32};
+    desc.colorFormat = Rhi::Format::Undefined;
+    desc.depthFormat = Rhi::Format::Depth32Float;
+    const size_t before = nullDevice.stats().bytesInUse;
+    const auto shadowMap = device.createRenderTexture(desc);
+    CHECK(shadowMap->colorFormat() == Rhi::Format::Undefined);
+    CHECK(nullDevice.stats().bytesInUse - before == 32u * 32u * 4u); // depth only
+
+    const auto layout = device.createBindGroupLayout({{{0, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment}}});
+    const Rhi::BindGroupEntry entry{0, nullptr, shadowMap.get()};
+    const auto group = device.createBindGroup(*layout, {&entry, 1});
+    const auto depthPipeline = pipelineFor(device, Rhi::Format::Undefined, Rhi::Format::Depth32Float, 1);
+    const auto screenPipeline = pipelineFor(device, Rhi::Format::Rgba8Srgb, Rhi::Format::Depth32Float, 1);
+
+    Rhi::CommandList* commands = target->beginFrame();
+    REQUIRE(commands != nullptr);
+    commands->beginRendering(*shadowMap, {});
+    CHECK_NOTHROW(commands->setPipeline(*depthPipeline));
+    CHECK_THROWS_WITH_AS(commands->setPipeline(*screenPipeline), doctest::Contains("colour format"), std::logic_error); // one that writes colour does not fit
+    commands->endRendering();
+    commands->beginRendering({});
+    commands->setPipeline(*screenPipeline);
+    CHECK_NOTHROW(commands->setBindGroup(0, *group));
+    commands->endRendering();
+    target->endFrame();
+}
+
+TEST_CASE("a depth texture needs a depth format and one sample")
+{
+    Rhi::Null::NullDevice nullDevice;
+    Rhi::Device& device = nullDevice;
+    Rhi::RenderTextureDesc desc;
+    desc.extent = {16, 16};
+    desc.colorFormat = Rhi::Format::Undefined;
+    CHECK_THROWS_AS(static_cast<void>(device.createRenderTexture(desc)), std::invalid_argument); // no depth format: nothing at all
+    desc.depthFormat = Rhi::Format::Depth32Float;
+    CHECK_NOTHROW(static_cast<void>(device.createRenderTexture(desc)));
+    desc.samples = 4;
+    CHECK_THROWS_AS(static_cast<void>(device.createRenderTexture(desc)), std::invalid_argument); // the depth cannot be averaged
+}

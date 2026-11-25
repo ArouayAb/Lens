@@ -190,6 +190,8 @@ namespace Lens::Internal {
                 Renderer renderer(*device_, *target, *assets_, static_cast<uint32_t>(settings_->current().graphics.msaa));
                 renderer.setExposure(settings_->current().graphics.exposure); // a picture looks like the window
                 renderer.setToneMapper(settings_->current().graphics.toneMapper);
+                renderer.setHdr(settings_->current().graphics.hdr);
+                renderer.setShadowQuality(settings_->current().graphics.shadows);
                 renderer.drawFrame(*scene_, tools_->overlayFrame(settings_->current().developer), tools_->debug().enabled() ? &tools_->debug().vertices() : nullptr);
                 // readback() waits for the GPU, so the renderer's resources are not destroyed while still in use.
                 image = target->readback();

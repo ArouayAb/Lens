@@ -50,6 +50,18 @@ namespace Lens::Internal {
             { LENS_LOG_END(debug, "toneMapperName", "aces"); return "aces"; }
         }
 
+        const char* shadowQualityName(ShadowQuality quality)
+        {
+            LENS_LOG_BEGIN(debug, "shadowQualityName", quality);
+            switch (quality) {
+                case ShadowQuality::Off: { LENS_LOG_END(debug, "shadowQualityName", "off"); return "off"; }
+                case ShadowQuality::Low: { LENS_LOG_END(debug, "shadowQualityName", "low"); return "low"; }
+                case ShadowQuality::Medium: { LENS_LOG_END(debug, "shadowQualityName", "medium"); return "medium"; }
+                case ShadowQuality::High: { LENS_LOG_END(debug, "shadowQualityName", "high"); return "high"; }
+            }
+            { LENS_LOG_END(debug, "shadowQualityName", "medium"); return "medium"; }
+        }
+
         // Each reader changes `value` only if the JSON has a usable entry for `key`: anything else keeps what was there.
         void readVsync(const Json& object, const char* key, VsyncMode& value)
         {
@@ -83,6 +95,18 @@ namespace Lens::Internal {
             else if (name == "neutral") value = ToneMapper::Neutral;
             else if (name == "linear") value = ToneMapper::Linear;
             LENS_LOG_END(debug, "readToneMapper");
+        }
+
+        void readShadowQuality(const Json& object, const char* key, ShadowQuality& value)
+        {
+            LENS_LOG_BEGIN(debug, "readShadowQuality", object, key, value);
+            if (!object.contains(key) || !object[key].is_string()) LENS_RETURN_VOID(debug, "readShadowQuality");
+            const std::string name = object[key].get<std::string>();
+            if (name == "off") value = ShadowQuality::Off;
+            else if (name == "low") value = ShadowQuality::Low;
+            else if (name == "medium") value = ShadowQuality::Medium;
+            else if (name == "high") value = ShadowQuality::High;
+            LENS_LOG_END(debug, "readShadowQuality");
         }
 
         void readBool(const Json& object, const char* key, bool& value)
@@ -172,6 +196,7 @@ namespace Lens::Internal {
             changed = true;
         }
         if (static_cast<uint32_t>(graphics.toneMapper) > static_cast<uint32_t>(ToneMapper::Linear)) fix(graphics.toneMapper, ToneMapper::Aces);
+        if (static_cast<uint32_t>(graphics.shadows) > static_cast<uint32_t>(ShadowQuality::High)) fix(graphics.shadows, ShadowQuality::Medium);
 
         const float overlayScale = std::isnan(result.developer.overlayScale)
                                            ? 1.0f
@@ -220,6 +245,8 @@ namespace Lens::Internal {
             readInt(graphics, "msaa", settings.graphics.msaa);
             readFloat(graphics, "exposure", settings.graphics.exposure);
             readToneMapper(graphics, "toneMapper", settings.graphics.toneMapper);
+            readBool(graphics, "hdr", settings.graphics.hdr);
+            readShadowQuality(graphics, "shadows", settings.graphics.shadows);
         }
         if (root.contains("developer") && root["developer"].is_object()) {
             const Json& developer = root["developer"];
@@ -247,6 +274,8 @@ namespace Lens::Internal {
             {"msaa", settings.graphics.msaa},
             {"exposure", settings.graphics.exposure},
             {"toneMapper", toneMapperName(settings.graphics.toneMapper)},
+            {"hdr", settings.graphics.hdr},
+            {"shadows", shadowQualityName(settings.graphics.shadows)},
         };
         root["developer"] = {
             {"enabled", settings.developer.enabled},

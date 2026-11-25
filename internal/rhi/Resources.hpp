@@ -70,10 +70,11 @@ namespace Lens::Rhi {
     // post effects. It can also have a depth buffer of its own. The backend moves it between "being drawn into" and "being read" by itself:
     // CommandList::beginRendering(texture) makes it drawable, endRendering() makes it readable, and a bind group that holds it can be bound in
     // any later pass (but not in the pass that draws into it, and not before it was drawn into for the first time).
+    // A depth texture (colour format Undefined, one sample) only has depth: draw into it with a pipeline that has no colour format, then read it.
     struct RenderTextureDesc {
         Extent extent{};
-        Format colorFormat{Format::Rgba16Float};
-        Format depthFormat{Format::Undefined}; // Depth32Float for a depth buffer, Undefined for none
+        Format colorFormat{Format::Rgba16Float}; // Undefined makes a depth texture: no colour at all, and what shaders read is the depth (a shadow map)
+        Format depthFormat{Format::Undefined};   // Depth32Float for a depth buffer, Undefined for none (a depth texture needs one)
         // Anti-aliasing of the drawing (1, 2, 4 or 8 samples per pixel; Device::sampleCounts says which). What shaders read is always the averaged
         // image, one sample per pixel. Pipelines that draw into the texture must be made for the same count.
         uint32_t samples{1};

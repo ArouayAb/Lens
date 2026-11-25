@@ -20,6 +20,29 @@ TEST_CASE("a mesh uploads its vertices and indices, and knows its size")
     CHECK(mesh.bytes() == cube.vertices.size() * sizeof(Vertex) + cube.indices.size() * sizeof(uint32_t));
 }
 
+TEST_CASE("a mesh knows the box around its vertices")
+{
+    Rhi::Null::NullDevice device;
+    const Mesh cube(device, makeCube());
+    CHECK(cube.boundsMin().x == doctest::Approx(-0.5f));
+    CHECK(cube.boundsMax().y == doctest::Approx(0.5f));
+
+    MeshData slab;
+    slab.vertices = {{{-1.0f, 2.0f, 3.0f}, {0, 1, 0}, {0, 0}}, {{4.0f, -5.0f, 0.5f}, {0, 1, 0}, {1, 0}}, {{0.0f, 0.0f, 9.0f}, {0, 1, 0}, {0, 1}}};
+    slab.indices = {0, 1, 2};
+    const Mesh mesh(device, slab);
+    CHECK(mesh.boundsMin().x == -1.0f);
+    CHECK(mesh.boundsMin().y == -5.0f);
+    CHECK(mesh.boundsMin().z == 0.5f);
+    CHECK(mesh.boundsMax().x == 4.0f);
+    CHECK(mesh.boundsMax().y == 2.0f);
+    CHECK(mesh.boundsMax().z == 9.0f);
+
+    const Mesh empty(device, MeshData{});
+    CHECK(empty.boundsMin() == Vec3{});
+    CHECK(empty.boundsMax() == Vec3{});
+}
+
 TEST_CASE("a mesh draws all its triangles with one indexed draw call")
 {
     Rhi::Null::NullDevice device;

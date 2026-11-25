@@ -67,6 +67,28 @@ TEST_CASE("key 8 steps through the exposure, and key 0 through the tone mappers"
     CHECK(pressSettingsKey(*engine, keys, Lens::Key::Num0) == "Tone mapping: ACES"); // and around
 }
 
+TEST_CASE("key 1 steps through the shadow qualities and around")
+{
+    auto engine = makeEngine();
+    SettingsKeys keys(*engine);
+    REQUIRE(engine->settings().graphics.shadows == Lens::ShadowQuality::Medium);
+    CHECK(pressSettingsKey(*engine, keys, Lens::Key::Num1) == "Shadows: high");
+    CHECK(pressSettingsKey(*engine, keys, Lens::Key::Num1) == "Shadows: off");
+    CHECK(pressSettingsKey(*engine, keys, Lens::Key::Num1) == "Shadows: low");
+    CHECK(pressSettingsKey(*engine, keys, Lens::Key::Num1) == "Shadows: medium");
+}
+
+TEST_CASE("key 2 turns HDR off and on")
+{
+    auto engine = makeEngine();
+    SettingsKeys keys(*engine);
+    REQUIRE(engine->settings().graphics.hdr);
+    CHECK(pressSettingsKey(*engine, keys, Lens::Key::Num2) == "HDR: off");
+    CHECK_FALSE(engine->settings().graphics.hdr);
+    CHECK(pressSettingsKey(*engine, keys, Lens::Key::Num2) == "HDR: on");
+    CHECK(engine->settings().graphics.hdr);
+}
+
 TEST_CASE("key 9 shows and hides the debug shapes")
 {
     auto engine = makeEngine();
@@ -119,7 +141,7 @@ TEST_CASE("a frame without a settings key says nothing, and other keys are ignor
     SettingsKeys keys(*engine);
     CHECK(keys.update().empty());
     CHECK(pressSettingsKey(*engine, keys, Lens::Key::W).empty());
-    CHECK(pressSettingsKey(*engine, keys, Lens::Key::Num1).empty()); // 1 and 2 are not settings in this game
+    CHECK(pressSettingsKey(*engine, keys, Lens::Key::Space).empty()); // not a setting in this game
 }
 
 TEST_CASE("F5 saves the settings and F9 brings them back")

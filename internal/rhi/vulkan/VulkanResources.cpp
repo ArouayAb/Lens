@@ -191,7 +191,7 @@ namespace Lens::Rhi::Vulkan {
                 if (entry.texture == nullptr) throw std::invalid_argument("Texture binding without a texture");
                 if (const auto* renderTexture = dynamic_cast<const VulkanRenderTexture*>(entry.texture)) {
                     // Its sampler never changes (no anisotropy), so the descriptor is written once and never refreshed.
-                    writeTexture(device, set_, entry.binding, renderTexture->color().view(), renderTexture->sampler());
+                    writeTexture(device, set_, entry.binding, renderTexture->readImage().view(), renderTexture->sampler());
                     continue;
                 }
                 const VulkanTexture& texture = expect<VulkanTexture>(*entry.texture);

@@ -6,6 +6,7 @@
 #include <memory>
 #include <vector>
 #include "engine/AssetsImpl.hpp"
+#include "engine/CameraMath.hpp"
 #include "engine/DebugRenderer.hpp"
 #include "engine/FrameUniforms.hpp"
 #include "engine/MaterialUniforms.hpp"
@@ -13,6 +14,7 @@
 #include "engine/OverlayContent.hpp"
 #include "engine/OverlayRenderer.hpp"
 #include "engine/SceneImpl.hpp"
+#include "engine/ShadowMath.hpp"
 #include "engine/ToneMapPass.hpp"
 #include "engine/ToneMapping.hpp"
 #include "rhi/Device.hpp"
@@ -45,6 +47,7 @@ namespace Lens::Internal {
     // scene's active camera and lit by its directional light. It only knows the rhi interface, never a graphics API.
     //
     // A frame is a list of passes, in this order:
+    //   Shadows       (when they are on) the meshes that cast shadows, seen from the sun, into a depth texture: the shadow map
     //   Scene         the meshes and the debug lines, drawn in HDR (16-bit floats, so light brighter than 1 is kept) into a render texture of the
     //                 size of the target, anti-aliased with the renderer's sample count
     //   Tone mapping  that image read, with the exposure and a tone curve, into the target
@@ -63,6 +66,13 @@ namespace Lens::Internal {
         // How the HDR image is turned into the picture (see ToneMapping.hpp). The exposure is in stops: +1 doubles the light.
         void setExposure(float stops) noexcept { exposureStops_ = stops; }
         void setToneMapper(ToneMapper mapper) noexcept { toneMapper_ = mapper; }
+        // HDR or not. Off, the scene is drawn into an 8-bit image, and the exposure and the tone mapper have no effect (the light is already cut off
+        // at 1 by then). Takes effect at the start of the next frame.
+        void setHdr(bool hdr) noexcept { hdr_ = hdr; }
+        [[nodiscard]] bool hdr() const noexcept { return hdr_; }
+        // How good the shadows of the sun are (Off: none, and no pass for them). Takes effect at the start of the next frame.
+        void setShadowQuality(ShadowQuality quality) noexcept { shadowQuality_ = quality; }
+        [[nodiscard]] ShadowQuality shadowQuality() const noexcept { return shadowQuality_; }
         [[nodiscard]] float exposure() const noexcept { return exposureStops_; }
         [[nodiscard]] ToneMapper toneMapper() const noexcept { return toneMapper_; }
 
@@ -79,9 +89,21 @@ namespace Lens::Internal {
             std::unique_ptr<Rhi::BindGroup> bindGroup;
         };
 
-        // Writes the frame's uniforms and returns where the camera is (blended objects are sorted by their distance to it).
-        Vec3 updateUniforms(uint32_t frame, const SceneImpl& scene);
-        // The scene image, and the pipelines that draw into it, are made for one size and one sample count. When either changes, they are made again.
+        // What the shadow pass needs per object: the light's view and projection times the object's model matrix. Must match `Push` in shadow.vert.
+        struct ShadowPush {
+            Mat4 lightModel;
+        };
+
+        // The camera of the scene (its active camera entity, or a default viewpoint when there is none).
+        [[nodiscard]] Camera cameraOf(const SceneImpl& scene) const;
+        // Writes the frame's uniforms. `shadow` is what the sun's shadow map was fitted with, or null when nothing is in shadow.
+        void updateUniforms(uint32_t frame, const Camera& camera, const FrameLights& lights, const DirectionalShadow* shadow);
+        // The depth texture of the shadow map and the groups that hold it. A map of the size of the quality, or 1 by 1 without shadows.
+        void createShadowMap(uint32_t resolution);
+        void createFrameGroups();
+        void adaptShadowMap();
+        // The scene image, and the pipelines that draw into it, are made for one size, one sample count and one format. When any changes, they are made again.
+        [[nodiscard]] Rhi::Format sceneFormat() const noexcept { return hdr_ ? Rhi::Format::Rgba16Float : Rhi::Format::Rgba8Srgb; }
         void createSceneTexture();
         void createPipeline();
         void adaptScene();
@@ -89,7 +111,7 @@ namespace Lens::Internal {
         Rhi::Device& device_;
         Rhi::RenderTarget& target_;
         const AssetsImpl& assets_;
-        std::unique_ptr<Rhi::BindGroupLayout> frameLayout_; // set 0: per-frame uniforms
+        std::unique_ptr<Rhi::BindGroupLayout> frameLayout_; // set 0: per-frame uniforms and the shadow map
         // The mesh pipelines: opaque or blended (alpha mixing, no depth writes), each with back faces culled or drawn (double-sided materials).
         const Rhi::Pipeline& pipelineFor(const Material& material) const noexcept;
         std::unique_ptr<Rhi::Pipeline> pipelines_[2][2]; // [blended][doubleSided]
@@ -97,8 +119,13 @@ namespace Lens::Internal {
         uint32_t pipelineSamples_{0}; // the sample count the pipelines were made for (0: not made yet)
         std::unique_ptr<Rhi::RenderTexture> scene_; // the HDR image the scene is drawn into
         std::unique_ptr<ToneMapPass> toneMap_;
+        bool hdr_{true};
         float exposureStops_{0.0f};
         ToneMapper toneMapper_{ToneMapper::Aces}; // what the settings say, as soon as there are settings (SettingsController)
+        ShadowQuality shadowQuality_{ShadowQuality::Off};
+        std::unique_ptr<Rhi::RenderTexture> shadowMap_;  // depth only
+        std::unique_ptr<Rhi::Pipeline> shadowPipeline_;  // draws meshes into it, with no colour
+        bool shadowMapNeedsClear_{true};                 // a map that is not drawn every frame (no shadows) is cleared once, so it can be read
         std::vector<FrameResources> frames_;
         std::unique_ptr<DebugRenderer> debug_;     // made the first time debug lines are drawn
         std::unique_ptr<OverlayRenderer> overlay_; // made the first time an overlay is drawn

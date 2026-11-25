@@ -41,7 +41,8 @@ namespace Lens::Rhi::Vulkan {
         VkImageView depthView_{VK_NULL_HANDLE};
         VkExtent2D extent_{};
         // Starts a pass with these attachments (a null `resolveView` means no anti-aliasing, a null `depthView` no depth).
-        void beginPass(VkImageView colorView, VkImageView resolveView, VkImageView depthView, VkExtent2D extent, const RenderingDesc& desc);
+        void beginPass(VkImageView colorView, VkImageView resolveView, VkImageView depthView, VkExtent2D extent, const RenderingDesc& desc,
+                       bool keepDepth = false);
 
         const VulkanRenderTexture* drawingInto_{nullptr}; // the render texture of the pass that is open, if it draws into one
         VkPipelineLayout pipelineLayout_{VK_NULL_HANDLE}; // of the pipeline that is currently set

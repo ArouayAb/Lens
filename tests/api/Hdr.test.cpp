@@ -124,6 +124,44 @@ TEST_CASE("the tone mapper that was asked for is the one that draws: ACES is dar
     CHECK(std::abs(pixelAt(neutral, 32, 32).g - srgbByte(0.46f)) <= 3); // the neutral curve only lowers the darks a little
 }
 
+TEST_CASE("with HDR off, light above 1 is cut off whatever the tone mapper and the exposure say")
+{
+    const Vec3 light{4.0f, 1.0f, 0.25f};
+    GraphicsSettings off = graphics(ToneMapper::Aces, -2.0f); // a curve and an exposure that would change everything with HDR
+    off.hdr = false;
+    const auto picture = renderGlowingSquare(light, off);
+    if (picture.empty()) return;
+    CHECK(pixelAt(picture, 32, 32).r == 255);
+    CHECK(pixelAt(picture, 32, 32).g == 255); // cut off at 1, as before HDR
+    CHECK(std::abs(pixelAt(picture, 32, 32).b - srgbByte(0.25f)) <= 3);
+
+    // The light that fits is the same with and without HDR.
+    GraphicsSettings dim = graphics(ToneMapper::Linear);
+    const auto withHdr = renderGlowingSquare({0.25f, 0.25f, 0.25f}, dim);
+    dim.hdr = false;
+    const auto withoutHdr = renderGlowingSquare({0.25f, 0.25f, 0.25f}, dim);
+    CHECK(std::abs(pixelAt(withHdr, 32, 32).g - pixelAt(withoutHdr, 32, 32).g) <= 2);
+}
+
+TEST_CASE("HDR is on by default, and can be switched at run time and saved")
+{
+    CHECK(GraphicsSettings{}.hdr);
+    auto engine = makeNullEngine();
+    EngineSettings settings = engine->settings();
+    settings.graphics.hdr = false;
+    CHECK(engine->applySettings(settings).applied);
+    CHECK_FALSE(engine->settings().graphics.hdr);
+    CHECK(engine->beginFrame());
+    engine->endFrame(); // a frame is drawn with the 8-bit image
+
+    const auto path = writeScene("lens_api_hdr_switch.json", "");
+    REQUIRE(saveSettings(engine->settings(), path.string().c_str()));
+    EngineSettings loaded;
+    REQUIRE(loadSettings(path.string().c_str(), &loaded));
+    CHECK_FALSE(loaded.graphics.hdr);
+    std::filesystem::remove(path);
+}
+
 TEST_CASE("the exposure and the tone mapper can be changed while the engine runs, and are limited and saved like the other settings")
 {
     auto engine = makeNullEngine();

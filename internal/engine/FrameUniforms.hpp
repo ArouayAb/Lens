@@ -17,12 +17,15 @@ namespace Lens::Internal {
         Vec4 ambient;
         uint32_t pointLightCount;
         uint32_t padding[3];                          // a uvec4 in the shader
+        Mat4 lightViewProjection;                     // world -> the shadow map of the directional light
+        Vec4 shadowParams;                            // x: 1 with a shadow map, y: size of one pixel of it, z: depth bias, w: normal offset
         GpuPointLight pointLights[maxPointLights];
     };
     static_assert(offsetof(FrameUniforms, lightDirection) == 128 && offsetof(FrameUniforms, lightColor) == 144 &&
                           offsetof(FrameUniforms, ambient) == 160 && offsetof(FrameUniforms, pointLightCount) == 176 &&
-                          offsetof(FrameUniforms, pointLights) == 192,
+                          offsetof(FrameUniforms, lightViewProjection) == 192 && offsetof(FrameUniforms, shadowParams) == 256 &&
+                          offsetof(FrameUniforms, pointLights) == 272,
                   "FrameUniforms must have the layout of FrameData in frame.glsl");
-    static_assert(sizeof(FrameUniforms) == 192 + 32 * maxPointLights, "FrameUniforms must have the size of FrameData in frame.glsl");
+    static_assert(sizeof(FrameUniforms) == 272 + 32 * maxPointLights, "FrameUniforms must have the size of FrameData in frame.glsl");
 
 } // Lens::Internal

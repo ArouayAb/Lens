@@ -28,6 +28,9 @@ namespace Lens {
     // are, and only compresses the brightest part. Linear cuts everything at 1, which is what happens without tone mapping (to compare).
     enum class ToneMapper { Aces, Reinhard, Neutral, Linear };
 
+    // How good the shadows of the sun are: the size of its shadow map (more pixels, sharper edges, more memory and time). Off draws no shadows at all.
+    enum class ShadowQuality { Off, Low, Medium, High };
+
     inline constexpr float minimumExposure = -8.0f; // in stops
     inline constexpr float maximumExposure = 8.0f;
 
@@ -45,6 +48,13 @@ namespace Lens {
         // HDR, and this decides which part of it the tone mapper brings into the visible range.
         float exposure = 0.0f;
         ToneMapper toneMapper = ToneMapper::Aces;
+        // Whether the scene is drawn in HDR (16-bit floating point: light brighter than 1 is kept, and the exposure and the tone mapper decide what
+        // shows). Off, the scene is drawn into an ordinary 8-bit image, like before HDR existed: light above 1 is cut off, the exposure and the tone
+        // mapper have no effect, and the picture takes half the memory.
+        bool hdr = true;
+        // Shadows of the directional light (the sun) on everything the scene draws: Off, or a shadow map of 1024 (Low), 2048 (Medium) or 4096 (High)
+        // pixels. Costs another pass over the scene and the memory of the map.
+        ShadowQuality shadows = ShadowQuality::Medium;
     };
 
     // Developer tools. One master switch turns the visible ones on: the overlay, and the list of the game's controls
@@ -116,6 +126,12 @@ namespace Lens {
     [[nodiscard]] constexpr ToneMapper nextToneMapper(ToneMapper current)
     {
         return static_cast<ToneMapper>((static_cast<uint32_t>(current) + 1) % 4);
+    }
+
+    // The next shadow quality after `current`, going Off, Low, Medium, High and around.
+    [[nodiscard]] constexpr ShadowQuality nextShadowQuality(ShadowQuality current)
+    {
+        return static_cast<ShadowQuality>((static_cast<uint32_t>(current) + 1) % 4);
     }
 
     [[nodiscard]] constexpr WindowMode nextWindowMode(const Capabilities& capabilities, WindowMode current)

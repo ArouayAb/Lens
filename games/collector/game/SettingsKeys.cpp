@@ -27,6 +27,17 @@ namespace Collector {
             return "ACES";
         }
 
+        const char* shadowQualityName(Lens::ShadowQuality quality)
+        {
+            switch (quality) {
+                case Lens::ShadowQuality::Off: return "off";
+                case Lens::ShadowQuality::Low: return "low";
+                case Lens::ShadowQuality::Medium: return "medium";
+                case Lens::ShadowQuality::High: return "high";
+            }
+            return "medium";
+        }
+
         const char* windowModeName(Lens::WindowMode mode)
         {
             switch (mode) {
@@ -105,6 +116,16 @@ namespace Collector {
             const Lens::ApplyResult result = engine_.applySettings(settings);
             return std::format("Anti-aliasing: {}", engine_.settings().graphics.msaa == 1 ? std::string("off") : std::format("{}x", engine_.settings().graphics.msaa)) +
                    adjustedNote(result);
+        }
+        if (input.wasPressed(Lens::Key::Num1)) {
+            settings.graphics.shadows = Lens::nextShadowQuality(settings.graphics.shadows);
+            const Lens::ApplyResult result = engine_.applySettings(settings);
+            return std::format("Shadows: {}{}", shadowQualityName(engine_.settings().graphics.shadows), adjustedNote(result));
+        }
+        if (input.wasPressed(Lens::Key::Num2)) {
+            settings.graphics.hdr = !settings.graphics.hdr;
+            engine_.applySettings(settings);
+            return std::format("HDR: {}", engine_.settings().graphics.hdr ? "on" : "off");
         }
         if (input.wasPressed(Lens::Key::Num8)) {
             settings.graphics.exposure = nextExposure(settings.graphics.exposure);

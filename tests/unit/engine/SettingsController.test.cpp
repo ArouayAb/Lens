@@ -117,6 +117,36 @@ TEST_CASE("the exposure and the tone mapper reach the renderer with putIntoEffec
     CHECK(fixture.renderer.exposure() == maximumExposure);
 }
 
+TEST_CASE("the HDR switch reaches the renderer with putIntoEffect and with apply")
+{
+    Fixture fixture;
+    EngineSettings wanted;
+    wanted.graphics.hdr = false;
+    const auto controller = fixture.make(wanted);
+    CHECK(fixture.renderer.hdr()); // until the settings are put into effect
+    controller->putIntoEffect();
+    CHECK_FALSE(fixture.renderer.hdr());
+
+    wanted.graphics.hdr = true;
+    CHECK(controller->apply(wanted).applied);
+    CHECK(fixture.renderer.hdr());
+}
+
+TEST_CASE("the shadow quality reaches the renderer with putIntoEffect and with apply")
+{
+    Fixture fixture;
+    EngineSettings wanted;
+    wanted.graphics.shadows = ShadowQuality::High;
+    const auto controller = fixture.make(wanted);
+    CHECK(fixture.renderer.shadowQuality() == ShadowQuality::Off); // the renderer's own default, until the settings are put into effect
+    controller->putIntoEffect();
+    CHECK(fixture.renderer.shadowQuality() == ShadowQuality::High);
+
+    wanted.graphics.shadows = ShadowQuality::Low;
+    CHECK(controller->apply(wanted).applied);
+    CHECK(fixture.renderer.shadowQuality() == ShadowQuality::Low);
+}
+
 TEST_CASE("applying the settings that are already current changes nothing")
 {
     Fixture fixture;

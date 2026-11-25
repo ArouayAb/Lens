@@ -30,11 +30,26 @@ namespace Lens::Internal {
         // Set 0 holds what is the same for the whole frame; set 1 (the material) comes from the assets.
         frameLayout_ = device.createBindGroupLayout({{
             {0, Rhi::BindingType::UniformBuffer, Rhi::ShaderStage::Vertex | Rhi::ShaderStage::Fragment},
+            {1, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment}, // the shadow map
         }});
 
         toneMap_ = std::make_unique<ToneMapPass>(device, target);
         createSceneTexture();
         createPipeline();
+
+        // The shadow pass draws meshes with only their positions, seen from the sun, and nothing else: no bind groups, no colour.
+        Rhi::PipelineDesc shadowPipeline;
+        shadowPipeline.shader = "shadow";
+        shadowPipeline.colorFormat = Rhi::Format::Undefined;
+        shadowPipeline.depthFormat = Rhi::Format::Depth32Float;
+        shadowPipeline.depthTest = true;
+        shadowPipeline.depthWrite = true;
+        shadowPipeline.cull = Rhi::CullMode::None; // thin and one-sided things cast shadows too
+        shadowPipeline.vertexLayout.stride = sizeof(Vertex);
+        shadowPipeline.vertexLayout.attributes = {{0, Rhi::VertexFormat::Float3, static_cast<uint32_t>(offsetof(Vertex, position))}};
+        shadowPipeline.pushConstantSize = sizeof(ShadowPush);
+        shadowPipeline.pushConstantStages = Rhi::ShaderStage::Vertex;
+        shadowPipeline_ = device.createPipeline(shadowPipeline);
 
         // One uniform buffer per frame in flight, so the CPU can write the next frame's data while the GPU
         // still reads the previous one.
@@ -42,10 +57,10 @@ namespace Lens::Internal {
             FrameResources frame;
             frame.uniforms = device.createBuffer(
                     {sizeof(FrameUniforms), Rhi::BufferUsage::Uniform, Rhi::MemoryKind::CpuWritable});
-            const Rhi::BindGroupEntry entry{0, frame.uniforms.get(), nullptr};
-            frame.bindGroup = device.createBindGroup(*frameLayout_, {&entry, 1});
             frames_.push_back(std::move(frame));
         }
+        createShadowMap(1); // no shadows yet: a map of one pixel, so that there is something to bind
+        createFrameGroups();
         LENS_LOG_END(info, "Renderer::Renderer");
     }
 
@@ -59,12 +74,56 @@ namespace Lens::Internal {
         LENS_LOG_END(debug, "Renderer::setSamples");
     }
 
+    void Renderer::createShadowMap(uint32_t resolution)
+    {
+        LENS_LOG_BEGIN(debug, "Renderer::createShadowMap", resolution);
+        Rhi::RenderTextureDesc desc;
+        desc.extent = {resolution, resolution};
+        desc.colorFormat = Rhi::Format::Undefined; // only depth
+        desc.depthFormat = Rhi::Format::Depth32Float;
+        desc.sampler = {Rhi::FilterMode::Nearest, Rhi::FilterMode::Nearest, Rhi::WrapMode::ClampToEdge, Rhi::WrapMode::ClampToEdge, 1.0f};
+        // (The shader reads the stored depth with this sampler and compares it itself: the hardware's comparing samplers are not available on every
+        // platform, MoltenVK for one.)
+        shadowMap_ = device_.createRenderTexture(desc);
+        shadowMapNeedsClear_ = true;
+        LENS_LOG_END(debug, "Renderer::createShadowMap");
+    }
+
+    void Renderer::createFrameGroups()
+    {
+        LENS_LOG_BEGIN(debug, "Renderer::createFrameGroups");
+        for (FrameResources& frame : frames_) {
+            const Rhi::BindGroupEntry entries[] = {{0, frame.uniforms.get(), nullptr}, {1, nullptr, shadowMap_.get()}};
+            frame.bindGroup = device_.createBindGroup(*frameLayout_, entries);
+        }
+        LENS_LOG_END(debug, "Renderer::createFrameGroups");
+    }
+
+    void Renderer::adaptShadowMap()
+    {
+        LENS_LOG_BEGIN(debug, "Renderer::adaptShadowMap");
+        uint32_t wanted = 1; // no shadows: one pixel
+        switch (shadowQuality_) {
+            case ShadowQuality::Off: break;
+            case ShadowQuality::Low: wanted = 1024; break;
+            case ShadowQuality::Medium: wanted = 2048; break;
+            case ShadowQuality::High: wanted = 4096; break;
+        }
+        if (shadowMap_->extent().width != wanted) {
+            // Frames in flight still read the old map through their groups: wait before replacing them.
+            device_.waitIdle();
+            createShadowMap(wanted);
+            createFrameGroups();
+        }
+        LENS_LOG_END(debug, "Renderer::adaptShadowMap");
+    }
+
     void Renderer::createSceneTexture()
     {
         LENS_LOG_BEGIN(debug, "Renderer::createSceneTexture");
         Rhi::RenderTextureDesc desc;
         desc.extent = target_.extent();
-        desc.colorFormat = Rhi::Format::Rgba16Float; // light is kept as it is, however bright; the tone mapping pass brings it into 0..1
+        desc.colorFormat = sceneFormat(); // HDR: light is kept as it is, however bright, and the tone mapping pass brings it into 0..1
         desc.depthFormat = Rhi::Format::Depth32Float;
         desc.samples = samples_;
         scene_ = device_.createRenderTexture(desc);
@@ -110,27 +169,24 @@ namespace Lens::Internal {
         const Rhi::Extent extent = target_.extent();
         const bool resized = scene_->extent() != extent;
         const bool samplesChanged = samples_ != pipelineSamples_;
-        if (!resized && !samplesChanged) {
+        const bool formatChanged = scene_->colorFormat() != sceneFormat();
+        if (!resized && !samplesChanged && !formatChanged) {
             LENS_RETURN_VOID(debug, "Renderer::adaptScene");
         }
         // Frames still in flight use the old image and pipelines, so wait before replacing them. The debug lines are made again (with a pipeline for
         // the new image) the next time they are drawn; the overlay draws into the target, which did not change.
         device_.waitIdle();
         createSceneTexture();
-        if (samplesChanged) {
+        if (samplesChanged || formatChanged) {
             createPipeline();
             debug_.reset();
         }
         LENS_LOG_END(debug, "Renderer::adaptScene");
     }
 
-    Vec3 Renderer::updateUniforms(uint32_t frame, const SceneImpl& scene)
+    Camera Renderer::cameraOf(const SceneImpl& scene) const
     {
-        LENS_LOG_BEGIN(trace, "Renderer::updateUniforms", frame, scene);
-        const Rhi::Extent extent = target_.extent();
-        const float aspect = static_cast<float>(extent.width) / static_cast<float>(extent.height);
-
-        // The camera: the scene's active camera entity, or a default viewpoint when there is none.
+        LENS_LOG_BEGIN(trace, "Renderer::cameraOf", scene);
         Camera camera;
         const EntityId cameraEntity = scene.activeCamera();
         if (scene.hasCamera(cameraEntity)) {
@@ -143,9 +199,14 @@ namespace Lens::Internal {
             camera.nearPlane = settings.nearPlane;
             camera.farPlane = settings.farPlane;
         }
+        LENS_RETURN(trace, "Renderer::cameraOf", camera);
+    }
 
-        // The lights: the sun, the ambient light and the point lights nearest to the camera.
-        const FrameLights lights = gatherLights(scene, camera.position);
+    void Renderer::updateUniforms(uint32_t frame, const Camera& camera, const FrameLights& lights, const DirectionalShadow* shadow)
+    {
+        LENS_LOG_BEGIN(trace, "Renderer::updateUniforms", frame, camera, lights, shadow);
+        const Rhi::Extent extent = target_.extent();
+        const float aspect = static_cast<float>(extent.width) / static_cast<float>(extent.height);
 
         FrameUniforms uniforms{};
         uniforms.view = camera.view();
@@ -157,8 +218,12 @@ namespace Lens::Internal {
         for (uint32_t i = 0; i < lights.pointLightCount; ++i) {
             uniforms.pointLights[i] = lights.pointLights[i];
         }
+        if (shadow != nullptr) {
+            uniforms.lightViewProjection = shadow->viewProjection;
+            uniforms.shadowParams = {1.0f, 1.0f / static_cast<float>(shadowMap_->extent().width), shadow->depthBias, shadow->normalOffset};
+        }
         frames_[frame].uniforms->write(&uniforms, sizeof(uniforms));
-        LENS_RETURN(trace, "Renderer::updateUniforms", camera.position);
+        LENS_LOG_END(trace, "Renderer::updateUniforms");
     }
 
     RenderStats Renderer::drawFrame(const SceneImpl& scene, const OverlayFrame* overlay, const std::vector<DebugVertex>* debugLines)
@@ -179,11 +244,57 @@ namespace Lens::Internal {
         }
 
         adaptScene(); // after beginFrame: the target may have been rebuilt for a new window size
+        adaptShadowMap();
         const uint32_t frame = target_.frameIndex();
-        const Vec3 cameraPosition = updateUniforms(frame, scene);
+        const Camera camera = cameraOf(scene);
+        const Vec3 cameraPosition = camera.position;
+        const FrameLights lights = gatherLights(scene, camera.position);
+
+        // The shadow casters: everything drawn that is not see-through, and the box around them, which the sun's view is fitted to.
+        struct Caster {
+            const Transform* transform;
+            const MeshRenderer* renderer;
+        };
+        std::vector<Caster> casters;
+        Bounds casterBounds;
+        if (shadowQuality_ != ShadowQuality::Off) {
+            for (const auto [entity, transform, renderer] : scene.registry().view<const Transform, const MeshRenderer>().each()) {
+                if (!renderer.mesh.valid()) continue;
+                if (assets_.material(renderer.material.valid() ? renderer.material : assets_.defaultMaterial()).alphaMode() == AlphaMode::Blend) continue;
+                const Mesh& mesh = assets_.mesh(renderer.mesh);
+                casterBounds.include(transformBounds(mesh.boundsMin(), mesh.boundsMax(), transform.matrix()));
+                casters.push_back({&transform, &renderer});
+            }
+        }
+        const bool sunShines = lights.lightColor.x + lights.lightColor.y + lights.lightColor.z > 0.0f;
+        DirectionalShadow shadow;
+        const bool shadowsOn = shadowQuality_ != ShadowQuality::Off && sunShines && !casterBounds.empty();
+        if (shadowsOn) {
+            shadow = fitDirectionalShadow(casterBounds, {lights.lightDirection.x, lights.lightDirection.y, lights.lightDirection.z}, shadowMap_->extent().width);
+        }
+        updateUniforms(frame, camera, lights, shadowsOn ? &shadow : nullptr);
 
         // Named regions: capture tools show them, and the GPU time of each is measured. "Frame" is all of it.
         commandList->beginRegion("Frame");
+
+        // The shadow map: with shadows on it is drawn every frame (cleared to "nothing in the way", then the casters); without, the one-pixel
+        // map is cleared once, so that it can be read like a real one.
+        if (shadowQuality_ != ShadowQuality::Off || shadowMapNeedsClear_) {
+            commandList->beginRegion("Shadows");
+            commandList->beginRendering(*shadowMap_, {{0.0f, 0.0f, 0.0f, 1.0f}, 1.0f});
+            if (shadowsOn) {
+                commandList->setPipeline(*shadowPipeline_);
+                for (const Caster& caster : casters) {
+                    const ShadowPush push{shadow.viewProjection * caster.transform->matrix()};
+                    commandList->pushConstants(&push, sizeof(push));
+                    assets_.mesh(caster.renderer->mesh).draw(*commandList);
+                }
+            }
+            commandList->endRendering();
+            commandList->endRegion();
+            shadowMapNeedsClear_ = false;
+        }
+
         commandList->beginRegion("Scene");
         commandList->beginRendering(*scene_, {background, 1.0f});
 
@@ -249,7 +360,8 @@ namespace Lens::Internal {
         // The picture: the scene image through the exposure and the tone curve, into the target.
         commandList->beginRegion("Tone mapping");
         commandList->beginRendering({background, 1.0f}); // the triangle covers all of it; the null backend, which draws nothing, shows this colour
-        toneMap_->draw(*commandList, exposureStops_, toneMapper_);
+        // Without HDR the scene image is 8 bits: whatever is above 1 is already gone, so there is nothing for a curve or an exposure to work on.
+        toneMap_->draw(*commandList, hdr_ ? exposureStops_ : 0.0f, hdr_ ? toneMapper_ : ToneMapper::Linear);
         commandList->endRegion();
 
         // The overlay goes last, so it is on top of everything, and is not tone mapped.

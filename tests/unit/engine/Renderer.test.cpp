@@ -3,6 +3,7 @@
 
 #include "SceneHelpers.hpp"
 #include "NullWorld.hpp"
+#include "engine/DebugDrawImpl.hpp"
 #include "engine/Renderer.hpp"
 
 using namespace Lens;
@@ -14,9 +15,9 @@ TEST_CASE("the renderer creates its resources once and draws the whole scene eve
     NullWorld world;
 
     const Rhi::Null::NullStats created = world.device.stats();
-    CHECK(created.pipelines == 5);        // opaque and blended, each with back faces culled or drawn, and the tone mapping
+    CHECK(created.pipelines == 6);        // opaque and blended, each with back faces culled or drawn, the tone mapping and the shadow pass
     CHECK(created.textures == 4);         // the three stand-ins (white colour, white data, flat normal) and the demo's checkerboard
-    CHECK(created.renderTextures == 1);   // the HDR image the scene is drawn into
+    CHECK(created.renderTextures == 2);   // the HDR image the scene is drawn into, and the shadow map (one pixel while there are no shadows)
     CHECK(created.bindGroupLayouts == 3); // frame uniforms, materials and the tone mapping's source
     CHECK(created.bindGroups == 5);       // two materials, one per frame in flight, and the tone mapping's source
     CHECK(created.buffers == 6);          // cube vertices and indices, one uniform buffer per frame in flight, one per material
@@ -25,8 +26,8 @@ TEST_CASE("the renderer creates its resources once and draws the whole scene eve
 
     const Rhi::Null::NullStats drawn = world.device.stats();
     CHECK(drawn.frames == 3);
-    CHECK(drawn.renderPasses == 6);        // per frame: the scene into its HDR image, and the picture
-    CHECK(drawn.renderTexturePasses == 3);
+    CHECK(drawn.renderPasses == 7);        // per frame: the scene into its HDR image, and the picture; and once the one-pixel shadow map is cleared
+    CHECK(drawn.renderTexturePasses == 4);
     CHECK(drawn.draws == 12);              // per frame: three objects, and the tone mapping's triangle
     CHECK(drawn.unindexedDraws == 3);      // that triangle has no vertex data
     CHECK(drawn.indices == 9u * 36u);
@@ -142,6 +143,128 @@ TEST_CASE("the renderer makes its pipelines again when the target's anti-aliasin
     CHECK(renderer.samples() == 2); // a refused change leaves it as it was
 }
 
+TEST_CASE("with shadows on, the casters are drawn from the sun into a shadow map of the size of the quality, every frame")
+{
+    NullWorld world;
+    world.renderer.drawFrame(world.scene); // without shadows: the three objects and the tone mapping
+    const Rhi::Null::NullStats off = world.device.stats();
+
+    world.renderer.setShadowQuality(ShadowQuality::Medium);
+    CHECK(world.renderer.shadowQuality() == ShadowQuality::Medium);
+    world.renderer.drawFrame(world.scene);
+    Rhi::Null::NullStats now = world.device.stats();
+    CHECK(now.draws - off.draws == 3 + 3 + 1);                    // the three casters, the three objects, the tone mapping
+    CHECK(now.renderTextures == off.renderTextures + 1);          // the shadow map of 2048 by 2048 pixels
+    CHECK(now.renderTexturePasses - off.renderTexturePasses == 2); // the shadow pass and the scene
+    const auto& timings = world.target->gpuTimings();
+    REQUIRE(timings.size() == 4);
+    CHECK(timings[1].name == "Shadows");
+    CHECK(timings[2].name == "Scene");
+
+    world.renderer.drawFrame(world.scene);
+    CHECK(world.device.stats().renderTextures == now.renderTextures); // made once
+    CHECK(world.device.stats().draws - now.draws == 7);
+    now = world.device.stats();
+
+    world.renderer.setShadowQuality(ShadowQuality::Low);              // a new quality: a map of another size
+    world.renderer.drawFrame(world.scene);
+    CHECK(world.device.stats().renderTextures == now.renderTextures + 1);
+    now = world.device.stats();
+
+    world.renderer.setShadowQuality(ShadowQuality::Off);              // back to the one-pixel map, cleared once
+    world.renderer.drawFrame(world.scene);
+    CHECK(world.device.stats().renderTextures == now.renderTextures + 1);
+    CHECK(world.device.stats().draws - now.draws == 3 + 1);            // no casters are drawn
+    now = world.device.stats();
+    world.renderer.drawFrame(world.scene);
+    CHECK(world.device.stats().renderTexturePasses - now.renderTexturePasses == 1); // only the scene: the map is not drawn again
+}
+
+TEST_CASE("the shadow map takes the memory of its quality, and gives it back when the quality goes down")
+{
+    NullWorld world;
+    world.renderer.drawFrame(world.scene);
+    const size_t withoutShadows = world.device.stats().bytesInUse;
+    world.renderer.setShadowQuality(ShadowQuality::High);
+    world.renderer.drawFrame(world.scene);
+    CHECK(world.device.stats().bytesInUse - withoutShadows == (4096u * 4096u - 1u) * 4u); // depth only: four bytes a pixel
+    world.renderer.setShadowQuality(ShadowQuality::Off);
+    world.renderer.drawFrame(world.scene);
+    CHECK(world.device.stats().bytesInUse == withoutShadows);
+}
+
+TEST_CASE("things that are see-through do not cast shadows, and without a sun there is a shadow pass but nothing in it")
+{
+    NullWorld world;
+    world.renderer.setShadowQuality(ShadowQuality::Low);
+    MaterialDesc glass;
+    glass.alphaMode = AlphaMode::Blend;
+    glass.baseColor = {1.0f, 1.0f, 1.0f, 0.5f};
+    world.scene.create("Pane").setMesh(world.assets.cube(), world.assets.addMaterial(glass));
+
+    const uint64_t before = world.device.stats().draws;
+    world.renderer.drawFrame(world.scene);
+    CHECK(world.device.stats().draws - before == 3 + 4 + 1); // three casters (not the pane), then four objects and the tone mapping
+
+    world.scene.destroy(world.scene.find("Sun")); // the scene falls back to the default sun, which does shine...
+    const uint64_t withDefaultSun = world.device.stats().draws;
+    world.renderer.drawFrame(world.scene);
+    CHECK(world.device.stats().draws - withDefaultSun == 3 + 4 + 1);
+
+    // ...and a sun with no brightness does not: the pass is there (the map must be drawn into to be readable) but nothing is drawn into it.
+    world.scene.setLight(world.scene.createEntity("Dark sun"), DirectionalLight{.direction = {0, -1, 0}, .color = {0, 0, 0}, .intensity = 0.0f});
+    const uint64_t withDarkSun = world.device.stats().draws;
+    world.renderer.drawFrame(world.scene);
+    CHECK(world.device.stats().draws - withDarkSun >= 4 + 1);
+}
+
+TEST_CASE("an engine-wide check: a scene with no meshes has nothing to cast, and draws only the tone mapping")
+{
+    Rhi::Null::NullDevice device;
+    auto target = device.createOffscreenTarget({64, 64});
+    AssetsImpl assets(device);
+    EntityTypeRegistry registry;
+    SceneImpl scene(assets, registry);
+    Renderer renderer(device, *target, assets);
+    renderer.setShadowQuality(ShadowQuality::Medium);
+    CHECK_NOTHROW(renderer.drawFrame(scene));
+    CHECK(device.stats().draws == 1); // the tone mapping's triangle
+}
+
+TEST_CASE("without HDR the scene is drawn into an 8-bit image, and into a float one with it, and the switch takes effect with the next frame")
+{
+    NullWorld world;
+    world.renderer.drawFrame(world.scene);
+    CHECK(world.device.stats().lastRenderTextureFormat == Rhi::Format::Rgba16Float);
+    const size_t renderTextures = world.device.stats().renderTextures;
+    const size_t pipelines = world.device.stats().pipelines;
+
+    world.renderer.setHdr(false);
+    CHECK(world.device.stats().lastRenderTextureFormat == Rhi::Format::Rgba16Float); // not before the next frame
+    CHECK_NOTHROW(world.renderer.drawFrame(world.scene));                           // would throw if the pipelines still wrote floats
+    CHECK(world.device.stats().lastRenderTextureFormat == Rhi::Format::Rgba8Srgb);
+    CHECK(world.device.stats().renderTextures == renderTextures + 1);
+    CHECK(world.device.stats().pipelines == pipelines + 4); // the four mesh pipelines are made again
+
+    world.renderer.drawFrame(world.scene);
+    CHECK(world.device.stats().renderTextures == renderTextures + 1); // and only once
+
+    world.renderer.setHdr(true);
+    world.renderer.drawFrame(world.scene);
+    CHECK(world.device.stats().lastRenderTextureFormat == Rhi::Format::Rgba16Float);
+}
+
+TEST_CASE("the debug lines follow the scene image when the HDR switch changes its format")
+{
+    NullWorld world;
+    DebugDrawImpl debug;
+    debug.setEnabled(true);
+    debug.axes(Transform{});
+    world.renderer.drawFrame(world.scene, nullptr, &debug.vertices());
+    world.renderer.setHdr(false);
+    CHECK_NOTHROW(world.renderer.drawFrame(world.scene, nullptr, &debug.vertices())); // the debug pipeline is made again for the new format
+}
+
 TEST_CASE("the renderer draws a scene with lights as it draws one without")
 {
     NullWorld world;
@@ -156,10 +279,14 @@ TEST_CASE("the renderer names the parts of its frame")
     NullWorld world;
     world.renderer.drawFrame(world.scene);
     const auto& timings = world.target->gpuTimings();
-    REQUIRE(timings.size() == 3);
+    REQUIRE(timings.size() == 4);
     CHECK(timings[0].name == "Frame"); // all of it comes first
-    CHECK(timings[1].name == "Scene");
-    CHECK(timings[2].name == "Tone mapping");
+    CHECK(timings[1].name == "Shadows"); // the first frame clears the one-pixel shadow map (later frames without shadows skip this)
+    CHECK(timings[2].name == "Scene");
+    CHECK(timings[3].name == "Tone mapping");
+    world.renderer.drawFrame(world.scene);
+    REQUIRE(world.target->gpuTimings().size() == 3);
+    CHECK(world.target->gpuTimings()[1].name == "Scene");
 
     StatsCollector collector;
     collector.addFrameTime(10.0);

@@ -43,6 +43,8 @@ namespace Lens::Internal {
             renderer_->setSamples(static_cast<uint32_t>(settings_.graphics.msaa));
             renderer_->setExposure(settings_.graphics.exposure);
             renderer_->setToneMapper(settings_.graphics.toneMapper);
+            renderer_->setHdr(settings_.graphics.hdr);
+            renderer_->setShadowQuality(settings_.graphics.shadows);
         }
         if (window_) {
             window_->setMode(settings_.graphics.windowMode);
@@ -74,6 +76,8 @@ namespace Lens::Internal {
         if (renderer_) {
             renderer_->setExposure(after.exposure);
             renderer_->setToneMapper(after.toneMapper);
+            renderer_->setHdr(after.hdr);
+            renderer_->setShadowQuality(after.shadows);
         }
         if (after.anisotropy != before.anisotropy) {
             device_.setAnisotropyCeiling(after.anisotropy); // waits for the GPU and rebuilds the samplers

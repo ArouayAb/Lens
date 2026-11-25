@@ -142,7 +142,8 @@ TEST_CASE("a window target needs the window the device was made for")
 TEST_CASE("a pipeline can be made for the mesh shader, and an unknown shader is refused with the list of known ones")
 {
     REQUIRE_VULKAN_DEVICE(device);
-    const auto frame = device->createBindGroupLayout({{{0, BindingType::UniformBuffer, ShaderStage::Vertex | ShaderStage::Fragment}}});
+    const auto frame = device->createBindGroupLayout({{{0, BindingType::UniformBuffer, ShaderStage::Vertex | ShaderStage::Fragment},
+                                                       {1, BindingType::SampledTexture, ShaderStage::Fragment}}}); // the uniforms and the shadow map
     const auto material = device->createBindGroupLayout({{{0, BindingType::UniformBuffer, ShaderStage::Fragment},
                                                           {1, BindingType::SampledTexture, ShaderStage::Fragment},
                                                           {2, BindingType::SampledTexture, ShaderStage::Fragment},

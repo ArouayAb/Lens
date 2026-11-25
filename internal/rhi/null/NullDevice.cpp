@@ -92,7 +92,7 @@ namespace Lens::Rhi::Null {
             {
                 LENS_LOG_BEGIN(debug, "NullRenderTexture::NullRenderTexture", desc, bytesInUse);
                 const size_t pixels = static_cast<size_t>(desc.extent.width) * desc.extent.height;
-                const size_t colorBytes = desc.colorFormat == Format::Rgba16Float ? 8 : 4;
+                const size_t colorBytes = desc.colorFormat == Format::Undefined ? 0 : (desc.colorFormat == Format::Rgba16Float ? 8 : 4);
                 bytes_ = pixels * colorBytes * (desc.samples > 1 ? 1 + desc.samples : 1); // the image that is read, and the multisampled one
                 if (desc.depthFormat != Format::Undefined) bytes_ += pixels * 4 * desc.samples;
                 bytesInUse_ += bytes_;
@@ -242,6 +242,7 @@ namespace Lens::Rhi::Null {
                 rendering_ = true;
                 targetSamples_ = texture->samples();
                 stats_.lastRenderTextureSamples = targetSamples_;
+                stats_.lastRenderTextureFormat = texture->colorFormat();
                 passTexture_ = texture;
                 passState_ = texture->state();
                 passState_->beingDrawn = true;
@@ -484,8 +485,12 @@ namespace Lens::Rhi::Null {
     {
         LENS_LOG_BEGIN(debug, "NullDevice::createRenderTexture", desc);
         if (desc.extent.width == 0 || desc.extent.height == 0) throw std::invalid_argument("A render texture needs a size");
-        if (desc.colorFormat != Format::Rgba16Float && desc.colorFormat != Format::Rgba8Unorm && desc.colorFormat != Format::Rgba8Srgb) {
-            throw std::invalid_argument("A render texture's colour format must be Rgba16Float, Rgba8Unorm or Rgba8Srgb");
+        const bool depthOnly = desc.colorFormat == Format::Undefined;
+        if (!depthOnly && desc.colorFormat != Format::Rgba16Float && desc.colorFormat != Format::Rgba8Unorm && desc.colorFormat != Format::Rgba8Srgb) {
+            throw std::invalid_argument("A render texture's colour format must be Rgba16Float, Rgba8Unorm or Rgba8Srgb, or Undefined for a depth texture");
+        }
+        if (depthOnly && (desc.depthFormat == Format::Undefined || desc.samples != 1)) {
+            throw std::invalid_argument("A depth texture needs a depth format and one sample");
         }
         if (desc.depthFormat != Format::Undefined && desc.depthFormat != Format::Depth32Float) {
             throw std::invalid_argument("A render texture's depth format must be Depth32Float, or Undefined for none");

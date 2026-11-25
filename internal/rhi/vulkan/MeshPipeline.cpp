@@ -127,7 +127,8 @@ namespace Lens::Rhi::Vulkan {
         }
         VkPipelineColorBlendStateCreateInfo colorBlend{};
         colorBlend.sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;
-        colorBlend.attachmentCount = 1;
+        const bool hasColor = info.colorFormat != VK_FORMAT_UNDEFINED; // a depth-only pipeline (shadow maps) writes no colour
+        colorBlend.attachmentCount = hasColor ? 1u : 0u;
         colorBlend.pAttachments = &blendAttachment;
 
         const std::array<VkDynamicState, 2> dynamicStates{VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR};
@@ -152,7 +153,7 @@ namespace Lens::Rhi::Vulkan {
         // Dynamic rendering: describe the attachment formats here instead of referring to a render pass.
         VkPipelineRenderingCreateInfo rendering{};
         rendering.sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO;
-        rendering.colorAttachmentCount = 1;
+        rendering.colorAttachmentCount = hasColor ? 1u : 0u;
         rendering.pColorAttachmentFormats = &info.colorFormat;
         rendering.depthAttachmentFormat = info.depthFormat;
 

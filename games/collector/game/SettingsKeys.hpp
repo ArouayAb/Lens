@@ -12,6 +12,8 @@ namespace Collector {
     //   3  vsync: cycles through the modes this machine offers     4  window mode: windowed, borderless, fullscreen
     //   5  anisotropy ceiling for every texture: 1, 4, 16          6  size of the developer overlay's text
     //   7  anti-aliasing (MSAA): cycles through the sample counts this GPU supports
+    //   1  shadows of the sun: off, low, medium, high
+    //   2  HDR on/off (off: light above 1 is cut off, like before HDR)
     //   8  exposure, in stops: -2, -1, 0, +1, +2                   0  tone mapping: ACES, Reinhard, Neutral, Linear (cut at 1)
     //   9  debug shapes (the collision circles and the arena's bounds)
     //   F5 save the settings      F9 load them

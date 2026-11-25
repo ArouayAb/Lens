@@ -16,6 +16,11 @@ layout(set = 1, binding = 3) uniform sampler2D normalMap;
 layout(set = 1, binding = 4) uniform sampler2D emissiveMap;
 layout(set = 1, binding = 5) uniform sampler2D occlusionMap;       // red
 
+// The directional light's shadow map (set 0, binding 1): a depth texture; the red channel is the depth the light saw. It is compared here in the
+// shader (not by the sampler: comparing samplers are not available on every platform). It is declared here and not in frame.glsl because only this
+// shader looks at it (a declared binding counts as used when the shaders are checked against the pipeline).
+layout(set = 0, binding = 1) uniform sampler2D shadowMap;
+
 layout(location = 0) in vec3 worldNormal;
 layout(location = 1) in vec2 uv;
 layout(location = 2) in vec3 worldPosition;
@@ -24,6 +29,25 @@ layout(location = 3) in vec4 worldTangent;
 layout(location = 0) out vec4 outColor;
 
 const float PI = 3.14159265359;
+
+// How much of the directional light reaches a point: 1 in the light, 0 in shadow. Looks the point up in the light's shadow map (moved a little along
+// the surface's normal, so a surface does not shadow itself), and takes the mean of 3 by 3 comparisons so that edges are soft. Points outside the
+// map are lit.
+float sunVisibility(vec3 position, vec3 normal) {
+    if (frame.shadowParams.x < 0.5) return 1.0;
+    vec4 inLight = frame.lightViewProjection * vec4(position + normal * frame.shadowParams.w, 1.0);
+    vec3 coordinate = vec3(inLight.xy * 0.5 + 0.5, inLight.z);
+    if (any(lessThan(coordinate.xy, vec2(0.0))) || any(greaterThan(coordinate.xy, vec2(1.0))) || coordinate.z > 1.0) return 1.0;
+    float lit = 0.0;
+    for (int y = -1; y <= 1; ++y) {
+        for (int x = -1; x <= 1; ++x) {
+            vec2 around = coordinate.xy + vec2(float(x), float(y)) * frame.shadowParams.y;
+            // Lit if nothing the light saw is nearer than this point (less a little bias).
+            lit += texture(shadowMap, around).r >= coordinate.z - frame.shadowParams.z ? 1.0 : 0.0;
+        }
+    }
+    return lit / 9.0;
+}
 
 // How many of the tiny mirrors that make up the surface face the half-way direction (GGX). Rough surfaces spread them out.
 float distribution(float NdotH, float alpha) {
@@ -107,7 +131,7 @@ void main() {
 
     // Ambient light reaches everything; occlusion darkens it in creases.
     vec3 light = frame.ambient.rgb * (diffuseColor + ambientSpecular(F0, roughness, max(dot(N, V), 0.0))) * occlusion;
-    light += direct(N, V, -normalize(frame.lightDirection.xyz), frame.lightColor.rgb, diffuseColor, F0, roughness);
+    light += direct(N, V, -normalize(frame.lightDirection.xyz), frame.lightColor.rgb * sunVisibility(worldPosition, N), diffuseColor, F0, roughness);
 
     for (uint i = 0u; i < frame.counts.x; ++i) {
         vec3 toLight = frame.pointLights[i].positionRadius.xyz - worldPosition;

@@ -99,7 +99,7 @@ endif()
 # The compiler (glslc) is needed to build Lens, never to run it: the library carries its shaders inside.
 set(LENS_SHADER_SRC_DIR ${CMAKE_SOURCE_DIR}/resources/shaders)
 set(LENS_SHADER_OUT_DIR ${CMAKE_BINARY_DIR}/shaders)
-set(LENS_SHADERS mesh.vert mesh.frag overlay.vert overlay.frag debug.vert debug.frag tonemap.vert tonemap.frag)
+set(LENS_SHADERS mesh.vert mesh.frag overlay.vert overlay.frag debug.vert debug.frag tonemap.vert tonemap.frag shadow.vert shadow.frag)
 # Shaders may #include files from resources/shaders/include (data shared by several shaders); editing one rebuilds the shaders.
 file(GLOB LENS_SHADER_INCLUDES CONFIGURE_DEPENDS ${LENS_SHADER_SRC_DIR}/include/*.glsl)
 set(LENS_SPIRV "")

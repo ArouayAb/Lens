@@ -47,6 +47,7 @@ namespace LensTest {
         config.headless = true;
         config.device.backend = Backend::Vulkan;
         config.settings.graphics.toneMapper = ToneMapper::Linear; // these tests compare exact light values, which a curve would change
+        config.settings.graphics.shadows = ShadowQuality::Off; // these tests are about the picture's shape and time, not about where shadows fall
         config.clock.fixed = true;
         config.clock.fixedTime = time;
         Engine* raw = createEngine(config);

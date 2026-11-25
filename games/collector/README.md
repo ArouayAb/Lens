@@ -18,6 +18,8 @@ shows the overlay, adds the list of the game's controls to the end of the window
 | `5` | anisotropy ceiling for every texture: 1, 4, 16 |
 | `6` | size of the overlay text: 0.75x, 1x, 1.5x, 2x |
 | `7` | anti-aliasing (MSAA): cycles through the sample counts the GPU supports (1, 2, 4, 8) |
+| `1` | shadows of the sun: off, low, medium, high |
+| `2` | HDR on or off (off: light above 1 is cut off, like before HDR; exposure and tone mapping then do nothing) |
 | `8` | exposure in stops: -2, -1, 0, +1, +2 |
 | `0` | tone mapping: ACES, Reinhard, Neutral, linear (cut off at 1, for comparing) |
 | `9` | the debug shapes: the circles that decide what touches what, and the arena's bounds (drawn with the engine's `debug()`) |

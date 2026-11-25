@@ -20,7 +20,7 @@ TEST_CASE("a render texture has the image that is read, and a depth image only i
         CHECK(plain.extent() == Extent{64, 32});
         CHECK(plain.mipLevels() == 1);
         CHECK(plain.colorFormat() == Format::Rgba16Float);
-        CHECK(plain.color().format() == VK_FORMAT_R16G16B16A16_SFLOAT);
+        CHECK(plain.readImage().format() == VK_FORMAT_R16G16B16A16_SFLOAT);
         CHECK(plain.multisampled() == nullptr);
         CHECK(plain.depth() == nullptr);
         CHECK(plain.sampler() != VK_NULL_HANDLE);
@@ -47,7 +47,7 @@ TEST_CASE("an anti-aliased render texture draws into a multisampled image and is
     CHECK(texture.samples() == 4);
     REQUIRE(texture.multisampled() != nullptr);
     CHECK(texture.multisampled()->extent().width == 32);
-    CHECK(texture.color().handle() != texture.multisampled()->handle());
+    CHECK(texture.readImage().handle() != texture.multisampled()->handle());
 }
 
 TEST_CASE("a render texture needs a size, formats it can have, and a sample count the GPU does")
@@ -116,4 +116,49 @@ TEST_CASE("a render texture from another backend is refused by the Vulkan comman
     REQUIRE(commands != nullptr);
     CHECK_THROWS_AS(commands->beginRendering(foreign, {}), std::invalid_argument);
     target->endFrame();
+}
+
+TEST_CASE("a depth texture is only a depth image that shaders can read, and is refused with colour or with several samples")
+{
+    REQUIRE_GPU(gpu);
+    RenderTextureDesc desc;
+    desc.extent = {64, 64};
+    desc.colorFormat = Format::Undefined;
+    desc.depthFormat = Format::Depth32Float;
+    const VulkanRenderTexture depthTexture(gpu->allocator, gpu->device, desc);
+    CHECK(depthTexture.color() == nullptr);
+    REQUIRE(depthTexture.depth() != nullptr);
+    CHECK(&depthTexture.readImage() == depthTexture.depth()); // what a shader reads is the depth
+    CHECK(depthTexture.sampler() != VK_NULL_HANDLE);
+
+    desc.depthFormat = Format::Undefined;
+    CHECK_THROWS_AS(static_cast<void>(VulkanRenderTexture(gpu->allocator, gpu->device, desc)), std::invalid_argument);
+    desc.depthFormat = Format::Depth32Float;
+    desc.samples = 2;
+    CHECK_THROWS_AS(static_cast<void>(VulkanRenderTexture(gpu->allocator, gpu->device, desc)), std::invalid_argument);
+}
+
+TEST_CASE("a frame can draw depth into a shadow map and read it through a bind group, over several frames, on a real GPU")
+{
+    REQUIRE_VULKAN_DEVICE(device);
+    auto target = device->createOffscreenTarget({16, 16});
+    RenderTextureDesc desc;
+    desc.extent = {64, 64};
+    desc.colorFormat = Format::Undefined;
+    desc.depthFormat = Format::Depth32Float;
+    auto shadowMap = device->createRenderTexture(desc);
+    const auto layout = device->createBindGroupLayout({{{0, BindingType::SampledTexture, ShaderStage::Fragment}}});
+    const BindGroupEntry entry{0, nullptr, shadowMap.get()};
+    CHECK_NOTHROW(static_cast<void>(device->createBindGroup(*layout, {&entry, 1})));
+
+    for (int frame = 0; frame < 3; ++frame) {
+        CommandList* commands = target->beginFrame();
+        REQUIRE(commands != nullptr);
+        commands->beginRendering(*shadowMap, {{0.0f, 0.0f, 0.0f, 1.0f}, 1.0f}); // depth only: cleared, nothing drawn
+        commands->endRendering();
+        commands->beginRendering({{0.0f, 0.0f, 0.0f, 1.0f}, 1.0f});
+        commands->endRendering();
+        target->endFrame();
+    }
+    CHECK_NOTHROW(static_cast<void>(target->readback())); // waits for the GPU: the layout changes of a depth texture were valid
 }

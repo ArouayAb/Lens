@@ -70,7 +70,8 @@ TEST_CASE("the real mesh pipeline draws a triangle, with push constants and both
     const auto target = device->createOffscreenTarget({32, 32});
 
     // Set 0 (the frame) and set 1 (the material), as the engine lays them out.
-    const auto frameLayout = device->createBindGroupLayout({{{0, BindingType::UniformBuffer, ShaderStage::Vertex | ShaderStage::Fragment}}});
+    const auto frameLayout = device->createBindGroupLayout({{{0, BindingType::UniformBuffer, ShaderStage::Vertex | ShaderStage::Fragment},
+                                                              {1, BindingType::SampledTexture, ShaderStage::Fragment}}}); // the uniforms and the shadow map
     std::vector<BindingDesc> materialBindings{{0, BindingType::UniformBuffer, ShaderStage::Fragment}};
     for (uint32_t binding = 1; binding <= 5; ++binding) materialBindings.push_back({binding, BindingType::SampledTexture, ShaderStage::Fragment});
     const auto materialLayout = device->createBindGroupLayout({materialBindings});
@@ -85,13 +86,19 @@ TEST_CASE("the real mesh pipeline draws a triangle, with push constants and both
     const auto pipeline = device->createPipeline(desc);
 
     // A frame whose camera is the identity: the triangle below is already in clip space.
-    std::vector<float> frame(176, 0.0f); // 704 bytes
+    std::vector<float> frame(196, 0.0f); // 784 bytes
     for (const size_t diagonal : {size_t{0}, size_t{5}, size_t{10}, size_t{15}, size_t{16}, size_t{21}, size_t{26}, size_t{31}}) frame[diagonal] = 1.0f; // view and projection
     frame[34] = -1.0f;                                                                    // the sun's direction must not be zero (it is normalised)
     frame[40] = 1.0f; frame[41] = 1.0f; frame[42] = 1.0f;                                // ambient light: white, so no sun is needed
-    const auto frameBuffer = device->createBuffer({704, BufferUsage::Uniform, MemoryKind::CpuWritable}, frame.data());
-    const BindGroupEntry frameEntry{0, frameBuffer.get(), nullptr};
-    const auto frameGroup = device->createBindGroup(*frameLayout, {&frameEntry, 1});
+    const auto frameBuffer = device->createBuffer({784, BufferUsage::Uniform, MemoryKind::CpuWritable}, frame.data());
+    // The shadow map: a depth texture that the frame draws into first (nothing: it stays cleared, so nothing is in shadow).
+    RenderTextureDesc shadowDesc;
+    shadowDesc.extent = {4, 4};
+    shadowDesc.colorFormat = Format::Undefined;
+    shadowDesc.depthFormat = Format::Depth32Float;
+    const auto shadowMap = device->createRenderTexture(shadowDesc);
+    const BindGroupEntry frameEntries[] = {{0, frameBuffer.get(), nullptr}, {1, nullptr, shadowMap.get()}};
+    const auto frameGroup = device->createBindGroup(*frameLayout, frameEntries);
 
     std::vector<float> material{1, 1, 1, 1, 0, 0, 0, 1, 0, 1, 1, 0.5f, 0, 0, 0, 0}; // white, rough, opaque
     const auto materialBuffer = device->createBuffer({64, BufferUsage::Uniform, MemoryKind::CpuWritable}, material.data());
@@ -112,6 +119,8 @@ TEST_CASE("the real mesh pipeline draws a triangle, with push constants and both
 
     CommandList* commands = target->beginFrame();
     REQUIRE(commands != nullptr);
+    commands->beginRendering(*shadowMap, {{0.0f, 0.0f, 0.0f, 1.0f}, 1.0f});
+    commands->endRendering();
     commands->beginRendering({{0.0f, 0.0f, 0.0f, 1.0f}, 1.0f});
     commands->setPipeline(*pipeline);
     commands->setBindGroup(0, *frameGroup);
