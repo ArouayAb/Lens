@@ -1,6 +1,7 @@
 #pragma once
 
 #include "rhi/Device.hpp"
+#include "util/Log.hpp"
 #include "rhi/RenderTarget.hpp"
 #include "rhi/vulkan/Allocator.hpp"
 #include "rhi/vulkan/CommandBuffers.hpp"

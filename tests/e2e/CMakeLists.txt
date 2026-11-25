@@ -72,4 +72,4 @@ set_tests_properties(
     "e2e: the demo scene looks like the golden picture"
     "e2e: an installed Lens can be found and used by another project"
     "e2e: the library exports only the public entry points"
-    PROPERTIES LABELS e2e)
+    PROPERTIES LABELS e2e ENVIRONMENT "LENS_LOG=off")

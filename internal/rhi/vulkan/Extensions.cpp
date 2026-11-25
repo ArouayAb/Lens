@@ -1,4 +1,5 @@
 #include "rhi/vulkan/Extensions.hpp"
+#include "util/Log.hpp"
 
 #include <GLFW/glfw3.h>
 #include <algorithm>
@@ -12,6 +13,7 @@ namespace Lens::Rhi::Vulkan::utils {
 
     std::vector<const char*> getRequiredInstanceExtensions(bool withSurface)
     {
+        LENS_LOG_BEGIN(debug, "getRequiredInstanceExtensions", withSurface);
         std::vector<const char*> extensions;
         if (withSurface) {
             uint32_t glfwExtensionCount = 0;
@@ -36,20 +38,22 @@ namespace Lens::Rhi::Vulkan::utils {
             extensions.push_back(VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME);
         }
 #endif
-        return extensions;
+        { LENS_LOG_END(debug, "getRequiredInstanceExtensions", extensions); return extensions; }
     }
 
     bool instanceExtensionAvailable(const char* name)
     {
+        LENS_LOG_BEGIN(debug, "instanceExtensionAvailable", name);
         uint32_t count = 0;
         vkEnumerateInstanceExtensionProperties(nullptr, &count, nullptr);
         std::vector<VkExtensionProperties> available(count);
         vkEnumerateInstanceExtensionProperties(nullptr, &count, available.data());
-        return std::any_of(available.begin(), available.end(), [name](const VkExtensionProperties& e) { return std::strcmp(e.extensionName, name) == 0; });
+        LENS_RETURN(debug, "instanceExtensionAvailable", std::any_of(available.begin(), available.end(), [name](const VkExtensionProperties& e) { return std::strcmp(e.extensionName, name) == 0; }));
     }
 
     void checkInstanceExtensions(const std::vector<const char*>& required)
     {
+        LENS_LOG_BEGIN(debug, "checkInstanceExtensions", required);
         uint32_t count = 0;
         vkEnumerateInstanceExtensionProperties(nullptr, &count, nullptr);
         std::vector<VkExtensionProperties> available(count);
@@ -63,10 +67,12 @@ namespace Lens::Rhi::Vulkan::utils {
                 throw std::runtime_error(std::string("Missing Vulkan instance extension: ") + name);
             }
         }
+        LENS_LOG_END(debug, "checkInstanceExtensions");
     }
 
     bool supportsDeviceExtensions(VkPhysicalDevice device, bool needSwapchain)
     {
+        LENS_LOG_BEGIN(debug, "supportsDeviceExtensions", device, needSwapchain);
         uint32_t count = 0;
         vkEnumerateDeviceExtensionProperties(device, nullptr, &count, nullptr);
         std::vector<VkExtensionProperties> available(count);
@@ -79,7 +85,7 @@ namespace Lens::Rhi::Vulkan::utils {
         for (const auto& extension : available) {
             missing.erase(extension.extensionName);
         }
-        return missing.empty();
+        LENS_RETURN(debug, "supportsDeviceExtensions", missing.empty());
     }
 
 } // Lens::Rhi::Vulkan::utils

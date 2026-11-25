@@ -1,6 +1,7 @@
 #pragma once
 
 #include <entt/entt.hpp>
+#include "util/Log.hpp"
 #include <lens/Scene.hpp>
 #include <lens/core/Immovable.hpp>
 #include <string>
@@ -41,8 +42,10 @@ namespace Lens::Internal {
 
         void destroyAll() noexcept
         {
+            LENS_LOG_BEGIN(debug, "ScriptList::destroyAll");
             for (Entry& entry : entries) entry.script->destroy();
             entries.clear();
+            LENS_LOG_END(debug, "ScriptList::destroyAll");
         }
 
         std::vector<Entry> entries;

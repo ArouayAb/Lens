@@ -12,10 +12,28 @@ its own CTest test, and every test carries the label of its layer.
 
 Collector, the sample game, follows the same rule: `games/collector/tests/unit/{logic,game}/Foo.test.cpp` tests `games/collector/{logic,game}/Foo.*`.
 
+Tests run with `LENS_LOG=off` (set by CMake), so the function logging of Debug builds (`docs/logging.md`) neither slows them nor fills a file.
+
 ## Running them
 
+Each kind of test has a `mise` task:
+
+| Task | What it runs |
+|---|---|
+| `mise run test` | everything |
+| `mise run test:unit` | the unit tests |
+| `mise run test:integration` | the integration tests |
+| `mise run test:api` | the API tests |
+| `mise run test:e2e` | the end-to-end tests |
+| `mise run test:checks` | the two checks (a test file for every class, the library's exports) |
+| `mise run test:window` | the end-to-end tests that open windows (a display and a GPU; builds in `build-window`) |
+| `mise run test:release` | everything on an optimised build with warnings as errors, logging off (`build-release`) |
+| `mise run test:coverage` | line coverage of `internal/` by the unit tests |
+
+The same without mise:
+
 ```
-mise run build                       # or: cmake --build build
+cmake --build build
 ctest --test-dir build -j8           # everything
 ctest --test-dir build -L unit -j8   # one layer: unit, integration, api, e2e (also: checks, window)
 ctest --test-dir build -R "SceneImpl|scene"           # by name

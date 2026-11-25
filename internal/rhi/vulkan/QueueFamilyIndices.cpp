@@ -1,4 +1,5 @@
 #include "rhi/vulkan/QueueFamilyIndices.hpp"
+#include "util/Log.hpp"
 
 #include <vector>
 
@@ -6,6 +7,7 @@ namespace Lens::Rhi::Vulkan {
 
     std::optional<QueueFamilyIndices> findQueueFamilies(VkPhysicalDevice device, VkSurfaceKHR surface)
     {
+        LENS_LOG_BEGIN(debug, "findQueueFamilies", device, surface);
         uint32_t count = 0;
         vkGetPhysicalDeviceQueueFamilyProperties(device, &count, nullptr);
         std::vector<VkQueueFamilyProperties> families(count);
@@ -22,7 +24,7 @@ namespace Lens::Rhi::Vulkan {
             }
 
             if (canGraphics && canPresent == VK_TRUE) {
-                return QueueFamilyIndices{index, index}; // one family does both: the simplest case
+                LENS_RETURN(debug, "findQueueFamilies", QueueFamilyIndices{index, index}); // one family does both: the simplest case
             }
             if (canGraphics && !graphics) {
                 graphics = index;
@@ -33,9 +35,9 @@ namespace Lens::Rhi::Vulkan {
         }
 
         if (graphics && present) {
-            return QueueFamilyIndices{*graphics, *present};
+            LENS_RETURN(debug, "findQueueFamilies", QueueFamilyIndices{*graphics, *present});
         }
-        return std::nullopt;
+        LENS_RETURN(debug, "findQueueFamilies", std::nullopt);
     }
 
 } // Lens::Rhi::Vulkan

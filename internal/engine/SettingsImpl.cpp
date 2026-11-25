@@ -1,4 +1,5 @@
 #include "engine/SettingsImpl.hpp"
+#include "util/Log.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -17,79 +18,96 @@ namespace Lens::Internal {
 
         const char* vsyncName(VsyncMode mode)
         {
+            LENS_LOG_BEGIN(debug, "vsyncName", mode);
             switch (mode) {
-                case VsyncMode::Off: return "off";
-                case VsyncMode::On: return "on";
-                case VsyncMode::LowLatency: return "low-latency";
+                case VsyncMode::Off: { LENS_LOG_END(debug, "vsyncName", "off"); return "off"; }
+                case VsyncMode::On: { LENS_LOG_END(debug, "vsyncName", "on"); return "on"; }
+                case VsyncMode::LowLatency: { LENS_LOG_END(debug, "vsyncName", "low-latency"); return "low-latency"; }
             }
-            return "on";
+            { LENS_LOG_END(debug, "vsyncName", "on"); return "on"; }
         }
 
         const char* windowModeName(WindowMode mode)
         {
+            LENS_LOG_BEGIN(debug, "windowModeName", mode);
             switch (mode) {
-                case WindowMode::Windowed: return "windowed";
-                case WindowMode::Borderless: return "borderless";
-                case WindowMode::Fullscreen: return "fullscreen";
+                case WindowMode::Windowed: { LENS_LOG_END(debug, "windowModeName", "windowed"); return "windowed"; }
+                case WindowMode::Borderless: { LENS_LOG_END(debug, "windowModeName", "borderless"); return "borderless"; }
+                case WindowMode::Fullscreen: { LENS_LOG_END(debug, "windowModeName", "fullscreen"); return "fullscreen"; }
             }
-            return "windowed";
+            { LENS_LOG_END(debug, "windowModeName", "windowed"); return "windowed"; }
         }
 
         // Each reader changes `value` only if the JSON has a usable entry for `key`: anything else keeps what was there.
         void readVsync(const Json& object, const char* key, VsyncMode& value)
         {
-            if (!object.contains(key) || !object[key].is_string()) return;
+            LENS_LOG_BEGIN(debug, "readVsync", object, key, value);
+            if (!object.contains(key) || !object[key].is_string()) LENS_RETURN_VOID(debug, "readVsync");
             const std::string name = object[key].get<std::string>();
             if (name == "off") value = VsyncMode::Off;
             else if (name == "on") value = VsyncMode::On;
             else if (name == "low-latency") value = VsyncMode::LowLatency;
+            LENS_LOG_END(debug, "readVsync");
         }
 
         void readWindowMode(const Json& object, const char* key, WindowMode& value)
         {
-            if (!object.contains(key) || !object[key].is_string()) return;
+            LENS_LOG_BEGIN(debug, "readWindowMode", object, key, value);
+            if (!object.contains(key) || !object[key].is_string()) LENS_RETURN_VOID(debug, "readWindowMode");
             const std::string name = object[key].get<std::string>();
             if (name == "windowed") value = WindowMode::Windowed;
             else if (name == "borderless") value = WindowMode::Borderless;
             else if (name == "fullscreen") value = WindowMode::Fullscreen;
+            LENS_LOG_END(debug, "readWindowMode");
         }
 
         void readBool(const Json& object, const char* key, bool& value)
         {
+            LENS_LOG_BEGIN(debug, "readBool", object, key, value);
             if (object.contains(key) && object[key].is_boolean()) value = object[key].get<bool>();
+            LENS_LOG_END(debug, "readBool");
         }
 
         void readFloat(const Json& object, const char* key, float& value)
         {
+            LENS_LOG_BEGIN(debug, "readFloat", object, key, value);
             if (object.contains(key) && object[key].is_number()) value = object[key].get<float>();
+            LENS_LOG_END(debug, "readFloat");
         }
 
         void readInt(const Json& object, const char* key, int& value)
         {
+            LENS_LOG_BEGIN(debug, "readInt", object, key, value);
             if (object.contains(key) && object[key].is_number_integer()) value = object[key].get<int>();
+            LENS_LOG_END(debug, "readInt");
         }
 
         void readSize(const Json& object, const char* key, SizeI& value)
         {
-            if (!object.contains(key)) return;
+            LENS_LOG_BEGIN(debug, "readSize", object, key, value);
+            if (!object.contains(key)) LENS_RETURN_VOID(debug, "readSize");
             const Json& entry = object[key];
             if (entry.is_array() && entry.size() == 2 && entry[0].is_number() && entry[1].is_number()) {
                 value = {entry[0].get<int>(), entry[1].get<int>()};
             }
+            LENS_LOG_END(debug, "readSize");
         }
 
         void readKey(const Json& object, const char* key, Key& value)
         {
-            if (!object.contains(key) || !object[key].is_string()) return;
+            LENS_LOG_BEGIN(debug, "readKey", object, key, value);
+            if (!object.contains(key) || !object[key].is_string()) LENS_RETURN_VOID(debug, "readKey");
             const std::string name = object[key].get<std::string>();
             const Key found = keyFromName(name);
             if (found != Key::Count || keyName(Key::Count) == name) value = found; // "none" is a valid answer
+            LENS_LOG_END(debug, "readKey");
         }
 
     } // namespace
 
     EngineSettings clampSettings(const EngineSettings& wanted, const Capabilities& capabilities, bool* adjusted)
     {
+        LENS_LOG_BEGIN(debug, "clampSettings", wanted, capabilities, adjusted);
         EngineSettings result = wanted;
         bool changed = false;
         const auto fix = [&](auto& value, auto limited) {
@@ -134,11 +152,12 @@ namespace Lens::Internal {
         if (static_cast<size_t>(result.developer.overlayKey) > static_cast<size_t>(Key::Count)) fix(result.developer.overlayKey, Key::Count);
 
         if (adjusted != nullptr) *adjusted = changed;
-        return result;
+        { LENS_LOG_END(debug, "clampSettings", result); return result; }
     }
 
     void loadSettingsFile(const std::filesystem::path& path, EngineSettings& settings)
     {
+        LENS_LOG_BEGIN(info, "loadSettingsFile", path, settings);
         std::ifstream file(path);
         if (!file) {
             throw std::runtime_error("Settings file " + path.string() + " cannot be opened");
@@ -170,10 +189,12 @@ namespace Lens::Internal {
             readKey(developer, "overlayKey", settings.developer.overlayKey);
             readFloat(developer, "overlayScale", settings.developer.overlayScale);
         }
+        LENS_LOG_END(info, "loadSettingsFile");
     }
 
     void saveSettingsFile(const std::filesystem::path& path, const EngineSettings& settings)
     {
+        LENS_LOG_BEGIN(info, "saveSettingsFile", path, settings);
         Json root;
         root["version"] = settingsFileVersion;
         root["graphics"] = {
@@ -200,6 +221,7 @@ namespace Lens::Internal {
         if (!file) {
             throw std::runtime_error("Settings file " + path.string() + " cannot be written");
         }
+        LENS_LOG_END(info, "saveSettingsFile");
     }
 
 } // Lens::Internal
@@ -209,20 +231,22 @@ namespace Lens {
 
     bool loadSettings(const char* path, EngineSettings* settings)
     {
-        return Internal::guarded(false, [&] {
+        LENS_LOG_BEGIN(debug, "loadSettings", path, settings);
+        LENS_RETURN(debug, "loadSettings", Internal::guarded(false, [&] {
             if (path == nullptr || settings == nullptr) throw std::invalid_argument("loadSettings needs a path and a settings object");
             Internal::loadSettingsFile(path, *settings);
             return true;
-        });
+        }));
     }
 
     bool saveSettings(const EngineSettings& settings, const char* path)
     {
-        return Internal::guarded(false, [&] {
+        LENS_LOG_BEGIN(debug, "saveSettings", settings, path);
+        LENS_RETURN(debug, "saveSettings", Internal::guarded(false, [&] {
             if (path == nullptr) throw std::invalid_argument("saveSettings needs a path");
             Internal::saveSettingsFile(path, settings);
             return true;
-        });
+        }));
     }
 
 } // Lens

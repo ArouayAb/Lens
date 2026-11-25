@@ -1,6 +1,7 @@
 #pragma once
 
 #include <GLFW/glfw3.h>
+#include "util/Log.hpp"
 #include <lens/Input.hpp>
 #include <lens/Window.hpp>
 #include <memory>

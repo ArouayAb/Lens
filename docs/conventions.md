@@ -61,3 +61,8 @@ The rule: **`core` knows nothing about GPUs, windows, files or scenes.** It hold
 layer needs: the math types above, plain data types (`Vertex`, `MeshData`, `ImageData`, with the procedural
 `makeCube` / `makeCheckerboard`) and tiny utilities (`Immovable`). Reading image files needs stb and so lives in
 `platform`; entities and components live in `engine`.
+
+## Logging
+
+Every function of `internal/` logs its start (with its arguments) and its end (with its result) at `trace`, `debug` or `info`, in Debug builds only; see `docs/logging.md`.
+New code gets its macros from `scripts/instrument_logging.py`. The end is always the last thing a function does.

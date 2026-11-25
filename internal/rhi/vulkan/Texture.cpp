@@ -1,4 +1,5 @@
 #include "rhi/vulkan/Texture.hpp"
+#include "util/Log.hpp"
 
 #include <algorithm>
 #include <stdexcept>
@@ -11,17 +12,19 @@ namespace Lens::Rhi::Vulkan {
 
         VkFilter toVk(FilterMode mode)
         {
-            return mode == FilterMode::Nearest ? VK_FILTER_NEAREST : VK_FILTER_LINEAR;
+            LENS_LOG_BEGIN(trace, "toVk", mode);
+            LENS_RETURN(trace, "toVk", mode == FilterMode::Nearest ? VK_FILTER_NEAREST : VK_FILTER_LINEAR);
         }
 
         VkSamplerAddressMode toVk(WrapMode mode)
         {
+            LENS_LOG_BEGIN(trace, "toVk", mode);
             switch (mode) {
-                case WrapMode::Repeat: return VK_SAMPLER_ADDRESS_MODE_REPEAT;
-                case WrapMode::ClampToEdge: return VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
-                case WrapMode::MirroredRepeat: return VK_SAMPLER_ADDRESS_MODE_MIRRORED_REPEAT;
+                case WrapMode::Repeat: { LENS_LOG_END(trace, "toVk", VK_SAMPLER_ADDRESS_MODE_REPEAT); return VK_SAMPLER_ADDRESS_MODE_REPEAT; }
+                case WrapMode::ClampToEdge: { LENS_LOG_END(trace, "toVk", VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE); return VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE; }
+                case WrapMode::MirroredRepeat: { LENS_LOG_END(trace, "toVk", VK_SAMPLER_ADDRESS_MODE_MIRRORED_REPEAT); return VK_SAMPLER_ADDRESS_MODE_MIRRORED_REPEAT; }
             }
-            return VK_SAMPLER_ADDRESS_MODE_REPEAT;
+            { LENS_LOG_END(trace, "toVk", VK_SAMPLER_ADDRESS_MODE_REPEAT); return VK_SAMPLER_ADDRESS_MODE_REPEAT; }
         }
 
     } // namespace
@@ -32,6 +35,7 @@ namespace Lens::Rhi::Vulkan {
         mipLevels_(mipLevels),
         requested_(sampler)
     {
+        LENS_LOG_BEGIN(debug, "Texture::Texture", allocator, device, pixels, format, mipLevels, sampler);
         if (pixels.pixels.size() != static_cast<size_t>(pixels.width) * pixels.height * 4) {
             throw std::invalid_argument("Texture expects 4 bytes per pixel");
         }
@@ -71,10 +75,12 @@ namespace Lens::Rhi::Vulkan {
         });
 
         sampler_ = createSampler(device);
+        LENS_LOG_END(debug, "Texture::Texture");
     }
 
     VkSampler Texture::createSampler(const Device& device) const
     {
+        LENS_LOG_BEGIN(debug, "Texture::createSampler", device);
         const Rhi::SamplerDesc& sampler = requested_;
         VkSamplerCreateInfo samplerInfo{};
         samplerInfo.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
@@ -93,20 +99,23 @@ namespace Lens::Rhi::Vulkan {
         samplerInfo.maxLod = static_cast<float>(mipLevels_); // use every level
         VkSampler created = VK_NULL_HANDLE;
         LENS_VK_CHECK(vkCreateSampler(device_, &samplerInfo, nullptr, &created));
-        return created;
+        { LENS_LOG_END(debug, "Texture::createSampler", created); return created; }
     }
 
     void Texture::rebuildSampler(const Device& device)
     {
+        LENS_LOG_BEGIN(debug, "Texture::rebuildSampler", device);
         const VkSampler fresh = createSampler(device);
         vkDestroySampler(device_, sampler_, nullptr);
         sampler_ = fresh;
+        LENS_LOG_END(debug, "Texture::rebuildSampler");
     }
 
     // Fills mip levels 1.. by shrinking each level into the next one, and leaves every level readable by shaders.
     // Level 0 has just been written by a copy.
     void Texture::generateMipmaps(VkCommandBuffer commandBuffer, VkExtent2D extent) const
     {
+        LENS_LOG_BEGIN(debug, "Texture::generateMipmaps", commandBuffer, extent);
         const VkImage image = image_->handle();
         auto width = static_cast<int32_t>(extent.width);
         auto height = static_cast<int32_t>(extent.height);
@@ -150,11 +159,14 @@ namespace Lens::Rhi::Vulkan {
             VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT,
             VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,
             mipLevels_ - 1, 1});
+        LENS_LOG_END(debug, "Texture::generateMipmaps");
     }
 
     Texture::~Texture()
     {
+        LENS_LOG_BEGIN(debug, "Texture::~Texture");
         vkDestroySampler(device_, sampler_, nullptr);
+        LENS_LOG_END(debug, "Texture::~Texture");
     }
 
 } // Lens::Rhi::Vulkan

@@ -1,9 +1,11 @@
 #include "rhi/vulkan/Barriers.hpp"
+#include "util/Log.hpp"
 
 namespace Lens::Rhi::Vulkan {
 
     void transitionImage(VkCommandBuffer commandBuffer, const ImageBarrier& barrier)
     {
+        LENS_LOG_BEGIN(trace, "transitionImage", commandBuffer, barrier);
         VkImageMemoryBarrier2 imageBarrier{};
         imageBarrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2;
         imageBarrier.srcStageMask = barrier.srcStage;
@@ -25,6 +27,7 @@ namespace Lens::Rhi::Vulkan {
         dependency.imageMemoryBarrierCount = 1;
         dependency.pImageMemoryBarriers = &imageBarrier;
         vkCmdPipelineBarrier2(commandBuffer, &dependency);
+        LENS_LOG_END(trace, "transitionImage");
     }
 
 } // Lens::Rhi::Vulkan

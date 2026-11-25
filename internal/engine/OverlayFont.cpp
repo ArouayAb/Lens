@@ -1,4 +1,5 @@
 #include "engine/OverlayFont.hpp"
+#include "util/Log.hpp"
 
 #define STB_TRUETYPE_IMPLEMENTATION
 #include <stb_truetype.h>
@@ -17,6 +18,7 @@ namespace Lens::Internal {
 
     OverlayFont::OverlayFont(int pixelHeight) : pixelHeight_(pixelHeight)
     {
+        LENS_LOG_BEGIN(debug, "OverlayFont::OverlayFont", pixelHeight);
         if (pixelHeight < 4) {
             throw std::invalid_argument("The overlay font needs a size of at least 4 pixels");
         }
@@ -68,17 +70,20 @@ namespace Lens::Internal {
         // The middle of the solid block, two pixels in from the edge on every side.
         const auto fsize = static_cast<float>(size);
         solid_ = {fsize - 3.0f, fsize - 3.0f, fsize - 1.0f, fsize - 1.0f, 0, 0, 0};
+        LENS_LOG_END(debug, "OverlayFont::OverlayFont");
     }
 
     const BakedGlyph* OverlayFont::glyph(char character) const
     {
+        LENS_LOG_BEGIN(debug, "OverlayFont::glyph", character);
         const int index = static_cast<unsigned char>(character) - firstCharacter;
-        return index >= 0 && index < characterCount ? &glyphs_[static_cast<size_t>(index)] : nullptr;
+        LENS_RETURN(debug, "OverlayFont::glyph", index >= 0 && index < characterCount ? &glyphs_[static_cast<size_t>(index)] : nullptr);
     }
 
     float OverlayFont::textWidth(std::string_view text) const
     {
-        return static_cast<float>(text.size()) * advance_;
+        LENS_LOG_BEGIN(debug, "OverlayFont::textWidth", text);
+        LENS_RETURN(debug, "OverlayFont::textWidth", static_cast<float>(text.size()) * advance_);
     }
 
 } // Lens::Internal

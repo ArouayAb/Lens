@@ -1,6 +1,7 @@
 #pragma once
 
 #include <vulkan/vulkan_core.h>
+#include "util/Log.hpp"
 #include <functional>
 #include "rhi/vulkan/Instance.hpp"
 #include "rhi/vulkan/QueueFamilyIndices.hpp"

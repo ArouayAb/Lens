@@ -1,4 +1,5 @@
 #include "engine/ScriptSystem.hpp"
+#include "util/Log.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -12,47 +13,54 @@ namespace Lens::Internal {
 
     double ParamsImpl::number(const char* name, double fallback) const
     {
+        LENS_LOG_BEGIN(debug, "ParamsImpl::number", name, fallback);
         const auto found = values_.find(name);
         if (found != values_.end()) {
-            if (const double* value = std::get_if<double>(&found->second)) return *value;
+            if (const double* value = std::get_if<double>(&found->second)) LENS_RETURN(debug, "ParamsImpl::number", *value);
         }
-        return fallback;
+        { LENS_LOG_END(debug, "ParamsImpl::number", fallback); return fallback; }
     }
 
     Vec3 ParamsImpl::vec3(const char* name, const Vec3& fallback) const
     {
+        LENS_LOG_BEGIN(debug, "ParamsImpl::vec3", name, fallback);
         const auto found = values_.find(name);
         if (found != values_.end()) {
-            if (const Vec3* value = std::get_if<Vec3>(&found->second)) return *value;
+            if (const Vec3* value = std::get_if<Vec3>(&found->second)) LENS_RETURN(debug, "ParamsImpl::vec3", *value);
         }
-        return fallback;
+        { LENS_LOG_END(debug, "ParamsImpl::vec3", fallback); return fallback; }
     }
 
     const char* ParamsImpl::text(const char* name, const char* fallback) const
     {
+        LENS_LOG_BEGIN(debug, "ParamsImpl::text", name, fallback);
         const auto found = values_.find(name);
         if (found != values_.end()) {
-            if (const std::string* value = std::get_if<std::string>(&found->second)) return value->c_str();
+            if (const std::string* value = std::get_if<std::string>(&found->second)) LENS_RETURN(debug, "ParamsImpl::text", value->c_str());
         }
-        return fallback;
+        { LENS_LOG_END(debug, "ParamsImpl::text", fallback); return fallback; }
     }
 
     // --- Registry ---------------------------------------------------------------------------------------------
 
     void ScriptRegistryImpl::add(const std::string& name, ScriptFactory factory, void* userData)
     {
+        LENS_LOG_BEGIN(debug, "ScriptRegistryImpl::add", name, factory, userData);
         entries_[name] = {factory, userData};
+        LENS_LOG_END(debug, "ScriptRegistryImpl::add");
     }
 
     std::vector<std::string> ScriptRegistryImpl::names() const
     {
+        LENS_LOG_BEGIN(debug, "ScriptRegistryImpl::names");
         std::vector<std::string> result;
         for (const auto& [name, entry] : entries_) result.push_back(name);
-        return result;
+        { LENS_LOG_END(debug, "ScriptRegistryImpl::names", result); return result; }
     }
 
     Script* ScriptRegistryImpl::create(const std::string& name, const ScriptParams& params) const
     {
+        LENS_LOG_BEGIN(debug, "ScriptRegistryImpl::create", name, params);
         const auto found = entries_.find(name);
         if (found == entries_.end()) {
             std::string known;
@@ -61,7 +69,7 @@ namespace Lens::Internal {
         }
         Script* script = found->second.factory(params, found->second.userData);
         if (script == nullptr) throw std::runtime_error("The factory of script '" + name + "' returned nothing");
-        return script;
+        { LENS_LOG_END(debug, "ScriptRegistryImpl::create", script); return script; }
     }
 
     // --- The scripts that come with the engine ----------------------------------------------------------------
@@ -77,14 +85,19 @@ namespace Lens::Internal {
                 axis_(normalize(params.vec3("axis", {0.0f, 1.0f, 0.0f}))),
                 degreesPerSecond_(static_cast<float>(params.number("speed", 45.0)))
             {
+                LENS_LOG_BEGIN(trace, "Spin::Spin", params);
+                LENS_LOG_END(trace, "Spin::Spin");
             }
 
-            void onStart(ScriptContext& context) override { start_ = context.transform().rotation; }
+            void onStart(ScriptContext& context) override {
+                LENS_LOG_BEGIN(trace, "Spin::onStart", context); start_ = context.transform().rotation;  LENS_LOG_END(trace, "Spin::onStart"); }
 
             void onUpdate(ScriptContext& context) override
             {
+                LENS_LOG_BEGIN(trace, "Spin::onUpdate", context);
                 const Angle turned = Angle::degrees(degreesPerSecond_ * static_cast<float>(context.time));
                 context.transform().rotation = Quat::angleAxis(turned, axis_) * start_;
+                LENS_LOG_END(trace, "Spin::onUpdate");
             }
 
         private:
@@ -106,10 +119,13 @@ namespace Lens::Internal {
                 bob_(static_cast<float>(params.number("bob", 0.0))),
                 spinDegreesPerSecond_(static_cast<float>(params.number("spin", 0.0)))
             {
+                LENS_LOG_BEGIN(trace, "Orbit::Orbit", params);
+                LENS_LOG_END(trace, "Orbit::Orbit");
             }
 
             void onUpdate(ScriptContext& context) override
             {
+                LENS_LOG_BEGIN(trace, "Orbit::onUpdate", context);
                 const auto t = static_cast<float>(context.time);
                 const Angle angle = Angle::degrees(degreesPerSecond_ * t + phaseDegrees_);
                 Transform& transform = context.transform();
@@ -117,6 +133,7 @@ namespace Lens::Internal {
                 if (spinDegreesPerSecond_ != 0.0f) {
                     transform.rotation = Quat::angleAxis(Angle::degrees(spinDegreesPerSecond_ * t), Vec3::unitY());
                 }
+                LENS_LOG_END(trace, "Orbit::onUpdate");
             }
 
         private:
@@ -137,18 +154,23 @@ namespace Lens::Internal {
                 moveSpeed_(static_cast<float>(params.number("moveSpeed", 3.0))),
                 lookSensitivity_(Angle::degrees(static_cast<float>(params.number("lookSensitivity", 0.1))))
             {
+                LENS_LOG_BEGIN(trace, "FlyCamera::FlyCamera", params);
+                LENS_LOG_END(trace, "FlyCamera::FlyCamera");
             }
 
             void onStart(ScriptContext& context) override
             {
+                LENS_LOG_BEGIN(trace, "FlyCamera::onStart", context);
                 // Recover yaw and pitch from the direction the camera already faces.
                 const Vec3 forward = context.transform().forward();
                 yaw_ = Angle::radians(std::atan2(-forward.x, -forward.z));
                 pitch_ = Angle::radians(std::asin(std::clamp(forward.y, -1.0f, 1.0f)));
+                LENS_LOG_END(trace, "FlyCamera::onStart");
             }
 
             void onUpdate(ScriptContext& context) override
             {
+                LENS_LOG_BEGIN(trace, "FlyCamera::onUpdate", context);
                 const Input& input = context.input;
                 Transform& transform = context.transform();
 
@@ -173,6 +195,7 @@ namespace Lens::Internal {
                     const float boost = input.isDown(Key::LeftShift) ? 3.0f : 1.0f;
                     transform.position += normalize(direction) * (moveSpeed_ * boost * static_cast<float>(context.deltaTime));
                 }
+                LENS_LOG_END(trace, "FlyCamera::onUpdate");
             }
 
         private:
@@ -185,22 +208,27 @@ namespace Lens::Internal {
         template<typename T>
         void registerScript(ScriptRegistryImpl& registry, const char* name)
         {
+            LENS_LOG_BEGIN(debug, "registerScript");
             registry.add(name, [](const ScriptParams& params, void*) -> Script* { return new T(params); }, nullptr);
+            LENS_LOG_END(debug, "registerScript");
         }
 
     } // namespace
 
     void registerBuiltinScripts(ScriptRegistryImpl& registry)
     {
+        LENS_LOG_BEGIN(debug, "registerBuiltinScripts", registry);
         registerScript<Spin>(registry, "Spin");
         registerScript<Orbit>(registry, "Orbit");
         registerScript<FlyCamera>(registry, "FlyCamera");
+        LENS_LOG_END(debug, "registerBuiltinScripts");
     }
 
     // --- Running scripts --------------------------------------------------------------------------------------
 
     void updateScripts(SceneImpl& scene, AssetsImpl& assets, const Input& input, double deltaTime, double time)
     {
+        LENS_LOG_BEGIN(trace, "updateScripts", scene, assets, input, deltaTime, time);
         // Work on a copy of the list: scripts may create or destroy entities while it is being walked.
         const std::vector<Entity> entities = scene.entitiesWithScripts();
 
@@ -220,6 +248,7 @@ namespace Lens::Internal {
         }
 
         scene.flushDestroyed();
+        LENS_LOG_END(trace, "updateScripts");
     }
 
 } // Lens::Internal

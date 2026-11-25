@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include "util/Log.hpp"
 #include <lens/DebugDraw.hpp>
 #include <vector>
 
@@ -25,8 +26,10 @@ namespace Lens::Internal {
 
         void clear()
         {
+            LENS_LOG_BEGIN(trace, "DebugDrawImpl::clear");
             vertices_.clear();
             dropped_ = 0;
+            LENS_LOG_END(trace, "DebugDrawImpl::clear");
         }
         [[nodiscard]] const std::vector<DebugVertex>& vertices() const { return vertices_; }
         [[nodiscard]] size_t droppedLines() const { return dropped_; }

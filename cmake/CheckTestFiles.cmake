@@ -10,6 +10,9 @@ endif()
 # Test files that are not about one class on purpose: a reference comparison and the like.
 set(NOT_A_CLASS core/GlmReference)
 
+# Sources that have no test file on purpose: the logging only writes lines for a human to read (decided when it was added; see docs/logging.md).
+set(NO_TEST_NEEDED util/Log)
+
 set(wanted "")
 file(GLOB_RECURSE sources RELATIVE ${SOURCE_DIR}/internal ${SOURCE_DIR}/internal/*.cpp ${SOURCE_DIR}/internal/*.hpp ${SOURCE_DIR}/internal/*.mm)
 foreach(source ${sources})
@@ -32,7 +35,7 @@ set(problems "")
 foreach(name ${wanted})
     # Headers of the math types are not all worth a test file of their own: they are tested together under the type they are about.
     if(NOT EXISTS ${SOURCE_DIR}/tests/unit/${name}.test.cpp)
-        if(name MATCHES "^core/")
+        if(name MATCHES "^core/" OR name IN_LIST NO_TEST_NEEDED)
             continue()
         endif()
         list(APPEND problems "no unit test for internal/${name}: expected tests/unit/${name}.test.cpp")

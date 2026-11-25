@@ -1,6 +1,7 @@
 #pragma once
 
 #include <vulkan/vulkan_core.h>
+#include "util/Log.hpp"
 #include <lens/core/Immovable.hpp>
 #include <string>
 #include <vector>

@@ -14,7 +14,7 @@ run = "./build/lens_demo"
 
 [tasks.clean]
 description = "Delete the build folder"
-run = "rm -rf build build-release"
+run = "rm -rf build build-release build-window build-coverage"
 
 [tasks.release]
 description = "Optimised build, validation layers off"
@@ -31,9 +31,46 @@ depends = ["build"]
 run = "scripts/selftest.sh"
 
 [tasks.test]
-description = "Run the unit tests (no GPU needed)"
+description = "Run every test (unit, integration, api, e2e and the checks); GPU tests skip themselves without a GPU"
 depends = ["build"]
-run = "ctest --test-dir build --output-on-failure"
+run = "ctest --test-dir build --output-on-failure -j8"
+
+[tasks."test:unit"]
+description = "Run the unit tests: one file per class, mirroring internal/ (and Collector's logic/ and game/)"
+depends = ["build"]
+run = "ctest --test-dir build --output-on-failure -j8 -L unit"
+
+[tasks."test:integration"]
+description = "Run the integration tests: scene, assets, scripts, settings and renderer together (null backend, GPU, hidden window)"
+depends = ["build"]
+run = "ctest --test-dir build --output-on-failure -j8 -L integration"
+
+[tasks."test:api"]
+description = "Run the API tests: only the public headers and the shared library, written as a user would"
+depends = ["build"]
+run = "ctest --test-dir build --output-on-failure -j8 -L api"
+
+[tasks."test:e2e"]
+description = "Run the end-to-end tests: the built programs, the golden picture, the install-and-use check"
+depends = ["build"]
+run = "ctest --test-dir build --output-on-failure -j8 -L e2e"
+
+[tasks."test:checks"]
+description = "Run the checks: every class has a unit test file, and the library exports only its public entry points"
+depends = ["build"]
+run = "ctest --test-dir build --output-on-failure -L checks"
+
+[tasks."test:window"]
+description = "Run the end-to-end tests that open windows and change window modes (needs a display and a GPU; builds in build-window)"
+run = ["cmake -B build-window -G Ninja -DCMAKE_BUILD_TYPE=Debug -DLENS_E2E_WINDOWS=ON", "cmake --build build-window", "ctest --test-dir build-window --output-on-failure -L window"]
+
+[tasks."test:release"]
+description = "Run every test on an optimised build with warnings as errors (logging off), in build-release"
+run = ["cmake -B build-release -G Ninja -DCMAKE_BUILD_TYPE=Release -DLENS_WARNINGS_AS_ERRORS=ON", "cmake --build build-release", "ctest --test-dir build-release --output-on-failure -j8"]
+
+[tasks."test:coverage"]
+description = "Show which lines of internal/ the unit tests run, per file (HTML report in build-coverage/html)"
+run = "scripts/coverage.sh unit"
 
 [tasks.headless]
 description = "Render the scene to captures/headless.png without a window"

@@ -1,4 +1,5 @@
 #include "engine/OverlayRenderer.hpp"
+#include "util/Log.hpp"
 
 #include <algorithm>
 #include <array>
@@ -7,6 +8,7 @@ namespace Lens::Internal {
 
     OverlayRenderer::OverlayRenderer(Rhi::Device& device, const Rhi::RenderTarget& target) : device_(device)
     {
+        LENS_LOG_BEGIN(debug, "OverlayRenderer::OverlayRenderer", device, target);
         // The font texture itself comes later (see font()): its size depends on the size of the picture.
         layout_ = device.createBindGroupLayout({{{0, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment}}});
 
@@ -42,12 +44,14 @@ namespace Lens::Internal {
             vertices_.push_back(device.createBuffer(
                     {static_cast<uint64_t>(maxQuads) * 4 * sizeof(OverlayVertex), Rhi::BufferUsage::Vertex, Rhi::MemoryKind::CpuWritable}));
         }
+        LENS_LOG_END(debug, "OverlayRenderer::OverlayRenderer");
     }
 
     const OverlayFont& OverlayRenderer::font(int height)
     {
+        LENS_LOG_BEGIN(debug, "OverlayRenderer::font", height);
         if (font_ && font_->pixelHeight() == height) {
-            return *font_;
+            LENS_RETURN(debug, "OverlayRenderer::font", *font_);
         }
 
         // A new size: the old atlas may still be in use by frames in flight, so wait before replacing it.
@@ -69,14 +73,15 @@ namespace Lens::Internal {
         atlas_ = device_.createTexture(desc, atlas.pixels.data());
         const Rhi::BindGroupEntry entry{0, nullptr, atlas_.get()};
         atlasGroup_ = device_.createBindGroup(*layout_, {&entry, 1});
-        return *font_;
+        LENS_RETURN(debug, "OverlayRenderer::font", *font_);
     }
 
     uint32_t OverlayRenderer::draw(Rhi::CommandList& commandList, uint32_t frame, Rhi::Extent screen, const OverlayBuilder& overlay)
     {
+        LENS_LOG_BEGIN(trace, "OverlayRenderer::draw", commandList, frame, screen, overlay);
         const uint32_t quads = std::min(static_cast<uint32_t>(overlay.quadCount()), maxQuads);
         if (quads == 0 || frame >= vertices_.size() || !atlasGroup_) { // no font yet: nothing to draw with
-            return 0;
+            { LENS_LOG_END(trace, "OverlayRenderer::draw", 0); return 0; }
         }
 
         vertices_[frame]->write(overlay.vertices().data(), static_cast<uint64_t>(quads) * 4 * sizeof(OverlayVertex));
@@ -88,7 +93,7 @@ namespace Lens::Internal {
         commandList.setVertexBuffer(*vertices_[frame]);
         commandList.setIndexBuffer(*indices_);
         commandList.drawIndexed(quads * 6);
-        return quads;
+        { LENS_LOG_END(trace, "OverlayRenderer::draw", quads); return quads; }
     }
 
 } // Lens::Internal

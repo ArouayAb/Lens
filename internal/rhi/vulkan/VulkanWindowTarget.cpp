@@ -1,4 +1,5 @@
 #include "rhi/vulkan/VulkanWindowTarget.hpp"
+#include "util/Log.hpp"
 
 #include <chrono>
 #include <iostream>
@@ -19,14 +20,17 @@ namespace Lens::Rhi::Vulkan {
         gpuTimer_(device, framesInFlight_),
         lastWindowSize_(window_.framebufferSize())
     {
+        LENS_LOG_BEGIN(info, "VulkanWindowTarget::VulkanWindowTarget", surface, device, allocator, window);
         commandList_.setTools(&device_, &gpuTimer_);
         supportedVsync_ = Swapchain::supportedVsyncModes(SwapchainSupportDetails::query(device_.physical(), surface_.handle()).presentModes);
         swapchain_ = std::make_unique<Swapchain>(surface_, device_, lastWindowSize_, vsync_);
         createSwapchainResources();
+        LENS_LOG_END(info, "VulkanWindowTarget::VulkanWindowTarget");
     }
 
     void VulkanWindowTarget::setSamples(uint32_t samples)
     {
+        LENS_LOG_BEGIN(debug, "VulkanWindowTarget::setSamples", samples);
         if ((device_.sampleCounts() & samples) == 0 || (samples & (samples - 1)) != 0) {
             throw std::invalid_argument("This GPU cannot anti-alias with " + std::to_string(samples) + " samples");
         }
@@ -34,10 +38,12 @@ namespace Lens::Rhi::Vulkan {
             samples_ = samples;
             samplesChanged_ = true;
         }
+        LENS_LOG_END(debug, "VulkanWindowTarget::setSamples");
     }
 
     void VulkanWindowTarget::setVsync(Rhi::VsyncMode mode)
     {
+        LENS_LOG_BEGIN(debug, "VulkanWindowTarget::setVsync", mode);
         // A mode this surface does not offer is replaced by On, which every surface has.
         if ((supportedVsync_ & Rhi::vsyncBit(mode)) == 0) {
             mode = Rhi::VsyncMode::On;
@@ -46,27 +52,33 @@ namespace Lens::Rhi::Vulkan {
             vsync_ = mode;
             vsyncChanged_ = true;
         }
+        LENS_LOG_END(debug, "VulkanWindowTarget::setVsync");
     }
 
     VulkanWindowTarget::~VulkanWindowTarget()
     {
+        LENS_LOG_BEGIN(info, "VulkanWindowTarget::~VulkanWindowTarget");
         // The GPU may still be working on the last frames; wait before anything is destroyed.
         vkDeviceWaitIdle(device_.handle());
+        LENS_LOG_END(info, "VulkanWindowTarget::~VulkanWindowTarget");
     }
 
     Rhi::Extent VulkanWindowTarget::extent() const
     {
-        return {swapchain_->extent().width, swapchain_->extent().height};
+        LENS_LOG_BEGIN(debug, "VulkanWindowTarget::extent");
+        LENS_RETURN(debug, "VulkanWindowTarget::extent", Rhi::Extent{swapchain_->extent().width, swapchain_->extent().height});
     }
 
     Rhi::Format VulkanWindowTarget::colorFormat() const
     {
-        return fromVk(swapchain_->format());
+        LENS_LOG_BEGIN(debug, "VulkanWindowTarget::colorFormat");
+        LENS_RETURN(debug, "VulkanWindowTarget::colorFormat", fromVk(swapchain_->format()));
     }
 
     // Everything that depends on the window size or has one entry per swapchain image.
     void VulkanWindowTarget::createSwapchainResources()
     {
+        LENS_LOG_BEGIN(debug, "VulkanWindowTarget::createSwapchainResources");
         imageViews_ = std::make_unique<SwapchainImageViews>(device_, *swapchain_);
 
         depthImages_.clear();
@@ -84,10 +96,12 @@ namespace Lens::Rhi::Vulkan {
         }
 
         sync_ = std::make_unique<Synchronization>(device_, swapchain_->imageCount(), framesInFlight_);
+        LENS_LOG_END(debug, "VulkanWindowTarget::createSwapchainResources");
     }
 
     void VulkanWindowTarget::recreate(Rhi::Extent windowSize)
     {
+        LENS_LOG_BEGIN(debug, "VulkanWindowTarget::recreate", windowSize);
         const auto begin = std::chrono::high_resolution_clock::now();
 
         device_.waitIdle();
@@ -105,14 +119,16 @@ namespace Lens::Rhi::Vulkan {
 
         const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::high_resolution_clock::now() - begin);
         std::cout << "Swapchain recreated - time taken: " << elapsed.count() << " milliseconds\n";
+        LENS_LOG_END(debug, "VulkanWindowTarget::recreate");
     }
 
     Rhi::CommandList* VulkanWindowTarget::beginFrame()
     {
+        LENS_LOG_BEGIN(trace, "VulkanWindowTarget::beginFrame");
         // A minimized window has size 0x0: nothing to draw until it is visible again.
         const Rhi::Extent windowSize = window_.framebufferSize();
         if (windowSize.width == 0 || windowSize.height == 0) {
-            return nullptr;
+            { LENS_LOG_END(trace, "VulkanWindowTarget::beginFrame", nullptr); return nullptr; }
         }
         if (windowSize != lastWindowSize_ || vsyncChanged_ || samplesChanged_) {
             recreate(windowSize);
@@ -129,7 +145,7 @@ namespace Lens::Rhi::Vulkan {
                 device, swapchain_->handle(), UINT64_MAX, sync_->imageAvailable(currentFrame_), VK_NULL_HANDLE, &imageIndex_);
         if (acquired == VK_ERROR_OUT_OF_DATE_KHR) {
             recreate(windowSize); // nothing was submitted, so the caller just skips this frame
-            return nullptr;
+            { LENS_LOG_END(trace, "VulkanWindowTarget::beginFrame", nullptr); return nullptr; }
         }
         if (acquired != VK_SUBOPTIMAL_KHR) {
             check(acquired, "vkAcquireNextImageKHR");
@@ -178,13 +194,14 @@ namespace Lens::Rhi::Vulkan {
             commandList_.bind(commandBuffer, imageViews_->views()[imageIndex_], depth.view(), swapchain_->extent());
         }
         frameOpen_ = true;
-        return &commandList_;
+        LENS_RETURN(trace, "VulkanWindowTarget::beginFrame", &commandList_);
     }
 
     void VulkanWindowTarget::endFrame()
     {
+        LENS_LOG_BEGIN(trace, "VulkanWindowTarget::endFrame");
         if (!frameOpen_) {
-            return;
+            LENS_RETURN_VOID(trace, "VulkanWindowTarget::endFrame");
         }
         frameOpen_ = false;
 
@@ -232,6 +249,7 @@ namespace Lens::Rhi::Vulkan {
         }
 
         currentFrame_ = (currentFrame_ + 1) % framesInFlight_;
+        LENS_LOG_END(trace, "VulkanWindowTarget::endFrame");
     }
 
 } // Lens::Rhi::Vulkan

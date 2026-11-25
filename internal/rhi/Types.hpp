@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include "util/Log.hpp"
 
 namespace Lens::Rhi {
 

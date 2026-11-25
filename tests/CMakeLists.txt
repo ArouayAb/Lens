@@ -45,7 +45,7 @@ function(lens_add_test_suite target name)
     lens_enable_warnings(${target})
     doctest_discover_tests(${target}
         TEST_PREFIX "${name}: "
-        PROPERTIES LABELS ${ARG_LABEL} PASS_REGULAR_EXPRESSION "test cases: +1 \\| +1 passed \\| +0 failed")
+        PROPERTIES LABELS ${ARG_LABEL} ENVIRONMENT "LENS_LOG=off" PASS_REGULAR_EXPRESSION "test cases: +1 \\| +1 passed \\| +0 failed")
 endfunction()
 
 # The public headers of Lens, for tests (and Collector's logic) that need nothing else. GLM is only a reference for checking our own math.

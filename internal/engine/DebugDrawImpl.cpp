@@ -1,4 +1,5 @@
 #include "engine/DebugDrawImpl.hpp"
+#include "util/Log.hpp"
 
 #include <array>
 #include <cmath>
@@ -7,22 +8,25 @@ namespace Lens::Internal {
 
     void DebugDrawImpl::line(const Vec3& from, const Vec3& to, const Color& color)
     {
+        LENS_LOG_BEGIN(trace, "DebugDrawImpl::line", from, to, color);
         if (!enabled_) {
-            return;
+            LENS_RETURN_VOID(trace, "DebugDrawImpl::line");
         }
         if (vertices_.size() + 2 > maxVertices) {
             ++dropped_;
-            return;
+            LENS_RETURN_VOID(trace, "DebugDrawImpl::line");
         }
         const auto bytes = color.toBytes();
         vertices_.push_back({from.x, from.y, from.z, bytes[0], bytes[1], bytes[2], bytes[3]});
         vertices_.push_back({to.x, to.y, to.z, bytes[0], bytes[1], bytes[2], bytes[3]});
+        LENS_LOG_END(trace, "DebugDrawImpl::line");
     }
 
     void DebugDrawImpl::box(const Transform& transform, const Vec3& halfExtents, const Color& color)
     {
+        LENS_LOG_BEGIN(trace, "DebugDrawImpl::box", transform, halfExtents, color);
         if (!enabled_) {
-            return;
+            LENS_RETURN_VOID(trace, "DebugDrawImpl::box");
         }
         // The eight corners, as bits: bit 0 is x, bit 1 is y, bit 2 is z (0 = low side, 1 = high side).
         const Mat4 matrix = transform.matrix();
@@ -37,12 +41,14 @@ namespace Lens::Internal {
                 if ((i & bit) == 0) line(corners[static_cast<size_t>(i)], corners[static_cast<size_t>(i | bit)], color);
             }
         }
+        LENS_LOG_END(trace, "DebugDrawImpl::box");
     }
 
     void DebugDrawImpl::circle(const Vec3& center, float radius, const Vec3& normal, const Color& color)
     {
+        LENS_LOG_BEGIN(trace, "DebugDrawImpl::circle", center, radius, normal, color);
         if (!enabled_ || lengthSquared(normal) == 0.0f) {
-            return;
+            LENS_RETURN_VOID(trace, "DebugDrawImpl::circle");
         }
         // Two directions in the plane: perpendicular to the normal and to each other.
         const Vec3 n = normalize(normal);
@@ -58,20 +64,25 @@ namespace Lens::Internal {
             line(previous, next, color);
             previous = next;
         }
+        LENS_LOG_END(trace, "DebugDrawImpl::circle");
     }
 
     void DebugDrawImpl::sphere(const Vec3& center, float radius, const Color& color)
     {
+        LENS_LOG_BEGIN(trace, "DebugDrawImpl::sphere", center, radius, color);
         circle(center, radius, {1.0f, 0.0f, 0.0f}, color);
         circle(center, radius, {0.0f, 1.0f, 0.0f}, color);
         circle(center, radius, {0.0f, 0.0f, 1.0f}, color);
+        LENS_LOG_END(trace, "DebugDrawImpl::sphere");
     }
 
     void DebugDrawImpl::axes(const Transform& transform, float length)
     {
+        LENS_LOG_BEGIN(trace, "DebugDrawImpl::axes", transform, length);
         line(transform.position, transform.position + transform.right() * length, Color::red());
         line(transform.position, transform.position + transform.up() * length, Color::green());
         line(transform.position, transform.position - transform.forward() * length, Color::blue()); // +Z is "backwards": the camera looks along -Z
+        LENS_LOG_END(trace, "DebugDrawImpl::axes");
     }
 
 } // Lens::Internal

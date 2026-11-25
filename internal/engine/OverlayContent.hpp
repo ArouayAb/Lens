@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include "util/Log.hpp"
 #include <lens/Stats.hpp>
 #include <string>
 #include <string_view>

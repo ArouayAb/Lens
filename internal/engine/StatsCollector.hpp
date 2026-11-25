@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include "util/Log.hpp"
 #include <lens/Stats.hpp>
 #include <vector>
 #include "rhi/RenderTarget.hpp"
@@ -21,14 +22,18 @@ namespace Lens::Internal {
         void setStages(const StageTimes& stages) { stats_.stages = stages; }
         void setDrawn(uint32_t drawCalls, uint64_t triangles)
         {
+            LENS_LOG_BEGIN(trace, "StatsCollector::setDrawn", drawCalls, triangles);
             stats_.drawCalls = drawCalls;
             stats_.triangles = triangles;
+            LENS_LOG_END(trace, "StatsCollector::setDrawn");
         }
         void setCounts(uint32_t entities, uint32_t meshes, uint32_t materials)
         {
+            LENS_LOG_BEGIN(trace, "StatsCollector::setCounts", entities, meshes, materials);
             stats_.entities = entities;
             stats_.meshes = meshes;
             stats_.materials = materials;
+            LENS_LOG_END(trace, "StatsCollector::setCounts");
         }
         // The GPU's timings of the last finished frame (the first maxGpuPasses are kept; names are cut to fit).
         void setGpuPasses(const std::vector<Rhi::GpuTiming>& timings);

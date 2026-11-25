@@ -1,6 +1,7 @@
 #pragma once
 
 #include <vulkan/vulkan_core.h>
+#include "util/Log.hpp"
 #include "rhi/CommandList.hpp"
 #include "rhi/vulkan/Device.hpp"
 #include "rhi/vulkan/GpuTimer.hpp"
@@ -17,7 +18,8 @@ namespace Lens::Rhi::Vulkan {
                   VkImageView resolveView = VK_NULL_HANDLE);
 
         // The device names regions for capture tools and the timer measures them; both are optional (null: regions do nothing).
-        void setTools(const Device* device, GpuTimer* timer) { device_ = device; timer_ = timer; }
+        void setTools(const Device* device, GpuTimer* timer) {
+            LENS_LOG_BEGIN(trace, "VulkanCommandList::setTools", device, timer); device_ = device; timer_ = timer;  LENS_LOG_END(trace, "VulkanCommandList::setTools"); }
 
         void beginRegion(const char* name) override;
         void endRegion() override;

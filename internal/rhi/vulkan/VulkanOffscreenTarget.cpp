@@ -1,4 +1,5 @@
 #include "rhi/vulkan/VulkanOffscreenTarget.hpp"
+#include "util/Log.hpp"
 
 #include <stdexcept>
 #include "rhi/vulkan/Barriers.hpp"
@@ -14,6 +15,7 @@ namespace Lens::Rhi::Vulkan {
         commandBuffers_(device, framesInFlight_),
         gpuTimer_(device, framesInFlight_)
     {
+        LENS_LOG_BEGIN(info, "VulkanOffscreenTarget::VulkanOffscreenTarget", device, allocator, extent, samples);
         commandList_.setTools(&device_, &gpuTimer_);
         if (extent.width == 0 || extent.height == 0) {
             throw std::invalid_argument("An offscreen target needs a size");
@@ -33,15 +35,19 @@ namespace Lens::Rhi::Vulkan {
             }
         }
         sync_ = std::make_unique<Synchronization>(device, 1, framesInFlight_);
+        LENS_LOG_END(info, "VulkanOffscreenTarget::VulkanOffscreenTarget");
     }
 
     VulkanOffscreenTarget::~VulkanOffscreenTarget()
     {
+        LENS_LOG_BEGIN(info, "VulkanOffscreenTarget::~VulkanOffscreenTarget");
         vkDeviceWaitIdle(device_.handle());
+        LENS_LOG_END(info, "VulkanOffscreenTarget::~VulkanOffscreenTarget");
     }
 
     Rhi::CommandList* VulkanOffscreenTarget::beginFrame()
     {
+        LENS_LOG_BEGIN(trace, "VulkanOffscreenTarget::beginFrame");
         if (frameOpen_) {
             throw std::logic_error("beginFrame called twice without endFrame");
         }
@@ -82,13 +88,14 @@ namespace Lens::Rhi::Vulkan {
             commandList_.bind(commandBuffer, color_->view(), depth.view(), {extent_.width, extent_.height});
         }
         frameOpen_ = true;
-        return &commandList_;
+        LENS_RETURN(trace, "VulkanOffscreenTarget::beginFrame", &commandList_);
     }
 
     void VulkanOffscreenTarget::endFrame()
     {
+        LENS_LOG_BEGIN(trace, "VulkanOffscreenTarget::endFrame");
         if (!frameOpen_) {
-            return;
+            LENS_RETURN_VOID(trace, "VulkanOffscreenTarget::endFrame");
         }
         frameOpen_ = false;
 
@@ -110,10 +117,12 @@ namespace Lens::Rhi::Vulkan {
 
         hasFinishedFrame_ = true;
         currentFrame_ = (currentFrame_ + 1) % framesInFlight_;
+        LENS_LOG_END(trace, "VulkanOffscreenTarget::endFrame");
     }
 
     ImageData VulkanOffscreenTarget::readback()
     {
+        LENS_LOG_BEGIN(debug, "VulkanOffscreenTarget::readback");
         if (!hasFinishedFrame_ || frameOpen_) {
             throw std::logic_error("readback needs a finished frame: call endFrame() first");
         }
@@ -134,7 +143,7 @@ namespace Lens::Rhi::Vulkan {
 
         ImageData image{extent_.width, extent_.height, std::vector<uint8_t>(static_cast<size_t>(byteCount))};
         destination.read(image.pixels.data(), byteCount);
-        return image;
+        { LENS_LOG_END(debug, "VulkanOffscreenTarget::readback", image); return image; }
     }
 
 } // Lens::Rhi::Vulkan

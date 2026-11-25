@@ -1,6 +1,7 @@
 #pragma once
 
 #include <vulkan/vulkan_core.h>
+#include "util/Log.hpp"
 #include <lens/core/Immovable.hpp>
 #include "rhi/vulkan/Buffer.hpp"
 #include "rhi/vulkan/Device.hpp"

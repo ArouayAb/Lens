@@ -1,6 +1,7 @@
 #pragma once
 
 #include "rhi/Device.hpp"
+#include "util/Log.hpp"
 #include <array>
 #include <cstddef>
 #include <memory>

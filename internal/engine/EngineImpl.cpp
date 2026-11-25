@@ -1,4 +1,5 @@
 #include "engine/EngineImpl.hpp"
+#include "util/Log.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -16,7 +17,8 @@ namespace Lens {
 
     Engine* createEngine(const EngineConfig& config)
     {
-        return Internal::guarded<Engine*>(nullptr, [&]() -> Engine* { return new Internal::EngineImpl(config); });
+        LENS_LOG_BEGIN(info, "createEngine", config);
+        LENS_RETURN(info, "createEngine", Internal::guarded<Engine*>(nullptr, [&]() -> Engine* { return new Internal::EngineImpl(config); }));
     }
 
 } // Lens
@@ -29,26 +31,29 @@ namespace Lens::Internal {
         // one of them cannot silently change the meaning.
         Rhi::VsyncMode toRhi(VsyncMode mode)
         {
+            LENS_LOG_BEGIN(debug, "toRhi", mode);
             switch (mode) {
-                case VsyncMode::Off: return Rhi::VsyncMode::Off;
-                case VsyncMode::On: return Rhi::VsyncMode::On;
-                case VsyncMode::LowLatency: return Rhi::VsyncMode::LowLatency;
+                case VsyncMode::Off: { LENS_LOG_END(debug, "toRhi", Rhi::VsyncMode::Off); return Rhi::VsyncMode::Off; }
+                case VsyncMode::On: { LENS_LOG_END(debug, "toRhi", Rhi::VsyncMode::On); return Rhi::VsyncMode::On; }
+                case VsyncMode::LowLatency: { LENS_LOG_END(debug, "toRhi", Rhi::VsyncMode::LowLatency); return Rhi::VsyncMode::LowLatency; }
             }
-            return Rhi::VsyncMode::On;
+            { LENS_LOG_END(debug, "toRhi", Rhi::VsyncMode::On); return Rhi::VsyncMode::On; }
         }
 
         uint32_t fromRhiModes(uint32_t rhiModes)
         {
+            LENS_LOG_BEGIN(debug, "fromRhiModes", rhiModes);
             uint32_t modes = 0;
             if (rhiModes & Rhi::vsyncBit(Rhi::VsyncMode::Off)) modes |= 1u << static_cast<uint32_t>(VsyncMode::Off);
             if (rhiModes & Rhi::vsyncBit(Rhi::VsyncMode::On)) modes |= 1u << static_cast<uint32_t>(VsyncMode::On);
             if (rhiModes & Rhi::vsyncBit(Rhi::VsyncMode::LowLatency)) modes |= 1u << static_cast<uint32_t>(VsyncMode::LowLatency);
-            return modes;
+            { LENS_LOG_END(debug, "fromRhiModes", modes); return modes; }
         }
 
         double millisecondsSince(std::chrono::steady_clock::time_point start)
         {
-            return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+            LENS_LOG_BEGIN(debug, "millisecondsSince", start);
+            LENS_RETURN(debug, "millisecondsSince", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count());
         }
 
     } // namespace
@@ -60,6 +65,7 @@ namespace Lens::Internal {
         fixedTime_(config.fixedTime),
         settings_(config.settings)
     {
+        LENS_LOG_BEGIN(info, "EngineImpl::EngineImpl", config);
         if (!config.headless) {
             const SizeI size{std::clamp(settings_.graphics.windowSize.width, minimumWindowSide, maximumWindowSide),
                              std::clamp(settings_.graphics.windowSize.height, minimumWindowSide, maximumWindowSide)};
@@ -133,16 +139,20 @@ namespace Lens::Internal {
         settings_ = clampSettings(settings_, capabilities_, &adjusted);
         putIntoEffect(settings_);
         refreshControlTexts();
+        LENS_LOG_END(info, "EngineImpl::EngineImpl");
     }
 
     EngineImpl::~EngineImpl()
     {
+        LENS_LOG_BEGIN(info, "EngineImpl::~EngineImpl");
         // The GPU may still be working on the last frames; wait before the renderer's resources are destroyed.
         if (device_) device_->waitIdle();
+        LENS_LOG_END(info, "EngineImpl::~EngineImpl");
     }
 
     void EngineImpl::setControlHints(const ControlHint* hints, size_t count)
     {
+        LENS_LOG_BEGIN(debug, "EngineImpl::setControlHints", hints, count);
         controlHints_.clear();
         if (hints != nullptr) {
             for (size_t i = 0; i < count; ++i) {
@@ -150,10 +160,12 @@ namespace Lens::Internal {
             }
         }
         refreshControlTexts();
+        LENS_LOG_END(debug, "EngineImpl::setControlHints");
     }
 
     void EngineImpl::refreshControlTexts()
     {
+        LENS_LOG_BEGIN(debug, "EngineImpl::refreshControlTexts");
         // Debug drawing is a developer tool too: it follows the master switch (and its own setting), and is dropped quickly when off.
         debug_.setEnabled(settings_.developer.enabled && settings_.developer.debugDraw);
 
@@ -170,12 +182,14 @@ namespace Lens::Internal {
         if (window_) {
             window_->setTitleSuffix(controlsTitleSuffix(entries));
         }
+        LENS_LOG_END(debug, "EngineImpl::refreshControlTexts");
     }
 
     const OverlayFrame* EngineImpl::overlayFrame()
     {
+        LENS_LOG_BEGIN(trace, "EngineImpl::overlayFrame");
         if (!settings_.developer.enabled || !settings_.developer.overlay) {
-            return nullptr;
+            { LENS_LOG_END(trace, "EngineImpl::overlayFrame", nullptr); return nullptr; }
         }
         const char* vsync = "ON";
         if (target_) {
@@ -189,11 +203,12 @@ namespace Lens::Internal {
         // The text is sized by the screen's pixel density, not by the size of the picture: the same on every screen and in every mode.
         // A picture without a window (renderToImage in a headless engine) has a density of 1.
         overlayFrame_ = {&stats_, &overlayInfo_, window_ ? window_->contentScale() : 1.0f, settings_.developer.overlayScale};
-        return &overlayFrame_;
+        LENS_RETURN(trace, "EngineImpl::overlayFrame", &overlayFrame_);
     }
 
     void EngineImpl::putIntoEffect(const EngineSettings& settings)
     {
+        LENS_LOG_BEGIN(info, "EngineImpl::putIntoEffect", settings);
         if (target_) {
             target_->setVsync(toRhi(settings.graphics.vsync));
             target_->setSamples(static_cast<uint32_t>(settings.graphics.msaa));
@@ -204,10 +219,12 @@ namespace Lens::Internal {
                 window_->resize(settings.graphics.windowSize);
             }
         }
+        LENS_LOG_END(info, "EngineImpl::putIntoEffect");
     }
 
     ApplyResult EngineImpl::applySettings(const EngineSettings& wanted)
     {
+        LENS_LOG_BEGIN(info, "EngineImpl::applySettings", wanted);
         ApplyResult result;
         const bool ok = guarded(false, [&] {
             const EngineSettings limited = clampSettings(wanted, capabilities_, &result.adjusted);
@@ -232,11 +249,12 @@ namespace Lens::Internal {
             return true;
         });
         result.applied = ok;
-        return result;
+        { LENS_LOG_END(info, "EngineImpl::applySettings", result); return result; }
     }
 
     bool EngineImpl::beginFrame()
     {
+        LENS_LOG_BEGIN(trace, "EngineImpl::beginFrame");
         const bool collect = settings_.developer.collectStats;
         auto stageStart = std::chrono::steady_clock::now();
 
@@ -246,7 +264,7 @@ namespace Lens::Internal {
             // The player can change the mode without us (the green button on macOS, the system's own shortcuts): the setting follows the window.
             if (window_->mode() != settings_.graphics.windowMode) settings_.graphics.windowMode = window_->mode();
         }
-        if (quit_) return false;
+        if (quit_) { LENS_LOG_END(trace, "EngineImpl::beginFrame", false); return false; }
 
         // The overlay key: the one key the engine reads for itself, and only while the developer tools are enabled.
         const Key overlayKey = settings_.developer.overlayKey;
@@ -276,11 +294,12 @@ namespace Lens::Internal {
         stageStart = std::chrono::steady_clock::now();
         guardedVoid([&] { updateScripts(*scene_, *assets_, input_, deltaTime_, time_); });
         if (collect) stages_.scripts = millisecondsSince(stageStart);
-        return true;
+        { LENS_LOG_END(trace, "EngineImpl::beginFrame", true); return true; }
     }
 
     void EngineImpl::endFrame()
     {
+        LENS_LOG_BEGIN(trace, "EngineImpl::endFrame");
         RenderStats drawn;
         guardedVoid([&] {
             if (renderer_) drawn = renderer_->drawFrame(*scene_, overlayFrame(), debug_.enabled() ? &debug_.vertices() : nullptr);
@@ -305,15 +324,17 @@ namespace Lens::Internal {
             memory_.textureBytes = assets_->textureBytes();
             stats_.setMemory(memory_);
         }
+        LENS_LOG_END(trace, "EngineImpl::endFrame");
     }
 
     void EngineImpl::sampleSlowStats()
     {
+        LENS_LOG_BEGIN(trace, "EngineImpl::sampleSlowStats");
         const auto now = std::chrono::steady_clock::now();
         const bool first = lastSlowSample_ == std::chrono::steady_clock::time_point{};
         const double wallSeconds = std::chrono::duration<double>(now - lastSlowSample_).count();
         if (!first && wallSeconds < 1.0) {
-            return;
+            LENS_RETURN_VOID(trace, "EngineImpl::sampleSlowStats");
         }
 
         const Rhi::MemoryUsage usage = device_->memoryUsage();
@@ -325,20 +346,23 @@ namespace Lens::Internal {
         stats_.setCpuLoad(first ? 0.0 : (cpuSeconds - lastCpuSeconds_) / wallSeconds);
         lastCpuSeconds_ = cpuSeconds;
         lastSlowSample_ = now;
+        LENS_LOG_END(trace, "EngineImpl::sampleSlowStats");
     }
 
     bool EngineImpl::registerScript(const char* name, ScriptFactory factory, void* userData)
     {
-        return guarded(false, [&] {
+        LENS_LOG_BEGIN(debug, "EngineImpl::registerScript", name, factory, userData);
+        LENS_RETURN(debug, "EngineImpl::registerScript", guarded(false, [&] {
             if (name == nullptr || *name == '\0' || factory == nullptr) throw std::invalid_argument("registerScript needs a name and a factory");
             scripts_.add(name, factory, userData);
             return true;
-        });
+        }));
     }
 
     bool EngineImpl::renderToImage(SizeI size, uint8_t* rgba, size_t capacity)
     {
-        return guarded(false, [&] {
+        LENS_LOG_BEGIN(debug, "EngineImpl::renderToImage", size, rgba, capacity);
+        LENS_RETURN(debug, "EngineImpl::renderToImage", guarded(false, [&] {
             if (size.width <= 0 || size.height <= 0) throw std::invalid_argument("renderToImage needs a size");
             const size_t bytes = static_cast<size_t>(size.width) * static_cast<size_t>(size.height) * 4;
             if (rgba == nullptr || capacity < bytes) throw std::invalid_argument("renderToImage: the buffer is too small");
@@ -355,19 +379,20 @@ namespace Lens::Internal {
             }
             std::copy(image.pixels.begin(), image.pixels.end(), rgba);
             return true;
-        });
+        }));
     }
 
     bool EngineImpl::renderToFile(SizeI size, const char* pngPath)
     {
-        return guarded(false, [&] {
+        LENS_LOG_BEGIN(debug, "EngineImpl::renderToFile", size, pngPath);
+        LENS_RETURN(debug, "EngineImpl::renderToFile", guarded(false, [&] {
             if (pngPath == nullptr) throw std::invalid_argument("renderToFile needs a path");
             std::vector<uint8_t> pixels(static_cast<size_t>(std::max(size.width, 0)) * static_cast<size_t>(std::max(size.height, 0)) * 4);
             if (!renderToImage(size, pixels.data(), pixels.size())) throw std::runtime_error("rendering failed");
             ImageData image{static_cast<uint32_t>(size.width), static_cast<uint32_t>(size.height), std::move(pixels)};
             saveImage(pngPath, image);
             return true;
-        });
+        }));
     }
 
 } // Lens::Internal

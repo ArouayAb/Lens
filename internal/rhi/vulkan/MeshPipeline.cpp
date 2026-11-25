@@ -1,4 +1,5 @@
 #include "rhi/vulkan/MeshPipeline.hpp"
+#include "util/Log.hpp"
 
 #include <array>
 #include <cstddef>
@@ -13,13 +14,14 @@ namespace Lens::Rhi::Vulkan {
         // How many numbers a vertex attribute of this format has.
         uint32_t componentsOf(VkFormat format)
         {
+            LENS_LOG_BEGIN(debug, "componentsOf", format);
             switch (format) {
-                case VK_FORMAT_R32_SFLOAT: return 1;
-                case VK_FORMAT_R32G32_SFLOAT: return 2;
-                case VK_FORMAT_R32G32B32_SFLOAT: return 3;
+                case VK_FORMAT_R32_SFLOAT: { LENS_LOG_END(debug, "componentsOf", 1); return 1; }
+                case VK_FORMAT_R32G32_SFLOAT: { LENS_LOG_END(debug, "componentsOf", 2); return 2; }
+                case VK_FORMAT_R32G32B32_SFLOAT: { LENS_LOG_END(debug, "componentsOf", 3); return 3; }
                 case VK_FORMAT_R32G32B32A32_SFLOAT:
-                case VK_FORMAT_R8G8B8A8_UNORM: return 4;
-                default: return 0;
+                case VK_FORMAT_R8G8B8A8_UNORM: { LENS_LOG_END(debug, "componentsOf", 4); return 4; }
+                default: { LENS_LOG_END(debug, "componentsOf", 0); return 0; }
             }
         }
 
@@ -27,6 +29,7 @@ namespace Lens::Rhi::Vulkan {
 
     MeshPipeline::MeshPipeline(const Device& device, const MeshPipelineInfo& info) : device_(device.handle())
     {
+        LENS_LOG_BEGIN(debug, "MeshPipeline::MeshPipeline", device, info);
         // The shaders are compiled into the library; `info.shader` is their logical name ("mesh").
         const std::string shaderName = info.shader;
         const std::vector<uint32_t> vertexCode = embeddedSpirv(shaderName + ".vert");
@@ -171,12 +174,15 @@ namespace Lens::Rhi::Vulkan {
             vkDestroyPipelineLayout(device_, layout_, nullptr); // the destructor does not run when the constructor throws
             check(result, "vkCreateGraphicsPipelines");
         }
+        LENS_LOG_END(debug, "MeshPipeline::MeshPipeline");
     }
 
     MeshPipeline::~MeshPipeline()
     {
+        LENS_LOG_BEGIN(debug, "MeshPipeline::~MeshPipeline");
         vkDestroyPipeline(device_, pipeline_, nullptr);
         vkDestroyPipelineLayout(device_, layout_, nullptr);
+        LENS_LOG_END(debug, "MeshPipeline::~MeshPipeline");
     }
 
 } // Lens::Rhi::Vulkan

@@ -1,4 +1,5 @@
 #include "engine/SceneLoader.hpp"
+#include "util/Log.hpp"
 
 #include <fstream>
 #include <nlohmann/json.hpp>
@@ -20,30 +21,34 @@ namespace Lens::Internal {
 
             [[noreturn]] void fail(const std::string& message) const
             {
+                LENS_LOG_BEGIN(debug, "Reader::fail", message);
                 throw std::runtime_error("Scene file " + path.string() + ": " + message);
             }
 
             Vec3 vec3(const Json& value, const std::string& what) const
             {
+                LENS_LOG_BEGIN(debug, "Reader::vec3", value, what);
                 if (value.is_number()) { // a single number means "the same on all three axes" (handy for scale)
                     const float v = value.get<float>();
-                    return {v, v, v};
+                    LENS_RETURN(debug, "Reader::vec3", Vec3{v, v, v});
                 }
                 if (!value.is_array() || value.size() != 3) fail(what + " must be [x, y, z]");
-                return {value[0].get<float>(), value[1].get<float>(), value[2].get<float>()};
+                LENS_RETURN(debug, "Reader::vec3", Vec3{value[0].get<float>(), value[1].get<float>(), value[2].get<float>()});
             }
 
             TextureWrap wrapMode(const std::string& name) const
             {
-                if (name == "repeat") return TextureWrap::Repeat;
-                if (name == "clamp") return TextureWrap::Clamp;
-                if (name == "mirror") return TextureWrap::Mirror;
+                LENS_LOG_BEGIN(debug, "Reader::wrapMode", name);
+                if (name == "repeat") { LENS_LOG_END(debug, "Reader::wrapMode", TextureWrap::Repeat); return TextureWrap::Repeat; }
+                if (name == "clamp") { LENS_LOG_END(debug, "Reader::wrapMode", TextureWrap::Clamp); return TextureWrap::Clamp; }
+                if (name == "mirror") { LENS_LOG_END(debug, "Reader::wrapMode", TextureWrap::Mirror); return TextureWrap::Mirror; }
                 fail("unknown wrap '" + name + "' (use \"repeat\", \"clamp\" or \"mirror\")");
             }
 
             // How a material's texture is sampled. Every key is optional; see TextureOptions for the defaults.
             TextureOptions textureOptions(const Json& material) const
             {
+                LENS_LOG_BEGIN(debug, "Reader::textureOptions", material);
                 TextureOptions options;
                 if (material.contains("mipmaps")) options.mipmaps = material["mipmaps"].get<bool>();
                 if (material.contains("filter")) {
@@ -67,30 +72,33 @@ namespace Lens::Internal {
                     options.anisotropy = material["anisotropy"].get<float>();
                     if (options.anisotropy < 1.0f) fail("anisotropy must be at least 1 (1 means off)");
                 }
-                return options;
+                { LENS_LOG_END(debug, "Reader::textureOptions", options); return options; }
             }
 
             // A colour of a light: [red, green, blue], linear light values (1 is full brightness; more is allowed).
             Color lightColor(const Json& value, const std::string& what) const
             {
+                LENS_LOG_BEGIN(debug, "Reader::lightColor", value, what);
                 if (!value.is_array() || value.size() != 3 || !value[0].is_number() || !value[1].is_number() || !value[2].is_number()) {
                     fail(what + " must be [red, green, blue]");
                 }
-                return {value[0].get<float>(), value[1].get<float>(), value[2].get<float>()};
+                LENS_RETURN(debug, "Reader::lightColor", Color{value[0].get<float>(), value[1].get<float>(), value[2].get<float>()});
             }
 
             float nonNegative(const Json& json, const char* key, float fallback, const std::string& what) const
             {
-                if (!json.contains(key)) return fallback;
+                LENS_LOG_BEGIN(debug, "Reader::nonNegative", json, key, fallback, what);
+                if (!json.contains(key)) { LENS_LOG_END(debug, "Reader::nonNegative", fallback); return fallback; }
                 const float value = json[key].get<float>();
                 if (value < 0.0f) fail(what + " " + key + " must not be negative");
-                return value;
+                { LENS_LOG_END(debug, "Reader::nonNegative", value); return value; }
             }
 
             Transform transform(const Json& entity) const
             {
+                LENS_LOG_BEGIN(debug, "Reader::transform", entity);
                 Transform result;
-                if (!entity.contains("transform")) return result;
+                if (!entity.contains("transform")) { LENS_LOG_END(debug, "Reader::transform", result); return result; }
                 const Json& json = entity["transform"];
                 if (json.contains("position")) result.position = vec3(json["position"], "position");
                 if (json.contains("rotation")) {
@@ -99,12 +107,13 @@ namespace Lens::Internal {
                     result.rotation = Quat::fromEuler(Angle::degrees(degrees.x), Angle::degrees(degrees.y), Angle::degrees(degrees.z));
                 }
                 if (json.contains("scale")) result.scale = vec3(json["scale"], "scale");
-                return result;
+                { LENS_LOG_END(debug, "Reader::transform", result); return result; }
             }
         };
 
         ParamsImpl toParams(const Json& json, const Reader& reader)
         {
+            LENS_LOG_BEGIN(debug, "toParams", json, reader);
             ParamsImpl params;
             for (const auto& [key, value] : json.items()) {
                 if (key == "type") continue;
@@ -113,13 +122,14 @@ namespace Lens::Internal {
                 else if (value.is_array() && value.size() == 3) params.set(key, reader.vec3(value, key));
                 else reader.fail("script setting '" + key + "' must be a number, a string or [x, y, z]");
             }
-            return params;
+            { LENS_LOG_END(debug, "toParams", params); return params; }
         }
 
     } // namespace
 
     size_t loadSceneFile(const std::filesystem::path& path, SceneImpl& scene, AssetsImpl& assets, const ScriptRegistryImpl& scripts)
     {
+        LENS_LOG_BEGIN(info, "loadSceneFile", path, scene, assets, scripts);
         const Reader reader{path};
 
         std::ifstream file(path);
@@ -244,7 +254,7 @@ namespace Lens::Internal {
         } catch (const Json::exception& error) {
             reader.fail(std::string("has a problem: ") + error.what());
         }
-        return created;
+        { LENS_LOG_END(info, "loadSceneFile", created); return created; }
     }
 
 } // Lens::Internal

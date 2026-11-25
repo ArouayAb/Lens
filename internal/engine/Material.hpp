@@ -1,6 +1,7 @@
 #pragma once
 
 #include <lens/Assets.hpp>
+#include "util/Log.hpp"
 #include <lens/core/Geometry.hpp>
 #include <lens/core/Immovable.hpp>
 #include "rhi/Device.hpp"

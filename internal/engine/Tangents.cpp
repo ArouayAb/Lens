@@ -1,4 +1,5 @@
 #include "engine/Tangents.hpp"
+#include "util/Log.hpp"
 
 #include <vector>
 
@@ -6,18 +7,20 @@ namespace Lens::Internal {
 
     bool hasTangents(const MeshData& mesh)
     {
+        LENS_LOG_BEGIN(debug, "hasTangents", mesh);
         for (const Vertex& vertex : mesh.vertices) {
             if (vertex.tangent.x != 0.0f || vertex.tangent.y != 0.0f || vertex.tangent.z != 0.0f) {
-                return true;
+                { LENS_LOG_END(debug, "hasTangents", true); return true; }
             }
         }
-        return false;
+        { LENS_LOG_END(debug, "hasTangents", false); return false; }
     }
 
     void generateTangents(MeshData& mesh)
     {
+        LENS_LOG_BEGIN(debug, "generateTangents", mesh);
         if (hasTangents(mesh)) {
-            return;
+            LENS_RETURN_VOID(debug, "generateTangents");
         }
         // For each triangle: how a step along u and along v moves over the surface. Added up per vertex so shared vertices get a smooth average.
         std::vector<Vec3> alongU(mesh.vertices.size());
@@ -61,6 +64,7 @@ namespace Lens::Internal {
             const float handedness = dot(cross(normal, tangent), towardsUp[i]) < 0.0f ? -1.0f : 1.0f;
             vertex.tangent = Vec4{tangent, handedness};
         }
+        LENS_LOG_END(debug, "generateTangents");
     }
 
 } // Lens::Internal

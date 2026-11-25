@@ -1,4 +1,5 @@
 #include "engine/Renderer.hpp"
+#include "util/Log.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -11,6 +12,7 @@ namespace Lens::Internal {
         target_(target),
         assets_(assets)
     {
+        LENS_LOG_BEGIN(info, "Renderer::Renderer", device, target, assets);
         // Set 0 holds what is the same for the whole frame; set 1 (the material) comes from the assets.
         frameLayout_ = device.createBindGroupLayout({{
             {0, Rhi::BindingType::UniformBuffer, Rhi::ShaderStage::Vertex | Rhi::ShaderStage::Fragment},
@@ -28,10 +30,12 @@ namespace Lens::Internal {
             frame.bindGroup = device.createBindGroup(*frameLayout_, {&entry, 1});
             frames_.push_back(std::move(frame));
         }
+        LENS_LOG_END(info, "Renderer::Renderer");
     }
 
     void Renderer::createPipeline()
     {
+        LENS_LOG_BEGIN(debug, "Renderer::createPipeline");
         pipelineSamples_ = target_.samples();
         for (const bool blended : {false, true}) {
             for (const bool doubleSided : {false, true}) {
@@ -52,17 +56,20 @@ namespace Lens::Internal {
                 });
             }
         }
+        LENS_LOG_END(debug, "Renderer::createPipeline");
     }
 
     const Rhi::Pipeline& Renderer::pipelineFor(const Material& material) const noexcept
     {
-        return *pipelines_[material.alphaMode() == AlphaMode::Blend][material.doubleSided()];
+        LENS_LOG_BEGIN(trace, "Renderer::pipelineFor", material);
+        LENS_RETURN(trace, "Renderer::pipelineFor", *pipelines_[material.alphaMode() == AlphaMode::Blend][material.doubleSided()]);
     }
 
     void Renderer::adaptToTargetSamples()
     {
+        LENS_LOG_BEGIN(debug, "Renderer::adaptToTargetSamples");
         if (target_.samples() == pipelineSamples_) {
-            return;
+            LENS_RETURN_VOID(debug, "Renderer::adaptToTargetSamples");
         }
         // The anti-aliasing changed: frames still in flight use the old pipelines, so wait before replacing them. The overlay is made again
         // (with a pipeline for the new count) the next time it is drawn.
@@ -70,10 +77,12 @@ namespace Lens::Internal {
         createPipeline();
         overlay_.reset();
         debug_.reset();
+        LENS_LOG_END(debug, "Renderer::adaptToTargetSamples");
     }
 
     Vec3 Renderer::updateUniforms(uint32_t frame, const SceneImpl& scene)
     {
+        LENS_LOG_BEGIN(trace, "Renderer::updateUniforms", frame, scene);
         const Rhi::Extent extent = target_.extent();
         const float aspect = static_cast<float>(extent.width) / static_cast<float>(extent.height);
 
@@ -105,11 +114,12 @@ namespace Lens::Internal {
             uniforms.pointLights[i] = lights.pointLights[i];
         }
         frames_[frame].uniforms->write(&uniforms, sizeof(uniforms));
-        return camera.position;
+        LENS_RETURN(trace, "Renderer::updateUniforms", camera.position);
     }
 
     RenderStats Renderer::drawFrame(const SceneImpl& scene, const OverlayFrame* overlay, const std::vector<DebugVertex>* debugLines)
     {
+        LENS_LOG_BEGIN(trace, "Renderer::drawFrame", scene, overlay, debugLines);
         using Clock = std::chrono::steady_clock;
         const auto milliseconds = [](Clock::time_point from, Clock::time_point to) {
             return std::chrono::duration<double, std::milli>(to - from).count();
@@ -123,7 +133,7 @@ namespace Lens::Internal {
         const auto acquired = Clock::now();
         stats.acquireMs = milliseconds(start, acquired);
         if (commandList == nullptr) {
-            return stats; // minimized or being resized: skip this frame
+            { LENS_LOG_END(trace, "Renderer::drawFrame", stats); return stats; } // minimized or being resized: skip this frame
         }
 
         const uint32_t frame = target_.frameIndex();
@@ -209,7 +219,7 @@ namespace Lens::Internal {
         stats.recordMs = milliseconds(acquired, recorded);
         target_.endFrame();
         stats.presentMs = milliseconds(recorded, Clock::now());
-        return stats;
+        { LENS_LOG_END(trace, "Renderer::drawFrame", stats); return stats; }
     }
 
 } // Lens::Internal

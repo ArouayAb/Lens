@@ -1,6 +1,7 @@
 #pragma once
 
 #include <lens/Script.hpp>
+#include "util/Log.hpp"
 #include <map>
 #include <string>
 #include <variant>

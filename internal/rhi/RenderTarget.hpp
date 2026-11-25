@@ -1,6 +1,7 @@
 #pragma once
 
 #include <lens/core/Geometry.hpp>
+#include "util/Log.hpp"
 #include <lens/core/Immovable.hpp>
 #include "rhi/CommandList.hpp"
 #include "rhi/Types.hpp"
@@ -42,8 +43,9 @@ namespace Lens::Rhi {
         // take timestamps, or before the first frame has finished.
         [[nodiscard]] virtual const std::vector<GpuTiming>& gpuTimings() const
         {
+            LENS_LOG_BEGIN(debug, "RenderTarget::gpuTimings");
             static const std::vector<GpuTiming> none;
-            return none;
+            { LENS_LOG_END(debug, "RenderTarget::gpuTimings", none); return none; }
         }
 
         // Pacing of a window target. A set of VsyncMode bits says which modes it can do; asking for another one gives

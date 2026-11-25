@@ -1,4 +1,5 @@
 #include "rhi/vulkan/VkUtils.hpp"
+#include "util/Log.hpp"
 
 #include <filesystem>
 #include <stdexcept>
@@ -37,8 +38,9 @@ namespace Lens::Rhi::Vulkan {
 
     void check(VkResult result, const char* expression, std::source_location where)
     {
+        LENS_LOG_BEGIN(trace, "check", result, expression, where);
         if (result == VK_SUCCESS) {
-            return;
+            LENS_RETURN_VOID(trace, "check");
         }
         const std::string file = std::filesystem::path(where.file_name()).filename().string();
         throw std::runtime_error(

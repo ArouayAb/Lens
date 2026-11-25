@@ -1,6 +1,7 @@
 #define VMA_STATIC_VULKAN_FUNCTIONS 1
 #define VMA_DYNAMIC_VULKAN_FUNCTIONS 0
 #include <vk_mem_alloc.h>
+#include "util/Log.hpp"
 
 #include "rhi/vulkan/Image.hpp"
 
@@ -13,6 +14,7 @@ namespace Lens::Rhi::Vulkan {
         extent_(info.extent),
         aspect_(info.aspect)
     {
+        LENS_LOG_BEGIN(debug, "Image::Image", allocator, device, info);
         VkImageCreateInfo imageInfo{};
         imageInfo.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
         imageInfo.imageType = VK_IMAGE_TYPE_2D;
@@ -43,12 +45,15 @@ namespace Lens::Rhi::Vulkan {
             vmaDestroyImage(allocator_, image_, allocation_); // the destructor does not run when the constructor throws
             check(result, "vkCreateImageView");
         }
+        LENS_LOG_END(debug, "Image::Image");
     }
 
     Image::~Image()
     {
+        LENS_LOG_BEGIN(debug, "Image::~Image");
         vkDestroyImageView(device_, view_, nullptr);
         vmaDestroyImage(allocator_, image_, allocation_);
+        LENS_LOG_END(debug, "Image::~Image");
     }
 
 } // Lens::Rhi::Vulkan

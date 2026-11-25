@@ -1,6 +1,7 @@
 #pragma once
 
 #include <lens/core/Math.hpp>
+#include "util/Log.hpp"
 
 namespace Lens::Internal {
 
@@ -20,11 +21,12 @@ namespace Lens::Internal {
         // their proportions whatever the window shape is.
         [[nodiscard]] Mat4 projection(float aspect) const
         {
+            LENS_LOG_BEGIN(trace, "Camera::projection", aspect);
             Mat4 projection = Mat4::perspective(fovY, aspect, nearPlane, farPlane);
             // Our projection follows the OpenGL convention where clip-space Y points up. Vulkan's points down,
             // so flip it.
             projection[1][1] *= -1.0f;
-            return projection;
+            { LENS_LOG_END(trace, "Camera::projection", projection); return projection; }
         }
     };
 

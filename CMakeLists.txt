@@ -15,6 +15,15 @@ if(LENS_COVERAGE)
     add_link_options(-fprofile-instr-generate)
 endif()
 
+# Logging of every function (see internal/util/Log.hpp and docs/logging.md). On in Debug builds, off in every other build type, where the
+# macros expand to nothing and the logging library is not even fetched. A release build can still ask for it: -DLENS_LOGGING=ON.
+if(CMAKE_BUILD_TYPE STREQUAL "Debug" OR NOT CMAKE_BUILD_TYPE)
+    set(LENS_LOGGING_DEFAULT ON)
+else()
+    set(LENS_LOGGING_DEFAULT OFF)
+endif()
+option(LENS_LOGGING "Log the start and end of every function, with its arguments and result" ${LENS_LOGGING_DEFAULT})
+
 # --- Dependencies ---------------------------------------------------
 find_package(Vulkan REQUIRED COMPONENTS glslc)
 
@@ -59,6 +68,18 @@ FetchContent_Declare(spirv_reflect
     GIT_SHALLOW TRUE
     SOURCE_SUBDIR lens_header_only
     SYSTEM)
+if(LENS_LOGGING)
+    # spdlog formats and writes the log (to a rotating file, and warnings to the console). Used only inside internal/Log.cpp.
+    FetchContent_Declare(spdlog
+        GIT_REPOSITORY https://github.com/gabime/spdlog.git
+        GIT_TAG v1.15.3
+        GIT_SHALLOW TRUE
+        SYSTEM)
+    set(SPDLOG_BUILD_EXAMPLE OFF CACHE BOOL "" FORCE)
+    set(SPDLOG_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+    set(SPDLOG_INSTALL OFF CACHE BOOL "" FORCE)
+    set(SPDLOG_USE_STD_FORMAT ON CACHE BOOL "" FORCE) # std::format, not a bundled copy of fmt
+endif()
 set(GLFW_BUILD_DOCS OFF CACHE BOOL "" FORCE)
 set(GLFW_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(GLFW_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
@@ -68,6 +89,9 @@ set(JSON_Install OFF CACHE BOOL "" FORCE)
 set(ENTT_INSTALL OFF CACHE BOOL "" FORCE)
 set(VMA_ENABLE_INSTALL OFF CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(glfw vma stb entt cgltf json spirv_reflect)
+if(LENS_LOGGING)
+    FetchContent_MakeAvailable(spdlog)
+endif()
 
 # --- Shaders: compile GLSL -> SPIR-V at build time, then embed the bytes in the library ----------
 # The compiler (glslc) is needed to build Lens, never to run it: the library carries its shaders inside.
@@ -136,7 +160,10 @@ target_include_directories(lens_objects
     PRIVATE ${CMAKE_SOURCE_DIR}/internal)
 target_include_directories(lens_objects SYSTEM PRIVATE ${stb_SOURCE_DIR} ${cgltf_SOURCE_DIR})
 target_link_libraries(lens_objects PUBLIC glfw Vulkan::Vulkan EnTT::EnTT nlohmann_json::nlohmann_json GPUOpen::VulkanMemoryAllocator lens_spirv_reflect)
-target_compile_definitions(lens_objects PUBLIC LENS_BUILDING_LIBRARY)
+target_compile_definitions(lens_objects PUBLIC LENS_BUILDING_LIBRARY LENS_LOGGING=$<BOOL:${LENS_LOGGING}>)
+if(LENS_LOGGING)
+    target_link_libraries(lens_objects PRIVATE spdlog::spdlog_header_only)
+endif()
 if(WIN32)
     target_link_libraries(lens_objects PUBLIC psapi) # process memory (GetProcessMemoryInfo)
 endif()
