@@ -20,6 +20,17 @@ namespace LensTest {
         return {image[offset], image[offset + 1], image[offset + 2]};
     }
 
+    // For the 64 by 64 pictures of the lighting and material tests.
+    struct Rgb {
+        int r, g, b;
+    };
+
+    inline Rgb pixelAt(const std::vector<uint8_t>& image, int x, int y)
+    {
+        const size_t offset = (static_cast<size_t>(y) * 64 + static_cast<size_t>(x)) * 4;
+        return {image[offset], image[offset + 1], image[offset + 2]};
+    }
+
     inline int distance(const Pixel& a, const Pixel& b)
     {
         return std::abs(a.r - b.r) + std::abs(a.g - b.g) + std::abs(a.b - b.b);
