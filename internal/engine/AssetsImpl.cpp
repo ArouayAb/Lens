@@ -34,13 +34,13 @@ namespace Lens::Internal {
         return handle;
     }
 
-    MaterialHandle AssetsImpl::addMaterial(const ImageData& baseColor, const std::string& name)
+    MaterialHandle AssetsImpl::addMaterial(const ImageData& baseColor, const std::string& name, const TextureOptions& options)
     {
         if (baseColor.width == 0 || baseColor.height == 0 ||
             baseColor.pixels.size() != static_cast<size_t>(baseColor.width) * baseColor.height * 4) {
             throw std::invalid_argument("A material image needs 4 bytes per pixel");
         }
-        materials_.push_back(std::make_unique<Material>(device_, *materialLayout_, baseColor));
+        materials_.push_back(std::make_unique<Material>(device_, *materialLayout_, baseColor, options));
         const MaterialHandle handle{static_cast<uint32_t>(materials_.size() - 1)};
         if (!name.empty()) materialNames_[name] = handle;
         return handle;
@@ -84,19 +84,20 @@ namespace Lens::Internal {
         });
     }
 
-    MaterialHandle AssetsImpl::createMaterial(uint32_t width, uint32_t height, const uint8_t* rgbaPixels, const char* name)
+    MaterialHandle AssetsImpl::createMaterial(uint32_t width, uint32_t height, const uint8_t* rgbaPixels, const char* name,
+                                              const TextureOptions& options)
     {
         return guarded(MaterialHandle{}, [&] {
             if (rgbaPixels == nullptr) throw std::invalid_argument("createMaterial needs pixels");
             ImageData image{width, height, {}};
             image.pixels.assign(rgbaPixels, rgbaPixels + static_cast<size_t>(width) * height * 4);
-            return addMaterial(image, name != nullptr ? name : "");
+            return addMaterial(image, name != nullptr ? name : "", options);
         });
     }
 
-    MaterialHandle AssetsImpl::loadMaterial(const char* imagePath, const char* name)
+    MaterialHandle AssetsImpl::loadMaterial(const char* imagePath, const char* name, const TextureOptions& options)
     {
-        return guarded(MaterialHandle{}, [&] { return addMaterial(loadImage(imagePath), name != nullptr ? name : ""); });
+        return guarded(MaterialHandle{}, [&] { return addMaterial(loadImage(imagePath), name != nullptr ? name : "", options); });
     }
 
     ModelHandle AssetsImpl::loadModel(const char* path)

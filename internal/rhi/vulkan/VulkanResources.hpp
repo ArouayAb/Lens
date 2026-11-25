@@ -38,6 +38,7 @@ namespace Lens::Rhi::Vulkan {
         VulkanTexture(const Allocator& allocator, const Device& device, const TextureDesc& desc, const void* pixels);
 
         [[nodiscard]] Rhi::Extent extent() const noexcept override { return extent_; }
+        [[nodiscard]] uint32_t mipLevels() const noexcept override { return texture_->mipLevels(); }
         [[nodiscard]] const Vulkan::Texture& native() const noexcept { return *texture_; }
 
     private:

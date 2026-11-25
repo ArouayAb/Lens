@@ -20,7 +20,7 @@ namespace Collector {
         engine_(engine),
         config_(config),
         seed_(config.seed),
-        palette_(Palette::create(engine.assets())),
+        palette_(Palette::create(engine.assets(), config.assetDir)),
         rules_(config.rules),
         world_(engine, palette_)
     {

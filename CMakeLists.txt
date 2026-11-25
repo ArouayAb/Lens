@@ -153,6 +153,7 @@ lens_add_example(lens_hello examples/hello/main.cpp)
 lens_add_example(lens_demo examples/demo/main.cpp)         # the windowed demo (mise run run)
 lens_add_example(lens_offscreen examples/offscreen/main.cpp)   # renders to a PNG without a window
 lens_add_example(lens_inspect examples/inspect/main.cpp)   # lists what a scene or model contains
+lens_add_example(lens_textures examples/textures/main.cpp) # mipmaps, anisotropy, nearest vs linear
 
 # --- A small game built on the public API (also serves as a test of the engine) ---
 add_subdirectory(games/collector)

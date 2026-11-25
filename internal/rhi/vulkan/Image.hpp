@@ -14,6 +14,7 @@ namespace Lens::Rhi::Vulkan {
         VkFormat format{VK_FORMAT_UNDEFINED};
         VkImageUsageFlags usage{0};
         VkImageAspectFlags aspect{VK_IMAGE_ASPECT_COLOR_BIT};
+        uint32_t mipLevels{1};
     };
 
     // A 2D image in GPU memory together with a view of it (how shaders and attachments see the image).

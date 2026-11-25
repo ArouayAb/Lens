@@ -18,7 +18,7 @@ namespace Lens::Rhi::Vulkan {
         imageInfo.imageType = VK_IMAGE_TYPE_2D;
         imageInfo.format = info.format;
         imageInfo.extent = {info.extent.width, info.extent.height, 1};
-        imageInfo.mipLevels = 1;
+        imageInfo.mipLevels = info.mipLevels;
         imageInfo.arrayLayers = 1;
         imageInfo.samples = VK_SAMPLE_COUNT_1_BIT;
         imageInfo.tiling = VK_IMAGE_TILING_OPTIMAL; // the GPU picks the memory layout that is fastest for it
@@ -36,7 +36,7 @@ namespace Lens::Rhi::Vulkan {
         viewInfo.viewType = VK_IMAGE_VIEW_TYPE_2D;
         viewInfo.format = info.format;
         viewInfo.subresourceRange.aspectMask = info.aspect;
-        viewInfo.subresourceRange.levelCount = 1;
+        viewInfo.subresourceRange.levelCount = info.mipLevels;
         viewInfo.subresourceRange.layerCount = 1;
         const VkResult result = vkCreateImageView(device_, &viewInfo, nullptr, &view_);
         if (result != VK_SUCCESS) {

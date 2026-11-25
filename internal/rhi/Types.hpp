@@ -28,6 +28,10 @@ namespace Lens::Rhi {
     enum class MemoryKind { GpuOnly, CpuWritable };
 
     enum class BindingType { UniformBuffer, SampledTexture };
+
+    // How a texture is read between its pixels (filter) and outside of 0..1 (wrap).
+    enum class FilterMode { Nearest, Linear };
+    enum class WrapMode { Repeat, ClampToEdge, MirroredRepeat };
     enum class CullMode { None, Back };
 
     enum class BackendKind { Vulkan, Null };

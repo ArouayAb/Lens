@@ -28,6 +28,7 @@ library. CI (`.github/workflows/ci.yml`) builds Linux, macOS and Windows; only m
 ```
 mise run run        # build and start the demo scene (or: ./build/lens_demo my_scene.json | model.gltf)
 mise run game       # play Collector, the sample game
+mise run textures   # mipmaps, anisotropy and nearest/linear filtering side by side (keys 1 and 2)
 mise run inspect    # list what a scene file contains
 mise run headless   # (the lens_offscreen example) render the scene to captures/headless.png without a window
 mise run test       # API tests, internal tests and math tests (the picture tests skip without a GPU)
@@ -50,7 +51,7 @@ internal/            PRIVATE implementation, compiled into the shared library wi
   rhi/                 the API-neutral rendering interface;  rhi/vulkan/ and rhi/null/ implement it
   backends/            picks the backend (LENS_BACKEND=vulkan|null in the examples)
 examples/            programs written against the public API only
-  hello/ demo/ offscreen/ inspect/
+  hello/ demo/ offscreen/ inspect/ textures/
 games/collector/    Collector, a small game built only on the public API (see its README)
 resources/           shaders and sample models/scenes
 tests/               api_tests (public API only), internal_tests (white-box), math_tests (against GLM)

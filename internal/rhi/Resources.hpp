@@ -26,16 +26,43 @@ namespace Lens::Rhi {
 
     // --- Textures -----------------------------------------------------------------------------------
 
+    // How many images a full mip chain has: the picture, then half the size, then half again, down to 1x1.
+    // A 256x256 texture has 9 (256, 128, 64, 32, 16, 8, 4, 2, 1); 100x37 has 7.
+    [[nodiscard]] constexpr uint32_t fullMipChain(uint32_t width, uint32_t height) noexcept
+    {
+        uint32_t largest = width > height ? width : height;
+        uint32_t levels = 1;
+        while (largest > 1) {
+            largest >>= 1;
+            ++levels;
+        }
+        return levels;
+    }
+
+    // How a shader reads a texture. Mipmaps and anisotropy are what keep a texture from shimmering when it is
+    // far away or seen at a grazing angle.
+    struct SamplerDesc {
+        FilterMode filter{FilterMode::Linear};    // between pixels (stretching and shrinking)
+        FilterMode mipFilter{FilterMode::Linear}; // between mip levels
+        WrapMode wrapU{WrapMode::Repeat};
+        WrapMode wrapV{WrapMode::Repeat};
+        float anisotropy{1.0f};                   // 1 = off; the backend clamps it to what the GPU supports
+    };
+
     struct TextureDesc {
         uint32_t width{0};
         uint32_t height{0};
         Format format{Format::Rgba8Srgb};
+        uint32_t mipLevels{0}; // 0 = the full chain, 1 = no mipmaps; at most fullMipChain(width, height)
+        SamplerDesc sampler{};
     };
 
     class Texture : public Immovable {
     public:
         virtual ~Texture() = default;
         [[nodiscard]] virtual Extent extent() const noexcept = 0;
+        // How many mip levels the texture really has (a backend may fall back to 1 if it cannot generate them).
+        [[nodiscard]] virtual uint32_t mipLevels() const noexcept = 0;
     };
 
     // --- Bind groups: how shaders reach buffers and textures ---------------------------------------

@@ -22,7 +22,7 @@ namespace Lens::Internal {
 
         // --- engine-internal (throwing) -----------------------------------------------------------------------
         MeshHandle addMesh(const MeshData& data, const std::string& name = {});
-        MaterialHandle addMaterial(const ImageData& baseColor, const std::string& name = {});
+        MaterialHandle addMaterial(const ImageData& baseColor, const std::string& name = {}, const TextureOptions& options = {});
         ModelHandle addModel(ModelData model);
 
         [[nodiscard]] const Mesh& mesh(MeshHandle handle) const;
@@ -40,8 +40,11 @@ namespace Lens::Internal {
 
         MeshHandle createMesh(const Vertex* vertices, size_t vertexCount, const uint32_t* indices, size_t indexCount,
                               const char* name = nullptr) override;
-        MaterialHandle createMaterial(uint32_t width, uint32_t height, const uint8_t* rgbaPixels, const char* name = nullptr) override;
-        MaterialHandle loadMaterial(const char* imagePath, const char* name = nullptr) override;
+        MaterialHandle createMaterial(uint32_t width, uint32_t height, const uint8_t* rgbaPixels, const char* name,
+                                      const TextureOptions& options) override;
+        MaterialHandle loadMaterial(const char* imagePath, const char* name, const TextureOptions& options) override;
+        using Assets::createMaterial; // keeps the inline overloads of the interface visible
+        using Assets::loadMaterial;
         ModelHandle loadModel(const char* path) override;
 
         MeshHandle findMesh(const char* name) const override;

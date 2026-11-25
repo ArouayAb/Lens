@@ -5,6 +5,7 @@
 //
 // Options (mostly for tests and screenshots):
 //   --seed N            the level to play (default 1)
+//   --assets DIR        where floor.jpg is (default: the game's own assets folder; "" generates a plain floor)
 //   --headless          no window: the game runs without input, until --frames is reached
 //   --frames N          stop after N frames
 //   --backend null      do not draw
@@ -20,6 +21,7 @@ namespace {
 
     struct Options {
         uint32_t seed{1};
+        std::string assets{COLLECTOR_ASSET_DIR};
         bool headless{false};
         long long frames{-1}; // -1: until the window is closed
         Lens::Backend backend{Lens::Backend::Auto};
@@ -36,6 +38,7 @@ namespace {
                 return argv[++i];
             };
             if (name == "--seed") options.seed = static_cast<uint32_t>(std::stoul(value()));
+            else if (name == "--assets") options.assets = value();
             else if (name == "--frames") options.frames = std::stoll(value());
             else if (name == "--headless") options.headless = true;
             else if (name == "--backend") options.backend = value() == "null" ? Lens::Backend::Null : Lens::Backend::Vulkan;
@@ -62,6 +65,7 @@ int main(int argc, char** argv)
 
         Collector::GameConfig gameConfig;
         gameConfig.seed = options.seed;
+        gameConfig.assetDir = options.assets;
         Collector::Game game(*engine, gameConfig);
 
         std::cout << "Collector: collect all " << game.rules().coinsToCollect() << " coins. "

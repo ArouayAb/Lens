@@ -12,6 +12,7 @@ namespace Collector {
 
     struct GameConfig {
         uint32_t seed{1};
+        std::string assetDir; // where floor.jpg is; empty = generate a plain floor instead
         LevelConfig level;
         RulesConfig rules;
     };

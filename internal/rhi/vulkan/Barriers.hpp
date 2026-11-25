@@ -15,6 +15,8 @@ namespace Lens::Rhi::Vulkan {
         VkAccessFlags2 srcAccess{VK_ACCESS_2_NONE};                // its memory writes that must become visible
         VkPipelineStageFlags2 dstStage{VK_PIPELINE_STAGE_2_NONE};  // work that must wait
         VkAccessFlags2 dstAccess{VK_ACCESS_2_NONE};                // its memory accesses that need the data
+        uint32_t baseMipLevel{0};                                  // which mip levels the change applies to
+        uint32_t levelCount{1};
     };
 
     void transitionImage(VkCommandBuffer commandBuffer, const ImageBarrier& barrier);

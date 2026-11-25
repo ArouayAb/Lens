@@ -33,6 +33,43 @@ namespace Lens::Internal {
                 return {value[0].get<float>(), value[1].get<float>(), value[2].get<float>()};
             }
 
+            TextureWrap wrapMode(const std::string& name) const
+            {
+                if (name == "repeat") return TextureWrap::Repeat;
+                if (name == "clamp") return TextureWrap::Clamp;
+                if (name == "mirror") return TextureWrap::Mirror;
+                fail("unknown wrap '" + name + "' (use \"repeat\", \"clamp\" or \"mirror\")");
+            }
+
+            // How a material's texture is sampled. Every key is optional; see TextureOptions for the defaults.
+            TextureOptions textureOptions(const Json& material) const
+            {
+                TextureOptions options;
+                if (material.contains("mipmaps")) options.mipmaps = material["mipmaps"].get<bool>();
+                if (material.contains("filter")) {
+                    const std::string filter = material["filter"].get<std::string>();
+                    if (filter == "nearest") options.filter = TextureFilter::Nearest;
+                    else if (filter == "linear") options.filter = TextureFilter::Linear;
+                    else fail("unknown filter '" + filter + "' (use \"nearest\" or \"linear\")");
+                }
+                if (material.contains("wrap")) {
+                    const Json& wrap = material["wrap"];
+                    if (wrap.is_string()) { // one name for both directions
+                        options.wrapU = options.wrapV = wrapMode(wrap.get<std::string>());
+                    } else if (wrap.is_array() && wrap.size() == 2) {
+                        options.wrapU = wrapMode(wrap[0].get<std::string>());
+                        options.wrapV = wrapMode(wrap[1].get<std::string>());
+                    } else {
+                        fail("wrap must be a name or [horizontal, vertical]");
+                    }
+                }
+                if (material.contains("anisotropy")) {
+                    options.anisotropy = material["anisotropy"].get<float>();
+                    if (options.anisotropy < 1.0f) fail("anisotropy must be at least 1 (1 means off)");
+                }
+                return options;
+            }
+
             Transform transform(const Json& entity) const
             {
                 Transform result;
@@ -83,7 +120,7 @@ namespace Lens::Internal {
         try {
             for (const Json& material : root.value("materials", Json::array())) {
                 const std::string name = material.at("name").get<std::string>();
-                assets.addMaterial(loadImage(directory / material.at("image").get<std::string>()), name);
+                assets.addMaterial(loadImage(directory / material.at("image").get<std::string>()), name, reader.textureOptions(material));
             }
 
             for (const Json& placement : root.value("models", Json::array())) {

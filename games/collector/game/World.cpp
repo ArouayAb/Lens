@@ -32,11 +32,32 @@ namespace Collector {
         return entity;
     }
 
+    Lens::MeshHandle World::floorMesh(float halfExtent)
+    {
+        if (floorMesh_.valid() && floorHalfExtent_ == halfExtent) {
+            return floorMesh_;
+        }
+        const float repeats = (halfExtent * 2.0f) / Palette::floorTileSize;
+        const Lens::Vec3 up{0.0f, 1.0f, 0.0f};
+        Lens::MeshData quad;
+        quad.vertices = {{{-halfExtent, 0.0f, halfExtent}, up, {0.0f, repeats}}, {{halfExtent, 0.0f, halfExtent}, up, {repeats, repeats}},
+                         {{halfExtent, 0.0f, -halfExtent}, up, {repeats, 0.0f}}, {{-halfExtent, 0.0f, -halfExtent}, up, {0.0f, 0.0f}}};
+        quad.indices = {0, 1, 2, 0, 2, 3};
+
+        const Lens::MeshHandle mesh = engine_.assets().createMesh(quad);
+        if (!mesh.valid()) {
+            throw Lens::Error(Lens::lastError());
+        }
+        floorMesh_ = mesh;
+        floorHalfExtent_ = halfExtent;
+        return mesh;
+    }
+
     void World::buildArena(float halfExtent)
     {
         const float span = halfExtent * 2.0f;
-        // The floor's top surface is at height 0.
-        spawn("Floor", {0.0f, -0.2f, 0.0f}, {span, 0.4f, span}, palette_.floor);
+        // The floor is a flat square at height 0, with the picture repeated over it.
+        spawned_.push_back(engine_.scene().create("Floor").setMesh(floorMesh(halfExtent), palette_.floor));
 
         const float outside = halfExtent + wallThickness * 0.5f;
         const float wallLength = span + wallThickness * 2.0f;

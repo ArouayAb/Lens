@@ -20,13 +20,19 @@ target_include_directories(collector_game PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(collector_game PUBLIC collector_logic Lens::lens)
 lens_enable_warnings(collector_game)
 
+# Where the game's pictures are. A game that ships would put them next to its executable; this is a sample, so it
+# points into the source folder.
+set(COLLECTOR_ASSET_DIR ${CMAKE_CURRENT_SOURCE_DIR}/assets)
+
 add_executable(lens_collector main.cpp)
 target_link_libraries(lens_collector PRIVATE collector_game)
+target_compile_definitions(lens_collector PRIVATE COLLECTOR_ASSET_DIR="${COLLECTOR_ASSET_DIR}")
 lens_enable_warnings(lens_collector)
 
 # Tests: the logic with plain numbers, then the game against a headless engine on the null backend (no GPU, no window).
 add_executable(collector_tests tests/collector_tests.cpp)
 target_link_libraries(collector_tests PRIVATE collector_game doctest::doctest)
+target_compile_definitions(collector_tests PRIVATE COLLECTOR_ASSET_DIR="${COLLECTOR_ASSET_DIR}")
 lens_enable_warnings(collector_tests)
 add_test(NAME collector_tests COMMAND collector_tests)
 

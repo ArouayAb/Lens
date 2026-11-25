@@ -44,11 +44,16 @@ namespace Collector {
 
     } // namespace
 
-    Palette Palette::create(Lens::Assets& assets)
+    Palette Palette::create(Lens::Assets& assets, const std::string& assetDir)
     {
         Palette palette;
         palette.cube = assets.cube();
-        palette.floor = grid(assets, Color::fromHex(0x2B3A4A), Color::fromHex(0x34465A), 18, "collector.floor");
+        if (assetDir.empty()) {
+            palette.floor = grid(assets, Color::fromHex(0x2B3A4A), Color::fromHex(0x34465A), static_cast<uint32_t>(floorTileSize), "collector.floor"); // one cell per unit
+        } else {
+            // Mipmaps and anisotropic filtering are on by default, which keeps the tiles sharp and calm far away.
+            palette.floor = checked(assets.loadMaterial((assetDir + "/floor.jpg").c_str(), "collector.floor"));
+        }
         palette.wall = solid(assets, Color::fromHex(0x6B7787), "collector.wall");
         palette.player = solid(assets, Color::fromHex(0x2EC4B6), "collector.player");
         palette.playerHit = solid(assets, Color::fromHex(0xFFFFFF), "collector.player.hit");

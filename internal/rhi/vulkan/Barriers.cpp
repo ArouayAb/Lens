@@ -16,7 +16,8 @@ namespace Lens::Rhi::Vulkan {
         imageBarrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
         imageBarrier.image = barrier.image;
         imageBarrier.subresourceRange.aspectMask = barrier.aspect;
-        imageBarrier.subresourceRange.levelCount = 1;
+        imageBarrier.subresourceRange.baseMipLevel = barrier.baseMipLevel;
+        imageBarrier.subresourceRange.levelCount = barrier.levelCount;
         imageBarrier.subresourceRange.layerCount = 1;
 
         VkDependencyInfo dependency{};

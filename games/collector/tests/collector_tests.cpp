@@ -518,3 +518,47 @@ TEST_CASE("destroying the game removes its entities from the engine")
     }
     CHECK(engine->scene().entityCount() == 0);
 }
+
+TEST_CASE("the floor texture is loaded from the asset folder")
+{
+    auto engine = makeEngine();
+    GameConfig config;
+    config.assetDir = COLLECTOR_ASSET_DIR;
+    const Game game(*engine, config);
+
+    CHECK(engine->assets().findMaterial("collector.floor").valid());
+    const Lens::Entity floor = engine->scene().find("Floor");
+    REQUIRE(floor != Lens::NullEntity);
+    CHECK(engine->scene().hasMesh(floor));
+    CHECK(engine->scene().meshRenderer(floor).material == engine->assets().findMaterial("collector.floor"));
+}
+
+TEST_CASE("without an asset folder the game makes a plain floor")
+{
+    auto engine = makeEngine();
+    GameConfig config; // assetDir is empty
+    const Game game(*engine, config);
+    CHECK(engine->assets().findMaterial("collector.floor").valid());
+}
+
+TEST_CASE("a missing floor texture is reported with the file name")
+{
+    auto engine = makeEngine();
+    GameConfig config;
+    config.assetDir = "/definitely/not/here";
+    CHECK_THROWS_WITH_AS(Game(*engine, config), doctest::Contains("floor.jpg"), Lens::Error);
+}
+
+TEST_CASE("the floor is reused when a new round starts")
+{
+    auto engine = makeEngine();
+    GameConfig config;
+    Game game(*engine, config);
+    const Lens::Entity first = engine->scene().find("Floor");
+    const Lens::MeshHandle mesh = engine->scene().meshRenderer(first).mesh;
+
+    game.restart();
+    const Lens::Entity second = engine->scene().find("Floor");
+    REQUIRE(second != Lens::NullEntity);
+    CHECK(engine->scene().meshRenderer(second).mesh == mesh); // not a new mesh for every round
+}

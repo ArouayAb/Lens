@@ -49,3 +49,8 @@ run = "./build/lens_inspect resources/scenes/demo.json"
 description = "Build and play Collector, the sample game built on the Lens public API"
 depends = ["build"]
 run = "./build/games/collector/lens_collector"
+
+[tasks.textures]
+description = "Build and run the texture options example (1: mipmaps, 2: anisotropy)"
+depends = ["build"]
+run = "./build/lens_textures"

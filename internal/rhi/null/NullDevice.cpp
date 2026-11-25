@@ -39,11 +39,13 @@ namespace Lens::Rhi::Null {
 
         class NullTexture final : public Rhi::Texture {
         public:
-            explicit NullTexture(Extent extent) : extent_(extent) {}
+            NullTexture(Extent extent, uint32_t mipLevels) : extent_(extent), mipLevels_(mipLevels) {}
             [[nodiscard]] Extent extent() const noexcept override { return extent_; }
+            [[nodiscard]] uint32_t mipLevels() const noexcept override { return mipLevels_; }
 
         private:
             Extent extent_;
+            uint32_t mipLevels_;
         };
 
         class NullBindGroupLayout final : public Rhi::BindGroupLayout {
@@ -197,8 +199,14 @@ namespace Lens::Rhi::Null {
     std::unique_ptr<Rhi::Texture> NullDevice::createTexture(const TextureDesc& desc, const void* pixels)
     {
         if (pixels == nullptr) throw std::invalid_argument("createTexture needs pixels");
+        if (desc.width == 0 || desc.height == 0) throw std::invalid_argument("createTexture needs a size");
+        const uint32_t fullChain = fullMipChain(desc.width, desc.height);
+        if (desc.mipLevels > fullChain) throw std::invalid_argument("A texture cannot have more mip levels than a full chain");
+        if (desc.sampler.anisotropy < 1.0f) throw std::invalid_argument("Anisotropy is at least 1 (1 means off)");
+        const uint32_t mipLevels = desc.mipLevels == 0 ? fullChain : desc.mipLevels;
         ++stats_.textures;
-        return std::make_unique<NullTexture>(Extent{desc.width, desc.height});
+        stats_.textureMipLevels += mipLevels;
+        return std::make_unique<NullTexture>(Extent{desc.width, desc.height}, mipLevels);
     }
 
     std::unique_ptr<Rhi::BindGroupLayout> NullDevice::createBindGroupLayout(const BindGroupLayoutDesc& desc)

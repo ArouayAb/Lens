@@ -94,6 +94,32 @@ namespace Lens::Internal {
             return mesh;
         }
 
+        // The sampler of the base colour texture (how the file wants it filtered and wrapped), as texture options.
+        // glTF uses OpenGL's numbers: 9728 nearest, 9729 linear, 9984-9987 mipmapped variants; 33071 clamp, 33648 mirror, 10497 repeat.
+        TextureOptions readBaseColorOptions(const cgltf_material* material)
+        {
+            TextureOptions options;
+            if (material == nullptr || !material->has_pbr_metallic_roughness) {
+                return options;
+            }
+            const cgltf_texture* texture = material->pbr_metallic_roughness.base_color_texture.texture;
+            if (texture == nullptr || texture->sampler == nullptr) {
+                return options;
+            }
+            const cgltf_sampler& sampler = *texture->sampler;
+            if (sampler.mag_filter == 9728) options.filter = TextureFilter::Nearest;
+            if (sampler.min_filter == 9728 || sampler.min_filter == 9729) options.mipmaps = false; // the file asked for no mip levels
+
+            const auto wrap = [](cgltf_int mode) {
+                if (mode == 33071) return TextureWrap::Clamp;
+                if (mode == 33648) return TextureWrap::Mirror;
+                return TextureWrap::Repeat;
+            };
+            options.wrapU = wrap(sampler.wrap_s);
+            options.wrapV = wrap(sampler.wrap_t);
+            return options;
+        }
+
         ImageData readBaseColor(const cgltf_material* material, const std::filesystem::path& directory)
         {
             if (material != nullptr && material->has_pbr_metallic_roughness) {
@@ -168,7 +194,7 @@ namespace Lens::Internal {
                 if (const auto found = uploadedMaterials.find(primitive.material); found != uploadedMaterials.end()) {
                     materialHandle = found->second;
                 } else {
-                    materialHandle = assets.addMaterial(readBaseColor(primitive.material, directory));
+                    materialHandle = assets.addMaterial(readBaseColor(primitive.material, directory), {}, readBaseColorOptions(primitive.material));
                     uploadedMaterials[primitive.material] = materialHandle;
                 }
 

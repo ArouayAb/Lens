@@ -10,6 +10,7 @@ window title, because Lens has no text rendering yet.
 ```
 mise run game                       # build and play
 ./build/games/collector/lens_collector --seed 7
+./build/games/collector/lens_collector --assets ""     # no asset folder: a plain generated floor
 ./build/games/collector/lens_collector --headless --frames 5 --screenshot captures/collector.png
 ```
 
@@ -23,10 +24,11 @@ logic/    plain C++, no engine: knows nothing about Lens except the header-only 
   Random     small deterministic generator
   Hud        turns the rules into the status text
 game/     everything that talks to the engine
-  Palette    the meshes and materials, created once
+  Palette    the meshes and materials, created once; the floor texture comes from assets/floor.jpg
   Behaviours scripts: PlayerController, Spinner, Patrol, ChaseCamera (one job each, no game rules)
   World      the entities of one round; builds them from a LevelLayout, removes them again
   Game       each frame: watches the world for events, tells the rules, shows the result; R and Escape
+assets/   floor.jpg, a CC0 texture from ambientCG (see LICENSE.md); a game that ships puts such files next to its executable
 main.cpp  options and the Lens::Engine::run loop
 tests/    the logic with plain numbers; the game on a headless engine with the null backend (no GPU, no window)
 ```

@@ -48,6 +48,9 @@ namespace Collector {
     private:
         Lens::Entity spawn(const char* name, const Lens::Vec3& position, const Lens::Vec3& scale, Lens::MaterialHandle material);
         void buildArena(float halfExtent);
+        // A flat square for the floor whose picture repeats every Palette::floorTileSize units. One mesh is made per
+        // arena size and reused for the next rounds, because assets are only freed with the engine.
+        Lens::MeshHandle floorMesh(float halfExtent);
 
         Lens::Engine& engine_;
         Palette palette_;
@@ -58,6 +61,8 @@ namespace Collector {
         std::vector<Lens::Entity> hazards_;
         PlayerController* playerController_{nullptr}; // owned by the engine; valid while the player entity exists
         Lens::MaterialHandle playerMaterial_;
+        Lens::MeshHandle floorMesh_;
+        float floorHalfExtent_{0.0f};
     };
 
 } // Collector

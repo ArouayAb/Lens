@@ -428,3 +428,150 @@ TEST_CASE("the picture keeps its proportions when the image shape changes")
     CHECK(sceneColumns(square, 200, 200) == 200); // the floor covers the full width in both
     CHECK(sceneColumns(wide, 400, 200) == 400);
 }
+
+// --- Texture options ----------------------------------------------------------------------------------------------
+
+TEST_CASE("materials can be created with texture options")
+{
+    auto engine = makeNullEngine();
+    const std::vector<uint8_t> pixels(16 * 16 * 4, 200);
+
+    CHECK(engine->assets().createMaterial(16, 16, pixels.data(), "default").valid());
+
+    TextureOptions pixelArt;
+    pixelArt.mipmaps = false;
+    pixelArt.filter = TextureFilter::Nearest;
+    pixelArt.wrapU = TextureWrap::Clamp;
+    pixelArt.wrapV = TextureWrap::Mirror;
+    pixelArt.anisotropy = 1.0f;
+    const MaterialHandle crisp = engine->assets().createMaterial(16, 16, pixels.data(), "crisp", pixelArt);
+    CHECK(crisp.valid());
+    CHECK(engine->assets().findMaterial("crisp") == crisp);
+
+    const ImageData image{16, 16, pixels};
+    CHECK(engine->assets().createMaterial(image, "from image", pixelArt).valid());
+}
+
+TEST_CASE("bad texture input is reported, not thrown")
+{
+    auto engine = makeNullEngine();
+    CHECK_FALSE(engine->assets().createMaterial(16, 16, nullptr, "nothing", TextureOptions{}).valid());
+    CHECK(std::string(lastError()).find("pixels") != std::string::npos);
+
+    CHECK_FALSE(engine->assets().loadMaterial("/definitely/not/here.png", "missing", TextureOptions{}).valid());
+    CHECK(std::string(lastError()).find("here.png") != std::string::npos);
+}
+
+namespace {
+
+    // A black and white checker of 2x2 pixel cells: finer than the screen can show once it is far away.
+    std::vector<uint8_t> fineChecker(uint32_t size)
+    {
+        std::vector<uint8_t> pixels(static_cast<size_t>(size) * size * 4);
+        for (uint32_t y = 0; y < size; ++y) {
+            for (uint32_t x = 0; x < size; ++x) {
+                const uint8_t value = (((x / 2) + (y / 2)) % 2 == 0) ? 255 : 0;
+                const size_t offset = (static_cast<size_t>(y) * size + x) * 4;
+                pixels[offset] = pixels[offset + 1] = pixels[offset + 2] = value;
+                pixels[offset + 3] = 255;
+            }
+        }
+        return pixels;
+    }
+
+    // Draws a big floor with the fine checker, seen from just above it, on a real GPU. Empty if there is none.
+    std::vector<uint8_t> renderFloor(const TextureOptions& options, int width, int height)
+    {
+        EngineConfig config;
+        config.headless = true;
+        config.backend = Backend::Vulkan;
+        config.useFixedTime = true;
+        Engine* raw = createEngine(config);
+        if (raw == nullptr) {
+            MESSAGE("No usable Vulkan GPU, test skipped: ", lastError());
+            return {};
+        }
+        Ptr<Engine> engine(raw);
+
+        // 16x16 pixels = 8x8 cells of 2 pixels. The floor repeats the picture 150 times in each direction, so one
+        // cell is 0.05 units wide: about a pixel when it is 20 units away, and smaller further out.
+        const std::vector<uint8_t> pixels = fineChecker(16);
+        const MaterialHandle material = engine->assets().createMaterial(16, 16, pixels.data(), "fine", options);
+        REQUIRE(material.valid());
+
+        constexpr float half = 30.0f;
+        constexpr float repeats = 150.0f;
+        MeshData quad;
+        const Vec3 up{0.0f, 1.0f, 0.0f};
+        quad.vertices = {{{-half, 0.0f, half}, up, {0.0f, repeats}}, {{half, 0.0f, half}, up, {repeats, repeats}},
+                         {{half, 0.0f, -half}, up, {repeats, 0.0f}}, {{-half, 0.0f, -half}, up, {0.0f, 0.0f}}};
+        quad.indices = {0, 1, 2, 0, 2, 3};
+        const MeshHandle mesh = engine->assets().createMesh(quad, "floor");
+        REQUIRE(mesh.valid());
+
+        Scene& scene = engine->scene();
+        scene.create("Floor").setMesh(mesh, material);
+        const Entity camera = scene.create("Camera").setCamera();
+        scene.transform(camera).position = {0.0f, 0.8f, 25.0f}; // looking down -Z along the floor
+        scene.setActiveCamera(camera);
+
+        REQUIRE(engine->beginFrame());
+        return engine->renderToImage({width, height});
+    }
+
+    // How much neighbouring pixels differ, on average, in some rows. A shimmering texture flips between black
+    // and white from pixel to pixel; a properly filtered one is a smooth grey.
+    double busyness(const std::vector<uint8_t>& image, int width, int firstRow, int lastRow)
+    {
+        double total = 0.0;
+        long count = 0;
+        for (int y = firstRow; y <= lastRow; ++y) {
+            for (int x = 1; x < width; ++x) {
+                const size_t a = (static_cast<size_t>(y) * static_cast<size_t>(width) + static_cast<size_t>(x)) * 4;
+                total += std::abs(static_cast<int>(image[a]) - static_cast<int>(image[a - 4]));
+                ++count;
+            }
+        }
+        return total / static_cast<double>(count);
+    }
+
+} // namespace
+
+TEST_CASE("mipmaps stop a distant texture from shimmering")
+{
+    constexpr int width = 640;
+    constexpr int height = 360;
+    TextureOptions without;
+    without.mipmaps = false;
+    without.anisotropy = 1.0f;
+    TextureOptions with;
+    with.anisotropy = 1.0f;
+
+    const auto aliased = renderFloor(without, width, height);
+    if (aliased.empty()) return;
+    const auto smooth = renderFloor(with, width, height);
+
+    // Rows a little below the horizon (the middle row, 180): the far part of the floor, where the cells are about a pixel.
+    const double before = busyness(aliased, width, 190, 215);
+    const double after = busyness(smooth, width, 190, 215);
+    MESSAGE("neighbour difference far away: ", before, " without mipmaps, ", after, " with");
+    CHECK(before > 40.0); // really flickering black and white
+    CHECK(after < before * 0.5);
+}
+
+TEST_CASE("anisotropic filtering changes the picture where the GPU supports it")
+{
+    TextureOptions isotropic;
+    isotropic.anisotropy = 1.0f;
+    TextureOptions anisotropic;
+    anisotropic.anisotropy = 16.0f;
+
+    const auto flat = renderFloor(isotropic, 640, 360);
+    if (flat.empty()) return;
+    const auto sharp = renderFloor(anisotropic, 640, 360);
+    if (flat == sharp) {
+        MESSAGE("this GPU has no anisotropic filtering; nothing to compare");
+        return;
+    }
+    CHECK(flat != sharp);
+}

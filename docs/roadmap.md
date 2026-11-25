@@ -31,7 +31,7 @@ need it.
 
 | Step | What | Notes |
 |---|---|---|
-| 11.1 | **Texture quality:** mipmaps, anisotropic filtering, sampler settings (filter, wrap), correct sRGB vs linear data | Backend only at first; the options become settings in 11.2 |
+| 11.1 | **Texture quality (done):** mipmaps, anisotropic filtering, sampler settings (filter, wrap), correct sRGB vs linear data | Backend only at first; the options become settings in 11.2 |
 | 11.2 | **Engine settings, version 1** (see below): graphics section with vsync, anisotropy, resolution/fullscreen; apply at run time; save and load | vsync is hard-coded today (MAILBOX, else FIFO) |
 | 11.3 | **MSAA** (anti-aliasing), a setting | Multisampled targets that resolve at the end |
 | 11.4 | **Lights:** colour and intensity, several lights, point lights | Per-frame light array in the uniform buffer, shader loop |

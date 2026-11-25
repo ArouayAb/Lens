@@ -111,7 +111,10 @@ gltf = {
         {"name": "CrateMaterial", "pbrMetallicRoughness": {"baseColorTexture": {"index": 0}, "metallicFactor": 0.0}},
         {"name": "OrangeMaterial", "pbrMetallicRoughness": {"baseColorFactor": [0.95, 0.45, 0.1, 1.0], "metallicFactor": 0.0}},
     ],
-    "textures": [{"source": 0}],
+    # A sampler with unusual settings, so the importer's mapping is tested: nearest filtering without mip levels,
+    # clamp to edge horizontally and mirrored repeat vertically (OpenGL's numbers: 9728 nearest, 33071 clamp, 33648 mirror).
+    "samplers": [{"magFilter": 9728, "minFilter": 9728, "wrapS": 33071, "wrapT": 33648}],
+    "textures": [{"source": 0, "sampler": 0}],
     "images": [{"uri": "checker.png"}],
     "accessors": accessors,
     "bufferViews": views,

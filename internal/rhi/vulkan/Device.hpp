@@ -23,6 +23,11 @@ namespace Lens::Rhi::Vulkan {
         [[nodiscard]] const QueueFamilyIndices& queueFamilies() const noexcept { return families_; }
         [[nodiscard]] VkFormat depthFormat() const noexcept { return depthFormat_; }
 
+        // The highest anisotropic filtering the GPU offers (1 if the feature is missing).
+        [[nodiscard]] float maxSamplerAnisotropy() const noexcept { return maxSamplerAnisotropy_; }
+        // Whether images of this format can be shrunk with a linear blit, which is how mip levels are generated.
+        [[nodiscard]] bool canGenerateMipmaps(VkFormat format) const;
+
         void waitIdle() const;
 
         // Records commands with the callback, submits them and blocks until the GPU finished.
@@ -40,6 +45,7 @@ namespace Lens::Rhi::Vulkan {
         VkDevice device_{VK_NULL_HANDLE};
         QueueFamilyIndices families_{};
         VkFormat depthFormat_{VK_FORMAT_D32_SFLOAT};
+        float maxSamplerAnisotropy_{1.0f};
         VkQueue graphicsQueue_{VK_NULL_HANDLE};
         VkQueue presentQueue_{VK_NULL_HANDLE};
         VkCommandPool transientPool_{VK_NULL_HANDLE};

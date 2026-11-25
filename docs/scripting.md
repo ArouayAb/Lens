@@ -13,7 +13,7 @@ A scene file lists entities. An entity has a name and any of these parts:
 
 ```json
 {
-  "materials": [ { "name": "wood", "image": "textures/wood.png" } ],
+  "materials": [ { "name": "wood", "image": "textures/wood.png", "filter": "linear", "wrap": "repeat" } ],
   "models":    [ { "file": "models/tree.gltf", "transform": { "position": [0, -1.25, -1] } } ],
   "entities": [
     {
@@ -31,6 +31,10 @@ A scene file lists entities. An entity has a name and any of these parts:
 
 * `rotation` is three angles in **degrees** (X, Y, Z). `scale` can be one number for all three axes.
 * Meshes you can name: `cube`. Materials: `white`, `checker`, and your own from `"materials"`.
+* A material can say how its texture is sampled, all optional: `"mipmaps": true` (smaller copies that stop distant textures
+  from shimmering), `"filter": "nearest"` or `"linear"` (nearest keeps hard pixels, for pixel art), `"wrap": "repeat"`, `"clamp"` or
+  `"mirror"` (or `["repeat", "clamp"]` for horizontal and vertical), `"anisotropy": 16` (sharpness at grazing angles, 1 turns it
+  off).
 * Paths are relative to the scene file. Comments (`//`) are allowed.
 * Every setting of a script (everything except `"type"`) goes to the script as a parameter.
 * Mistakes give an error with the file name and the problem, for example

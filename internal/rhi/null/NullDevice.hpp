@@ -13,6 +13,7 @@ namespace Lens::Rhi::Null {
     struct NullStats {
         size_t buffers{0};
         size_t textures{0};
+        size_t textureMipLevels{0}; // mip levels of all textures together (a texture without mipmaps counts 1)
         size_t bindGroupLayouts{0};
         size_t bindGroups{0};
         size_t pipelines{0};

@@ -23,6 +23,15 @@ namespace Lens::Rhi::Vulkan {
         vkDestroyDevice(device_, nullptr);
     }
 
+    bool Device::canGenerateMipmaps(VkFormat format) const
+    {
+        VkFormatProperties properties;
+        vkGetPhysicalDeviceFormatProperties(physical_, format, &properties);
+        constexpr VkFormatFeatureFlags needed = VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT |
+                                                VK_FORMAT_FEATURE_BLIT_SRC_BIT | VK_FORMAT_FEATURE_BLIT_DST_BIT;
+        return (properties.optimalTilingFeatures & needed) == needed;
+    }
+
     void Device::waitIdle() const
     {
         LENS_VK_CHECK(vkDeviceWaitIdle(device_));
@@ -129,6 +138,16 @@ namespace Lens::Rhi::Vulkan {
         VkPhysicalDeviceFeatures2 features2{};
         features2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
         features2.pNext = &features13;
+
+        // Anisotropic filtering is optional: switch it on when the GPU has it.
+        VkPhysicalDeviceFeatures supportedFeatures{};
+        vkGetPhysicalDeviceFeatures(physical_, &supportedFeatures);
+        if (supportedFeatures.samplerAnisotropy == VK_TRUE) {
+            features2.features.samplerAnisotropy = VK_TRUE;
+            VkPhysicalDeviceProperties properties;
+            vkGetPhysicalDeviceProperties(physical_, &properties);
+            maxSamplerAnisotropy_ = properties.limits.maxSamplerAnisotropy;
+        }
 
         VkDeviceCreateInfo createInfo{};
         createInfo.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;

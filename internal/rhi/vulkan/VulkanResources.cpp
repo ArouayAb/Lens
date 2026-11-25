@@ -92,7 +92,11 @@ namespace Lens::Rhi::Vulkan {
         image.height = desc.height;
         const auto* bytes = static_cast<const uint8_t*>(pixels);
         image.pixels.assign(bytes, bytes + static_cast<size_t>(desc.width) * desc.height * 4);
-        texture_ = std::make_unique<Vulkan::Texture>(allocator, device, image, toVk(desc.format));
+        const uint32_t mipLevels = desc.mipLevels == 0 ? fullMipChain(desc.width, desc.height) : desc.mipLevels;
+        if (mipLevels > fullMipChain(desc.width, desc.height)) {
+            throw std::invalid_argument("A texture cannot have more mip levels than a full chain");
+        }
+        texture_ = std::make_unique<Vulkan::Texture>(allocator, device, image, toVk(desc.format), mipLevels, desc.sampler);
     }
 
     // --- Bind groups ------------------------------------------------------------------------------

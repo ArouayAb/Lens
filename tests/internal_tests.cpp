@@ -6,6 +6,7 @@
 
 #include <cmath>
 #include <filesystem>
+#include <fstream>
 #include <lens/core/Geometry.hpp>
 #include <lens/core/Shapes.hpp>
 #include <memory>
@@ -199,6 +200,8 @@ TEST_CASE("importing a glTF model creates the meshes, materials and textures it 
     CHECK(assets.materialCount() == materialsBefore + 2); // a textured and a plain one
     CHECK(device.stats().textures == before.textures + 2);
     CHECK(device.stats().buffers == before.buffers + 4);  // each mesh: vertex and index buffer
+    // The sample file asks for a nearest sampler without mip levels, so its 64x64 crate texture has 1 level, not 7.
+    CHECK(device.stats().textureMipLevels == before.textureMipLevels + 2);
 
     // Placing the model many times uploads nothing more.
     ScriptRegistryImpl registry;
@@ -479,4 +482,133 @@ TEST_CASE("the shaders are inside the library and are valid SPIR-V")
 TEST_CASE("asking for a shader that does not exist lists the known ones")
 {
     CHECK_THROWS_WITH_AS(static_cast<void>(Rhi::Vulkan::embeddedSpirv("water.frag")), doctest::Contains("mesh.vert"), std::out_of_range);
+}
+
+// --- Textures: mip levels and sampling options ----------------------------------------------------------------------
+
+TEST_CASE("a full mip chain halves the picture down to one pixel")
+{
+    CHECK(Rhi::fullMipChain(1, 1) == 1);
+    CHECK(Rhi::fullMipChain(2, 2) == 2);
+    CHECK(Rhi::fullMipChain(256, 256) == 9);
+    CHECK(Rhi::fullMipChain(100, 37) == 7);   // 100, 50, 25, 12, 6, 3, 1
+    CHECK(Rhi::fullMipChain(1, 1024) == 11);  // decided by the larger side
+    CHECK(Rhi::fullMipChain(1024, 1) == 11);
+    CHECK(Rhi::fullMipChain(3, 3) == 2);      // 3, 1
+}
+
+TEST_CASE("the null backend resolves and checks the mip levels of a texture")
+{
+    Rhi::Null::NullDevice nullDevice;
+    Rhi::Device& device = nullDevice;
+    const std::vector<uint8_t> pixels(64 * 32 * 4, 255);
+
+    SUBCASE("0 means the full chain") {
+        const auto texture = device.createTexture({64, 32, Rhi::Format::Rgba8Srgb, 0, {}}, pixels.data());
+        CHECK(texture->mipLevels() == 7); // 64, 32, 16, 8, 4, 2, 1
+        CHECK(nullDevice.stats().textureMipLevels == 7);
+    }
+    SUBCASE("1 means no mipmaps") {
+        const auto texture = device.createTexture({64, 32, Rhi::Format::Rgba8Srgb, 1, {}}, pixels.data());
+        CHECK(texture->mipLevels() == 1);
+    }
+    SUBCASE("more than a full chain is an error") {
+        CHECK_THROWS_AS(static_cast<void>(device.createTexture({64, 32, Rhi::Format::Rgba8Srgb, 8, {}}, pixels.data())), std::invalid_argument);
+    }
+    SUBCASE("a texture needs a size") {
+        CHECK_THROWS_AS(static_cast<void>(device.createTexture({0, 32, Rhi::Format::Rgba8Srgb, 0, {}}, pixels.data())), std::invalid_argument);
+    }
+    SUBCASE("anisotropy below 1 is an error") {
+        Rhi::TextureDesc desc{64, 32, Rhi::Format::Rgba8Srgb, 0, {}};
+        desc.sampler.anisotropy = 0.5f;
+        CHECK_THROWS_AS(static_cast<void>(device.createTexture(desc, pixels.data())), std::invalid_argument);
+    }
+}
+
+TEST_CASE("texture options become a texture description")
+{
+    const ImageData image{64, 64, std::vector<uint8_t>(64 * 64 * 4, 0)};
+
+    const Rhi::TextureDesc defaults = textureDesc(image, TextureOptions{});
+    CHECK(defaults.mipLevels == 0); // the full chain
+    CHECK(defaults.sampler.filter == Rhi::FilterMode::Linear);
+    CHECK(defaults.sampler.wrapU == Rhi::WrapMode::Repeat);
+    CHECK(defaults.sampler.anisotropy == doctest::Approx(16.0f));
+    CHECK(defaults.format == Rhi::Format::Rgba8Srgb);
+
+    TextureOptions pixelArt;
+    pixelArt.mipmaps = false;
+    pixelArt.filter = TextureFilter::Nearest;
+    pixelArt.wrapU = TextureWrap::Clamp;
+    pixelArt.wrapV = TextureWrap::Mirror;
+    pixelArt.anisotropy = 0.0f; // nonsense is turned into "off", not an error
+    const Rhi::TextureDesc crisp = textureDesc(image, pixelArt);
+    CHECK(crisp.mipLevels == 1);
+    CHECK(crisp.sampler.filter == Rhi::FilterMode::Nearest);
+    CHECK(crisp.sampler.mipFilter == Rhi::FilterMode::Nearest);
+    CHECK(crisp.sampler.wrapU == Rhi::WrapMode::ClampToEdge);
+    CHECK(crisp.sampler.wrapV == Rhi::WrapMode::MirroredRepeat);
+    CHECK(crisp.sampler.anisotropy == doctest::Approx(1.0f));
+}
+
+TEST_CASE("materials get mip levels unless the options say otherwise")
+{
+    Rhi::Null::NullDevice device;
+    AssetsImpl assets(device);
+    const size_t before = device.stats().textureMipLevels;
+    const ImageData image{8, 8, std::vector<uint8_t>(8 * 8 * 4, 128)};
+
+    assets.addMaterial(image, "mips");
+    CHECK(device.stats().textureMipLevels == before + 4); // 8, 4, 2, 1
+
+    TextureOptions none;
+    none.mipmaps = false;
+    assets.addMaterial(image, "flat", none);
+    CHECK(device.stats().textureMipLevels == before + 4 + 1);
+}
+
+TEST_CASE("scene file materials can set their texture options")
+{
+    const auto write = [](const std::string& name, const std::string& json) {
+        const auto path = std::filesystem::temp_directory_path() / name;
+        std::ofstream(path) << json;
+        return path;
+    };
+    const std::string image = std::string(LENS_RESOURCE_DIR) + "/models/checker.png"; // 64x64: 7 mip levels
+
+    World world;
+    const size_t before = world.device.stats().textureMipLevels;
+
+    SUBCASE("defaults give a full mip chain") {
+        const auto path = write("lens_tex_default.json", R"({ "materials": [ { "name": "a", "image": ")" + image + R"(" } ] })");
+        loadSceneFile(path, world.scene, world.assets, world.registry);
+        std::filesystem::remove(path);
+        CHECK(world.device.stats().textureMipLevels == before + 7);
+    }
+    SUBCASE("mipmaps can be turned off, filter and wrap can be chosen") {
+        const auto path = write("lens_tex_options.json", R"({ "materials": [ { "name": "b", "image": ")" + image +
+                                R"(", "mipmaps": false, "filter": "nearest", "wrap": ["clamp", "mirror"], "anisotropy": 4 } ] })");
+        loadSceneFile(path, world.scene, world.assets, world.registry);
+        std::filesystem::remove(path);
+        CHECK(world.device.stats().textureMipLevels == before + 1);
+        CHECK(world.assets.findMaterial("b").valid());
+    }
+    SUBCASE("wrap can be one name for both directions") {
+        const auto path = write("lens_tex_wrap.json", R"({ "materials": [ { "name": "c", "image": ")" + image + R"(", "wrap": "clamp" } ] })");
+        CHECK_NOTHROW(loadSceneFile(path, world.scene, world.assets, world.registry));
+        std::filesystem::remove(path);
+    }
+    SUBCASE("mistakes name the file and the problem") {
+        const auto check = [&](const std::string& options, const std::string& expected) {
+            const auto path = write("lens_tex_bad.json", R"({ "materials": [ { "name": "x", "image": ")" + image + R"(", )" + options + " } ] }");
+            CHECK_THROWS_WITH_AS(static_cast<void>(loadSceneFile(path, world.scene, world.assets, world.registry)),
+                                 doctest::Contains(expected.c_str()), std::runtime_error);
+            std::filesystem::remove(path);
+        };
+        check(R"("filter": "bilinear")", "unknown filter 'bilinear'");
+        check(R"("wrap": "tile")", "unknown wrap 'tile'");
+        check(R"("wrap": ["repeat"])", "[horizontal, vertical]");
+        check(R"("anisotropy": 0)", "anisotropy must be at least 1");
+        check(R"("mipmaps": "yes")", "lens_tex_bad.json");
+    }
 }
