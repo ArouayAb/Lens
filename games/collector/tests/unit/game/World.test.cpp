@@ -1,0 +1,98 @@
+// Tests of Collector's World.
+#include <doctest/doctest.h>
+
+#include "game/World.hpp"
+
+#include "CollectorSupport.hpp"
+
+using namespace Collector;
+using namespace CollectorTest;
+
+TEST_CASE("coins glow gold and hazards red, and a coin takes its glow with it when it is picked up")
+{
+    auto engine = makeEngine();
+    GameConfig config;
+    Game game(*engine, config);
+    Lens::Scene& scene = engine->scene();
+
+    for (const Lens::Entity coin : game.world().coins()) {
+        REQUIRE(scene.hasPointLight(coin));
+        const Lens::PointLight glow = scene.pointLight(coin);
+        CHECK(glow.color.r > glow.color.b); // gold
+        CHECK(glow.color.g > glow.color.b);
+    }
+    for (const Lens::Entity hazard : game.world().hazards()) {
+        REQUIRE(scene.hasPointLight(hazard));
+        const Lens::PointLight glow = scene.pointLight(hazard);
+        CHECK(glow.color.r > 0.9f);         // red
+        CHECK(glow.color.g < 0.3f);
+        CHECK(glow.intensity > scene.pointLight(game.world().coins()[0]).intensity); // hazards glow stronger than coins
+    }
+    // 8 coins and 4 hazards: all of them fit in the 16 lights the renderer uses at a time.
+    CHECK(game.world().coins().size() + game.world().hazards().size() <= 16);
+
+    const Lens::Entity coin = game.world().coins()[0];
+    movePlayerTo(*engine, game, coin);
+    game.update(0.016f);
+    CHECK_FALSE(scene.hasPointLight(coin)); // the entity is gone, and so is its light
+}
+
+TEST_CASE("the arena has a warm sun and a cool ambient light")
+{
+    auto engine = makeEngine();
+    GameConfig config;
+    const Game game(*engine, config);
+    const Lens::Color ambient = engine->scene().ambient();
+    CHECK(ambient.b > ambient.r);                                   // a little blue
+    const Lens::DirectionalLight sun = engine->scene().light(engine->scene().find("Sun"));
+    CHECK(sun.color.r >= sun.color.b);                              // warm
+}
+
+TEST_CASE("with the asset folder the objects are models, and their parts follow them")
+{
+    auto engine = makeEngine();
+    GameConfig config;
+    config.assetDir = COLLECTOR_ASSET_DIR;
+    Game game(*engine, config);
+    Lens::Scene& scene = engine->scene();
+
+    // A root entity per object, with one entity more per part of its model: the orb has a core and a shell, a hazard three parts, a coin one.
+    CHECK(scene.entityCount() == 1 + 4 + (1 + 2) + 8 * (1 + 1) + 4 * (1 + 3) + 1 + 1);
+    CHECK_FALSE(scene.hasMesh(game.world().player())); // the root only moves things; its parts are what is drawn
+    CHECK(scene.hasPointLight(game.world().player()));  // the orb lights what is around it
+
+    // Picking a coin up removes its parts too.
+    const Lens::Entity coin = game.world().coins().front();
+    const size_t before = scene.entityCount();
+    movePlayerTo(*engine, game, coin);
+    game.update(0.016f);
+    CHECK(scene.entityCount() == before - 2);
+}
+
+TEST_CASE("the walls repeat their picture with the length of the wall")
+{
+    auto engine = makeEngine();
+    GameConfig config;
+    config.assetDir = COLLECTOR_ASSET_DIR;
+    const Game game(*engine, config);
+    const Lens::Entity north = engine->scene().find("Wall North");
+    const Lens::Entity west = engine->scene().find("Wall West");
+    REQUIRE(north != Lens::NullEntity);
+    REQUIRE(west != Lens::NullEntity);
+    CHECK(engine->scene().meshRenderer(north).material == engine->assets().findMaterial("collector.wall"));
+    CHECK(engine->scene().meshRenderer(north).mesh != engine->scene().meshRenderer(west).mesh); // different sizes, different uvs
+}
+
+TEST_CASE("the floor is reused when a new round starts")
+{
+    auto engine = makeEngine();
+    GameConfig config;
+    Game game(*engine, config);
+    const Lens::Entity first = engine->scene().find("Floor");
+    const Lens::MeshHandle mesh = engine->scene().meshRenderer(first).mesh;
+
+    game.restart();
+    const Lens::Entity second = engine->scene().find("Floor");
+    REQUIRE(second != Lens::NullEntity);
+    CHECK(engine->scene().meshRenderer(second).mesh == mesh); // not a new mesh for every round
+}

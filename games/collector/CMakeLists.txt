@@ -30,12 +30,13 @@ target_link_libraries(lens_collector PRIVATE collector_game)
 target_compile_definitions(lens_collector PRIVATE COLLECTOR_ASSET_DIR="${COLLECTOR_ASSET_DIR}")
 lens_enable_warnings(lens_collector)
 
-# Tests: the logic with plain numbers, then the game against a headless engine on the null backend (no GPU, no window).
-add_executable(collector_tests tests/collector_tests.cpp)
-target_link_libraries(collector_tests PRIVATE collector_game doctest::doctest)
-target_compile_definitions(collector_tests PRIVATE COLLECTOR_ASSET_DIR="${COLLECTOR_ASSET_DIR}")
-lens_enable_warnings(collector_tests)
-add_test(NAME collector_tests COMMAND collector_tests)
+# Tests: one file per class, in the folders of logic/ and game/ (see tests/CMakeLists.txt for how the layers are built). The logic needs
+# nothing but numbers; the game is checked against a headless engine on the null backend (no GPU, no window).
+lens_add_test_suite(collector_unit_tests "collector unit" LABEL unit
+    ROOT ${CMAKE_CURRENT_SOURCE_DIR}/tests/unit
+    LIBS collector_game
+    INCLUDES ${CMAKE_CURRENT_SOURCE_DIR}/tests/support
+    DEFINES COLLECTOR_ASSET_DIR="${COLLECTOR_ASSET_DIR}")
 
 # The whole program, headless, for a few seconds of game time.
 add_test(NAME collector_smoke COMMAND lens_collector --headless --backend null --frames 120)

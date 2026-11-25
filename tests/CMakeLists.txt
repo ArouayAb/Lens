@@ -26,26 +26,35 @@ FetchContent_MakeAvailable(glm)
 # Cases that need a GPU skip themselves when there is none.
 include(${doctest_SOURCE_DIR}/scripts/cmake/doctest.cmake)
 
-function(lens_add_test_suite target layer folder)
-    cmake_parse_arguments(ARG "" "" "LIBS" ${ARGN})
-    file(GLOB_RECURSE sources CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/${folder}/*.test.cpp")
-    add_executable(${target} ${sources} ${CMAKE_CURRENT_SOURCE_DIR}/support/TestMain.cpp)
+# lens_add_test_suite(<target> <name> ROOT <folder> [LABEL <label>] [LIBS ...] [INCLUDES ...] [DEFINES ...])
+#   <name>  the prefix of the CTest names ("unit", or "collector unit"); LABEL defaults to the name
+#   ROOT    the folder whose `*.test.cpp` files (searched below it) make the executable
+function(lens_add_test_suite target name)
+    cmake_parse_arguments(ARG "" "ROOT;LABEL" "LIBS;INCLUDES;DEFINES" ${ARGN})
+    if(NOT ARG_LABEL)
+        set(ARG_LABEL ${name})
+    endif()
+    if(NOT IS_ABSOLUTE ${ARG_ROOT})
+        set(ARG_ROOT ${CMAKE_CURRENT_SOURCE_DIR}/${ARG_ROOT})
+    endif()
+    file(GLOB_RECURSE sources CONFIGURE_DEPENDS "${ARG_ROOT}/*.test.cpp")
+    add_executable(${target} ${sources} ${CMAKE_SOURCE_DIR}/tests/support/TestMain.cpp)
     target_link_libraries(${target} PRIVATE doctest::doctest ${ARG_LIBS})
-    target_include_directories(${target} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/support)
-    target_compile_definitions(${target} PRIVATE LENS_RESOURCE_DIR="${LENS_RESOURCE_DIR}")
+    target_include_directories(${target} PRIVATE ${CMAKE_SOURCE_DIR}/tests/support ${ARG_INCLUDES})
+    target_compile_definitions(${target} PRIVATE LENS_RESOURCE_DIR="${LENS_RESOURCE_DIR}" ${ARG_DEFINES})
     lens_enable_warnings(${target})
     doctest_discover_tests(${target}
-        TEST_PREFIX "${layer}: "
-        PROPERTIES LABELS ${layer} PASS_REGULAR_EXPRESSION "test cases: +1 \\| +1 passed \\| +0 failed")
+        TEST_PREFIX "${name}: "
+        PROPERTIES LABELS ${ARG_LABEL} PASS_REGULAR_EXPRESSION "test cases: +1 \\| +1 passed \\| +0 failed")
 endfunction()
 
 # The public headers of Lens, for tests (and Collector's logic) that need nothing else. GLM is only a reference for checking our own math.
 add_library(lens_headers INTERFACE)
 target_include_directories(lens_headers INTERFACE ${CMAKE_SOURCE_DIR}/include)
 
-lens_add_test_suite(lens_unit_tests unit unit LIBS lens_internal glm::glm)
-lens_add_test_suite(lens_integration_tests integration integration LIBS lens_internal)
-lens_add_test_suite(lens_api_tests api api LIBS Lens::lens)
+lens_add_test_suite(lens_unit_tests unit ROOT unit LIBS lens_internal glm::glm)
+lens_add_test_suite(lens_integration_tests integration ROOT integration LIBS lens_internal)
+lens_add_test_suite(lens_api_tests api ROOT api LIBS Lens::lens)
 
 # Every public header must compile on its own (one that only works after another header was included is a bug).
 # The core headers must also need nothing but the standard library. Each header is compiled in a file of its own
