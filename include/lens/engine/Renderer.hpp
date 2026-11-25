@@ -1,81 +1,58 @@
 #pragma once
 
+#include <glm/glm.hpp>
 #include <lens/common/Immovable.hpp>
 #include <lens/engine/Camera.hpp>
-#include <lens/platform/Window.hpp>
-#include <lens/rhi/vulkan/Allocator.hpp>
-#include <lens/rhi/vulkan/Buffer.hpp>
-#include <lens/rhi/vulkan/CommandBuffers.hpp>
-#include <lens/rhi/vulkan/Debug.hpp>
-#include <lens/rhi/vulkan/Descriptors.hpp>
-#include <lens/rhi/vulkan/Device.hpp>
-#include <lens/rhi/vulkan/Image.hpp>
-#include <lens/rhi/vulkan/Instance.hpp>
-#include <lens/rhi/vulkan/Mesh.hpp>
-#include <lens/rhi/vulkan/MeshPipeline.hpp>
-#include <lens/rhi/vulkan/Surface.hpp>
-#include <lens/rhi/vulkan/Swapchain.hpp>
-#include <lens/rhi/vulkan/SwapchainImageViews.hpp>
-#include <lens/rhi/vulkan/Synchronization.hpp>
-#include <lens/rhi/vulkan/Texture.hpp>
-#include <array>
+#include <lens/engine/Mesh.hpp>
+#include <lens/rhi/Device.hpp>
+#include <chrono>
 #include <memory>
 #include <vector>
 
 namespace Lens::Engine {
 
-    namespace Vk = Rhi::Vulkan;
+    // Data that is the same for every object in a frame. Must match `FrameData` in mesh.vert / mesh.frag.
+    struct FrameUniforms {
+        glm::mat4 view;
+        glm::mat4 projection;
+        glm::vec4 lightDirection; // direction the light travels; w is unused
+    };
 
-    // Owns every Vulkan object and runs the frame loop. A prototype: it draws a fixed scene.
-    // Members are declared in dependency order: they are created top to bottom and destroyed bottom to top.
+    // Data that changes per object, sent with the draw call. Must match `Push` in mesh.vert.
+    struct MeshPushConstants {
+        glm::mat4 model;
+    };
+
+    // Draws the scene into a render target. A prototype: the scene is fixed. It only knows the rhi interface,
+    // never a graphics API.
     class Renderer : Immovable {
     public:
-        Renderer();
-        ~Renderer();
+        // The device and the target must outlive the renderer.
+        Renderer(Rhi::Device& device, Rhi::RenderTarget& target);
 
+        // Draws and presents one frame. Does nothing if the target cannot be drawn to right now.
         void drawFrame();
-        void start();
 
     private:
-        static constexpr uint32_t framesInFlight_ = 2;
-
-        // What each frame in flight owns: its uniform buffer and the descriptor set that points to it.
+        // What each frame in flight owns: its uniform buffer and the bind group that points to it.
         struct FrameResources {
-            std::unique_ptr<Vk::Buffer> uniforms;
-            VkDescriptorSet descriptorSet{VK_NULL_HANDLE};
+            std::unique_ptr<Rhi::Buffer> uniforms;
+            std::unique_ptr<Rhi::BindGroup> bindGroup;
         };
 
-        void recreateSwapchain();
-        void createSwapchainResources();
-        void updateUniforms();
-        void recordFrame(VkCommandBuffer commandBuffer, uint32_t imageIndex);
+        void updateUniforms(uint32_t frame);
         [[nodiscard]] double sceneTime() const;
 
-        // These live for the whole run.
-        Platform::Window window_;
-        Vk::Instance instance_;
-        Vk::Surface surface_{window_, instance_};
-        Vk::Debug debug_{instance_};
-        Vk::Device device_{instance_, surface_};
-        Vk::Allocator allocator_{instance_, device_};
-        std::unique_ptr<Vk::Mesh> cube_;
-        std::unique_ptr<Vk::Texture> texture_;
-        std::unique_ptr<Vk::DescriptorSetLayout> frameLayout_;
-        std::unique_ptr<Vk::DescriptorSetLayout> materialLayout_;
-        std::unique_ptr<Vk::DescriptorPool> descriptorPool_;
-        std::array<FrameResources, framesInFlight_> frames_;
-        VkDescriptorSet materialSet_{VK_NULL_HANDLE};
-        std::unique_ptr<Vk::CommandBuffers> commandBuffers_;
-
-        // These depend on the window size and are rebuilt on resize.
-        std::unique_ptr<Vk::Swapchain> swapchain_;
-        std::unique_ptr<Vk::SwapchainImageViews> imageViews_;
-        std::vector<std::unique_ptr<Vk::Image>> depthImages_; // one per frame in flight
-        std::unique_ptr<Vk::MeshPipeline> pipeline_;
-        std::unique_ptr<Vk::Synchronization> sync_;
-
+        Rhi::RenderTarget& target_;
         Camera camera_;
-        uint32_t currentFrame_{0};
+        std::unique_ptr<Mesh> cube_;
+        std::unique_ptr<Rhi::Texture> texture_;
+        std::unique_ptr<Rhi::BindGroupLayout> frameLayout_;    // set 0: per-frame uniforms
+        std::unique_ptr<Rhi::BindGroupLayout> materialLayout_; // set 1: the texture
+        std::unique_ptr<Rhi::Pipeline> pipeline_;
+        std::vector<FrameResources> frames_;
+        std::unique_ptr<Rhi::BindGroup> materialGroup_;
+        std::chrono::steady_clock::time_point start_{std::chrono::steady_clock::now()};
     };
 
 } // Lens::Engine

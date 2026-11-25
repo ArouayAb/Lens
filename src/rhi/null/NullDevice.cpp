@@ -1,0 +1,257 @@
+#include <lens/rhi/null/NullDevice.hpp>
+
+#include <algorithm>
+#include <cstring>
+#include <string>
+#include <stdexcept>
+
+namespace Lens::Rhi::Null {
+
+    namespace {
+
+        class NullBuffer final : public Rhi::Buffer {
+        public:
+            NullBuffer(const BufferDesc& desc, const void* initialData) :
+                bytes_(desc.size), memory_(desc.memory)
+            {
+                if (initialData != nullptr) {
+                    std::memcpy(bytes_.data(), initialData, bytes_.size());
+                }
+            }
+
+            [[nodiscard]] uint64_t size() const noexcept override { return bytes_.size(); }
+
+            void write(const void* data, uint64_t size, uint64_t offset) override
+            {
+                if (memory_ != MemoryKind::CpuWritable) {
+                    throw std::logic_error("write() needs a CpuWritable buffer");
+                }
+                if (offset + size > bytes_.size()) {
+                    throw std::out_of_range("write() past the end of the buffer");
+                }
+                std::memcpy(bytes_.data() + offset, data, size);
+            }
+
+        private:
+            std::vector<std::byte> bytes_;
+            MemoryKind memory_;
+        };
+
+        class NullTexture final : public Rhi::Texture {
+        public:
+            explicit NullTexture(Extent extent) : extent_(extent) {}
+            [[nodiscard]] Extent extent() const noexcept override { return extent_; }
+
+        private:
+            Extent extent_;
+        };
+
+        class NullBindGroupLayout final : public Rhi::BindGroupLayout {
+        public:
+            explicit NullBindGroupLayout(BindGroupLayoutDesc desc) : desc_(std::move(desc)) {}
+            [[nodiscard]] const BindGroupLayoutDesc& desc() const noexcept { return desc_; }
+
+        private:
+            BindGroupLayoutDesc desc_;
+        };
+
+        class NullBindGroup final : public Rhi::BindGroup {};
+        class NullPipeline final : public Rhi::Pipeline {};
+
+        class NullCommandList final : public Rhi::CommandList {
+        public:
+            explicit NullCommandList(NullStats& stats) : stats_(stats) {}
+
+            void begin() { rendering_ = false; pipelineSet_ = false; vertexBuffer_ = false; indexBuffer_ = false; }
+            [[nodiscard]] bool isRendering() const noexcept { return rendering_; }
+
+            void beginRendering(const RenderingDesc& desc) override
+            {
+                if (rendering_) throw std::logic_error("beginRendering called twice");
+                rendering_ = true;
+                ++stats_.renderPasses;
+                stats_.lastClearColor = desc.clearColor;
+            }
+
+            void endRendering() override
+            {
+                if (!rendering_) throw std::logic_error("endRendering without beginRendering");
+                rendering_ = false;
+            }
+
+            void setPipeline(const Rhi::Pipeline&) override
+            {
+                requireRendering("setPipeline");
+                pipelineSet_ = true;
+                ++stats_.pipelineBinds;
+            }
+
+            void setBindGroup(uint32_t, const Rhi::BindGroup&) override
+            {
+                requireRendering("setBindGroup");
+                if (!pipelineSet_) throw std::logic_error("setBindGroup before setPipeline");
+                ++stats_.bindGroupBinds;
+            }
+
+            void pushConstants(const void*, uint32_t size) override
+            {
+                requireRendering("pushConstants");
+                if (!pipelineSet_) throw std::logic_error("pushConstants before setPipeline");
+                stats_.pushConstantBytes += size;
+            }
+
+            void setVertexBuffer(const Rhi::Buffer&) override { requireRendering("setVertexBuffer"); vertexBuffer_ = true; }
+            void setIndexBuffer(const Rhi::Buffer&) override { requireRendering("setIndexBuffer"); indexBuffer_ = true; }
+
+            void drawIndexed(uint32_t indexCount) override
+            {
+                requireRendering("drawIndexed");
+                if (!pipelineSet_) throw std::logic_error("drawIndexed before setPipeline");
+                if (!vertexBuffer_ || !indexBuffer_) throw std::logic_error("drawIndexed without vertex and index buffers");
+                ++stats_.draws;
+                stats_.indices += indexCount;
+            }
+
+        private:
+            void requireRendering(const char* what) const
+            {
+                if (!rendering_) throw std::logic_error(std::string(what) + " outside beginRendering/endRendering");
+            }
+
+            NullStats& stats_;
+            bool rendering_{false};
+            bool pipelineSet_{false};
+            bool vertexBuffer_{false};
+            bool indexBuffer_{false};
+        };
+
+        // Serves as window target and as offscreen target.
+        class NullTarget final : public Rhi::OffscreenTarget {
+        public:
+            NullTarget(NullStats& stats, Extent extent, std::function<Extent()> sizeSource) :
+                stats_(stats), extent_(extent), sizeSource_(std::move(sizeSource)), commandList_(stats)
+            {
+                ++stats_.targets;
+            }
+
+            [[nodiscard]] Extent extent() const override { return extent_; }
+            [[nodiscard]] Format colorFormat() const override { return Format::Rgba8Srgb; }
+            [[nodiscard]] Format depthFormat() const override { return Format::Depth32Float; }
+            [[nodiscard]] uint32_t framesInFlight() const override { return framesInFlight_; }
+            [[nodiscard]] uint32_t frameIndex() const override { return frameIndex_; }
+
+            [[nodiscard]] Rhi::CommandList* beginFrame() override
+            {
+                if (frameOpen_) throw std::logic_error("beginFrame called twice without endFrame");
+                if (sizeSource_) {
+                    const Extent size = sizeSource_();
+                    if (size.width == 0 || size.height == 0) return nullptr; // minimized: skip the frame
+                    extent_ = size;
+                }
+                frameOpen_ = true;
+                commandList_.begin();
+                return &commandList_;
+            }
+
+            void endFrame() override
+            {
+                if (!frameOpen_) return;
+                if (commandList_.isRendering()) throw std::logic_error("endFrame while still rendering");
+                frameOpen_ = false;
+                ++stats_.frames;
+                frameIndex_ = (frameIndex_ + 1) % framesInFlight_;
+            }
+
+            // The null backend "renders" only the clear colour.
+            [[nodiscard]] ImageData readback() override
+            {
+                ImageData image{extent_.width, extent_.height, {}};
+                image.pixels.resize(static_cast<size_t>(extent_.width) * extent_.height * 4);
+                for (size_t i = 0; i < image.pixels.size(); i += 4) {
+                    for (size_t c = 0; c < 4; ++c) {
+                        image.pixels[i + c] = static_cast<uint8_t>(std::clamp(stats_.lastClearColor[c], 0.0f, 1.0f) * 255.0f + 0.5f);
+                    }
+                }
+                return image;
+            }
+
+        private:
+            static constexpr uint32_t framesInFlight_ = 2;
+
+            NullStats& stats_;
+            Extent extent_;
+            std::function<Extent()> sizeSource_;
+            NullCommandList commandList_;
+            uint32_t frameIndex_{0};
+            bool frameOpen_{false};
+        };
+
+    } // namespace
+
+    std::unique_ptr<Rhi::Buffer> NullDevice::createBuffer(const BufferDesc& desc, const void* initialData)
+    {
+        ++stats_.buffers;
+        return std::make_unique<NullBuffer>(desc, initialData);
+    }
+
+    std::unique_ptr<Rhi::Texture> NullDevice::createTexture(const TextureDesc& desc, const void* pixels)
+    {
+        if (pixels == nullptr) throw std::invalid_argument("createTexture needs pixels");
+        ++stats_.textures;
+        return std::make_unique<NullTexture>(Extent{desc.width, desc.height});
+    }
+
+    std::unique_ptr<Rhi::BindGroupLayout> NullDevice::createBindGroupLayout(const BindGroupLayoutDesc& desc)
+    {
+        ++stats_.bindGroupLayouts;
+        return std::make_unique<NullBindGroupLayout>(desc);
+    }
+
+    std::unique_ptr<Rhi::BindGroup> NullDevice::createBindGroup(
+            const Rhi::BindGroupLayout& layout, std::span<const BindGroupEntry> entries)
+    {
+        const auto* nullLayout = dynamic_cast<const NullBindGroupLayout*>(&layout);
+        if (nullLayout == nullptr) throw std::invalid_argument("Layout from a different backend");
+
+        // Check that every entry matches a binding of the layout and carries the right kind of resource.
+        for (const BindGroupEntry& entry : entries) {
+            const BindingDesc* binding = nullptr;
+            for (const BindingDesc& candidate : nullLayout->desc().bindings) {
+                if (candidate.binding == entry.binding) binding = &candidate;
+            }
+            if (binding == nullptr) throw std::invalid_argument("Bind group entry for a binding the layout does not have");
+            if (binding->type == BindingType::UniformBuffer && entry.buffer == nullptr) {
+                throw std::invalid_argument("Uniform binding without a buffer");
+            }
+            if (binding->type == BindingType::SampledTexture && entry.texture == nullptr) {
+                throw std::invalid_argument("Texture binding without a texture");
+            }
+        }
+        ++stats_.bindGroups;
+        return std::make_unique<NullBindGroup>();
+    }
+
+    std::unique_ptr<Rhi::Pipeline> NullDevice::createPipeline(const PipelineDesc& desc)
+    {
+        if (desc.shader.empty()) throw std::invalid_argument("A pipeline needs a shader name");
+        ++stats_.pipelines;
+        return std::make_unique<NullPipeline>();
+    }
+
+    std::unique_ptr<Rhi::RenderTarget> NullDevice::createWindowTarget(const Rhi::NativeWindow& window)
+    {
+        const Extent initial = window.framebufferSize ? window.framebufferSize() : Extent{1280, 720};
+        return std::make_unique<NullTarget>(stats_, initial, window.framebufferSize);
+    }
+
+    std::unique_ptr<OffscreenTarget> NullDevice::createOffscreenTarget(Extent extent)
+    {
+        return std::make_unique<NullTarget>(stats_, extent, nullptr);
+    }
+
+    std::unique_ptr<Rhi::Device> createNullDevice(const Rhi::DeviceDesc&)
+    {
+        return std::make_unique<NullDevice>();
+    }
+
+} // Lens::Rhi::Null

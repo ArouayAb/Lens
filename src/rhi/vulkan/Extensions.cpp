@@ -10,11 +10,17 @@
 
 namespace Lens::Rhi::Vulkan::utils {
 
-    std::vector<const char*> getRequiredInstanceExtensions()
+    std::vector<const char*> getRequiredInstanceExtensions(bool withSurface)
     {
-        uint32_t glfwExtensionCount = 0;
-        const char** glfwExtensions = glfwGetRequiredInstanceExtensions(&glfwExtensionCount);
-        std::vector<const char*> extensions(glfwExtensions, glfwExtensions + glfwExtensionCount);
+        std::vector<const char*> extensions;
+        if (withSurface) {
+            uint32_t glfwExtensionCount = 0;
+            const char** glfwExtensions = glfwGetRequiredInstanceExtensions(&glfwExtensionCount);
+            if (glfwExtensions == nullptr) {
+                throw std::runtime_error("GLFW reports that Vulkan is not available");
+            }
+            extensions.assign(glfwExtensions, glfwExtensions + glfwExtensionCount);
+        }
 
         if (constants::enable_Validation_Layers) {
             extensions.push_back(VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
@@ -50,14 +56,17 @@ namespace Lens::Rhi::Vulkan::utils {
         }
     }
 
-    bool supportsDeviceExtensions(VkPhysicalDevice device)
+    bool supportsDeviceExtensions(VkPhysicalDevice device, bool needSwapchain)
     {
         uint32_t count = 0;
         vkEnumerateDeviceExtensionProperties(device, nullptr, &count, nullptr);
         std::vector<VkExtensionProperties> available(count);
         vkEnumerateDeviceExtensionProperties(device, nullptr, &count, available.data());
 
-        std::set<std::string> missing(deviceExtensions.begin(), deviceExtensions.end());
+        std::set<std::string> missing;
+        if (needSwapchain) {
+            missing.insert(deviceExtensions.begin(), deviceExtensions.end());
+        }
         for (const auto& extension : available) {
             missing.erase(extension.extensionName);
         }

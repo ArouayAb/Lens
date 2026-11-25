@@ -1,0 +1,168 @@
+#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
+#include <doctest/doctest.h>
+
+#include <cmath>
+#include <lens/common/Geometry.hpp>
+#include <lens/engine/Camera.hpp>
+#include <lens/engine/Renderer.hpp>
+#include <lens/rhi/null/NullDevice.hpp>
+
+using namespace Lens;
+
+TEST_CASE("a cube has 24 vertices, 12 triangles and unit normals")
+{
+    const MeshData cube = makeCube(2.0f);
+    CHECK(cube.vertices.size() == 24);
+    CHECK(cube.indices.size() == 36);
+    for (uint32_t index : cube.indices) {
+        CHECK(index < cube.vertices.size());
+    }
+    for (const Vertex& vertex : cube.vertices) {
+        CHECK(glm::length(vertex.normal) == doctest::Approx(1.0f));
+        // Every corner of a cube of size 2 lies at +-1 on all axes.
+        CHECK(std::abs(vertex.position.x) == doctest::Approx(1.0f));
+        CHECK(std::abs(vertex.position.y) == doctest::Approx(1.0f));
+        CHECK(std::abs(vertex.position.z) == doctest::Approx(1.0f));
+    }
+}
+
+TEST_CASE("the checkerboard marks its top-left cell red")
+{
+    const ImageData image = makeCheckerboard(64, 8);
+    REQUIRE(image.pixels.size() == 64u * 64u * 4u);
+    CHECK(image.pixels[0] == 220); // red channel of the first pixel
+    CHECK(image.pixels[1] == 40);
+    const size_t secondCell = 8 * 4; // 8 pixels to the right
+    CHECK(image.pixels[secondCell + 0] != 220);
+}
+
+TEST_CASE("the camera's projection keeps proportions when the aspect ratio changes")
+{
+    const Engine::Camera camera;
+    const glm::mat4 square = camera.projection(1.0f);
+    const glm::mat4 wide = camera.projection(2.0f);
+
+    // A wider image squeezes X by the aspect ratio and leaves Y alone.
+    CHECK(wide[0][0] == doctest::Approx(square[0][0] / 2.0f));
+    CHECK(wide[1][1] == doctest::Approx(square[1][1]));
+    // Vulkan's clip space has Y pointing down, so the projection flips it.
+    CHECK(square[1][1] < 0.0f);
+}
+
+namespace {
+
+    // One call that sets up what every renderer test needs.
+    struct NullScene {
+        Rhi::Null::NullDevice device;
+        std::unique_ptr<Rhi::OffscreenTarget> target = device.createOffscreenTarget({640, 360});
+    };
+
+} // namespace
+
+TEST_CASE("the renderer creates its resources once and draws the whole scene every frame")
+{
+    NullScene scene;
+    Engine::Renderer renderer(scene.device, *scene.target);
+
+    const Rhi::Null::NullStats created = scene.device.stats();
+    CHECK(created.pipelines == 1);
+    CHECK(created.textures == 1);
+    CHECK(created.bindGroupLayouts == 2);
+    CHECK(created.bindGroups == 3);  // one per frame in flight (2) plus the material
+    CHECK(created.buffers == 4);     // cube vertices and indices, plus one uniform buffer per frame in flight
+
+    for (int i = 0; i < 3; ++i) {
+        renderer.drawFrame();
+    }
+
+    const Rhi::Null::NullStats drawn = scene.device.stats();
+    CHECK(drawn.frames == 3);
+    CHECK(drawn.renderPasses == 3);
+    CHECK(drawn.draws == 9);               // three objects per frame
+    CHECK(drawn.indices == 9u * 36u);
+    CHECK(drawn.bindGroupBinds == 6);      // frame group and material group, every frame
+    CHECK(drawn.pushConstantBytes == 9u * 64u); // one model matrix per object
+    // Nothing new is created while drawing.
+    CHECK(drawn.buffers == created.buffers);
+    CHECK(drawn.pipelines == created.pipelines);
+}
+
+TEST_CASE("the frame index cycles through the frames in flight")
+{
+    NullScene scene;
+    Engine::Renderer renderer(scene.device, *scene.target);
+    CHECK(scene.target->framesInFlight() == 2);
+
+    CHECK(scene.target->frameIndex() == 0);
+    renderer.drawFrame();
+    CHECK(scene.target->frameIndex() == 1);
+    renderer.drawFrame();
+    CHECK(scene.target->frameIndex() == 0);
+}
+
+TEST_CASE("a minimized window skips the frame instead of drawing")
+{
+    Rhi::Null::NullDevice device;
+    Rhi::Extent windowSize{800, 600};
+    const Rhi::NativeWindow window{nullptr, [&]() { return windowSize; }};
+    auto target = device.createWindowTarget(window);
+    Engine::Renderer renderer(device, *target);
+
+    windowSize = {0, 0}; // minimized
+    renderer.drawFrame();
+    CHECK(device.stats().frames == 0);
+
+    windowSize = {1024, 576}; // restored at a different size
+    renderer.drawFrame();
+    CHECK(device.stats().frames == 1);
+    CHECK(target->extent() == Rhi::Extent{1024, 576});
+}
+
+TEST_CASE("the null backend rejects wrong use of the interface")
+{
+    Rhi::Null::NullDevice nullDevice;
+    Rhi::Device& device = nullDevice; // through the interface, as the engine uses it (default arguments live there)
+    auto target = device.createOffscreenTarget({16, 16});
+    Rhi::CommandList* commands = target->beginFrame();
+    REQUIRE(commands != nullptr);
+
+    SUBCASE("drawing outside a rendering pass") {
+        CHECK_THROWS_AS(commands->drawIndexed(3), std::logic_error);
+    }
+    SUBCASE("binding a group before a pipeline") {
+        auto layout = device.createBindGroupLayout({{{0, Rhi::BindingType::UniformBuffer, Rhi::ShaderStage::Vertex}}});
+        auto buffer = device.createBuffer({64, Rhi::BufferUsage::Uniform, Rhi::MemoryKind::CpuWritable});
+        const Rhi::BindGroupEntry entry{0, buffer.get(), nullptr};
+        auto group = device.createBindGroup(*layout, {&entry, 1});
+        commands->beginRendering({});
+        CHECK_THROWS_AS(commands->setBindGroup(0, *group), std::logic_error);
+        commands->endRendering();
+    }
+    SUBCASE("a bind group entry that does not match the layout") {
+        auto layout = device.createBindGroupLayout({{{0, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment}}});
+        auto buffer = device.createBuffer({64, Rhi::BufferUsage::Uniform, Rhi::MemoryKind::CpuWritable});
+        const Rhi::BindGroupEntry entry{0, buffer.get(), nullptr}; // a buffer where a texture is expected
+        CHECK_THROWS_AS(static_cast<void>(device.createBindGroup(*layout, {&entry, 1})), std::invalid_argument);
+    }
+    SUBCASE("writing to a GPU-only buffer") {
+        auto buffer = device.createBuffer({16, Rhi::BufferUsage::Vertex, Rhi::MemoryKind::GpuOnly});
+        const char byte = 0;
+        CHECK_THROWS_AS(buffer->write(&byte, 1), std::logic_error);
+    }
+    target->endFrame();
+}
+
+TEST_CASE("offscreen readback returns the clear colour the renderer used")
+{
+    NullScene scene;
+    Engine::Renderer renderer(scene.device, *scene.target);
+    renderer.drawFrame();
+
+    const ImageData image = scene.target->readback();
+    CHECK(image.width == 640);
+    CHECK(image.height == 360);
+    CHECK(image.pixels.size() == 640u * 360u * 4u);
+    CHECK(image.pixels[0] == 5);   // 0.02 * 255, rounded
+    CHECK(image.pixels[2] == 13);  // 0.05 * 255, rounded
+    CHECK(image.pixels[3] == 255);
+}

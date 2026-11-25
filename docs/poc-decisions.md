@@ -82,3 +82,35 @@ Each entry says what was decided, why, and what the alternative was.
 - **Test hook `LENS_FIXED_TIME`** freezes the animation so captured frames are reproducible.
 - **The shader is not shared with the pipeline via reflection;** the C++ structs (`FrameUniforms`,
   `MeshPushConstants`) and the GLSL blocks are kept in sync by hand and by comments.
+
+## Rendering interface (rhi) and backends
+
+- **The interface is abstract C++ classes owned through `unique_ptr`** (`Rhi::Device`, `Buffer`, `Texture`, `Pipeline`,
+  `BindGroup`, `CommandList`, `RenderTarget`). Alternative: opaque integer handles with a resource table, which is
+  faster and safer against stale handles, but more machinery. The virtual call cost is irrelevant at this scale.
+- **The vocabulary is the common subset of Vulkan, Metal, D3D12 and WebGPU:** buffers, textures, pipelines, *bind groups*
+  (WebGPU's name for descriptor sets), command lists, "begin rendering to these attachments". Render passes,
+  framebuffers, semaphores, fences, image layouts, memory types and descriptor pools are **not** visible; the
+  backend hides them. This is what keeps Metal, D3D12 and a WebGPU backend possible without redesign.
+- **A render target owns its frame machinery.** The engine sees `beginFrame()` (may return null: minimized or
+  resizing), a command list, `endFrame()`, and `framesInFlight()` / `frameIndex()` so it can keep one uniform buffer
+  per frame in flight. Window resizing is detected inside the target by comparing the window's framebuffer size
+  with the size at the last rebuild, so it needs no flag from the platform layer.
+- **Shaders are referred to by logical name** (`"mesh"`); the Vulkan backend appends `.vert.spv` / `.frag.spv`.
+  The shader language and the cross-compilation strategy (Slang, HLSL + SPIRV-Cross, ...) are still undecided, as
+  agreed; this is the one place that has to change when it is.
+- **One fixed vertex format (`Lens::Vertex`)** instead of describing vertex layouts in the interface.
+- **The device is created with an optional window** because Vulkan picks the GPU by what can present to the window.
+  A Vulkan device supports one window (its target must use the window it was created with). Headless devices pass no
+  window and need no swapchain extension.
+- **Backends are selected in `lens_backends` only** (`LENS_BACKEND=vulkan|null`). `lens_engine` links just the
+  interface, so it cannot include a Vulkan header; its static library references no Vulkan symbols.
+- **The Vulkan backend still links GLFW** (privately) to create a surface from the window pointer. A Metal or D3D12
+  backend would take the native window handle instead; `Rhi::NativeWindow::handle` is deliberately a `void*`.
+- **The null backend validates usage** (drawing outside a render pass, mismatched bind group entries, writing to
+  GPU-only buffers all throw) and counts calls. It doubles as a test double and as proof the engine is API-free.
+- **Tests use doctest v2.4.12** (v2.4.11 declares a CMake minimum that CMake 4 rejects), registered with CTest.
+- **Known limitations:** resources must be destroyed before their device; pipelines are built for the target's
+  colour format at creation and are not rebuilt if it changes; `dynamic_cast` checks every resource passed back to the
+  Vulkan backend (cheap, and it turns a wrong-backend bug into an exception).
+- **Offscreen targets are in the interface and implemented by the null backend only.** The Vulkan implementation is next.

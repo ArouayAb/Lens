@@ -8,7 +8,8 @@ namespace Lens::Rhi::Vulkan {
     // The connection between the application and the Vulkan library.
     class Instance : Immovable {
     public:
-        Instance();
+        // withSurface: enable the extensions needed to present to a window. Leave false for headless use.
+        explicit Instance(bool withSurface = true);
         ~Instance();
 
         [[nodiscard]] VkInstance handle() const noexcept { return instance_; }

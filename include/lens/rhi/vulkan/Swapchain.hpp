@@ -5,7 +5,7 @@
 #include <lens/rhi/vulkan/Device.hpp>
 #include <lens/rhi/vulkan/Surface.hpp>
 #include <lens/rhi/vulkan/VkUtils.hpp>
-#include <lens/platform/Window.hpp>
+#include <lens/rhi/Types.hpp>
 
 namespace Lens::Rhi::Vulkan {
 
@@ -13,7 +13,8 @@ namespace Lens::Rhi::Vulkan {
     class Swapchain : Immovable {
     public:
         // Pass the previous swapchain when recreating (after a resize): the driver can reuse its resources.
-        Swapchain(const Platform::Window& window, const Surface& surface, const Device& device,
+        // windowSize is only used when the surface does not dictate a size itself.
+        Swapchain(const Surface& surface, const Device& device, Rhi::Extent windowSize,
                   VkSwapchainKHR oldSwapchain = VK_NULL_HANDLE);
         ~Swapchain();
 

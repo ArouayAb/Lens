@@ -49,7 +49,7 @@ endforeach()
 add_custom_target(lens_shaders DEPENDS ${LENS_SPIRV})
 
 # --- Libraries ------------------------------------------------------
-# Dependencies point downwards only:  engine -> rhi_vulkan -> platform, common
+# Dependencies point downwards only:  engine -> rhi, platform, common    backends -> rhi_vulkan, rhi_null -> rhi, common
 # Public headers live in include/lens/<module>/, implementation in src/<module>/.
 
 function(lens_add_library name)
@@ -66,23 +66,44 @@ target_link_libraries(lens_common PUBLIC glm::glm)
 # Vulkan's depth range is 0..1 (OpenGL's is -1..1); tell GLM so its projection matrices match.
 target_compile_definitions(lens_common PUBLIC GLM_FORCE_DEPTH_ZERO_TO_ONE)
 
+# The API-neutral rendering interface: buffers, textures, pipelines, command lists, render targets.
+# Header-only, plain C++, no graphics API. Backends implement it; the engine only ever sees this.
+add_library(lens_rhi INTERFACE)
+add_library(Lens::rhi ALIAS lens_rhi)
+target_include_directories(lens_rhi INTERFACE ${CMAKE_SOURCE_DIR}/include)
+target_link_libraries(lens_rhi INTERFACE Lens::common)
+
 # Window creation and (later) input and time. Knows nothing about graphics APIs.
 lens_add_library(platform platform)
 target_link_libraries(lens_platform PUBLIC glfw)
 
-# The Vulkan implementation of the rendering layer.
+# The Vulkan implementation of the rendering interface. Does not know the platform library; it needs GLFW only
+# to create a surface from the window pointer it is given.
 lens_add_library(rhi_vulkan rhi/vulkan)
 target_link_libraries(lens_rhi_vulkan
-    PUBLIC Lens::common Lens::platform Vulkan::Vulkan
-    PRIVATE GPUOpen::VulkanMemoryAllocator)
+    PUBLIC Lens::rhi Lens::common Vulkan::Vulkan
+    PRIVATE glfw GPUOpen::VulkanMemoryAllocator)
 target_compile_definitions(lens_rhi_vulkan PRIVATE LENS_SHADER_DIR="${LENS_SHADER_OUT_DIR}")
 add_dependencies(lens_rhi_vulkan lens_shaders)
 
-# Application and renderer built on top of the rendering layer.
+# A backend that does no GPU work: it validates how the interface is used and counts what is drawn.
+lens_add_library(rhi_null rhi/null)
+target_link_libraries(lens_rhi_null PUBLIC Lens::rhi)
+
+# Picks the backend. The only library that links all of them.
+lens_add_library(backends backends)
+target_link_libraries(lens_backends PUBLIC Lens::rhi PRIVATE Lens::rhi_vulkan Lens::rhi_null)
+
+# Application, renderer and scene. Talks to graphics only through Lens::rhi, so it cannot even include
+# Vulkan headers (they are not on its include path).
 lens_add_library(engine engine)
-target_link_libraries(lens_engine PUBLIC Lens::rhi_vulkan)
+target_link_libraries(lens_engine PUBLIC Lens::rhi Lens::platform Lens::common)
+
+# --- Tests ----------------------------------------------------------
+enable_testing()
+add_subdirectory(tests)
 
 # --- Applications ---------------------------------------------------
 add_executable(lens apps/sandbox/main.cpp)
-target_link_libraries(lens PRIVATE Lens::engine)
+target_link_libraries(lens PRIVATE Lens::engine Lens::backends)
 lens_enable_warnings(lens)

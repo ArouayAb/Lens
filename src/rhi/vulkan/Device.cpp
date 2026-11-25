@@ -10,9 +10,9 @@
 
 namespace Lens::Rhi::Vulkan {
 
-    Device::Device(const Instance& instance, const Surface& surface) :
+    Device::Device(const Instance& instance, VkSurfaceKHR surface) :
         instance_(instance.handle()),
-        surface_(surface.handle())
+        surface_(surface)
     {
         pickPhysicalDevice();
         createLogicalDevice();
@@ -31,7 +31,7 @@ namespace Lens::Rhi::Vulkan {
 
     bool Device::isSuitable(VkPhysicalDevice candidate) const
     {
-        if (!findQueueFamilies(candidate, surface_) || !utils::supportsDeviceExtensions(candidate)) {
+        if (!findQueueFamilies(candidate, surface_) || !utils::supportsDeviceExtensions(candidate, surface_ != VK_NULL_HANDLE)) {
             return false;
         }
 
@@ -53,7 +53,7 @@ namespace Lens::Rhi::Vulkan {
             return false;
         }
 
-        return SwapchainSupportDetails::query(candidate, surface_).adequate();
+        return surface_ == VK_NULL_HANDLE || SwapchainSupportDetails::query(candidate, surface_).adequate();
     }
 
     void Device::pickPhysicalDevice()
@@ -111,7 +111,10 @@ namespace Lens::Rhi::Vulkan {
 
         // A GPU that only implements part of Vulkan (like MoltenVK) advertises "VK_KHR_portability_subset".
         // The spec requires us to enable it whenever the device offers it.
-        std::vector<const char*> extensions(utils::deviceExtensions.begin(), utils::deviceExtensions.end());
+        std::vector<const char*> extensions;
+        if (surface_ != VK_NULL_HANDLE) {
+            extensions.assign(utils::deviceExtensions.begin(), utils::deviceExtensions.end());
+        }
         uint32_t extensionCount = 0;
         vkEnumerateDeviceExtensionProperties(physical_, nullptr, &extensionCount, nullptr);
         std::vector<VkExtensionProperties> available(extensionCount);

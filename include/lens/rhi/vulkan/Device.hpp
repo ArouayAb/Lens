@@ -4,7 +4,6 @@
 #include <functional>
 #include <lens/rhi/vulkan/Instance.hpp>
 #include <lens/rhi/vulkan/QueueFamilyIndices.hpp>
-#include <lens/rhi/vulkan/Surface.hpp>
 #include <lens/rhi/vulkan/VkUtils.hpp>
 
 namespace Lens::Rhi::Vulkan {
@@ -12,7 +11,8 @@ namespace Lens::Rhi::Vulkan {
     // The GPU we picked (physical device) and our connection to it (logical device and its queues).
     class Device : Immovable {
     public:
-        Device(const Instance& instance, const Surface& surface);
+        // `surface` may be null for headless use: then no swapchain support is required.
+        explicit Device(const Instance& instance, VkSurfaceKHR surface = VK_NULL_HANDLE);
         ~Device();
 
         [[nodiscard]] VkInstance instance() const noexcept { return instance_; }

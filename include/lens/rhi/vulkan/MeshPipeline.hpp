@@ -1,29 +1,22 @@
 #pragma once
 
 #include <vulkan/vulkan_core.h>
-#include <glm/glm.hpp>
 #include <lens/common/Immovable.hpp>
 #include <lens/rhi/vulkan/Device.hpp>
+#include <string>
+#include <vector>
 
 namespace Lens::Rhi::Vulkan {
 
-    // Data that is the same for every object in a frame. Must match `FrameData` in mesh.vert / mesh.frag.
-    struct FrameUniforms {
-        glm::mat4 view;
-        glm::mat4 projection;
-        glm::vec4 lightDirection; // direction the light travels; w is unused
-    };
-
-    // Data that changes per object, sent with the draw call. Must match `Push` in mesh.vert.
-    struct MeshPushConstants {
-        glm::mat4 model;
-    };
-
     struct MeshPipelineInfo {
+        std::string shader;                              // base name: "mesh" loads mesh.vert.spv and mesh.frag.spv
         VkFormat colorFormat{VK_FORMAT_UNDEFINED};
         VkFormat depthFormat{VK_FORMAT_UNDEFINED};
-        VkDescriptorSetLayout frameLayout{VK_NULL_HANDLE};    // set 0: per-frame uniforms
-        VkDescriptorSetLayout materialLayout{VK_NULL_HANDLE}; // set 1: the texture
+        bool depthTest{true};
+        VkCullModeFlags cullMode{VK_CULL_MODE_BACK_BIT};
+        std::vector<VkDescriptorSetLayout> setLayouts;   // index = set number in the shader
+        uint32_t pushConstantSize{0};
+        VkShaderStageFlags pushConstantStages{VK_SHADER_STAGE_VERTEX_BIT};
     };
 
     // The shaders and fixed settings that turn indexed Lens::Vertex meshes into lit, textured pixels.

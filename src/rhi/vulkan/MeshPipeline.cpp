@@ -9,8 +9,9 @@ namespace Lens::Rhi::Vulkan {
 
     MeshPipeline::MeshPipeline(const Device& device, const MeshPipelineInfo& info) : device_(device.handle())
     {
-        const ShaderModule vertexShader(device, LENS_SHADER_DIR "/mesh.vert.spv");
-        const ShaderModule fragmentShader(device, LENS_SHADER_DIR "/mesh.frag.spv");
+        const std::string shaderBase = std::string(LENS_SHADER_DIR) + "/" + info.shader;
+        const ShaderModule vertexShader(device, shaderBase + ".vert.spv");
+        const ShaderModule fragmentShader(device, shaderBase + ".frag.spv");
 
         std::array<VkPipelineShaderStageCreateInfo, 2> stages{};
         stages[0].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
@@ -54,7 +55,7 @@ namespace Lens::Rhi::Vulkan {
         rasterizer.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
         rasterizer.polygonMode = VK_POLYGON_MODE_FILL;
         rasterizer.lineWidth = 1.0f;
-        rasterizer.cullMode = VK_CULL_MODE_BACK_BIT; // skip triangles that face away from the camera
+        rasterizer.cullMode = info.cullMode; // back-face culling skips triangles that face away from the camera
         // Our projection flips Y (see Camera), which also flips the winding seen on screen.
         rasterizer.frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE;
 
@@ -65,8 +66,8 @@ namespace Lens::Rhi::Vulkan {
         // Keep a fragment only if it is closer to the camera than what is already in the depth buffer.
         VkPipelineDepthStencilStateCreateInfo depthStencil{};
         depthStencil.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
-        depthStencil.depthTestEnable = VK_TRUE;
-        depthStencil.depthWriteEnable = VK_TRUE;
+        depthStencil.depthTestEnable = info.depthTest ? VK_TRUE : VK_FALSE;
+        depthStencil.depthWriteEnable = info.depthTest ? VK_TRUE : VK_FALSE;
         depthStencil.depthCompareOp = VK_COMPARE_OP_LESS;
 
         VkPipelineColorBlendAttachmentState blendAttachment{};
@@ -84,16 +85,15 @@ namespace Lens::Rhi::Vulkan {
         dynamicState.pDynamicStates = dynamicStates.data();
 
         // Resources the shaders can reach: two descriptor sets and the model matrix as a push constant.
-        const std::array<VkDescriptorSetLayout, 2> setLayouts{info.frameLayout, info.materialLayout};
         VkPushConstantRange pushRange{};
-        pushRange.stageFlags = VK_SHADER_STAGE_VERTEX_BIT;
-        pushRange.size = sizeof(MeshPushConstants);
+        pushRange.stageFlags = info.pushConstantStages;
+        pushRange.size = info.pushConstantSize;
 
         VkPipelineLayoutCreateInfo layoutInfo{};
         layoutInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
-        layoutInfo.setLayoutCount = static_cast<uint32_t>(setLayouts.size());
-        layoutInfo.pSetLayouts = setLayouts.data();
-        layoutInfo.pushConstantRangeCount = 1;
+        layoutInfo.setLayoutCount = static_cast<uint32_t>(info.setLayouts.size());
+        layoutInfo.pSetLayouts = info.setLayouts.data();
+        layoutInfo.pushConstantRangeCount = info.pushConstantSize > 0 ? 1u : 0u;
         layoutInfo.pPushConstantRanges = &pushRange;
         LENS_VK_CHECK(vkCreatePipelineLayout(device_, &layoutInfo, nullptr, &layout_));
 

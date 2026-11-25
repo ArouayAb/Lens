@@ -7,7 +7,7 @@
 
 namespace Lens::Rhi::Vulkan {
 
-    Instance::Instance()
+    Instance::Instance(bool withSurface)
     {
         VkApplicationInfo appInfo{};
         appInfo.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
@@ -25,7 +25,7 @@ namespace Lens::Rhi::Vulkan {
 #pragma GCC diagnostic pop
 #endif
 
-        const std::vector<const char*> extensions = utils::getRequiredInstanceExtensions();
+        const std::vector<const char*> extensions = utils::getRequiredInstanceExtensions(withSurface);
         utils::checkInstanceExtensions(extensions);
 
         VkInstanceCreateInfo createInfo{};

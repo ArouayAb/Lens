@@ -29,28 +29,27 @@ namespace Lens::Rhi::Vulkan {
             return VK_PRESENT_MODE_FIFO_KHR;
         }
 
-        VkExtent2D chooseExtent(const VkSurfaceCapabilitiesKHR& capabilities, const Platform::Window& window)
+        VkExtent2D chooseExtent(const VkSurfaceCapabilitiesKHR& capabilities, Rhi::Extent windowSize)
         {
             if (capabilities.currentExtent.width != std::numeric_limits<uint32_t>::max()) {
                 return capabilities.currentExtent; // the platform already told us the size
             }
-            const auto [width, height] = window.framebufferSize();
             return {
-                std::clamp(static_cast<uint32_t>(width), capabilities.minImageExtent.width, capabilities.maxImageExtent.width),
-                std::clamp(static_cast<uint32_t>(height), capabilities.minImageExtent.height, capabilities.maxImageExtent.height)
+                std::clamp(windowSize.width, capabilities.minImageExtent.width, capabilities.maxImageExtent.width),
+                std::clamp(windowSize.height, capabilities.minImageExtent.height, capabilities.maxImageExtent.height)
             };
         }
 
     } // namespace
 
-    Swapchain::Swapchain(const Platform::Window& window, const Surface& surface, const Device& device, VkSwapchainKHR oldSwapchain) :
+    Swapchain::Swapchain(const Surface& surface, const Device& device, Rhi::Extent windowSize, VkSwapchainKHR oldSwapchain) :
         device_(device.handle())
     {
         const auto support = SwapchainSupportDetails::query(device.physical(), surface.handle());
         const VkSurfaceFormatKHR surfaceFormat = chooseSurfaceFormat(support.formats);
 
         format_ = surfaceFormat.format;
-        extent_ = chooseExtent(support.capabilities, window);
+        extent_ = chooseExtent(support.capabilities, windowSize);
 
         // One more than the minimum, so we never wait on the driver to hand us an image.
         uint32_t imageCount = support.capabilities.minImageCount + 1;

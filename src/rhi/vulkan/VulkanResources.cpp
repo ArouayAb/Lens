@@ -1,0 +1,177 @@
+#include <lens/rhi/vulkan/VulkanResources.hpp>
+
+#include <stdexcept>
+
+namespace Lens::Rhi::Vulkan {
+
+    namespace {
+
+        VkShaderStageFlags toVk(ShaderStage stages)
+        {
+            VkShaderStageFlags flags = 0;
+            if (hasFlag(stages, ShaderStage::Vertex)) flags |= VK_SHADER_STAGE_VERTEX_BIT;
+            if (hasFlag(stages, ShaderStage::Fragment)) flags |= VK_SHADER_STAGE_FRAGMENT_BIT;
+            return flags;
+        }
+
+        VkBufferUsageFlags toVk(BufferUsage usage)
+        {
+            VkBufferUsageFlags flags = 0;
+            if (hasFlag(usage, BufferUsage::Vertex)) flags |= VK_BUFFER_USAGE_VERTEX_BUFFER_BIT;
+            if (hasFlag(usage, BufferUsage::Index)) flags |= VK_BUFFER_USAGE_INDEX_BUFFER_BIT;
+            if (hasFlag(usage, BufferUsage::Uniform)) flags |= VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT;
+            return flags;
+        }
+
+        // Resources must come from the same backend as the object they are given to.
+        template<typename Concrete, typename Interface>
+        const Concrete& expect(const Interface& object)
+        {
+            const auto* concrete = dynamic_cast<const Concrete*>(&object);
+            if (concrete == nullptr) {
+                throw std::invalid_argument("A resource from a different graphics backend was passed to the Vulkan backend");
+            }
+            return *concrete;
+        }
+
+    } // namespace
+
+    VkFormat toVk(Rhi::Format format)
+    {
+        switch (format) {
+            case Rhi::Format::Rgba8Srgb: return VK_FORMAT_R8G8B8A8_SRGB;
+            case Rhi::Format::Rgba8Unorm: return VK_FORMAT_R8G8B8A8_UNORM;
+            case Rhi::Format::Bgra8Srgb: return VK_FORMAT_B8G8R8A8_SRGB;
+            case Rhi::Format::Depth32Float: return VK_FORMAT_D32_SFLOAT;
+            case Rhi::Format::Undefined: break;
+        }
+        return VK_FORMAT_UNDEFINED;
+    }
+
+    Rhi::Format fromVk(VkFormat format)
+    {
+        switch (format) {
+            case VK_FORMAT_R8G8B8A8_SRGB: return Rhi::Format::Rgba8Srgb;
+            case VK_FORMAT_R8G8B8A8_UNORM: return Rhi::Format::Rgba8Unorm;
+            case VK_FORMAT_B8G8R8A8_SRGB: return Rhi::Format::Bgra8Srgb;
+            case VK_FORMAT_D32_SFLOAT: return Rhi::Format::Depth32Float;
+            default: return Rhi::Format::Undefined;
+        }
+    }
+
+    // --- Buffer -----------------------------------------------------------------------------------
+
+    VulkanBuffer::VulkanBuffer(const Allocator& allocator, const Device& device, const BufferDesc& desc, const void* initialData)
+    {
+        const VkBufferUsageFlags usage = toVk(desc.usage);
+        if (desc.memory == MemoryKind::CpuWritable) {
+            buffer_ = std::make_unique<Vulkan::Buffer>(allocator, desc.size, usage, BufferMemory::HostWritable);
+            if (initialData != nullptr) {
+                buffer_->write(initialData, desc.size);
+            }
+        } else if (initialData != nullptr) {
+            buffer_ = Vulkan::Buffer::createDeviceLocal(allocator, device, initialData, desc.size, usage);
+        } else {
+            buffer_ = std::make_unique<Vulkan::Buffer>(allocator, desc.size, usage | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+                                                       BufferMemory::DeviceLocal);
+        }
+    }
+
+    void VulkanBuffer::write(const void* data, uint64_t size, uint64_t offset)
+    {
+        buffer_->write(data, size, offset);
+    }
+
+    // --- Texture ----------------------------------------------------------------------------------
+
+    VulkanTexture::VulkanTexture(const Allocator& allocator, const Device& device, const TextureDesc& desc, const void* pixels) :
+        extent_{desc.width, desc.height}
+    {
+        ImageData image;
+        image.width = desc.width;
+        image.height = desc.height;
+        const auto* bytes = static_cast<const uint8_t*>(pixels);
+        image.pixels.assign(bytes, bytes + static_cast<size_t>(desc.width) * desc.height * 4);
+        texture_ = std::make_unique<Vulkan::Texture>(allocator, device, image, toVk(desc.format));
+    }
+
+    // --- Bind groups ------------------------------------------------------------------------------
+
+    namespace {
+
+        VkDescriptorType toVk(BindingType type)
+        {
+            return type == BindingType::UniformBuffer ? VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER
+                                                      : VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        }
+
+        std::vector<VkDescriptorSetLayoutBinding> toVk(const std::vector<BindingDesc>& bindings)
+        {
+            std::vector<VkDescriptorSetLayoutBinding> result;
+            for (const BindingDesc& binding : bindings) {
+                result.push_back({binding.binding, toVk(binding.type), 1, toVk(binding.stages), nullptr});
+            }
+            return result;
+        }
+
+    } // namespace
+
+    VulkanBindGroupLayout::VulkanBindGroupLayout(const Device& device, const BindGroupLayoutDesc& desc) :
+        bindings_(desc.bindings),
+        layout_(device, toVk(desc.bindings))
+    {
+    }
+
+    VulkanBindGroup::VulkanBindGroup(const Device& device, const DescriptorPool& pool, const VulkanBindGroupLayout& layout,
+                                     std::span<const BindGroupEntry> entries) :
+        set_(pool.allocate(layout.native()))
+    {
+        for (const BindGroupEntry& entry : entries) {
+            // The layout says what kind of resource this binding expects.
+            const BindingDesc* binding = nullptr;
+            for (const BindingDesc& candidate : layout.bindings()) {
+                if (candidate.binding == entry.binding) binding = &candidate;
+            }
+            if (binding == nullptr) {
+                throw std::invalid_argument("Bind group entry for a binding the layout does not have");
+            }
+
+            if (binding->type == BindingType::UniformBuffer) {
+                if (entry.buffer == nullptr) throw std::invalid_argument("Uniform binding without a buffer");
+                writeUniformBuffer(device, set_, entry.binding, expect<VulkanBuffer>(*entry.buffer).native());
+            } else {
+                if (entry.texture == nullptr) throw std::invalid_argument("Texture binding without a texture");
+                writeTexture(device, set_, entry.binding, expect<VulkanTexture>(*entry.texture).native());
+            }
+        }
+    }
+
+    // --- Pipeline ---------------------------------------------------------------------------------
+
+    namespace {
+
+        MeshPipelineInfo toVk(const PipelineDesc& desc)
+        {
+            MeshPipelineInfo info;
+            info.shader = desc.shader;
+            info.colorFormat = Vulkan::toVk(desc.colorFormat); // qualified: the local overloads would hide it
+            info.depthFormat = Vulkan::toVk(desc.depthFormat);
+            info.depthTest = desc.depthTest;
+            info.cullMode = desc.cull == CullMode::Back ? VK_CULL_MODE_BACK_BIT : VK_CULL_MODE_NONE;
+            for (const BindGroupLayout* layout : desc.bindGroupLayouts) {
+                info.setLayouts.push_back(expect<VulkanBindGroupLayout>(*layout).native().handle());
+            }
+            info.pushConstantSize = desc.pushConstantSize;
+            info.pushConstantStages = toVk(desc.pushConstantStages);
+            return info;
+        }
+
+    } // namespace
+
+    VulkanPipeline::VulkanPipeline(const Device& device, const PipelineDesc& desc) :
+        pipeline_(device, toVk(desc)),
+        pushStages_(toVk(desc.pushConstantStages))
+    {
+    }
+
+} // Lens::Rhi::Vulkan

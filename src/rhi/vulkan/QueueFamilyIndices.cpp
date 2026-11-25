@@ -16,8 +16,10 @@ namespace Lens::Rhi::Vulkan {
 
         for (uint32_t index = 0; index < count; ++index) {
             const bool canGraphics = (families[index].queueFlags & VK_QUEUE_GRAPHICS_BIT) != 0;
-            VkBool32 canPresent = VK_FALSE;
-            vkGetPhysicalDeviceSurfaceSupportKHR(device, index, surface, &canPresent);
+            VkBool32 canPresent = VK_TRUE; // without a surface there is nothing to present to
+            if (surface != VK_NULL_HANDLE) {
+                vkGetPhysicalDeviceSurfaceSupportKHR(device, index, surface, &canPresent);
+            }
 
             if (canGraphics && canPresent == VK_TRUE) {
                 return QueueFamilyIndices{index, index}; // one family does both: the simplest case

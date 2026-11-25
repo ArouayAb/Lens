@@ -29,3 +29,8 @@ run = "scripts/capture.sh"
 description = "Resize and close the app by itself and fail on any validation message"
 depends = ["build"]
 run = "scripts/selftest.sh"
+
+[tasks.test]
+description = "Run the unit tests (no GPU needed)"
+depends = ["build"]
+run = "ctest --test-dir build --output-on-failure"
