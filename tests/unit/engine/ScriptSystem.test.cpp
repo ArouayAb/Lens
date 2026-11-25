@@ -1,6 +1,9 @@
 // Tests of ScriptSystem.
 #include <doctest/doctest.h>
 
+#include <algorithm>
+#include <string>
+#include <vector>
 #include "NullWorld.hpp"
 #include "engine/ScriptSystem.hpp"
 
@@ -108,4 +111,53 @@ TEST_CASE("FlyCamera moves with the keys and looks around with the mouse")
     world.input.cursorEvent(1100.0, 100.0);
     world.update(0.0, 0.6);
     CHECK(world.scene.transform(camera).forward().x > 0.5f);
+}
+
+TEST_CASE("script settings come back as the type they were set with, and as the fallback for anything else")
+{
+    ParamsImpl params;
+    params.set("speed", 2.5);
+    params.set("center", Vec3{1, 2, 3});
+    params.set("axis", std::string("y"));
+
+    CHECK(params.number("speed", 0.0) == 2.5);
+    CHECK(params.vec3("center", Vec3{}).z == 3.0f);
+    CHECK(std::string(params.text("axis", "x")) == "y");
+
+    CHECK(params.number("missing", 7.0) == 7.0);
+    CHECK(params.vec3("missing", Vec3{9, 9, 9}).x == 9.0f);
+    CHECK(std::string(params.text("missing", "fallback")) == "fallback");
+
+    CHECK(params.number("axis", 5.0) == 5.0);                    // a text is not a number
+    CHECK(params.vec3("speed", Vec3{4, 4, 4}).y == 4.0f);        // a number is not a vector
+    CHECK(std::string(params.text("speed", "none")) == "none");  // a number is not a text
+}
+
+TEST_CASE("the registry lists its scripts by name, in order, and knows which exist")
+{
+    ScriptRegistryImpl registry;
+    CHECK(registry.names().empty());
+    registerBuiltinScripts(registry);
+    const std::vector<std::string> names = registry.names();
+    REQUIRE(names.size() >= 3);
+    CHECK(std::is_sorted(names.begin(), names.end()));
+    for (const char* builtin : {"Spin", "Orbit", "FlyCamera"}) {
+        CHECK(registry.has(builtin));
+        CHECK(std::find(names.begin(), names.end(), builtin) != names.end());
+    }
+    CHECK_FALSE(registry.has("Nothing"));
+}
+
+TEST_CASE("Orbit can also turn the entity while it moves, when it has a spin")
+{
+    World world;
+    const Entity entity = world.scene.createEntity("Spinning moon");
+    ParamsImpl params;
+    params.set("radius", 1.0);
+    params.set("speed", 0.0);
+    params.set("spin", 90.0);
+    world.addScript(entity, "Orbit", params);
+    world.update(0.0, 1.0); // one second at 90 degrees a second: a quarter turn about Y
+    const Vec3 forward = world.scene.transform(entity).forward();
+    CHECK(forward.x == doctest::Approx(-1.0f).epsilon(1e-4));
 }

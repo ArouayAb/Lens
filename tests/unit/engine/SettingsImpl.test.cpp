@@ -1,7 +1,11 @@
 // Tests of SettingsImpl.
 #include <doctest/doctest.h>
 
+#include <filesystem>
 #include <fstream>
+#include <string>
+#include <lens/Api.hpp>
+#include "util/Errors.hpp"
 #include "engine/SettingsImpl.hpp"
 
 using namespace Lens;
@@ -264,4 +268,49 @@ TEST_CASE("the anti-aliasing setting survives a file, and a wrong type keeps the
     loadSettingsFile(path, keeps);
     std::filesystem::remove(path);
     CHECK(keeps.graphics.msaa == 2);
+}
+
+TEST_CASE("the public settings functions load and save a file, and report what is wrong")
+{
+    const auto path = std::filesystem::temp_directory_path() / "lens_settings_public.json";
+    EngineSettings written;
+    written.graphics.vsync = VsyncMode::Off;
+    written.graphics.windowMode = WindowMode::Fullscreen;
+    written.graphics.msaa = 4;
+    CHECK(saveSettings(written, path.string().c_str()));
+
+    EngineSettings read;
+    CHECK(loadSettings(path.string().c_str(), &read));
+    CHECK(read.graphics.vsync == VsyncMode::Off);
+    CHECK(read.graphics.windowMode == WindowMode::Fullscreen);
+    CHECK(read.graphics.msaa == 4);
+    std::filesystem::remove(path);
+
+    setLastError("");
+    CHECK_FALSE(loadSettings(nullptr, &read));
+    CHECK_FALSE(loadSettings(path.string().c_str(), nullptr));
+    CHECK_FALSE(loadSettings("/definitely/not/here.json", &read));
+    CHECK(std::string(lastError()).find("here.json") != std::string::npos);
+    CHECK_FALSE(saveSettings(written, nullptr));
+    setLastError("");
+    CHECK_FALSE(saveSettings(written, "/definitely/not/here/settings.json"));
+    CHECK(std::string(lastError()).find("cannot be written") != std::string::npos);
+}
+
+TEST_CASE("every vsync and window mode is written under its own name")
+{
+    const auto path = std::filesystem::temp_directory_path() / "lens_settings_names.json";
+    for (const VsyncMode vsync : {VsyncMode::Off, VsyncMode::On, VsyncMode::LowLatency}) {
+        for (const WindowMode mode : {WindowMode::Windowed, WindowMode::Borderless, WindowMode::Fullscreen}) {
+            EngineSettings settings;
+            settings.graphics.vsync = vsync;
+            settings.graphics.windowMode = mode;
+            REQUIRE(saveSettings(settings, path.string().c_str()));
+            EngineSettings back;
+            REQUIRE(loadSettings(path.string().c_str(), &back));
+            CHECK(back.graphics.vsync == vsync);
+            CHECK(back.graphics.windowMode == mode);
+        }
+    }
+    std::filesystem::remove(path);
 }

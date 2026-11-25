@@ -1,7 +1,10 @@
 // Tests of SceneLoader.
 #include <doctest/doctest.h>
 
+#include <filesystem>
+#include <string>
 #include "NullWorld.hpp"
+#include "TestResources.hpp"
 #include "engine/SceneLoader.hpp"
 
 using namespace Lens;
@@ -99,4 +102,103 @@ TEST_CASE("scene files can set the sun's colour and intensity, point lights and 
         check(R"({ "pointLight": { "radius": 0 } })", "pointLight radius must be more than 0");
         check(R"({ "light": { "intensity": -0.5 } })", "light intensity must not be negative");
     }
+}
+
+namespace {
+
+    struct Loading {
+        Rhi::Null::NullDevice device;
+        AssetsImpl assets{device};
+        ScriptRegistryImpl registry;
+        SceneImpl scene{assets, registry};
+
+        Loading() { registerBuiltinScripts(registry); }
+
+        size_t load(const std::string& json)
+        {
+            const auto path = writeTempFile("lens_scene_loader.json", json);
+            struct Remove {
+                std::filesystem::path path;
+                ~Remove() { std::filesystem::remove(path); }
+            } remove{path};
+            return loadSceneFile(path, scene, assets, registry);
+        }
+    };
+
+} // namespace
+
+TEST_CASE("a scene file that is not JSON is reported with the file name")
+{
+    Loading loading;
+    CHECK_THROWS_WITH_AS(static_cast<void>(loading.load("{ not json")), doctest::Contains("is not valid JSON"), std::runtime_error);
+    CHECK_THROWS_WITH_AS(static_cast<void>(loadSceneFile("/definitely/not/here.json", loading.scene, loading.assets, loading.registry)),
+                         doctest::Contains("cannot be opened"), std::runtime_error);
+}
+
+TEST_CASE("comments are allowed in a scene file")
+{
+    Loading loading;
+    CHECK(loading.load("{ // a comment\n \"entities\": [ { \"name\": \"A\" } ] }") == 1);
+}
+
+TEST_CASE("a material in a scene file can be described with colours, factors and an alpha mode")
+{
+    Loading loading;
+    loading.load(R"({ "materials": [
+        { "name": "tinted", "baseColor": [0.5, 0.25, 0.125] },
+        { "name": "see-through", "baseColor": [1, 1, 1, 0.4], "alphaMode": "blend", "doubleSided": true, "alphaCutoff": 0.3 },
+        { "name": "cut-out", "alphaMode": "mask" },
+        { "name": "solid", "alphaMode": "opaque", "metallic": 0.7, "roughness": 0.2, "emissive": [1, 0.5, 0], "normalScale": 0.5, "occlusionStrength": 0.25 }
+    ] })");
+
+    const auto desc = [&](const char* name) -> const MaterialDesc& { return loading.assets.material(loading.assets.findMaterial(name)).description(); };
+    CHECK(desc("tinted").baseColor.g == 0.25f);
+    CHECK(desc("tinted").baseColor.a == 1.0f); // three numbers: opaque
+    CHECK(desc("see-through").baseColor.a == doctest::Approx(0.4f));
+    CHECK(desc("see-through").alphaMode == AlphaMode::Blend);
+    CHECK(desc("see-through").doubleSided);
+    CHECK(desc("see-through").alphaCutoff == doctest::Approx(0.3f));
+    CHECK(desc("cut-out").alphaMode == AlphaMode::Mask);
+    CHECK(desc("solid").alphaMode == AlphaMode::Opaque);
+    CHECK(desc("solid").metallic == doctest::Approx(0.7f));
+    CHECK(desc("solid").roughness == doctest::Approx(0.2f));
+    CHECK(desc("solid").emissive.g == doctest::Approx(0.5f));
+    CHECK(desc("solid").normalScale == doctest::Approx(0.5f));
+    CHECK(desc("solid").occlusionStrength == doctest::Approx(0.25f));
+}
+
+TEST_CASE("a bad colour or alpha mode in a material names the problem")
+{
+    Loading loading;
+    CHECK_THROWS_WITH_AS(static_cast<void>(loading.load(R"({ "materials": [ { "name": "x", "baseColor": [1, 2] } ] })")),
+                         doctest::Contains("baseColor"), std::runtime_error);
+    CHECK_THROWS_WITH_AS(static_cast<void>(loading.load(R"({ "materials": [ { "name": "y", "alphaMode": "frosted" } ] })")),
+                         doctest::Contains("alphaMode 'frosted'"), std::runtime_error);
+}
+
+TEST_CASE("a script setting must be a number, a text or three numbers")
+{
+    Loading loading;
+    CHECK_THROWS_WITH_AS(static_cast<void>(loading.load(R"({ "entities": [ { "name": "A", "scripts": [ { "type": "Spin", "speed": [1, 2] } ] } ] })")),
+                         doctest::Contains("script setting 'speed'"), std::runtime_error);
+}
+
+TEST_CASE("a model can be placed from a scene file, and a model that cannot be loaded is reported")
+{
+    Loading loading;
+    const std::string good = std::string(R"({ "models": [ { "file": ")") + sampleModel + R"(", "transform": { "position": [1, 2, 3] } } ] })";
+    CHECK(loading.load(good) == 2);
+    CHECK(loading.scene.entityCount() == 2);
+
+    CHECK_THROWS_WITH_AS(static_cast<void>(loading.load(R"({ "models": [ { "file": "/definitely/not/here.gltf" } ] })")),
+                         doctest::Contains("cannot load model"), std::runtime_error);
+}
+
+TEST_CASE("unknown scripts, meshes and materials in a scene file are reported by name")
+{
+    Loading loading;
+    CHECK_THROWS_WITH_AS(static_cast<void>(loading.load(R"({ "entities": [ { "name": "A", "scripts": [ { "type": "Nope" } ] } ] })")),
+                         doctest::Contains("Nope"), std::runtime_error);
+    CHECK_THROWS_WITH_AS(static_cast<void>(loading.load(R"({ "entities": [ { "name": "A", "mesh": "ghost" } ] })")), doctest::Contains("ghost"), std::runtime_error);
+    CHECK_THROWS_WITH_AS(static_cast<void>(loading.load(R"({ "entities": [ { "name": "A", "mesh": "cube", "material": "ghost" } ] })")), doctest::Contains("ghost"), std::runtime_error);
 }

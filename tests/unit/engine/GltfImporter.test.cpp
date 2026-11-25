@@ -4,30 +4,15 @@
 #include "engine/EngineImpl.hpp"
 #include "platform/ImageIO.hpp"
 #include "rhi/null/NullDevice.hpp"
-#include "TestResources.hpp"
 #include "engine/GltfImporter.hpp"
+#include "GltfBuilder.hpp"
+#include "TestResources.hpp"
 
 using namespace Lens;
 using namespace Lens::Internal;
 using namespace LensTest;
 
 namespace {
-
-    std::string base64(const std::vector<uint8_t>& bytes)
-    {
-        static const char* const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-        std::string out;
-        for (size_t i = 0; i < bytes.size(); i += 3) {
-            const uint32_t chunk = (static_cast<uint32_t>(bytes[i]) << 16) |
-                                   (i + 1 < bytes.size() ? static_cast<uint32_t>(bytes[i + 1]) << 8 : 0u) |
-                                   (i + 2 < bytes.size() ? static_cast<uint32_t>(bytes[i + 2]) : 0u);
-            out += alphabet[(chunk >> 18) & 63];
-            out += alphabet[(chunk >> 12) & 63];
-            out += i + 1 < bytes.size() ? alphabet[(chunk >> 6) & 63] : '=';
-            out += i + 2 < bytes.size() ? alphabet[chunk & 63] : '=';
-        }
-        return out;
-    }
 
     // A glTF file in a folder of its own: one triangle (with tangents, if asked) and one material that uses every feature, with two
     // images: `picture.png` serves as base colour and as metallic-roughness (two colour spaces), `bumps.png` as the normal map.
@@ -66,7 +51,7 @@ namespace {
   "extensionsUsed": ["KHR_materials_emissive_strength"],
   "textures": [{"source": 0}, {"source": 1}],
   "images": [{"uri": "picture.png"}, {"uri": "bumps.png"}],
-  "buffers": [{"byteLength": )" << bytes.size() << R"(, "uri": "data:application/octet-stream;base64,)" << base64(bytes) << R"("}],
+  "buffers": [{"byteLength": )" << bytes.size() << R"(, "uri": "data:application/octet-stream;base64,)" << base64Encode(bytes) << R"("}],
   "bufferViews": [
     {"buffer": 0, "byteOffset": 0, "byteLength": 36}, {"buffer": 0, "byteOffset": 36, "byteLength": 36},
     {"buffer": 0, "byteOffset": 72, "byteLength": 24}, {"buffer": 0, "byteOffset": 96, "byteLength": 48}],
@@ -152,4 +137,165 @@ TEST_CASE("the importer keeps everything a glTF material says")
     // The same file with tangents loads too (the file's tangents are used as they are).
     const ModelHandle withTangents = assets.loadModel(writePbrModel(true).string().c_str());
     CHECK(withTangents.valid());
+}
+
+namespace {
+
+    struct Imported {
+        Rhi::Null::NullDevice device;
+        AssetsImpl assets{device};
+        ModelHandle model;
+
+        explicit Imported(const GltfBuilder& builder) { model = assets.loadModel(builder.write().string().c_str()); }
+    };
+
+} // namespace
+
+TEST_CASE("a file without normals gets smooth normals worked out from its triangles")
+{
+    GltfBuilder builder;
+    builder.name = "no_normals";
+    builder.withNormals = false;
+    Imported imported(builder);
+    REQUIRE(imported.model.valid());
+    REQUIRE(imported.assets.model(imported.model).parts.size() == 1);
+    CHECK(imported.assets.mesh(imported.assets.model(imported.model).parts[0].mesh).indexCount() == 3);
+}
+
+TEST_CASE("a file without uvs still imports")
+{
+    GltfBuilder builder;
+    builder.name = "no_uvs";
+    builder.withUvs = false;
+    Imported imported(builder);
+    CHECK(imported.model.valid());
+}
+
+TEST_CASE("indexed meshes use their indices, and unindexed ones draw their vertices in order")
+{
+    GltfBuilder indexed;
+    indexed.name = "indexed";
+    indexed.indexed = true;
+    Imported withIndices(indexed);
+    REQUIRE(withIndices.model.valid());
+    CHECK(withIndices.assets.mesh(withIndices.assets.model(withIndices.model).parts[0].mesh).indexCount() == 3);
+
+    GltfBuilder plain;
+    plain.name = "unindexed";
+    Imported withoutIndices(plain);
+    REQUIRE(withoutIndices.model.valid());
+    CHECK(withoutIndices.assets.mesh(withoutIndices.assets.model(withoutIndices.model).parts[0].mesh).indexCount() == 3);
+}
+
+TEST_CASE("a primitive that is not a list of triangles, or has no positions, is skipped")
+{
+    GltfBuilder lines;
+    lines.name = "lines";
+    lines.primitiveMode = 1;
+    Imported skippedLines(lines);
+    REQUIRE(skippedLines.model.valid());
+    CHECK(skippedLines.assets.model(skippedLines.model).parts.empty());
+
+    GltfBuilder noPositions;
+    noPositions.name = "no_positions";
+    noPositions.omitPosition = true;
+    Imported skippedPositions(noPositions);
+    CHECK((!skippedPositions.model.valid() || skippedPositions.assets.model(skippedPositions.model).parts.empty()));
+}
+
+TEST_CASE("several nodes that use the same mesh and material share them, and keep their own places")
+{
+    GltfBuilder builder;
+    builder.name = "shared";
+    builder.nodeCount = 3;
+    builder.materials = R"([{"pbrMetallicRoughness": {"baseColorFactor": [1, 0, 0, 1]}}])";
+    builder.material = 0;
+    Imported imported(builder);
+    REQUIRE(imported.model.valid());
+    const ModelData& model = imported.assets.model(imported.model);
+    REQUIRE(model.parts.size() == 3);
+    CHECK(model.parts[0].mesh == model.parts[1].mesh);
+    CHECK(model.parts[1].mesh == model.parts[2].mesh);
+    CHECK(model.parts[0].material == model.parts[2].material);
+    CHECK(model.parts[0].transform[3].x == 0.0f);
+    CHECK(model.parts[2].transform[3].x == 2.0f);
+    CHECK(model.parts[0].name == "node0");
+}
+
+TEST_CASE("a primitive with no material gets the default one, and blended materials are blended")
+{
+    GltfBuilder none;
+    none.name = "no_material";
+    Imported plain(none);
+    REQUIRE(plain.model.valid());
+    const MaterialDesc& defaults = plain.assets.material(plain.assets.model(plain.model).parts[0].material).description();
+    CHECK(defaults.metallic == 0.0f); // not glTF's fully metallic default: it would look black without an environment
+    CHECK(defaults.alphaMode == AlphaMode::Opaque);
+
+    GltfBuilder blended;
+    blended.name = "blend";
+    blended.materials = R"([{"alphaMode": "BLEND"}])";
+    blended.material = 0;
+    Imported glass(blended);
+    REQUIRE(glass.model.valid());
+    CHECK(glass.assets.material(glass.assets.model(glass.model).parts[0].material).alphaMode() == AlphaMode::Blend);
+}
+
+TEST_CASE("the sampler of a texture decides filter, wrap and mip levels")
+{
+    const auto folder = std::filesystem::temp_directory_path() / "lens_gltf_samplers";
+    std::filesystem::create_directories(folder);
+    savePng(folder / "t.png", ImageData{4, 4, std::vector<uint8_t>(64, 255)});
+
+    const auto count = [&](const char* sampler, const char* name) {
+        GltfBuilder builder;
+        builder.name = name;
+        builder.images = R"([{"uri": "t.png"}])";
+        builder.samplers = std::string("[") + sampler + "]";
+        builder.textures = R"([{"source": 0, "sampler": 0}])";
+        builder.materials = R"([{"pbrMetallicRoughness": {"baseColorTexture": {"index": 0}}}])";
+        builder.material = 0;
+        const auto path = builder.write();
+        std::filesystem::copy_file(folder / "t.png", path.parent_path() / "t.png", std::filesystem::copy_options::overwrite_existing);
+        Rhi::Null::NullDevice device;
+        AssetsImpl assets(device);
+        const size_t before = device.stats().textureMipLevels;
+        REQUIRE(assets.loadModel(path.string().c_str()).valid());
+        return device.stats().textureMipLevels - before;
+    };
+    CHECK(count(R"({"magFilter": 9728, "minFilter": 9728, "wrapS": 33071, "wrapT": 33648})", "s_nearest") == 1); // no mip levels asked for
+    CHECK(count(R"({"magFilter": 9729, "minFilter": 9987, "wrapS": 10497, "wrapT": 10497})", "s_linear") == 3);  // 4, 2, 1
+    std::filesystem::remove_all(folder);
+}
+
+TEST_CASE("an image stored in the file as a data: URI is refused with a clear message, a missing image file too")
+{
+    GltfBuilder dataUri;
+    dataUri.name = "data_uri";
+    dataUri.images = R"([{"uri": "data:image/png;base64,AAAA"}])";
+    dataUri.textures = R"([{"source": 0}])";
+    dataUri.materials = R"([{"pbrMetallicRoughness": {"baseColorTexture": {"index": 0}}}])";
+    dataUri.material = 0;
+    Rhi::Null::NullDevice device;
+    AssetsImpl assets(device);
+    CHECK_THROWS_WITH_AS(static_cast<void>(importGltf(assets, dataUri.write())), doctest::Contains("data: URIs"), std::runtime_error);
+
+    GltfBuilder missing;
+    missing.name = "missing_image";
+    missing.images = R"([{"uri": "not_there.png"}])";
+    missing.textures = R"([{"source": 0}])";
+    missing.materials = R"([{"pbrMetallicRoughness": {"baseColorTexture": {"index": 0}}}])";
+    missing.material = 0;
+    CHECK_THROWS_WITH_AS(static_cast<void>(importGltf(assets, missing.write())), doctest::Contains("not_there.png"), std::runtime_error);
+}
+
+TEST_CASE("an import that fails says where it failed and what the file was")
+{
+    Rhi::Null::NullDevice device;
+    AssetsImpl assets(device);
+    CHECK_THROWS_WITH_AS(static_cast<void>(importGltf(assets, "/definitely/not/here.gltf")), doctest::Contains("here.gltf"), std::runtime_error);
+
+    const auto broken = writeTempFile("lens_importer_broken.gltf", "{ \"asset\": { \"version\": \"2.0\" }, \"buffers\": [ { \"byteLength\": 4, \"uri\": \"missing.bin\" } ] }");
+    CHECK_THROWS_WITH_AS(static_cast<void>(importGltf(assets, broken)), doctest::Contains("loading its buffers"), std::runtime_error);
+    std::filesystem::remove(broken);
 }
