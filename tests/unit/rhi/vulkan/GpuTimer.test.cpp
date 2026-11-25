@@ -31,6 +31,7 @@ TEST_CASE("a real GPU measures regions in milliseconds, and nothing is measured 
     device->waitIdle();
     for (int frame = 0; frame < 3; ++frame) renderer.drawFrame(scene); // the slots are read back when they come round again
 
+    device->waitIdle(); // the last frames are still running: nothing may be destroyed under them
     const auto& timings = target->gpuTimings();
     if (timings.empty()) {
         MESSAGE("This GPU cannot take timestamps: nothing measured, which is allowed");
