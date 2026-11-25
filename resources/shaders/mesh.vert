@@ -1,11 +1,8 @@
 #version 450
+#extension GL_GOOGLE_include_directive : require
 
-// Per-frame data (set 0): camera and light. Must match FrameUniforms in MeshPipeline.hpp.
-layout(set = 0, binding = 0) uniform FrameData {
-    mat4 view;
-    mat4 projection;
-    vec4 lightDirection;
-} frame;
+// Per-frame data (set 0): camera and lights.
+#include "frame.glsl"
 
 // Per-object data, sent with each draw call. Must match MeshPushConstants.
 layout(push_constant) uniform Push {
@@ -18,10 +15,13 @@ layout(location = 2) in vec2 inUv;
 
 layout(location = 0) out vec3 worldNormal;
 layout(location = 1) out vec2 uv;
+layout(location = 2) out vec3 worldPosition;
 
 void main() {
     // Model space -> world space -> camera space -> clip space.
-    gl_Position = frame.projection * frame.view * push.model * vec4(inPosition, 1.0);
+    vec4 world = push.model * vec4(inPosition, 1.0);
+    gl_Position = frame.projection * frame.view * world;
+    worldPosition = world.xyz; // the point lights need to know where this point is
     // Correct for objects that are only rotated, translated or uniformly scaled.
     worldNormal = mat3(push.model) * inNormal;
     uv = inUv;

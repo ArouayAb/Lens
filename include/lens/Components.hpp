@@ -1,6 +1,7 @@
 #pragma once
 
 #include <lens/Handles.hpp>
+#include <lens/core/Color.hpp>
 #include <lens/core/Math.hpp>
 
 // The parts an entity can have. They are plain data; the Scene stores them, the renderer and your scripts use them.
@@ -54,8 +55,21 @@ namespace Lens {
     };
 
     // A light that shines in one direction everywhere (like the sun).
+    // Light that comes from one direction everywhere, like the sun. Only the direction matters; the entity's position does not.
+    // Colours of lights are linear light values (not sRGB): white is (1, 1, 1), and the light's strength is colour times intensity.
+    // The scene uses the first directional light it finds.
     struct DirectionalLight {
         Vec3 direction{-0.5f, -1.0f, -0.3f}; // direction the light travels
+        Color color{1.0f, 1.0f, 1.0f};
+        float intensity{0.75f};              // the default, with the default ambient light, lights a surface facing the light fully
+    };
+
+    // A light that shines in all directions from the entity's position and fades to nothing at `radius`.
+    // The scene draws up to 16 of them at a time (the ones closest to the camera).
+    struct PointLight {
+        Color color{1.0f, 1.0f, 1.0f};
+        float intensity{4.0f};
+        float radius{8.0f};                  // world units; the light has no effect further away
     };
 
 } // Lens

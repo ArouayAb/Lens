@@ -70,6 +70,23 @@ namespace Lens::Internal {
                 return options;
             }
 
+            // A colour of a light: [red, green, blue], linear light values (1 is full brightness; more is allowed).
+            Color lightColor(const Json& value, const std::string& what) const
+            {
+                if (!value.is_array() || value.size() != 3 || !value[0].is_number() || !value[1].is_number() || !value[2].is_number()) {
+                    fail(what + " must be [red, green, blue]");
+                }
+                return {value[0].get<float>(), value[1].get<float>(), value[2].get<float>()};
+            }
+
+            float nonNegative(const Json& json, const char* key, float fallback, const std::string& what) const
+            {
+                if (!json.contains(key)) return fallback;
+                const float value = json[key].get<float>();
+                if (value < 0.0f) fail(what + " " + key + " must not be negative");
+                return value;
+            }
+
             Transform transform(const Json& entity) const
             {
                 Transform result;
@@ -118,6 +135,8 @@ namespace Lens::Internal {
         size_t created = 0;
 
         try {
+            if (root.contains("ambient")) scene.setAmbient(reader.lightColor(root["ambient"], "ambient"));
+
             for (const Json& material : root.value("materials", Json::array())) {
                 const std::string name = material.at("name").get<std::string>();
                 assets.addMaterial(loadImage(directory / material.at("image").get<std::string>()), name, reader.textureOptions(material));
@@ -160,8 +179,21 @@ namespace Lens::Internal {
 
                 if (json.contains("light")) {
                     DirectionalLight light;
-                    if (json["light"].contains("direction")) light.direction = reader.vec3(json["light"]["direction"], "light direction");
+                    const Json& settings = json["light"];
+                    if (settings.contains("direction")) light.direction = reader.vec3(settings["direction"], "light direction");
+                    if (settings.contains("color")) light.color = reader.lightColor(settings["color"], "light color");
+                    light.intensity = reader.nonNegative(settings, "intensity", light.intensity, "light");
                     scene.setLight(entity, light);
+                }
+
+                if (json.contains("pointLight")) {
+                    PointLight light;
+                    const Json& settings = json["pointLight"];
+                    if (settings.contains("color")) light.color = reader.lightColor(settings["color"], "pointLight color");
+                    light.intensity = reader.nonNegative(settings, "intensity", light.intensity, "pointLight");
+                    light.radius = reader.nonNegative(settings, "radius", light.radius, "pointLight");
+                    if (light.radius == 0.0f) reader.fail("pointLight radius must be more than 0");
+                    scene.setPointLight(entity, light);
                 }
 
                 for (const Json& script : json.value("scripts", Json::array())) {

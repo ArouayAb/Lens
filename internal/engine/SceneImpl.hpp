@@ -88,6 +88,11 @@ namespace Lens::Internal {
         void setLight(Entity entity, const DirectionalLight& light) override;
         bool hasLight(Entity entity) const override;
         DirectionalLight light(Entity entity) const override;
+        void setPointLight(Entity entity, const PointLight& light) override;
+        bool hasPointLight(Entity entity) const override;
+        PointLight pointLight(Entity entity) const override;
+        void setAmbient(const Color& color) override { ambient_ = color; }
+        Color ambient() const override { return ambient_; }
 
         void addScript(Entity entity, Script* script) override;
         bool addScript(Entity entity, const char* type) override;
@@ -110,6 +115,7 @@ namespace Lens::Internal {
         AssetsImpl& assets_;
         ScriptRegistryImpl& scripts_;
         entt::registry registry_;
+        Color ambient_{0.25f, 0.25f, 0.25f};
         Entity activeCamera_{NullEntity};
         std::vector<Entity> pendingDestroy_;
     };

@@ -76,17 +76,19 @@ namespace Lens::Internal {
             camera.farPlane = settings.farPlane;
         }
 
-        // The light: the first directional light in the scene, or a default direction.
-        Vec3 lightDirection{-0.5f, -1.0f, -0.3f};
-        for (const auto [entity, light] : scene.registry().view<const DirectionalLight>().each()) {
-            lightDirection = light.direction;
-            break;
-        }
+        // The lights: the sun, the ambient light and the point lights nearest to the camera.
+        const FrameLights lights = gatherLights(scene, camera.position);
 
         FrameUniforms uniforms{};
         uniforms.view = camera.view();
         uniforms.projection = camera.projection(aspect);
-        uniforms.lightDirection = Vec4{normalize(lightDirection), 0.0f};
+        uniforms.lightDirection = lights.lightDirection;
+        uniforms.lightColor = lights.lightColor;
+        uniforms.ambient = lights.ambient;
+        uniforms.pointLightCount = lights.pointLightCount;
+        for (uint32_t i = 0; i < lights.pointLightCount; ++i) {
+            uniforms.pointLights[i] = lights.pointLights[i];
+        }
         frames_[frame].uniforms->write(&uniforms, sizeof(uniforms));
     }
 

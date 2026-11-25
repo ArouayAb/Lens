@@ -189,6 +189,28 @@ namespace Lens::Internal {
         });
     }
 
+    void SceneImpl::setPointLight(Entity entity, const PointLight& light)
+    {
+        guardedVoid([&] {
+            require(entity, "setPointLight");
+            registry_.emplace_or_replace<PointLight>(toEntt(entity), light);
+        });
+    }
+
+    bool SceneImpl::hasPointLight(Entity entity) const
+    {
+        return exists(entity) && registry_.all_of<PointLight>(toEntt(entity));
+    }
+
+    PointLight SceneImpl::pointLight(Entity entity) const
+    {
+        return guarded(PointLight{}, [&] {
+            require(entity, "pointLight");
+            const PointLight* found = registry_.try_get<PointLight>(toEntt(entity));
+            return found != nullptr ? *found : PointLight{};
+        });
+    }
+
     // --- Scripts ----------------------------------------------------------------------------------------------
 
     void SceneImpl::addScript(Entity entity, Script* script)

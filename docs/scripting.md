@@ -13,6 +13,7 @@ A scene file lists entities. An entity has a name and any of these parts:
 
 ```json
 {
+  "ambient": [0.25, 0.25, 0.3],
   "materials": [ { "name": "wood", "image": "textures/wood.png", "filter": "linear", "wrap": "repeat" } ],
   "models":    [ { "file": "models/tree.gltf", "transform": { "position": [0, -1.25, -1] } } ],
   "entities": [
@@ -24,7 +25,8 @@ A scene file lists entities. An entity has a name and any of these parts:
       "scripts": [ { "type": "Spin", "axis": [0, 1, 0], "speed": 90 } ]
     },
     { "name": "Eye",  "transform": { "position": [0, 1.5, 4] }, "camera": { "fov": 50 } },
-    { "name": "Sun",  "light": { "direction": [-0.5, -1, -0.3] } }
+    { "name": "Sun",  "light": { "direction": [-0.5, -1, -0.3], "color": [1, 0.95, 0.9], "intensity": 0.75 } },
+    { "name": "Lamp", "transform": { "position": [2, 1, 0] }, "pointLight": { "color": [1, 0.2, 0.1], "intensity": 4, "radius": 8 } }
   ]
 }
 ```
@@ -35,6 +37,11 @@ A scene file lists entities. An entity has a name and any of these parts:
   from shimmering), `"filter": "nearest"` or `"linear"` (nearest keeps hard pixels, for pixel art), `"wrap": "repeat"`, `"clamp"` or
   `"mirror"` (or `["repeat", "clamp"]` for horizontal and vertical), `"anisotropy": 16` (sharpness at grazing angles, 1 turns it
   off).
+* **Lights.** `"light"` is the sun: it shines in one direction everywhere (`direction`), with a `color` and an `intensity`. `"pointLight"` shines in
+  all directions from the entity's position, fades to nothing at `radius`, and has a `color` and an `intensity`. `"ambient"` at the top is the light
+  that reaches everything. Colours are `[red, green, blue]` in linear light (1 is full brightness; more is allowed), not sRGB. What is left out keeps
+  its default. At most 16 point lights are drawn at a time (the ones closest to the camera). The defaults (sun 0.75, ambient 0.25) give a surface
+  facing the sun full brightness.
 * Paths are relative to the scene file. Comments (`//`) are allowed.
 * Every setting of a script (everything except `"type"`) goes to the script as a parameter.
 * Mistakes give an error with the file name and the problem, for example

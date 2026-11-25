@@ -12,6 +12,10 @@ namespace Collector {
         constexpr float wallHeight = 0.8f;
         constexpr float wallThickness = 0.5f;
 
+        // Coins glow gold and hazards red, on the floor around them: the point lights take their position from the entity.
+        constexpr Lens::PointLight coinGlow{{1.0f, 0.72f, 0.2f}, 1.4f, 2.6f};
+        constexpr Lens::PointLight hazardGlow{{1.0f, 0.12f, 0.08f}, 3.2f, 4.6f};
+
     } // namespace
 
     World::World(Lens::Engine& engine, const Palette& palette) : engine_(engine), palette_(palette) {}
@@ -91,6 +95,7 @@ namespace Collector {
             spin.phase = static_cast<float>(i) * 0.9f;
             const Lens::Entity coin = spawn("Coin", {at.x, spin.baseHeight, at.y}, Lens::Vec3{coinSize}, palette_.coin);
             scene.addScript<Spinner>(coin, spin);
+            scene.setPointLight(coin, coinGlow);
             coins_.push_back(coin);
         }
 
@@ -100,11 +105,13 @@ namespace Collector {
             constexpr float hazardHeight = hazardSize * 0.5f;
             const Lens::Entity hazard = spawn("Hazard", {at.x, hazardHeight, at.y}, Lens::Vec3{hazardSize}, palette_.hazard);
             scene.addScript<Patrol>(hazard, path, hazardHeight);
+            scene.setPointLight(hazard, hazardGlow);
             hazards_.push_back(hazard);
         }
 
         // The light and the camera
-        const Lens::Entity sun = scene.create("Sun").setLight({.direction = {-0.4f, -1.0f, -0.6f}});
+        const Lens::Entity sun = scene.create("Sun").setLight({.direction = {-0.4f, -1.0f, -0.6f}, .color = {1.0f, 0.96f, 0.9f}, .intensity = 0.6f});
+        scene.setAmbient({0.2f, 0.21f, 0.26f}); // a little blue: the shadowed side of things
         spawned_.push_back(sun);
 
         const Lens::Entity camera = scene.create("Camera").setCamera();

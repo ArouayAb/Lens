@@ -1,0 +1,20 @@
+// Data that is the same for every object in a frame: the camera and the lights. Shared by the vertex and the fragment
+// shader of the mesh pipeline, so the two cannot disagree about it. Must match FrameUniforms in internal/engine/Renderer.hpp
+// (the sizes are checked there with static_asserts).
+
+const uint MAX_POINT_LIGHTS = 16;
+
+struct PointLight {
+    vec4 positionRadius; // xyz: where it is, w: how far it reaches
+    vec4 colorIntensity; // rgb: colour times intensity (linear light)
+};
+
+layout(set = 0, binding = 0) uniform FrameData {
+    mat4 view;
+    mat4 projection;
+    vec4 lightDirection;   // xyz: the direction the directional light travels
+    vec4 lightColor;       // rgb: colour times intensity of the directional light (black if there is none)
+    vec4 ambient;          // rgb: light that reaches everything from everywhere
+    uvec4 counts;          // x: how many of the point lights below are used
+    PointLight pointLights[MAX_POINT_LIGHTS];
+} frame;

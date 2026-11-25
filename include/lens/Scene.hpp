@@ -27,6 +27,7 @@ namespace Lens {
         inline EntityRef& setMesh(MeshHandle mesh, MaterialHandle material = {});
         inline EntityRef& setCamera(const CameraSettings& settings = {});
         inline EntityRef& setLight(const DirectionalLight& light = {});
+        inline EntityRef& setPointLight(const PointLight& light = {});
         template<typename T, typename... Args>
         EntityRef& addScript(Args&&... args);
         inline void destroy();
@@ -76,6 +77,14 @@ namespace Lens {
         virtual void setLight(Entity entity, const DirectionalLight& light) = 0;
         [[nodiscard]] virtual bool hasLight(Entity entity) const = 0;
         [[nodiscard]] virtual DirectionalLight light(Entity entity) const = 0;
+
+        virtual void setPointLight(Entity entity, const PointLight& light) = 0;
+        [[nodiscard]] virtual bool hasPointLight(Entity entity) const = 0;
+        [[nodiscard]] virtual PointLight pointLight(Entity entity) const = 0;
+
+        // Light that reaches every surface from everywhere, so nothing is completely black. A linear colour like the lights' (default 0.25).
+        virtual void setAmbient(const Color& color) = 0;
+        [[nodiscard]] virtual Color ambient() const = 0;
 
         // --- Scripts --------------------------------------------------------------------------------------
         // Attaches a script; the scene takes ownership. See also the template below.
@@ -146,6 +155,11 @@ namespace Lens {
     inline EntityRef& EntityRef::setLight(const DirectionalLight& light)
     {
         scene_->setLight(entity_, light);
+        return *this;
+    }
+    inline EntityRef& EntityRef::setPointLight(const PointLight& light)
+    {
+        scene_->setPointLight(entity_, light);
         return *this;
     }
     template<typename T, typename... Args>

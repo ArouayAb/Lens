@@ -59,13 +59,15 @@ FetchContent_MakeAvailable(glfw vma stb entt cgltf json)
 set(LENS_SHADER_SRC_DIR ${CMAKE_SOURCE_DIR}/resources/shaders)
 set(LENS_SHADER_OUT_DIR ${CMAKE_BINARY_DIR}/shaders)
 set(LENS_SHADERS mesh.vert mesh.frag overlay.vert overlay.frag)
+# Shaders may #include files from resources/shaders/include (data shared by several shaders); editing one rebuilds the shaders.
+file(GLOB LENS_SHADER_INCLUDES CONFIGURE_DEPENDS ${LENS_SHADER_SRC_DIR}/include/*.glsl)
 set(LENS_SPIRV "")
 foreach(s ${LENS_SHADERS})
     add_custom_command(
         OUTPUT ${LENS_SHADER_OUT_DIR}/${s}.spv
         COMMAND ${CMAKE_COMMAND} -E make_directory ${LENS_SHADER_OUT_DIR}
-        COMMAND Vulkan::glslc ${LENS_SHADER_SRC_DIR}/${s} -o ${LENS_SHADER_OUT_DIR}/${s}.spv
-        DEPENDS ${LENS_SHADER_SRC_DIR}/${s}
+        COMMAND Vulkan::glslc -I ${LENS_SHADER_SRC_DIR}/include ${LENS_SHADER_SRC_DIR}/${s} -o ${LENS_SHADER_OUT_DIR}/${s}.spv
+        DEPENDS ${LENS_SHADER_SRC_DIR}/${s} ${LENS_SHADER_INCLUDES}
         COMMENT "Compiling ${s}")
     list(APPEND LENS_SPIRV ${LENS_SHADER_OUT_DIR}/${s}.spv)
 endforeach()

@@ -330,6 +330,46 @@ TEST_CASE("a new game builds the arena, the player, the coins, the hazards, a ca
     CHECK(game.status() == "Collector | Coins 0/8 | Lives 3 | Time 45.0s");
 }
 
+TEST_CASE("coins glow gold and hazards red, and a coin takes its glow with it when it is picked up")
+{
+    auto engine = makeEngine();
+    GameConfig config;
+    Game game(*engine, config);
+    Lens::Scene& scene = engine->scene();
+
+    for (const Lens::Entity coin : game.world().coins()) {
+        REQUIRE(scene.hasPointLight(coin));
+        const Lens::PointLight glow = scene.pointLight(coin);
+        CHECK(glow.color.r > glow.color.b); // gold
+        CHECK(glow.color.g > glow.color.b);
+    }
+    for (const Lens::Entity hazard : game.world().hazards()) {
+        REQUIRE(scene.hasPointLight(hazard));
+        const Lens::PointLight glow = scene.pointLight(hazard);
+        CHECK(glow.color.r > 0.9f);         // red
+        CHECK(glow.color.g < 0.3f);
+        CHECK(glow.intensity > scene.pointLight(game.world().coins()[0]).intensity); // hazards glow stronger than coins
+    }
+    // 8 coins and 4 hazards: all of them fit in the 16 lights the renderer uses at a time.
+    CHECK(game.world().coins().size() + game.world().hazards().size() <= 16);
+
+    const Lens::Entity coin = game.world().coins()[0];
+    movePlayerTo(*engine, game, coin);
+    game.update(0.016f);
+    CHECK_FALSE(scene.hasPointLight(coin)); // the entity is gone, and so is its light
+}
+
+TEST_CASE("the arena has a warm sun and a cool ambient light")
+{
+    auto engine = makeEngine();
+    GameConfig config;
+    const Game game(*engine, config);
+    const Lens::Color ambient = engine->scene().ambient();
+    CHECK(ambient.b > ambient.r);                                   // a little blue
+    const Lens::DirectionalLight sun = engine->scene().light(engine->scene().find("Sun"));
+    CHECK(sun.color.r >= sun.color.b);                              // warm
+}
+
 TEST_CASE("touching a coin collects it and removes it from the scene")
 {
     auto engine = makeEngine();

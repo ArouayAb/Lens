@@ -431,3 +431,29 @@ The goal was refined again: users should drop **one library file** next to their
   the clamping, the cycling helper and the file; API tests for capabilities and applying; a test on a real GPU for the extra edge colours with the rest of the picture unchanged;
   scripted runs of both programs in real windows through the sample counts and then through window modes at 4x, with the validation layer on and no messages.
 - **Not done:** per-pixel (sample-rate) shading and alpha-to-coverage, memory-saving transient multisampled images, a resolve that is tone-mapping aware (that comes with HDR in 11.7).
+
+
+## Lights: colour, intensity, point lights, ambient (step 11.4)
+
+- **Components** (public, `Components.hpp`): `DirectionalLight` gained `color` and `intensity`; new `PointLight { color, intensity, radius }` takes its position from the
+  entity's transform; `Scene::setAmbient/ambient` is the light that reaches everything. Light colours are **linear** values (not sRGB): the shader adds them up as
+  light, and 1 is full brightness (more is allowed). `Scene::setPointLight/hasPointLight/pointLight` and `EntityRef::setPointLight`; scene files take `"light"` (direction,
+  color, intensity), `"pointLight"` (color, intensity, radius) and a top-level `"ambient"`, with errors that name the file and the problem.
+- **The defaults keep the old look.** The fixed lighting was `0.25 + 0.75 * max(dot(N, -L), 0)`. The defaults are now ambient 0.25 and sun intensity 0.75, so a surface facing
+  the default sun is exactly as bright as before (a GPU test checks that the white floor is pure white at normal incidence, and that ambient alone gives 137 as sRGB).
+- **Shader:** `light = ambient + sunColour * N.L + sum over point lights of colour * attenuation * N.L`, with `attenuation = window^2 / (d^2 + 1)` and
+  `window = saturate(1 - (d / radius)^4)`: inverse-square fall-off that reaches exactly zero at the radius, so a light can be skipped beyond it. The vertex shader now
+  passes the world position to the fragment shader. A light at the middle of a cube does not light the cube's own faces (they face away from it) but lights the floor around it.
+- **Up to 16 point lights per frame** (the fragment shader loops over a fixed-size array in the per-frame uniform block). `gatherLights` picks the 16 nearest to the camera
+  (distance, then entity id, so the choice is stable), leaves out lights with no brightness or no reach, and falls back to the default sun when the scene has none.
+  Lights are per frame and per scene, not per object; per-object light lists, clustered or tiled lighting come much later if ever.
+- **A shared shader include:** the per-frame block now lives once in `resources/shaders/include/frame.glsl`, `#include`d by `mesh.vert` and `mesh.frag` (glslc `-I`, and the
+  shaders rebuild when it changes), so the two stages cannot disagree about the layout. This is the first part of the shader tooling planned for 11.5. `FrameUniforms`
+  in C++ has `static_assert`s for the offsets and the size (704 bytes) of the std140 block.
+- **Used by the games:** in Collector coins glow gold and hazards red on the floor around them (12 lights, within the 16), with a warm sun and a cool ambient light; the testbed has two
+  coloured lights circling in front of the hearts (key 8 turns them off and on) under a dimmer sun.
+- **Checked:** unit tests for the gathering (defaults, colour times intensity, ignored lights, the 16 nearest in order, stable ties, layout), scene file keys and errors, the null
+  renderer; API tests for the components, the scene file and errors for entities that are gone; GPU tests that check the shader's numbers against hand calculations (full
+  brightness, ambient only, black, a green lamp 1 unit above giving 187 as sRGB, fall-off with distance, a short reach, two lights adding, a light with no brightness);
+  Collector tests for the glows, the removal of a coin's light with the coin, and the sun and ambient colours.
+- **Not done:** specular highlights, shadows (11.8), light colours in sRGB for convenience, spot lights, lights that depend on the object's material (PBR, 11.6).
