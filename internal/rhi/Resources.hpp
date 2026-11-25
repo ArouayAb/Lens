@@ -66,6 +66,28 @@ namespace Lens::Rhi {
         [[nodiscard]] virtual uint32_t mipLevels() const noexcept = 0;
     };
 
+    // An image that a pass draws into, which a later pass reads like any texture: the scene drawn in HDR and then tone mapped, shadow maps,
+    // post effects. It can also have a depth buffer of its own. The backend moves it between "being drawn into" and "being read" by itself:
+    // CommandList::beginRendering(texture) makes it drawable, endRendering() makes it readable, and a bind group that holds it can be bound in
+    // any later pass (but not in the pass that draws into it, and not before it was drawn into for the first time).
+    struct RenderTextureDesc {
+        Extent extent{};
+        Format colorFormat{Format::Rgba16Float};
+        Format depthFormat{Format::Undefined}; // Depth32Float for a depth buffer, Undefined for none
+        // Anti-aliasing of the drawing (1, 2, 4 or 8 samples per pixel; Device::sampleCounts says which). What shaders read is always the averaged
+        // image, one sample per pixel. Pipelines that draw into the texture must be made for the same count.
+        uint32_t samples{1};
+        // How it is read: linear and clamped by default, so a full-screen pass does not wrap around the edges.
+        SamplerDesc sampler{FilterMode::Linear, FilterMode::Nearest, WrapMode::ClampToEdge, WrapMode::ClampToEdge, 1.0f};
+    };
+
+    class RenderTexture : public Texture {
+    public:
+        [[nodiscard]] virtual Format colorFormat() const noexcept = 0;
+        [[nodiscard]] virtual Format depthFormat() const noexcept = 0;
+        [[nodiscard]] virtual uint32_t samples() const noexcept = 0;
+    };
+
     // --- Bind groups: how shaders reach buffers and textures ---------------------------------------
     // A layout says "binding 0 is a uniform buffer visible to the vertex stage". A bind group is a concrete
     // set of resources for such a layout. Pipelines are built against layouts; draws bind groups.
@@ -105,10 +127,12 @@ namespace Lens::Rhi {
     };
 
     // How the vertices in a vertex buffer are laid out: `stride` bytes per vertex, with these attributes in them.
-    // An empty layout (no attributes) means the mesh layout of Lens::Vertex (position, normal, uv, tangent).
+    // An empty layout (no attributes) means the mesh layout of Lens::Vertex (position, normal, uv, tangent). With `none` the pipeline reads no
+    // vertex data at all: the vertex shader makes its positions from the vertex number (a full-screen triangle), and a draw needs no vertex buffer.
     struct VertexLayout {
         uint32_t stride{0};
         std::vector<VertexAttribute> attributes;
+        bool none{false};
     };
 
     // The size in bytes of the C++ struct that is written into a uniform buffer bound at a set and binding. A backend that can read

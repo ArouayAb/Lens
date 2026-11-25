@@ -26,6 +26,9 @@ namespace Lens::Rhi {
 
         // Starts drawing into the target's colour and depth images (both cleared). The viewport covers the target.
         virtual void beginRendering(const RenderingDesc& desc) = 0;
+        // Starts drawing into a render texture instead (colour, and depth if it has some; both cleared). The viewport covers the texture. Pipelines
+        // must be made for its formats and sample count. endRendering() makes the texture readable by the passes that follow.
+        virtual void beginRendering(RenderTexture& target, const RenderingDesc& desc) = 0;
         virtual void endRendering() = 0;
 
         virtual void setPipeline(const Pipeline& pipeline) = 0;

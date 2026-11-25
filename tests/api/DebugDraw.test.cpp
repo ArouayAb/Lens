@@ -58,6 +58,7 @@ TEST_CASE("a debug line shows in the picture, in its colour, only while the deve
         EngineConfig config;
         config.headless = true;
         config.device.backend = Backend::Vulkan;
+        config.settings.graphics.toneMapper = ToneMapper::Linear; // these tests compare exact light values, which a curve would change
         config.clock.fixed = true;
         config.settings.developer.enabled = developerTools;
         config.settings.developer.overlay = false; // the overlay panel would cover this small picture

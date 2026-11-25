@@ -184,11 +184,12 @@ namespace Lens::Internal {
             if (rgba == nullptr || capacity < bytes) throw std::invalid_argument("renderToImage: the buffer is too small");
 
             // Pictures made without a window use the anti-aliasing setting too, so a screenshot looks like the window.
-            auto target = device_->createOffscreenTarget({static_cast<uint32_t>(size.width), static_cast<uint32_t>(size.height)},
-                                                         static_cast<uint32_t>(settings_->current().graphics.msaa));
+            auto target = device_->createOffscreenTarget({static_cast<uint32_t>(size.width), static_cast<uint32_t>(size.height)});
             ImageData image;
             {
-                Renderer renderer(*device_, *target, *assets_);
+                Renderer renderer(*device_, *target, *assets_, static_cast<uint32_t>(settings_->current().graphics.msaa));
+                renderer.setExposure(settings_->current().graphics.exposure); // a picture looks like the window
+                renderer.setToneMapper(settings_->current().graphics.toneMapper);
                 renderer.drawFrame(*scene_, tools_->overlayFrame(settings_->current().developer), tools_->debug().enabled() ? &tools_->debug().vertices() : nullptr);
                 // readback() waits for the GPU, so the renderer's resources are not destroyed while still in use.
                 image = target->readback();

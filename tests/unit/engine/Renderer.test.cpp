@@ -14,21 +14,24 @@ TEST_CASE("the renderer creates its resources once and draws the whole scene eve
     NullWorld world;
 
     const Rhi::Null::NullStats created = world.device.stats();
-    CHECK(created.pipelines == 4);        // opaque and blended, each with back faces culled or drawn
+    CHECK(created.pipelines == 5);        // opaque and blended, each with back faces culled or drawn, and the tone mapping
     CHECK(created.textures == 4);         // the three stand-ins (white colour, white data, flat normal) and the demo's checkerboard
-    CHECK(created.bindGroupLayouts == 2); // frame uniforms and materials
-    CHECK(created.bindGroups == 4);       // two materials plus one per frame in flight
+    CHECK(created.renderTextures == 1);   // the HDR image the scene is drawn into
+    CHECK(created.bindGroupLayouts == 3); // frame uniforms, materials and the tone mapping's source
+    CHECK(created.bindGroups == 5);       // two materials, one per frame in flight, and the tone mapping's source
     CHECK(created.buffers == 6);          // cube vertices and indices, one uniform buffer per frame in flight, one per material
 
     for (int i = 0; i < 3; ++i) world.renderer.drawFrame(world.scene);
 
     const Rhi::Null::NullStats drawn = world.device.stats();
     CHECK(drawn.frames == 3);
-    CHECK(drawn.renderPasses == 3);
-    CHECK(drawn.draws == 9); // three objects per frame
+    CHECK(drawn.renderPasses == 6);        // per frame: the scene into its HDR image, and the picture
+    CHECK(drawn.renderTexturePasses == 3);
+    CHECK(drawn.draws == 12);              // per frame: three objects, and the tone mapping's triangle
+    CHECK(drawn.unindexedDraws == 3);      // that triangle has no vertex data
     CHECK(drawn.indices == 9u * 36u);
-    CHECK(drawn.bindGroupBinds == 6);
-    CHECK(drawn.pushConstantBytes == 9u * 64u);
+    CHECK(drawn.bindGroupBinds == 9);      // per frame: the frame's data and a material, and the tone mapping's source
+    CHECK(drawn.pushConstantBytes == 9u * 64u + 3u * 8u); // a model matrix per object, and the exposure and the curve per frame
     CHECK(drawn.buffers == created.buffers);
     CHECK(drawn.pipelines == created.pipelines);
 }
@@ -66,7 +69,7 @@ TEST_CASE("entities without a mesh, or without a valid mesh handle, are not draw
     Renderer renderer(device, *target, assets);
 
     renderer.drawFrame(scene);
-    CHECK(device.stats().draws == 0);
+    CHECK(device.stats().draws == 1); // only the tone mapping's triangle
     CHECK(device.stats().frames == 1);
 }
 
@@ -91,11 +94,11 @@ TEST_CASE("the renderer draws the overlay as one extra 2D draw with its own pipe
 
     const size_t pipelinesBefore = world.device.stats().pipelines;
     world.renderer.drawFrame(world.scene);                       // no overlay
-    CHECK(world.device.stats().draws == 3);
+    CHECK(world.device.stats().draws == 3 + 1);                  // three objects and the tone mapping
     CHECK(world.device.stats().pipelines == pipelinesBefore);    // nothing for the overlay was made
 
     const RenderStats stats = world.renderer.drawFrame(world.scene, &frame);
-    CHECK(world.device.stats().draws == 3 + 3 + 1);              // three objects, and one draw for the overlay
+    CHECK(world.device.stats().draws == (3 + 1) + (3 + 1 + 1));  // the first frame, and then three objects, the tone mapping and one draw for the overlay
     CHECK(world.device.stats().pipelines == pipelinesBefore + 1);
     CHECK(world.device.stats().blendedPipelines == 3);           // the overlay blends with the picture, and so do the two for blended materials
     CHECK(stats.drawCalls == 3);                                 // the overlay is not counted among the scene's draws
@@ -120,19 +123,23 @@ TEST_CASE("the renderer makes its pipelines again when the target's anti-aliasin
     renderer.drawFrame(scene);
     CHECK(device.stats().pipelines == pipelines); // nothing is made again while nothing changes
 
-    target->setSamples(4);
-    CHECK_NOTHROW(renderer.drawFrame(scene));     // would throw if the pipeline still had one sample
-    CHECK(device.stats().pipelines == pipelines + 4);
-    CHECK(device.stats().lastTargetSamples == 4);
+    renderer.setSamples(4);
+    CHECK_NOTHROW(renderer.drawFrame(scene));     // would throw if the pipelines still had one sample
+    CHECK(device.stats().pipelines == pipelines + 4); // the four mesh pipelines are made again; the overlay and tone mapping draw into the target
+    CHECK(device.stats().lastRenderTextureSamples == 4);
+    CHECK(renderer.samples() == 4);
 
-    // The overlay's pipeline follows too.
+    // The overlay draws into the target, which is never anti-aliased: it keeps working when the scene's count changes.
     StatsCollector collector;
     collector.addFrameTime(10.0);
     const OverlayInfo info{"0.1.0", "Null", "NULL", "ON", {}};
     const OverlayFrame frame{&collector, &info};
     CHECK_NOTHROW(renderer.drawFrame(scene, &frame));
-    target->setSamples(2);
-    CHECK_NOTHROW(renderer.drawFrame(scene, &frame)); // both pipelines are made for 2 samples
+    renderer.setSamples(2);
+    CHECK_NOTHROW(renderer.drawFrame(scene, &frame)); // the scene pipelines are made for 2 samples, the overlay still for 1
+    CHECK(device.stats().lastRenderTextureSamples == 2);
+    CHECK_THROWS_AS(renderer.setSamples(3), std::invalid_argument);
+    CHECK(renderer.samples() == 2); // a refused change leaves it as it was
 }
 
 TEST_CASE("the renderer draws a scene with lights as it draws one without")
@@ -149,17 +156,18 @@ TEST_CASE("the renderer names the parts of its frame")
     NullWorld world;
     world.renderer.drawFrame(world.scene);
     const auto& timings = world.target->gpuTimings();
-    REQUIRE(timings.size() == 2);
+    REQUIRE(timings.size() == 3);
     CHECK(timings[0].name == "Frame"); // all of it comes first
     CHECK(timings[1].name == "Scene");
+    CHECK(timings[2].name == "Tone mapping");
 
     StatsCollector collector;
     collector.addFrameTime(10.0);
     const OverlayInfo info{"0.1.0", "Null", "NULL", "ON", {}};
     const OverlayFrame frame{&collector, &info};
     world.renderer.drawFrame(world.scene, &frame);
-    REQUIRE(world.target->gpuTimings().size() == 3);
-    CHECK(world.target->gpuTimings()[2].name == "Overlay");
+    REQUIRE(world.target->gpuTimings().size() == 4);
+    CHECK(world.target->gpuTimings()[3].name == "Overlay");
 }
 
 TEST_CASE("blended materials are drawn after the opaque ones, farthest first, with their own pipeline")
@@ -176,5 +184,5 @@ TEST_CASE("blended materials are drawn after the opaque ones, farthest first, wi
     world.scene.create("Far glass").setMesh(assets.cube(), glassMaterial);
     const RenderStats stats = world.renderer.drawFrame(world.scene);
     CHECK(stats.drawCalls == 3 + 2); // the scene's three objects and the two panes
-    CHECK(world.device.stats().draws == drawsBefore + 5);
+    CHECK(world.device.stats().draws == drawsBefore + 5 + 1); // and the tone mapping
 }

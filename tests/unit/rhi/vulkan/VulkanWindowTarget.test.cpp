@@ -68,7 +68,6 @@ TEST_CASE("a window target has the size of the window's picture, two frames in f
     CHECK(target.framesInFlight() == 2);
     CHECK(target.depthFormat() == Format::Depth32Float);
     CHECK(target.colorFormat() != Format::Undefined);
-    CHECK(target.samples() == 1);
 }
 
 TEST_CASE("pacing: On is always there, and a mode the surface lacks stays On")
@@ -83,26 +82,6 @@ TEST_CASE("pacing: On is always there, and a mode the surface lacks stays On")
         const bool offered = (target.supportedVsyncModes() & vsyncBit(mode)) != 0;
         CHECK(target.vsync() == (offered ? mode : VsyncMode::On));
     }
-}
-
-TEST_CASE("a sample count the GPU lacks is refused, and one it has takes effect with the next frame")
-{
-    REQUIRE_PRESENTING(world);
-    RenderTarget& target = *world->target;
-    CHECK_THROWS_AS(target.setSamples(3), std::invalid_argument);
-    if ((world->device->sampleCounts() & 4u) == 0) {
-        MESSAGE("No 4 samples on this GPU: only the refusal was checked");
-        return;
-    }
-    target.setSamples(4);
-    CHECK(target.samples() == 4);
-    CommandList* commands = target.beginFrame();
-    if (commands != nullptr) {
-        commands->beginRendering({{0, 0, 0, 1}, 1.0f});
-        commands->endRendering();
-        target.endFrame();
-    }
-    target.setSamples(1);
 }
 
 TEST_CASE("frames can be drawn and presented one after the other, and the frame index moves on")

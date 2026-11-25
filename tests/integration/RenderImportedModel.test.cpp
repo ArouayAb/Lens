@@ -18,7 +18,7 @@ TEST_CASE("the renderer draws an imported model together with the demo scene")
     world.renderer.drawFrame(world.scene);
 
     const Rhi::Null::NullStats stats = world.device.stats();
-    CHECK(stats.draws == 5);                      // three demo objects plus the model's two parts
+    CHECK(stats.draws == 5 + 1);                  // three demo objects plus the model's two parts, and the tone mapping
     CHECK(stats.indices == 3u * 36u + 36u + 18u); // cubes, the crate and the pyramid
     CHECK(stats.bindGroupBinds >= 4);
 }

@@ -12,12 +12,12 @@ using namespace LensTest;
 
 TEST_CASE("every format of the rendering interface maps to a Vulkan format and back")
 {
-    for (const Format format : {Format::Rgba8Srgb, Format::Rgba8Unorm, Format::Bgra8Srgb, Format::Depth32Float}) {
+    for (const Format format : {Format::Rgba8Srgb, Format::Rgba8Unorm, Format::Bgra8Srgb, Format::Rgba16Float, Format::Depth32Float}) {
         CHECK(fromVk(toVk(format)) == format);
         CHECK(toVk(format) != VK_FORMAT_UNDEFINED);
     }
     CHECK(toVk(Format::Undefined) == VK_FORMAT_UNDEFINED);
-    CHECK(fromVk(VK_FORMAT_R16G16B16A16_SFLOAT) == Format::Undefined); // a format the engine does not use yet
+    CHECK(fromVk(VK_FORMAT_R32G32B32A32_SFLOAT) == Format::Undefined); // a format the engine does not use yet
 }
 
 TEST_CASE("a buffer remembers its size, and writes through to the Vulkan buffer")

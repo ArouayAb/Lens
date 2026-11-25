@@ -12,6 +12,7 @@ namespace Collector {
     //   3  vsync: cycles through the modes this machine offers     4  window mode: windowed, borderless, fullscreen
     //   5  anisotropy ceiling for every texture: 1, 4, 16          6  size of the developer overlay's text
     //   7  anti-aliasing (MSAA): cycles through the sample counts this GPU supports
+    //   8  exposure, in stops: -2, -1, 0, +1, +2                   0  tone mapping: ACES, Reinhard, Neutral, Linear (cut at 1)
     //   9  debug shapes (the collision circles and the arena's bounds)
     //   F5 save the settings      F9 load them
     //
@@ -30,6 +31,9 @@ namespace Collector {
 
         // 0.75 -> 1 -> 1.5 -> 2 -> 0.75 (the engine limits it too).
         [[nodiscard]] static float nextOverlayScale(float current);
+
+        // -2 -> -1 -> 0 -> 1 -> 2 -> -2 (stops of exposure; the engine limits it too).
+        [[nodiscard]] static float nextExposure(float current);
 
     private:
         Lens::Engine& engine_;

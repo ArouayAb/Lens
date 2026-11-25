@@ -41,14 +41,18 @@ namespace Lens::Rhi {
         [[nodiscard]] virtual std::unique_ptr<Buffer> createBuffer(const BufferDesc& desc, const void* initialData = nullptr) = 0;
         // `pixels` holds width * height * 4 bytes.
         [[nodiscard]] virtual std::unique_ptr<Texture> createTexture(const TextureDesc& desc, const void* pixels) = 0;
+        // An image to draw into and read later (see RenderTextureDesc). Throws if the size is zero, the sample count is not supported or a format
+        // cannot be used.
+        [[nodiscard]] virtual std::unique_ptr<RenderTexture> createRenderTexture(const RenderTextureDesc& desc) = 0;
         [[nodiscard]] virtual std::unique_ptr<BindGroupLayout> createBindGroupLayout(const BindGroupLayoutDesc& desc) = 0;
         [[nodiscard]] virtual std::unique_ptr<BindGroup> createBindGroup(
                 const BindGroupLayout& layout, std::span<const BindGroupEntry> entries) = 0;
         [[nodiscard]] virtual std::unique_ptr<Pipeline> createPipeline(const PipelineDesc& desc) = 0;
 
         [[nodiscard]] virtual std::unique_ptr<RenderTarget> createWindowTarget(const NativeWindow& window) = 0;
-        // `samples` is the anti-aliasing of the image (see RenderTarget::samples); the picture read back is the resolved one.
-        [[nodiscard]] virtual std::unique_ptr<OffscreenTarget> createOffscreenTarget(Extent extent, uint32_t samples = 1) = 0;
+        // A picture that is never shown: 8-bit sRGB colour and depth. Anti-aliasing is not a property of a target but of what draws into it (see
+        // RenderTextureDesc::samples): the scene is drawn into a multisampled render texture and brought here by a later pass.
+        [[nodiscard]] virtual std::unique_ptr<OffscreenTarget> createOffscreenTarget(Extent extent) = 0;
 
         // The sample counts the device can anti-alias with, as bits: bit n is set if a count of n is supported (so 1 | 2 | 4 | 8).
         // Always includes 1.

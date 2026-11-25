@@ -8,14 +8,13 @@
 
 namespace Lens::Rhi::Vulkan {
 
+    class VulkanRenderTexture;
+
     // Records into one Vulkan command buffer. The render target that owns the images points it at the
     // buffer and attachments of the current frame (bind), then hands it to the user.
     class VulkanCommandList final : public Rhi::CommandList {
     public:
-        // With a `resolveView` the colour view is multisampled, and when rendering ends its samples are averaged into the resolve
-        // view (the image that is shown or read back). The multisampled contents are not kept.
-        void bind(VkCommandBuffer commandBuffer, VkImageView colorView, VkImageView depthView, VkExtent2D extent,
-                  VkImageView resolveView = VK_NULL_HANDLE);
+        void bind(VkCommandBuffer commandBuffer, VkImageView colorView, VkImageView depthView, VkExtent2D extent);
 
         // The device names regions for capture tools and the timer measures them; both are optional (null: regions do nothing).
         void setTools(const Device* device, GpuTimer* timer) {
@@ -24,6 +23,7 @@ namespace Lens::Rhi::Vulkan {
         void beginRegion(const char* name) override;
         void endRegion() override;
         void beginRendering(const RenderingDesc& desc) override;
+        void beginRendering(Rhi::RenderTexture& target, const RenderingDesc& desc) override;
         void endRendering() override;
         void setPipeline(const Rhi::Pipeline& pipeline) override;
         void setBindGroup(uint32_t set, const Rhi::BindGroup& group) override;
@@ -39,8 +39,11 @@ namespace Lens::Rhi::Vulkan {
         VkCommandBuffer commandBuffer_{VK_NULL_HANDLE};
         VkImageView colorView_{VK_NULL_HANDLE};
         VkImageView depthView_{VK_NULL_HANDLE};
-        VkImageView resolveView_{VK_NULL_HANDLE};
         VkExtent2D extent_{};
+        // Starts a pass with these attachments (a null `resolveView` means no anti-aliasing, a null `depthView` no depth).
+        void beginPass(VkImageView colorView, VkImageView resolveView, VkImageView depthView, VkExtent2D extent, const RenderingDesc& desc);
+
+        const VulkanRenderTexture* drawingInto_{nullptr}; // the render texture of the pass that is open, if it draws into one
         VkPipelineLayout pipelineLayout_{VK_NULL_HANDLE}; // of the pipeline that is currently set
         VkShaderStageFlags pushStages_{0};
     };

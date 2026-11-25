@@ -13,7 +13,8 @@ namespace Lens::Internal {
     class DebugRenderer : Immovable {
     public:
         // `frameLayout` is the layout of the per-frame bind group (camera and lights), set 0 of the debug shaders.
-        DebugRenderer(Rhi::Device& device, const Rhi::RenderTarget& target, const Rhi::BindGroupLayout& frameLayout);
+        // Draws into passes that draw into `scene` (its formats and sample count are the pipeline's); `framesInFlight` buffers are kept.
+        DebugRenderer(Rhi::Device& device, const Rhi::RenderTexture& scene, uint32_t framesInFlight, const Rhi::BindGroupLayout& frameLayout);
 
         // Records the draw into a command list that is inside beginRendering. Returns how many lines were drawn.
         uint32_t draw(Rhi::CommandList& commandList, uint32_t frame, const std::vector<DebugVertex>& vertices, const Rhi::BindGroup& frameGroup);

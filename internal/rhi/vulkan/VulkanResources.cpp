@@ -2,6 +2,7 @@
 #include "util/Log.hpp"
 
 #include <stdexcept>
+#include "rhi/vulkan/VulkanRenderTexture.hpp"
 
 namespace Lens::Rhi::Vulkan {
 
@@ -47,6 +48,7 @@ namespace Lens::Rhi::Vulkan {
             case Rhi::Format::Rgba8Srgb: { LENS_LOG_END(trace, "toVk", VK_FORMAT_R8G8B8A8_SRGB); return VK_FORMAT_R8G8B8A8_SRGB; }
             case Rhi::Format::Rgba8Unorm: { LENS_LOG_END(trace, "toVk", VK_FORMAT_R8G8B8A8_UNORM); return VK_FORMAT_R8G8B8A8_UNORM; }
             case Rhi::Format::Bgra8Srgb: { LENS_LOG_END(trace, "toVk", VK_FORMAT_B8G8R8A8_SRGB); return VK_FORMAT_B8G8R8A8_SRGB; }
+            case Rhi::Format::Rgba16Float: { LENS_LOG_END(trace, "toVk", VK_FORMAT_R16G16B16A16_SFLOAT); return VK_FORMAT_R16G16B16A16_SFLOAT; }
             case Rhi::Format::Depth32Float: { LENS_LOG_END(trace, "toVk", VK_FORMAT_D32_SFLOAT); return VK_FORMAT_D32_SFLOAT; }
             case Rhi::Format::Undefined: break;
         }
@@ -60,6 +62,7 @@ namespace Lens::Rhi::Vulkan {
             case VK_FORMAT_R8G8B8A8_SRGB: { LENS_LOG_END(trace, "fromVk", Rhi::Format::Rgba8Srgb); return Rhi::Format::Rgba8Srgb; }
             case VK_FORMAT_R8G8B8A8_UNORM: { LENS_LOG_END(trace, "fromVk", Rhi::Format::Rgba8Unorm); return Rhi::Format::Rgba8Unorm; }
             case VK_FORMAT_B8G8R8A8_SRGB: { LENS_LOG_END(trace, "fromVk", Rhi::Format::Bgra8Srgb); return Rhi::Format::Bgra8Srgb; }
+            case VK_FORMAT_R16G16B16A16_SFLOAT: { LENS_LOG_END(trace, "fromVk", Rhi::Format::Rgba16Float); return Rhi::Format::Rgba16Float; }
             case VK_FORMAT_D32_SFLOAT: { LENS_LOG_END(trace, "fromVk", Rhi::Format::Depth32Float); return Rhi::Format::Depth32Float; }
             default: { LENS_LOG_END(trace, "fromVk", Rhi::Format::Undefined); return Rhi::Format::Undefined; }
         }
@@ -186,6 +189,11 @@ namespace Lens::Rhi::Vulkan {
                 writeUniformBuffer(device, set_, entry.binding, expect<VulkanBuffer>(*entry.buffer).native());
             } else {
                 if (entry.texture == nullptr) throw std::invalid_argument("Texture binding without a texture");
+                if (const auto* renderTexture = dynamic_cast<const VulkanRenderTexture*>(entry.texture)) {
+                    // Its sampler never changes (no anisotropy), so the descriptor is written once and never refreshed.
+                    writeTexture(device, set_, entry.binding, renderTexture->color().view(), renderTexture->sampler());
+                    continue;
+                }
                 const VulkanTexture& texture = expect<VulkanTexture>(*entry.texture);
                 writeTexture(device, set_, entry.binding, texture.native());
                 textureBindings_.push_back({entry.binding, &texture});
@@ -231,6 +239,7 @@ namespace Lens::Rhi::Vulkan {
             info.alphaBlend = desc.blend == BlendMode::Alpha;
             info.samples = desc.samples;
             info.vertexStride = desc.vertexLayout.stride;
+            info.noVertexInput = desc.vertexLayout.none;
             for (const VertexAttribute& attribute : desc.vertexLayout.attributes) {
                 info.vertexAttributes.push_back({attribute.location, 0, toVk(attribute.format), attribute.offset});
             }

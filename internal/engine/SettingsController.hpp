@@ -1,6 +1,7 @@
 #pragma once
 
 #include <lens/Settings.hpp>
+#include "engine/Renderer.hpp"
 #include "platform/GlfwWindow.hpp"
 #include "rhi/Device.hpp"
 #include "rhi/RenderTarget.hpp"
@@ -23,6 +24,10 @@ namespace Lens::Internal {
         [[nodiscard]] const EngineSettings& current() const { return settings_; }
         [[nodiscard]] const Capabilities& capabilities() const { return capabilities_; }
 
+        // The renderer, once it exists (it is made after the assets, which are made after this controller). Anti-aliasing and the look of the picture
+        // belong to it. Null in a headless engine. It must outlive this controller or be set to null first.
+        void setRenderer(Renderer* renderer) { renderer_ = renderer; }
+
         // Puts every setting into effect: vsync, anti-aliasing, window mode and size.
         void putIntoEffect();
 
@@ -42,6 +47,7 @@ namespace Lens::Internal {
         Rhi::Device& device_;
         Rhi::RenderTarget* target_;
         GlfwWindow* window_;
+        Renderer* renderer_{nullptr};
     };
 
 } // Lens::Internal

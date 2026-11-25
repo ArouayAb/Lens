@@ -8,6 +8,7 @@
 #include <array>
 #include <stdexcept>
 #include "rhi/vulkan/VulkanOffscreenTarget.hpp"
+#include "rhi/vulkan/VulkanRenderTexture.hpp"
 #include "rhi/vulkan/VulkanResources.hpp"
 #include "rhi/vulkan/VulkanWindowTarget.hpp"
 
@@ -70,6 +71,12 @@ namespace Lens::Rhi::Vulkan {
     {
         LENS_LOG_BEGIN(debug, "VulkanDevice::createTexture", desc, pixels);
         LENS_RETURN(debug, "VulkanDevice::createTexture", std::make_unique<VulkanTexture>(registry_, allocator_, device_, desc, pixels));
+    }
+
+    std::unique_ptr<Rhi::RenderTexture> VulkanDevice::createRenderTexture(const RenderTextureDesc& desc)
+    {
+        LENS_LOG_BEGIN(debug, "VulkanDevice::createRenderTexture", desc);
+        LENS_RETURN(debug, "VulkanDevice::createRenderTexture", std::make_unique<VulkanRenderTexture>(allocator_, device_, desc));
     }
 
     void VulkanDevice::setAnisotropyCeiling(float ceiling)
@@ -140,13 +147,10 @@ namespace Lens::Rhi::Vulkan {
         LENS_RETURN(debug, "VulkanDevice::createWindowTarget", std::make_unique<VulkanWindowTarget>(*surface_, device_, allocator_, window));
     }
 
-    std::unique_ptr<OffscreenTarget> VulkanDevice::createOffscreenTarget(Extent extent, uint32_t samples)
+    std::unique_ptr<OffscreenTarget> VulkanDevice::createOffscreenTarget(Extent extent)
     {
-        LENS_LOG_BEGIN(debug, "VulkanDevice::createOffscreenTarget", extent, samples);
-        if ((sampleCounts() & samples) == 0 || (samples & (samples - 1)) != 0) {
-            throw std::invalid_argument("This GPU cannot anti-alias with " + std::to_string(samples) + " samples");
-        }
-        LENS_RETURN(debug, "VulkanDevice::createOffscreenTarget", std::make_unique<VulkanOffscreenTarget>(device_, allocator_, extent, samples));
+        LENS_LOG_BEGIN(debug, "VulkanDevice::createOffscreenTarget", extent);
+        LENS_RETURN(debug, "VulkanDevice::createOffscreenTarget", std::make_unique<VulkanOffscreenTarget>(device_, allocator_, extent));
     }
 
     void VulkanDevice::waitIdle()

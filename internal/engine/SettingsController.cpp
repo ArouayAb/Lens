@@ -38,7 +38,11 @@ namespace Lens::Internal {
         LENS_LOG_BEGIN(info, "SettingsController::putIntoEffect");
         if (target_) {
             target_->setVsync(toRhi(settings_.graphics.vsync));
-            target_->setSamples(static_cast<uint32_t>(settings_.graphics.msaa));
+        }
+        if (renderer_) {
+            renderer_->setSamples(static_cast<uint32_t>(settings_.graphics.msaa));
+            renderer_->setExposure(settings_.graphics.exposure);
+            renderer_->setToneMapper(settings_.graphics.toneMapper);
         }
         if (window_) {
             window_->setMode(settings_.graphics.windowMode);
@@ -60,12 +64,16 @@ namespace Lens::Internal {
         if (after.vsync != before.vsync && target_) {
             target_->setVsync(toRhi(after.vsync));
         }
-        if (after.msaa != before.msaa && target_) {
-            target_->setSamples(static_cast<uint32_t>(after.msaa)); // the images are made again at the start of the next frame
+        if (after.msaa != before.msaa && renderer_) {
+            renderer_->setSamples(static_cast<uint32_t>(after.msaa)); // the scene image is made again at the start of the next frame
         }
         if (window_) {
             if (after.windowMode != before.windowMode) window_->setMode(after.windowMode);
             if (after.windowMode == WindowMode::Windowed && after.windowSize != before.windowSize) window_->resize(after.windowSize);
+        }
+        if (renderer_) {
+            renderer_->setExposure(after.exposure);
+            renderer_->setToneMapper(after.toneMapper);
         }
         if (after.anisotropy != before.anisotropy) {
             device_.setAnisotropyCeiling(after.anisotropy); // waits for the GPU and rebuilds the samplers

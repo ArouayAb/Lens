@@ -47,6 +47,26 @@ TEST_CASE("key 6 changes the size of the overlay text")
     CHECK(engine->settings().developer.overlayScale == doctest::Approx(1.5f));
 }
 
+TEST_CASE("key 8 steps through the exposure, and key 0 through the tone mappers")
+{
+    CHECK(SettingsKeys::nextExposure(-2.0f) == -1.0f);
+    CHECK(SettingsKeys::nextExposure(0.0f) == 1.0f);
+    CHECK(SettingsKeys::nextExposure(2.0f) == -2.0f);
+    CHECK(SettingsKeys::nextExposure(0.5f) == 1.0f); // anything in between goes to the next step
+
+    auto engine = makeEngine();
+    SettingsKeys keys(*engine);
+    REQUIRE(engine->settings().graphics.exposure == 0.0f);
+    CHECK(pressSettingsKey(*engine, keys, Lens::Key::Num8) == "Exposure: +1 stops");
+    CHECK(engine->settings().graphics.exposure == 1.0f);
+
+    REQUIRE(engine->settings().graphics.toneMapper == Lens::ToneMapper::Aces);
+    CHECK(pressSettingsKey(*engine, keys, Lens::Key::Num0) == "Tone mapping: Reinhard");
+    CHECK(pressSettingsKey(*engine, keys, Lens::Key::Num0) == "Tone mapping: Neutral");
+    CHECK(pressSettingsKey(*engine, keys, Lens::Key::Num0) == "Tone mapping: linear (cut at 1)");
+    CHECK(pressSettingsKey(*engine, keys, Lens::Key::Num0) == "Tone mapping: ACES"); // and around
+}
+
 TEST_CASE("key 9 shows and hides the debug shapes")
 {
     auto engine = makeEngine();

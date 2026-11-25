@@ -18,6 +18,7 @@ namespace Lens::Rhi {
         Rgba8Srgb,    // colour textures: stored as sRGB, converted to linear when sampled
         Rgba8Unorm,   // data textures and render targets
         Bgra8Srgb,    // what window surfaces on many platforms prefer
+        Rgba16Float, // four 16-bit floating-point numbers per pixel: values above 1 are kept (HDR); the format of the scene before tone mapping
         Depth32Float, // depth buffer
     };
 

@@ -40,7 +40,7 @@ TEST_CASE("every kind of material is drawn with the pipeline made for it, and on
     const size_t pipelineBindsBefore = world.device.stats().pipelineBinds;
     const RenderStats stats = world.renderer.drawFrame(world.scene);
     CHECK(stats.drawCalls == 3);
-    CHECK(world.device.stats().pipelineBinds - pipelineBindsBefore == 3); // three different pipelines, one bind each
+    CHECK(world.device.stats().pipelineBinds - pipelineBindsBefore == 3 + 1); // three different pipelines, one bind each, and the tone mapping's
 }
 
 TEST_CASE("objects that share a pipeline and a material do not rebind them")
@@ -53,9 +53,9 @@ TEST_CASE("objects that share a pipeline and a material do not rebind them")
     const Rhi::Null::NullStats before = world.device.stats();
     world.renderer.drawFrame(world.scene);
     const Rhi::Null::NullStats after = world.device.stats();
-    CHECK(after.draws - before.draws == 5);
-    CHECK(after.pipelineBinds - before.pipelineBinds == 1);
-    CHECK(after.bindGroupBinds - before.bindGroupBinds == 2); // the frame's group and the material's group, once each
+    CHECK(after.draws - before.draws == 5 + 1);                  // the five objects, and the tone mapping's triangle
+    CHECK(after.pipelineBinds - before.pipelineBinds == 1 + 1);  // the objects' pipeline once, and the tone mapping's
+    CHECK(after.bindGroupBinds - before.bindGroupBinds == 2 + 1); // the frame's group and the material's group, once each, and the tone mapping's source
 }
 
 TEST_CASE("a material from textures made at run time is shared with the scene's own objects")
@@ -71,5 +71,5 @@ TEST_CASE("a material from textures made at run time is shared with the scene's 
     const Rhi::Null::NullStats before = world.device.stats();
     const RenderStats stats = world.renderer.drawFrame(world.scene);
     CHECK(stats.drawCalls == 4); // the demo's three and the new one
-    CHECK(world.device.stats().draws - before.draws == 4);
+    CHECK(world.device.stats().draws - before.draws == 4 + 1); // and the tone mapping
 }

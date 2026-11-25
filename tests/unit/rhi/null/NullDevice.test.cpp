@@ -163,33 +163,37 @@ TEST_CASE("the null backend checks vertex layouts")
     }
 }
 
-TEST_CASE("targets are made with a sample count, and only real ones are accepted")
+TEST_CASE("the null backend supports every sample count, and render textures accept only real ones")
 {
     Rhi::Null::NullDevice device;
     CHECK(device.sampleCounts() == (1u | 2u | 4u | 8u));
-    CHECK(device.createOffscreenTarget({16, 16})->samples() == 1);
-    CHECK(device.createOffscreenTarget({16, 16}, 4)->samples() == 4);
-    CHECK_THROWS_AS(static_cast<void>(device.createOffscreenTarget({16, 16}, 3)), std::invalid_argument);
-    CHECK_THROWS_AS(static_cast<void>(device.createOffscreenTarget({16, 16}, 16)), std::invalid_argument);
-    CHECK_THROWS_AS(static_cast<void>(device.createOffscreenTarget({16, 16}, 0)), std::invalid_argument);
-
-    const Rhi::NativeWindow window{nullptr, []() { return Rhi::Extent{640, 360}; }};
-    auto target = device.createWindowTarget(window);
-    CHECK(target->samples() == 1);
-    target->setSamples(8);
-    CHECK(target->samples() == 8);
-    CHECK_THROWS_AS(target->setSamples(5), std::invalid_argument);
-    CHECK(target->samples() == 8); // a refused change leaves it as it was
+    for (const uint32_t samples : {1u, 2u, 4u, 8u}) {
+        Rhi::RenderTextureDesc desc;
+        desc.extent = {16, 16};
+        desc.samples = samples;
+        CHECK(device.createRenderTexture(desc)->samples() == samples);
+    }
+    for (const uint32_t samples : {0u, 3u, 5u, 16u}) {
+        Rhi::RenderTextureDesc desc;
+        desc.extent = {16, 16};
+        desc.samples = samples;
+        CHECK_THROWS_AS(static_cast<void>(device.createRenderTexture(desc)), std::invalid_argument);
+    }
 }
 
-TEST_CASE("a pipeline must have the sample count of the target it draws into")
+TEST_CASE("a pipeline must have the sample count of the render texture it draws into")
 {
     Rhi::Null::NullDevice nullDevice;
     Rhi::Device& device = nullDevice;
-    auto target = device.createOffscreenTarget({16, 16}, 4);
+    auto target = device.createOffscreenTarget({16, 16});
+    Rhi::RenderTextureDesc textureDesc;
+    textureDesc.extent = {16, 16};
+    textureDesc.samples = 4;
+    const auto texture = device.createRenderTexture(textureDesc);
 
     Rhi::PipelineDesc matching;
     matching.shader = "mesh";
+    matching.colorFormat = Rhi::Format::Rgba16Float;
     matching.samples = 4;
     const auto fourSamples = device.createPipeline(matching);
     Rhi::PipelineDesc other = matching;
@@ -200,12 +204,17 @@ TEST_CASE("a pipeline must have the sample count of the target it draws into")
 
     Rhi::CommandList* commands = target->beginFrame();
     REQUIRE(commands != nullptr);
-    commands->beginRendering({});
+    commands->beginRendering(*texture, {});
     CHECK_NOTHROW(commands->setPipeline(*fourSamples));
     CHECK_THROWS_WITH_AS(commands->setPipeline(*oneSample), doctest::Contains("the target has 4"), std::logic_error);
     commands->endRendering();
+    // The frame's own target is not anti-aliased: its passes need pipelines of one sample.
+    commands->beginRendering({});
+    CHECK_NOTHROW(commands->setPipeline(*oneSample));
+    CHECK_THROWS_WITH_AS(commands->setPipeline(*fourSamples), doctest::Contains("the target has 1"), std::logic_error);
+    commands->endRendering();
     target->endFrame();
-    CHECK(nullDevice.stats().lastTargetSamples == 4);
+    CHECK(nullDevice.stats().lastRenderTextureSamples == 4);
 }
 
 TEST_CASE("regions must begin with a name and be balanced, and the null backend checks it")
@@ -273,5 +282,198 @@ TEST_CASE("lines and unindexed draws are checked by the null backend")
     commands->setVertexBuffer(*vertices);
     CHECK_NOTHROW(commands->draw(2));
     commands->endRendering();
+    target->endFrame();
+}
+
+namespace {
+
+    // A pipeline that draws into a render texture of these formats and this many samples.
+    std::unique_ptr<Rhi::Pipeline> pipelineFor(Rhi::Device& device, Rhi::Format color, Rhi::Format depth, uint32_t samples)
+    {
+        Rhi::PipelineDesc desc;
+        desc.shader = "mesh";
+        desc.colorFormat = color;
+        desc.depthFormat = depth;
+        desc.samples = samples;
+        return device.createPipeline(desc);
+    }
+
+} // namespace
+
+TEST_CASE("a render texture knows what it is, and the device counts it and its memory")
+{
+    Rhi::Null::NullDevice nullDevice;
+    Rhi::Device& device = nullDevice;
+    const size_t before = nullDevice.stats().bytesInUse;
+    {
+        Rhi::RenderTextureDesc desc;
+        desc.extent = {64, 32};
+        desc.depthFormat = Rhi::Format::Depth32Float;
+        desc.samples = 4;
+        const auto texture = device.createRenderTexture(desc);
+        CHECK(texture->extent() == Rhi::Extent{64, 32});
+        CHECK(texture->colorFormat() == Rhi::Format::Rgba16Float);
+        CHECK(texture->depthFormat() == Rhi::Format::Depth32Float);
+        CHECK(texture->samples() == 4);
+        CHECK(texture->mipLevels() == 1);
+        CHECK(nullDevice.stats().renderTextures == 1);
+        // 64x32 pixels: 8 bytes of colour, 4 samples of 8 bytes, and 4 samples of 4 bytes of depth.
+        CHECK(nullDevice.stats().bytesInUse - before == 64u * 32u * (8u + 4u * 8u + 4u * 4u));
+    }
+    CHECK(nullDevice.stats().bytesInUse == before); // gone with the texture
+}
+
+TEST_CASE("a render texture needs a size, formats it can have, and a real sample count")
+{
+    Rhi::Null::NullDevice nullDevice;
+    Rhi::Device& device = nullDevice;
+    const auto make = [&](auto change) {
+        Rhi::RenderTextureDesc desc;
+        desc.extent = {16, 16};
+        change(desc);
+        return device.createRenderTexture(desc);
+    };
+    CHECK_NOTHROW(static_cast<void>(make([](Rhi::RenderTextureDesc&) {})));
+    CHECK_THROWS_AS(static_cast<void>(make([](Rhi::RenderTextureDesc& d) { d.extent = {0, 16}; })), std::invalid_argument);
+    CHECK_THROWS_AS(static_cast<void>(make([](Rhi::RenderTextureDesc& d) { d.extent = {16, 0}; })), std::invalid_argument);
+    CHECK_THROWS_AS(static_cast<void>(make([](Rhi::RenderTextureDesc& d) { d.colorFormat = Rhi::Format::Depth32Float; })), std::invalid_argument);
+    CHECK_THROWS_AS(static_cast<void>(make([](Rhi::RenderTextureDesc& d) { d.colorFormat = Rhi::Format::Undefined; })), std::invalid_argument);
+    CHECK_THROWS_AS(static_cast<void>(make([](Rhi::RenderTextureDesc& d) { d.depthFormat = Rhi::Format::Rgba8Srgb; })), std::invalid_argument);
+    CHECK_THROWS_AS(static_cast<void>(make([](Rhi::RenderTextureDesc& d) { d.samples = 3; })), std::invalid_argument);
+    for (const Rhi::Format format : {Rhi::Format::Rgba16Float, Rhi::Format::Rgba8Unorm, Rhi::Format::Rgba8Srgb}) {
+        CHECK_NOTHROW(static_cast<void>(make([&](Rhi::RenderTextureDesc& d) { d.colorFormat = format; })));
+    }
+}
+
+TEST_CASE("a pass draws into a render texture, and a later pass reads it")
+{
+    Rhi::Null::NullDevice nullDevice;
+    Rhi::Device& device = nullDevice;
+    auto target = device.createOffscreenTarget({16, 16});
+    Rhi::RenderTextureDesc desc;
+    desc.extent = {16, 16};
+    const auto texture = device.createRenderTexture(desc);
+    const auto layout = device.createBindGroupLayout({{{0, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment}}});
+    const Rhi::BindGroupEntry entry{0, nullptr, texture.get()};
+    const auto group = device.createBindGroup(*layout, {&entry, 1});
+    const auto scenePipeline = pipelineFor(device, Rhi::Format::Rgba16Float, Rhi::Format::Undefined, 1);
+    const auto screenPipeline = pipelineFor(device, Rhi::Format::Rgba8Srgb, Rhi::Format::Depth32Float, 1);
+
+    Rhi::CommandList* commands = target->beginFrame();
+    REQUIRE(commands != nullptr);
+    commands->beginRendering(*texture, {});
+    CHECK_NOTHROW(commands->setPipeline(*scenePipeline));
+    commands->endRendering();
+    commands->beginRendering({});
+    CHECK_NOTHROW(commands->setPipeline(*screenPipeline));
+    CHECK_NOTHROW(commands->setBindGroup(0, *group)); // the texture was drawn into by an earlier pass
+    commands->endRendering();
+    target->endFrame();
+
+    CHECK(nullDevice.stats().renderPasses == 2);
+    CHECK(nullDevice.stats().renderTexturePasses == 1);
+
+    // In the next frame the texture is still readable, and can be drawn into again.
+    commands = target->beginFrame();
+    commands->beginRendering({});
+    commands->setPipeline(*screenPipeline);
+    CHECK_NOTHROW(commands->setBindGroup(0, *group));
+    commands->endRendering();
+    target->endFrame();
+}
+
+TEST_CASE("the null backend refuses to read a render texture while it is drawn into, or before it was drawn into")
+{
+    Rhi::Null::NullDevice nullDevice;
+    Rhi::Device& device = nullDevice;
+    auto target = device.createOffscreenTarget({16, 16});
+    Rhi::RenderTextureDesc desc;
+    desc.extent = {16, 16};
+    const auto texture = device.createRenderTexture(desc);
+    const auto layout = device.createBindGroupLayout({{{0, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment}}});
+    const Rhi::BindGroupEntry entry{0, nullptr, texture.get()};
+    const auto group = device.createBindGroup(*layout, {&entry, 1});
+    const auto pipeline = pipelineFor(device, Rhi::Format::Rgba16Float, Rhi::Format::Undefined, 1);
+
+    Rhi::CommandList* commands = target->beginFrame();
+    REQUIRE(commands != nullptr);
+
+    commands->beginRendering({});
+    commands->setPipeline(*pipeline);
+    CHECK_THROWS_WITH_AS(commands->setBindGroup(0, *group), doctest::Contains("before anything was drawn into it"), std::logic_error);
+    commands->endRendering();
+
+    commands->beginRendering(*texture, {});
+    commands->setPipeline(*pipeline);
+    CHECK_THROWS_WITH_AS(commands->setBindGroup(0, *group), doctest::Contains("in the pass that draws into it"), std::logic_error);
+    commands->endRendering();
+    target->endFrame();
+}
+
+TEST_CASE("a bind group that holds a render texture that was destroyed cannot be used")
+{
+    Rhi::Null::NullDevice nullDevice;
+    Rhi::Device& device = nullDevice;
+    auto target = device.createOffscreenTarget({16, 16});
+    Rhi::RenderTextureDesc desc;
+    desc.extent = {16, 16};
+    auto texture = device.createRenderTexture(desc);
+    const auto layout = device.createBindGroupLayout({{{0, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment}}});
+    const Rhi::BindGroupEntry entry{0, nullptr, texture.get()};
+    const auto group = device.createBindGroup(*layout, {&entry, 1});
+    const auto pipeline = pipelineFor(device, Rhi::Format::Rgba16Float, Rhi::Format::Undefined, 1);
+
+    Rhi::CommandList* commands = target->beginFrame();
+    commands->beginRendering(*texture, {});
+    commands->endRendering();
+    texture.reset();
+    commands->beginRendering({});
+    commands->setPipeline(*pipeline);
+    CHECK_THROWS_WITH_AS(commands->setBindGroup(0, *group), doctest::Contains("no longer exists"), std::logic_error);
+    commands->endRendering();
+    target->endFrame();
+}
+
+TEST_CASE("a pipeline must match the render texture it draws into: formats and samples")
+{
+    Rhi::Null::NullDevice nullDevice;
+    Rhi::Device& device = nullDevice;
+    auto target = device.createOffscreenTarget({16, 16});
+    Rhi::RenderTextureDesc desc;
+    desc.extent = {16, 16};
+    desc.depthFormat = Rhi::Format::Depth32Float;
+    desc.samples = 4;
+    const auto texture = device.createRenderTexture(desc);
+
+    const auto matching = pipelineFor(device, Rhi::Format::Rgba16Float, Rhi::Format::Depth32Float, 4);
+    const auto wrongColor = pipelineFor(device, Rhi::Format::Rgba8Srgb, Rhi::Format::Depth32Float, 4);
+    const auto wrongDepth = pipelineFor(device, Rhi::Format::Rgba16Float, Rhi::Format::Undefined, 4);
+    const auto wrongSamples = pipelineFor(device, Rhi::Format::Rgba16Float, Rhi::Format::Depth32Float, 1);
+
+    Rhi::CommandList* commands = target->beginFrame();
+    commands->beginRendering(*texture, {});
+    CHECK_NOTHROW(commands->setPipeline(*matching));
+    CHECK_THROWS_WITH_AS(commands->setPipeline(*wrongColor), doctest::Contains("colour format"), std::logic_error);
+    CHECK_THROWS_WITH_AS(commands->setPipeline(*wrongDepth), doctest::Contains("depth format"), std::logic_error);
+    CHECK_THROWS_WITH_AS(commands->setPipeline(*wrongSamples), doctest::Contains("the target has 4"), std::logic_error);
+    commands->endRendering();
+    target->endFrame();
+}
+
+TEST_CASE("passes cannot be nested, and a pass into a texture ends like any other")
+{
+    Rhi::Null::NullDevice nullDevice;
+    Rhi::Device& device = nullDevice;
+    auto target = device.createOffscreenTarget({16, 16});
+    Rhi::RenderTextureDesc desc;
+    desc.extent = {16, 16};
+    const auto texture = device.createRenderTexture(desc);
+
+    Rhi::CommandList* commands = target->beginFrame();
+    commands->beginRendering(*texture, {});
+    CHECK_THROWS_AS(commands->beginRendering(*texture, {}), std::logic_error);
+    CHECK_THROWS_AS(commands->beginRendering({}), std::logic_error);
+    commands->endRendering();
+    CHECK_THROWS_AS(commands->endRendering(), std::logic_error);
     target->endFrame();
 }

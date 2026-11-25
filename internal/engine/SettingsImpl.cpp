@@ -38,6 +38,18 @@ namespace Lens::Internal {
             { LENS_LOG_END(debug, "windowModeName", "windowed"); return "windowed"; }
         }
 
+        const char* toneMapperName(ToneMapper mapper)
+        {
+            LENS_LOG_BEGIN(debug, "toneMapperName", mapper);
+            switch (mapper) {
+                case ToneMapper::Aces: { LENS_LOG_END(debug, "toneMapperName", "aces"); return "aces"; }
+                case ToneMapper::Reinhard: { LENS_LOG_END(debug, "toneMapperName", "reinhard"); return "reinhard"; }
+                case ToneMapper::Neutral: { LENS_LOG_END(debug, "toneMapperName", "neutral"); return "neutral"; }
+                case ToneMapper::Linear: { LENS_LOG_END(debug, "toneMapperName", "linear"); return "linear"; }
+            }
+            { LENS_LOG_END(debug, "toneMapperName", "aces"); return "aces"; }
+        }
+
         // Each reader changes `value` only if the JSON has a usable entry for `key`: anything else keeps what was there.
         void readVsync(const Json& object, const char* key, VsyncMode& value)
         {
@@ -59,6 +71,18 @@ namespace Lens::Internal {
             else if (name == "borderless") value = WindowMode::Borderless;
             else if (name == "fullscreen") value = WindowMode::Fullscreen;
             LENS_LOG_END(debug, "readWindowMode");
+        }
+
+        void readToneMapper(const Json& object, const char* key, ToneMapper& value)
+        {
+            LENS_LOG_BEGIN(debug, "readToneMapper", object, key, value);
+            if (!object.contains(key) || !object[key].is_string()) LENS_RETURN_VOID(debug, "readToneMapper");
+            const std::string name = object[key].get<std::string>();
+            if (name == "aces") value = ToneMapper::Aces;
+            else if (name == "reinhard") value = ToneMapper::Reinhard;
+            else if (name == "neutral") value = ToneMapper::Neutral;
+            else if (name == "linear") value = ToneMapper::Linear;
+            LENS_LOG_END(debug, "readToneMapper");
         }
 
         void readBool(const Json& object, const char* key, bool& value)
@@ -141,6 +165,14 @@ namespace Lens::Internal {
             changed = true;
         }
 
+        // Exposure: in stops, from -8 to 8 (a number that is not a number is no exposure at all).
+        const float exposure = std::isnan(graphics.exposure) ? 0.0f : std::clamp(graphics.exposure, minimumExposure, maximumExposure);
+        if (std::isnan(graphics.exposure) || graphics.exposure != exposure) {
+            graphics.exposure = exposure;
+            changed = true;
+        }
+        if (static_cast<uint32_t>(graphics.toneMapper) > static_cast<uint32_t>(ToneMapper::Linear)) fix(graphics.toneMapper, ToneMapper::Aces);
+
         const float overlayScale = std::isnan(result.developer.overlayScale)
                                            ? 1.0f
                                            : std::clamp(result.developer.overlayScale, minimumOverlayScale, maximumOverlayScale);
@@ -186,6 +218,8 @@ namespace Lens::Internal {
             readSize(graphics, "windowSize", settings.graphics.windowSize);
             readFloat(graphics, "anisotropy", settings.graphics.anisotropy);
             readInt(graphics, "msaa", settings.graphics.msaa);
+            readFloat(graphics, "exposure", settings.graphics.exposure);
+            readToneMapper(graphics, "toneMapper", settings.graphics.toneMapper);
         }
         if (root.contains("developer") && root["developer"].is_object()) {
             const Json& developer = root["developer"];
@@ -211,6 +245,8 @@ namespace Lens::Internal {
             {"windowSize", {settings.graphics.windowSize.width, settings.graphics.windowSize.height}},
             {"anisotropy", settings.graphics.anisotropy},
             {"msaa", settings.graphics.msaa},
+            {"exposure", settings.graphics.exposure},
+            {"toneMapper", toneMapperName(settings.graphics.toneMapper)},
         };
         root["developer"] = {
             {"enabled", settings.developer.enabled},

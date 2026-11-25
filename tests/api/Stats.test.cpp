@@ -76,6 +76,7 @@ TEST_CASE("the overlay is drawn over the picture on a real GPU")
         EngineConfig config;
         config.headless = true;
         config.device.backend = Backend::Vulkan;
+        config.settings.graphics.toneMapper = ToneMapper::Linear; // these tests compare exact light values, which a curve would change
         config.clock.fixed = true;
         config.settings.developer.enabled = overlay; // the overlay is shown while the developer tools are on
         Engine* raw = createEngine(config);
@@ -125,6 +126,7 @@ TEST_CASE("the overlay text is the same size in pictures of every size")
         EngineConfig config;
         config.headless = true;
         config.device.backend = Backend::Vulkan;
+        config.settings.graphics.toneMapper = ToneMapper::Linear; // these tests compare exact light values, which a curve would change
         config.clock.fixed = true;
         config.settings.developer.enabled = true;
         Engine* raw = createEngine(config);

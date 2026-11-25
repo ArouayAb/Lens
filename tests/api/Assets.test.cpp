@@ -33,6 +33,7 @@ namespace {
         EngineConfig config;
         config.headless = true;
         config.device.backend = Backend::Vulkan;
+        config.settings.graphics.toneMapper = ToneMapper::Linear; // these tests compare exact light values, which a curve would change
         config.clock.fixed = true;
         Engine* raw = createEngine(config);
         if (raw == nullptr) {
@@ -98,6 +99,7 @@ namespace {
         EngineConfig config;
         config.headless = true;
         config.device.backend = Backend::Vulkan;
+        config.settings.graphics.toneMapper = ToneMapper::Linear; // these tests compare exact light values, which a curve would change
         config.clock.fixed = true;
         Engine* raw = createEngine(config);
         if (raw == nullptr) {

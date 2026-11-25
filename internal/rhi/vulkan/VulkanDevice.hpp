@@ -25,12 +25,13 @@ namespace Lens::Rhi::Vulkan {
 
         [[nodiscard]] std::unique_ptr<Rhi::Buffer> createBuffer(const BufferDesc& desc, const void* initialData) override;
         [[nodiscard]] std::unique_ptr<Rhi::Texture> createTexture(const TextureDesc& desc, const void* pixels) override;
+        [[nodiscard]] std::unique_ptr<Rhi::RenderTexture> createRenderTexture(const RenderTextureDesc& desc) override;
         [[nodiscard]] std::unique_ptr<Rhi::BindGroupLayout> createBindGroupLayout(const BindGroupLayoutDesc& desc) override;
         [[nodiscard]] std::unique_ptr<Rhi::BindGroup> createBindGroup(
                 const Rhi::BindGroupLayout& layout, std::span<const BindGroupEntry> entries) override;
         [[nodiscard]] std::unique_ptr<Rhi::Pipeline> createPipeline(const PipelineDesc& desc) override;
         [[nodiscard]] std::unique_ptr<Rhi::RenderTarget> createWindowTarget(const Rhi::NativeWindow& window) override;
-        [[nodiscard]] std::unique_ptr<OffscreenTarget> createOffscreenTarget(Extent extent, uint32_t samples = 1) override;
+        [[nodiscard]] std::unique_ptr<OffscreenTarget> createOffscreenTarget(Extent extent) override;
         [[nodiscard]] uint32_t sampleCounts() const override { return device_.sampleCounts(); }
 
         [[nodiscard]] float maxAnisotropy() const override { return device_.maxSamplerAnisotropy(); }

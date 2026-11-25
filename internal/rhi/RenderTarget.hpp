@@ -32,12 +32,6 @@ namespace Lens::Rhi {
         [[nodiscard]] virtual uint32_t framesInFlight() const = 0;
         [[nodiscard]] virtual uint32_t frameIndex() const = 0;
 
-        // Anti-aliasing: how many samples are taken inside every pixel (1 = none; 2, 4 or 8). Pipelines must be created for the
-        // same count as the target they draw into. A window target changes at the start of the next frame; asking for a count the
-        // device does not support (Device::sampleCounts) is an error. Targets that cannot change keep the count they were created with.
-        [[nodiscard]] virtual uint32_t samples() const { return 1; }
-        virtual void setSamples(uint32_t /*samples*/) {}
-
         // The regions of the last frame whose GPU work has finished, in the order they began, with how long each took. A frame is read back
         // when the same frame slot comes round again, so this lags the newest frame by the frames in flight. Empty when the device cannot
         // take timestamps, or before the first frame has finished.

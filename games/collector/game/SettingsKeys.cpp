@@ -16,6 +16,17 @@ namespace Collector {
             return "on";
         }
 
+        const char* toneMapperName(Lens::ToneMapper mapper)
+        {
+            switch (mapper) {
+                case Lens::ToneMapper::Aces: return "ACES";
+                case Lens::ToneMapper::Reinhard: return "Reinhard";
+                case Lens::ToneMapper::Neutral: return "Neutral";
+                case Lens::ToneMapper::Linear: return "linear (cut at 1)";
+            }
+            return "ACES";
+        }
+
         const char* windowModeName(Lens::WindowMode mode)
         {
             switch (mode) {
@@ -47,6 +58,14 @@ namespace Collector {
             if (step > current + 0.001f) return step;
         }
         return 0.75f;
+    }
+
+    float SettingsKeys::nextExposure(float current)
+    {
+        for (const float step : {-2.0f, -1.0f, 0.0f, 1.0f, 2.0f}) {
+            if (step > current + 0.001f) return step;
+        }
+        return -2.0f;
     }
 
     std::string SettingsKeys::update()
@@ -86,6 +105,16 @@ namespace Collector {
             const Lens::ApplyResult result = engine_.applySettings(settings);
             return std::format("Anti-aliasing: {}", engine_.settings().graphics.msaa == 1 ? std::string("off") : std::format("{}x", engine_.settings().graphics.msaa)) +
                    adjustedNote(result);
+        }
+        if (input.wasPressed(Lens::Key::Num8)) {
+            settings.graphics.exposure = nextExposure(settings.graphics.exposure);
+            const Lens::ApplyResult result = engine_.applySettings(settings);
+            return std::format("Exposure: {:+.0f} stops{}", engine_.settings().graphics.exposure, adjustedNote(result));
+        }
+        if (input.wasPressed(Lens::Key::Num0)) {
+            settings.graphics.toneMapper = Lens::nextToneMapper(settings.graphics.toneMapper);
+            const Lens::ApplyResult result = engine_.applySettings(settings);
+            return std::format("Tone mapping: {}{}", toneMapperName(engine_.settings().graphics.toneMapper), adjustedNote(result));
         }
         if (input.wasPressed(Lens::Key::Num9)) {
             settings.developer.debugDraw = !settings.developer.debugDraw;

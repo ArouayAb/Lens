@@ -116,12 +116,18 @@ TEST_CASE("the anisotropy ceiling is applied to textures that exist, and a ceili
     device->setAnisotropyCeiling(16.0f);
 }
 
-TEST_CASE("offscreen targets accept the sample counts the GPU has, and nothing else")
+TEST_CASE("render textures accept the sample counts the GPU has, and nothing else")
 {
     REQUIRE_VULKAN_DEVICE(device);
-    CHECK_NOTHROW(static_cast<void>(device->createOffscreenTarget({16, 16}, 1)));
-    CHECK_THROWS_WITH_AS(static_cast<void>(device->createOffscreenTarget({16, 16}, 3)), doctest::Contains("3 samples"), std::invalid_argument); // not a power of two
-    CHECK_THROWS_AS(static_cast<void>(device->createOffscreenTarget({16, 16}, 16)), std::invalid_argument);                                      // nobody has 16
+    const auto make = [&](uint32_t samples) {
+        RenderTextureDesc desc;
+        desc.extent = {16, 16};
+        desc.samples = samples;
+        return device->createRenderTexture(desc);
+    };
+    CHECK_NOTHROW(static_cast<void>(make(1)));
+    CHECK_THROWS_WITH_AS(static_cast<void>(make(3)), doctest::Contains("3 samples"), std::invalid_argument); // not a power of two
+    CHECK_THROWS_AS(static_cast<void>(make(16)), std::invalid_argument);                                      // nobody has 16
 }
 
 TEST_CASE("a window target needs the window the device was made for")

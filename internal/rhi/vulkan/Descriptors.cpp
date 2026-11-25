@@ -78,9 +78,16 @@ namespace Lens::Rhi::Vulkan {
     void writeTexture(const Device& device, VkDescriptorSet set, uint32_t binding, const Texture& texture)
     {
         LENS_LOG_BEGIN(debug, "writeTexture", device, set, binding, texture);
+        writeTexture(device, set, binding, texture.view(), texture.sampler());
+        LENS_LOG_END(debug, "writeTexture");
+    }
+
+    void writeTexture(const Device& device, VkDescriptorSet set, uint32_t binding, VkImageView view, VkSampler sampler)
+    {
+        LENS_LOG_BEGIN(debug, "writeTexture", device, set, binding, view, sampler);
         VkDescriptorImageInfo imageInfo{};
-        imageInfo.sampler = texture.sampler();
-        imageInfo.imageView = texture.view();
+        imageInfo.sampler = sampler;
+        imageInfo.imageView = view;
         imageInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
 
         VkWriteDescriptorSet write{};

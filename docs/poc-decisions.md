@@ -647,3 +647,29 @@ own logic (the model of Unity and Unreal, with C++ means). Decisions and what th
   Unit tests for the new classes, API tests for `LENS_ENTITY` through the real shared library, 599 tests in all; debug, release (warnings as errors) and the window tests pass.
 - **Not done:** a second `Game` or several entity types with the same name are not detected (the last registration wins); Windows and Linux have not built any of this; exceptions
   thrown by a game's hooks are caught by the application as a safety net, but crossing a shared library boundary with them is not something to rely on.
+
+## HDR and tone mapping (11.7, 2026-11-25)
+
+Until now the lighting wrote straight into the 8-bit image that is shown, so anything above 1.0 was cut off (two lamps on one surface, a strong emissive, the sun on a bright colour
+all became flat patches). The scene is now drawn in 16-bit floating point and a last pass brings it into the picture.
+
+- **The frame is a list of passes:** `Scene` (meshes and debug lines, into the HDR render texture), `Tone mapping` (that texture read into the target through an exposure and a curve; one
+  full-screen triangle with no vertex data, `VertexLayout::none`) and `Overlay` (on the target, so it is never tone mapped). The GPU timings and the null backend's counters show the
+  three regions and the extra pass.
+- **Render textures (rhi).** `RenderTexture` is a texture that a pass draws into (`CommandList::beginRendering(texture, ...)`) and a later pass reads through a bind group. Its images
+  are the read image, a multisampled image when it is anti-aliased (averaged into the read image when the pass ends, which is what makes the average happen in HDR) and an optional
+  depth image. Layout changes are the backend's: begin makes the texture drawable (from undefined, since it is cleared), end makes it readable; the barriers order a pass after earlier
+  frames that still read the texture. The null backend enforces the same rules (no reading while it is drawn into, none before anything was drawn, formats and sample counts of the
+  pipeline match the texture) and an unused-after-destroy bind group is refused.
+- **MSAA moved from the targets into the Renderer** (decided with you: a setting lives with whoever owns the thing it configures; vsync stays with the swapchain, anti-aliasing is how
+  the scene is rasterised). `RenderTarget::samples/setSamples` and the multisampled images of the window and offscreen targets are gone; `Device::createOffscreenTarget` takes only a size;
+  `Renderer::setSamples` is what `SettingsController` calls. The window target still has a depth image that nothing uses now (the overlay and the tone mapping have no depth test): worth
+  removing later. When the scene image is made again (window resize, new sample count) the Renderer waits for the GPU first.
+- **Settings:** `graphics.exposure` (stops, -8 to 8, default 0) and `graphics.toneMapper` (`ACES` default, `Reinhard`, `Neutral` = Khronos PBR Neutral, `Linear` = cut at 1, for comparing),
+  in the settings file and limited like the others. Collector has keys `8` (exposure) and `0` (curve); the testbed has `0` and `F6`.
+- **The curves exist twice:** in `tonemap.glsl` and in `ToneMapping.cpp` (the tested, written-down version). A GPU test draws known HDR values through the real shader for every curve
+  and several exposures and compares the pixels with the C++ one (within 2 of 255), so the two cannot drift apart. Without a GPU that test skips.
+- **The look changed on purpose.** With ACES by default the demo has a little more contrast and a deeper background; the golden picture was regenerated (`mise run golden:update`).
+  The tests that compare exact light values (the material and light picture tests) ask for `Linear` explicitly, because a curve changes every value.
+- **Not done:** output to HDR displays (10-bit, EDR), auto-exposure, bloom (the floating-point image is what they need), and a render scale. Memory: the scene image is 8 bytes a pixel
+  (and 8 more per sample with anti-aliasing), about twice what the colour image cost before.

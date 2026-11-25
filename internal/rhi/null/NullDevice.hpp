@@ -15,11 +15,13 @@ namespace Lens::Rhi::Null {
         size_t buffers{0};
         size_t textures{0};
         size_t textureMipLevels{0}; // mip levels of all textures together (a texture without mipmaps counts 1)
+        size_t renderTextures{0};   // render textures created
+        size_t renderTexturePasses{0}; // passes that drew into a render texture (they are also counted in renderPasses)
         size_t bindGroupLayouts{0};
         size_t bindGroups{0};
         size_t pipelines{0};
         size_t blendedPipelines{0};    // pipelines that mix with what is already on screen
-        uint32_t lastTargetSamples{1}; // the sample count of the target of the last frame
+        uint32_t lastRenderTextureSamples{0}; // the sample count of the render texture the last texture pass drew into (0: none yet)
         size_t targets{0};
         size_t bytesInUse{0};          // buffers and textures that exist right now
         float anisotropyCeiling{16.0f};
@@ -50,12 +52,13 @@ namespace Lens::Rhi::Null {
 
         [[nodiscard]] std::unique_ptr<Rhi::Buffer> createBuffer(const BufferDesc& desc, const void* initialData) override;
         [[nodiscard]] std::unique_ptr<Rhi::Texture> createTexture(const TextureDesc& desc, const void* pixels) override;
+        [[nodiscard]] std::unique_ptr<Rhi::RenderTexture> createRenderTexture(const RenderTextureDesc& desc) override;
         [[nodiscard]] std::unique_ptr<Rhi::BindGroupLayout> createBindGroupLayout(const BindGroupLayoutDesc& desc) override;
         [[nodiscard]] std::unique_ptr<Rhi::BindGroup> createBindGroup(
                 const Rhi::BindGroupLayout& layout, std::span<const BindGroupEntry> entries) override;
         [[nodiscard]] std::unique_ptr<Rhi::Pipeline> createPipeline(const PipelineDesc& desc) override;
         [[nodiscard]] std::unique_ptr<Rhi::RenderTarget> createWindowTarget(const Rhi::NativeWindow& window) override;
-        [[nodiscard]] std::unique_ptr<OffscreenTarget> createOffscreenTarget(Extent extent, uint32_t samples = 1) override;
+        [[nodiscard]] std::unique_ptr<OffscreenTarget> createOffscreenTarget(Extent extent) override;
         // The null backend supports every count, so tests can exercise them all.
         [[nodiscard]] uint32_t sampleCounts() const override { return 1u | 2u | 4u | 8u; }
 

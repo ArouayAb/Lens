@@ -1,6 +1,7 @@
 #pragma once
 
 #include <lens/core/Immovable.hpp>
+#include "util/Log.hpp"
 #include <lens/core/Math.hpp>
 #include <memory>
 #include <vector>
@@ -12,6 +13,8 @@
 #include "engine/OverlayContent.hpp"
 #include "engine/OverlayRenderer.hpp"
 #include "engine/SceneImpl.hpp"
+#include "engine/ToneMapPass.hpp"
+#include "engine/ToneMapping.hpp"
 #include "rhi/Device.hpp"
 
 namespace Lens::Internal {
@@ -40,10 +43,28 @@ namespace Lens::Internal {
 
     // Draws a scene into a render target: every entity with a Transform and a MeshRenderer, seen through the
     // scene's active camera and lit by its directional light. It only knows the rhi interface, never a graphics API.
+    //
+    // A frame is a list of passes, in this order:
+    //   Scene         the meshes and the debug lines, drawn in HDR (16-bit floats, so light brighter than 1 is kept) into a render texture of the
+    //                 size of the target, anti-aliased with the renderer's sample count
+    //   Tone mapping  that image read, with the exposure and a tone curve, into the target
+    //   Overlay       the developer overlay, on top, in the target's own (8-bit) colours, so it is never tone mapped
+    // The renderer owns the anti-aliasing (the targets only present), and makes the scene image again when the target changes size.
     class Renderer : Immovable {
     public:
-        // The device, target and assets must outlive the renderer.
-        Renderer(Rhi::Device& device, Rhi::RenderTarget& target, const AssetsImpl& assets);
+        // The device, target and assets must outlive the renderer. `samples` is the anti-aliasing: 1, 2, 4 or 8 samples per pixel (the device
+        // must support it, see Device::sampleCounts).
+        Renderer(Rhi::Device& device, Rhi::RenderTarget& target, const AssetsImpl& assets, uint32_t samples = 1);
+
+        // The anti-aliasing of the scene. Takes effect at the start of the next frame. Throws for a count the device does not support.
+        void setSamples(uint32_t samples);
+        [[nodiscard]] uint32_t samples() const noexcept { return samples_; }
+
+        // How the HDR image is turned into the picture (see ToneMapping.hpp). The exposure is in stops: +1 doubles the light.
+        void setExposure(float stops) noexcept { exposureStops_ = stops; }
+        void setToneMapper(ToneMapper mapper) noexcept { toneMapper_ = mapper; }
+        [[nodiscard]] float exposure() const noexcept { return exposureStops_; }
+        [[nodiscard]] ToneMapper toneMapper() const noexcept { return toneMapper_; }
 
         // Draws and presents one frame. Does nothing (and returns only the waiting time) if the target cannot be drawn to
         // right now.
@@ -60,9 +81,10 @@ namespace Lens::Internal {
 
         // Writes the frame's uniforms and returns where the camera is (blended objects are sorted by their distance to it).
         Vec3 updateUniforms(uint32_t frame, const SceneImpl& scene);
-        // Pipelines are made for one sample count (the anti-aliasing of the target). When the target's count changes they are made again.
+        // The scene image, and the pipelines that draw into it, are made for one size and one sample count. When either changes, they are made again.
+        void createSceneTexture();
         void createPipeline();
-        void adaptToTargetSamples();
+        void adaptScene();
 
         Rhi::Device& device_;
         Rhi::RenderTarget& target_;
@@ -71,7 +93,12 @@ namespace Lens::Internal {
         // The mesh pipelines: opaque or blended (alpha mixing, no depth writes), each with back faces culled or drawn (double-sided materials).
         const Rhi::Pipeline& pipelineFor(const Material& material) const noexcept;
         std::unique_ptr<Rhi::Pipeline> pipelines_[2][2]; // [blended][doubleSided]
-        uint32_t pipelineSamples_{1}; // the sample count the pipelines were made for
+        uint32_t samples_;            // what the scene is anti-aliased with
+        uint32_t pipelineSamples_{0}; // the sample count the pipelines were made for (0: not made yet)
+        std::unique_ptr<Rhi::RenderTexture> scene_; // the HDR image the scene is drawn into
+        std::unique_ptr<ToneMapPass> toneMap_;
+        float exposureStops_{0.0f};
+        ToneMapper toneMapper_{ToneMapper::Aces}; // what the settings say, as soon as there are settings (SettingsController)
         std::vector<FrameResources> frames_;
         std::unique_ptr<DebugRenderer> debug_;     // made the first time debug lines are drawn
         std::unique_ptr<OverlayRenderer> overlay_; // made the first time an overlay is drawn

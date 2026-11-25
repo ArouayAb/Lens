@@ -148,6 +148,8 @@ TEST_CASE("settings survive a trip through a file")
     original.developer.overlay = false;
     original.developer.overlayKey = Key::F9;
     original.developer.frameRateInTitle = true;
+    original.graphics.exposure = -1.5f;
+    original.graphics.toneMapper = ToneMapper::Neutral;
 
     const auto path = settingsPath("lens_settings_roundtrip.json");
     saveSettingsFile(path, original);
@@ -164,6 +166,57 @@ TEST_CASE("settings survive a trip through a file")
     CHECK_FALSE(loaded.developer.overlay);
     CHECK(loaded.developer.overlayKey == Key::F9);
     CHECK(loaded.developer.frameRateInTitle);
+    CHECK(loaded.graphics.exposure == doctest::Approx(-1.5f));
+    CHECK(loaded.graphics.toneMapper == ToneMapper::Neutral);
+}
+
+TEST_CASE("every tone mapper has a name in the file and is read back from it, and an unknown name is ignored")
+{
+    for (const ToneMapper mapper : {ToneMapper::Aces, ToneMapper::Reinhard, ToneMapper::Neutral, ToneMapper::Linear}) {
+        EngineSettings original;
+        original.graphics.toneMapper = mapper;
+        const auto path = settingsPath("lens_settings_tone.json");
+        saveSettingsFile(path, original);
+        EngineSettings loaded;
+        loaded.graphics.toneMapper = ToneMapper::Aces == mapper ? ToneMapper::Linear : ToneMapper::Aces; // something else, so a read must change it
+        loadSettingsFile(path, loaded);
+        std::filesystem::remove(path);
+        CHECK(loaded.graphics.toneMapper == mapper);
+    }
+    const auto path = settingsPath("lens_settings_tone_unknown.json");
+    {
+        std::ofstream file(path);
+        file << R"({ "graphics": { "toneMapper": "filmic-9000", "exposure": "bright" } })";
+    }
+    EngineSettings loaded;
+    loaded.graphics.toneMapper = ToneMapper::Reinhard;
+    loaded.graphics.exposure = 1.0f;
+    loadSettingsFile(path, loaded);
+    std::filesystem::remove(path);
+    CHECK(loaded.graphics.toneMapper == ToneMapper::Reinhard); // what the file cannot say keeps its value
+    CHECK(loaded.graphics.exposure == 1.0f);
+}
+
+TEST_CASE("the exposure is limited to its range and a number that is not one means none, and a tone mapper that does not exist becomes ACES")
+{
+    EngineSettings wanted;
+    wanted.graphics.anisotropy = 8.0f; // what the machine of these tests can do, so nothing else is adjusted
+    bool adjusted = false;
+    wanted.graphics.exposure = 50.0f;
+    CHECK(clampSettings(wanted, windowCapabilities(), &adjusted).graphics.exposure == maximumExposure);
+    CHECK(adjusted);
+    wanted.graphics.exposure = -50.0f;
+    CHECK(clampSettings(wanted, windowCapabilities(), nullptr).graphics.exposure == minimumExposure);
+    wanted.graphics.exposure = std::nanf("");
+    CHECK(clampSettings(wanted, windowCapabilities(), &adjusted).graphics.exposure == 0.0f);
+    CHECK(adjusted);
+    wanted.graphics.exposure = 2.0f;
+    CHECK(clampSettings(wanted, windowCapabilities(), &adjusted).graphics.exposure == 2.0f);
+    CHECK_FALSE(adjusted);
+
+    wanted.graphics.toneMapper = static_cast<ToneMapper>(77);
+    CHECK(clampSettings(wanted, windowCapabilities(), &adjusted).graphics.toneMapper == ToneMapper::Aces);
+    CHECK(adjusted);
 }
 
 TEST_CASE("a settings file may hold only some of the settings, and unknown things are ignored")

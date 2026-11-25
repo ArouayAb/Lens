@@ -37,9 +37,10 @@ TEST_CASE("a real GPU measures regions in milliseconds, and nothing is measured 
         MESSAGE("This GPU cannot take timestamps: nothing measured, which is allowed");
         return;
     }
-    REQUIRE(timings.size() == 2);
+    REQUIRE(timings.size() == 3);
     CHECK(timings[0].name == "Frame");
     CHECK(timings[1].name == "Scene");
+    CHECK(timings[2].name == "Tone mapping");
     for (const Rhi::GpuTiming& timing : timings) {
         CHECK(timing.milliseconds >= 0.0);
         CHECK(timing.milliseconds < 1000.0); // a frame of this size does not take a second

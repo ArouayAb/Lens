@@ -2,22 +2,38 @@
 #include "util/Log.hpp"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
+#include <stdexcept>
+#include <string>
 #include "engine/CameraMath.hpp"
 
 namespace Lens::Internal {
 
-    Renderer::Renderer(Rhi::Device& device, Rhi::RenderTarget& target, const AssetsImpl& assets) :
+    namespace {
+
+        // What the scene is cleared to: the colour of the sky, in linear light.
+        constexpr std::array<float, 4> background{0.02f, 0.02f, 0.05f, 1.0f};
+
+    } // namespace
+
+    Renderer::Renderer(Rhi::Device& device, Rhi::RenderTarget& target, const AssetsImpl& assets, uint32_t samples) :
         device_(device),
         target_(target),
-        assets_(assets)
+        assets_(assets),
+        samples_(samples)
     {
-        LENS_LOG_BEGIN(info, "Renderer::Renderer", device, target, assets);
+        LENS_LOG_BEGIN(info, "Renderer::Renderer", device, target, assets, samples);
+        if ((device.sampleCounts() & samples) == 0 || (samples & (samples - 1)) != 0) {
+            throw std::invalid_argument("This device cannot anti-alias with " + std::to_string(samples) + " samples");
+        }
         // Set 0 holds what is the same for the whole frame; set 1 (the material) comes from the assets.
         frameLayout_ = device.createBindGroupLayout({{
             {0, Rhi::BindingType::UniformBuffer, Rhi::ShaderStage::Vertex | Rhi::ShaderStage::Fragment},
         }});
 
+        toneMap_ = std::make_unique<ToneMapPass>(device, target);
+        createSceneTexture();
         createPipeline();
 
         // One uniform buffer per frame in flight, so the CPU can write the next frame's data while the GPU
@@ -33,16 +49,39 @@ namespace Lens::Internal {
         LENS_LOG_END(info, "Renderer::Renderer");
     }
 
+    void Renderer::setSamples(uint32_t samples)
+    {
+        LENS_LOG_BEGIN(debug, "Renderer::setSamples", samples);
+        if ((device_.sampleCounts() & samples) == 0 || (samples & (samples - 1)) != 0) {
+            throw std::invalid_argument("This device cannot anti-alias with " + std::to_string(samples) + " samples");
+        }
+        samples_ = samples;
+        LENS_LOG_END(debug, "Renderer::setSamples");
+    }
+
+    void Renderer::createSceneTexture()
+    {
+        LENS_LOG_BEGIN(debug, "Renderer::createSceneTexture");
+        Rhi::RenderTextureDesc desc;
+        desc.extent = target_.extent();
+        desc.colorFormat = Rhi::Format::Rgba16Float; // light is kept as it is, however bright; the tone mapping pass brings it into 0..1
+        desc.depthFormat = Rhi::Format::Depth32Float;
+        desc.samples = samples_;
+        scene_ = device_.createRenderTexture(desc);
+        toneMap_->setSource(*scene_);
+        LENS_LOG_END(debug, "Renderer::createSceneTexture");
+    }
+
     void Renderer::createPipeline()
     {
         LENS_LOG_BEGIN(debug, "Renderer::createPipeline");
-        pipelineSamples_ = target_.samples();
+        pipelineSamples_ = samples_;
         for (const bool blended : {false, true}) {
             for (const bool doubleSided : {false, true}) {
                 pipelines_[blended][doubleSided] = device_.createPipeline({
                     .shader = "mesh",
-                    .colorFormat = target_.colorFormat(),
-                    .depthFormat = target_.depthFormat(),
+                    .colorFormat = scene_->colorFormat(),
+                    .depthFormat = scene_->depthFormat(),
                     .depthTest = true,
                     .depthWrite = !blended, // what is seen through glass must not be hidden by the glass
                     .cull = doubleSided ? Rhi::CullMode::None : Rhi::CullMode::Back,
@@ -65,19 +104,24 @@ namespace Lens::Internal {
         LENS_RETURN(trace, "Renderer::pipelineFor", *pipelines_[material.alphaMode() == AlphaMode::Blend][material.doubleSided()]);
     }
 
-    void Renderer::adaptToTargetSamples()
+    void Renderer::adaptScene()
     {
-        LENS_LOG_BEGIN(debug, "Renderer::adaptToTargetSamples");
-        if (target_.samples() == pipelineSamples_) {
-            LENS_RETURN_VOID(debug, "Renderer::adaptToTargetSamples");
+        LENS_LOG_BEGIN(debug, "Renderer::adaptScene");
+        const Rhi::Extent extent = target_.extent();
+        const bool resized = scene_->extent() != extent;
+        const bool samplesChanged = samples_ != pipelineSamples_;
+        if (!resized && !samplesChanged) {
+            LENS_RETURN_VOID(debug, "Renderer::adaptScene");
         }
-        // The anti-aliasing changed: frames still in flight use the old pipelines, so wait before replacing them. The overlay is made again
-        // (with a pipeline for the new count) the next time it is drawn.
+        // Frames still in flight use the old image and pipelines, so wait before replacing them. The debug lines are made again (with a pipeline for
+        // the new image) the next time they are drawn; the overlay draws into the target, which did not change.
         device_.waitIdle();
-        createPipeline();
-        overlay_.reset();
-        debug_.reset();
-        LENS_LOG_END(debug, "Renderer::adaptToTargetSamples");
+        createSceneTexture();
+        if (samplesChanged) {
+            createPipeline();
+            debug_.reset();
+        }
+        LENS_LOG_END(debug, "Renderer::adaptScene");
     }
 
     Vec3 Renderer::updateUniforms(uint32_t frame, const SceneImpl& scene)
@@ -125,8 +169,6 @@ namespace Lens::Internal {
             return std::chrono::duration<double, std::milli>(to - from).count();
         };
 
-        adaptToTargetSamples();
-
         RenderStats stats;
         const auto start = Clock::now();
         Rhi::CommandList* commandList = target_.beginFrame();
@@ -136,13 +178,14 @@ namespace Lens::Internal {
             { LENS_LOG_END(trace, "Renderer::drawFrame", stats); return stats; } // minimized or being resized: skip this frame
         }
 
+        adaptScene(); // after beginFrame: the target may have been rebuilt for a new window size
         const uint32_t frame = target_.frameIndex();
         const Vec3 cameraPosition = updateUniforms(frame, scene);
 
         // Named regions: capture tools show them, and the GPU time of each is measured. "Frame" is all of it.
         commandList->beginRegion("Frame");
-        commandList->beginRendering({{0.02f, 0.02f, 0.05f, 1.0f}, 1.0f});
         commandList->beginRegion("Scene");
+        commandList->beginRendering(*scene_, {background, 1.0f});
 
         // Draw everything that has a place and a mesh. The depth buffer sorts out what hides what, so the order of the opaque objects does not
         // matter. Blended ones are drawn afterwards, farthest first, because each needs what is behind it already on the screen.
@@ -192,17 +235,24 @@ namespace Lens::Internal {
         for (const Blended& item : blended) {
             draw(*item.transform, *item.renderer);
         }
-        commandList->endRegion(); // Scene
 
-        // Debug lines, in the world: after the scene, so they are tested against its depth.
+        // Debug lines, in the world: after the scene, so they are tested against its depth (and tone mapped with it).
         if (debugLines != nullptr && debugLines->size() >= 2) {
-            if (!debug_) debug_ = std::make_unique<DebugRenderer>(device_, target_, *frameLayout_);
+            if (!debug_) debug_ = std::make_unique<DebugRenderer>(device_, *scene_, target_.framesInFlight(), *frameLayout_);
             commandList->beginRegion("Debug lines");
             debug_->draw(*commandList, frame, *debugLines, *frames_[frame].bindGroup);
             commandList->endRegion();
         }
+        commandList->endRendering(); // the scene image is now readable
+        commandList->endRegion();    // Scene
 
-        // The overlay goes last, so it is on top of everything.
+        // The picture: the scene image through the exposure and the tone curve, into the target.
+        commandList->beginRegion("Tone mapping");
+        commandList->beginRendering({background, 1.0f}); // the triangle covers all of it; the null backend, which draws nothing, shows this colour
+        toneMap_->draw(*commandList, exposureStops_, toneMapper_);
+        commandList->endRegion();
+
+        // The overlay goes last, so it is on top of everything, and is not tone mapped.
         if (overlay != nullptr && overlay->collector != nullptr && overlay->info != nullptr) {
             if (!overlay_) overlay_ = std::make_unique<OverlayRenderer>(device_, target_);
             overlayBuilder_.clear();

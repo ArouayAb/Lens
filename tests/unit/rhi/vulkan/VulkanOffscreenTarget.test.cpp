@@ -35,7 +35,6 @@ TEST_CASE("an offscreen target knows its size and formats, and has two frames in
     CHECK(target.depthFormat() == Format::Depth32Float);
     CHECK(target.framesInFlight() == 2);
     CHECK(target.frameIndex() == 0);
-    CHECK(target.samples() == 1);
     CHECK(target.gpuTimings().empty()); // nothing has finished yet
 }
 
@@ -83,18 +82,4 @@ TEST_CASE("misusing the frames is reported: no second begin, no readback before 
     CHECK_THROWS_WITH_AS(static_cast<void>(target.beginFrame()), doctest::Contains("twice"), std::logic_error);
     CHECK_THROWS_AS(static_cast<void>(target.readback()), std::logic_error); // the frame is still open
     target.endFrame();
-}
-
-TEST_CASE("an anti-aliased target resolves to the same picture")
-{
-    REQUIRE_GPU(gpu);
-    if ((gpu->device.sampleCounts() & 4u) == 0) {
-        MESSAGE("This GPU has no 4 samples: skipped");
-        return;
-    }
-    VulkanOffscreenTarget target(gpu->device, gpu->allocator, {16, 16}, 4);
-    CHECK(target.samples() == 4);
-    const auto pixel = clearedMiddle(target, {0.0f, 1.0f, 0.0f, 1.0f});
-    CHECK(pixel[0] == 0);
-    CHECK(pixel[1] == 255);
 }

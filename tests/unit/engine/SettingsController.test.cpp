@@ -3,7 +3,9 @@
 
 #include <memory>
 #include "backends/DeviceFactory.hpp"
+#include "engine/AssetsImpl.hpp"
 #include "engine/CapabilityProbe.hpp"
+#include "engine/Renderer.hpp"
 #include "engine/SettingsController.hpp"
 
 using namespace Lens;
@@ -16,10 +18,14 @@ namespace {
         std::unique_ptr<Rhi::Device> device = Backends::createDevice(Rhi::BackendKind::Null, {});
         std::unique_ptr<Rhi::RenderTarget> target = device->createWindowTarget({});
         Capabilities capabilities = probeCapabilities(*device, target.get(), false);
+        AssetsImpl assets{*device};
+        Renderer renderer{*device, *target, assets}; // anti-aliasing belongs to the renderer
 
         std::unique_ptr<SettingsController> make(const EngineSettings& wanted)
         {
-            return std::make_unique<SettingsController>(wanted, capabilities, *device, target.get(), nullptr);
+            auto controller = std::make_unique<SettingsController>(wanted, capabilities, *device, target.get(), nullptr);
+            controller->setRenderer(&renderer);
+            return controller;
         }
     };
 
@@ -44,7 +50,7 @@ TEST_CASE("the controller keeps the capabilities it was given")
     CHECK(controller->capabilities().msaaSamples == fixture.capabilities.msaaSamples);
 }
 
-TEST_CASE("nothing reaches the target until putIntoEffect, and then vsync and anti-aliasing do")
+TEST_CASE("nothing reaches the target or the renderer until putIntoEffect, and then vsync and anti-aliasing do")
 {
     Fixture fixture;
     EngineSettings wanted;
@@ -52,14 +58,14 @@ TEST_CASE("nothing reaches the target until putIntoEffect, and then vsync and an
     wanted.graphics.msaa = 4;
     const auto controller = fixture.make(wanted);
     CHECK(fixture.target->vsync() == Rhi::VsyncMode::On); // the target's own default
-    CHECK(fixture.target->samples() == 1);
+    CHECK(fixture.renderer.samples() == 1);
 
     controller->putIntoEffect();
     CHECK(fixture.target->vsync() == Rhi::VsyncMode::LowLatency);
-    CHECK(fixture.target->samples() == 4);
+    CHECK(fixture.renderer.samples() == 4);
 }
 
-TEST_CASE("applying settings changes the target, limits what the machine cannot do, and says so")
+TEST_CASE("applying settings changes the target and the renderer, limits what the machine cannot do, and says so")
 {
     Fixture fixture;
     const auto controller = fixture.make({});
@@ -73,7 +79,7 @@ TEST_CASE("applying settings changes the target, limits what the machine cannot 
     CHECK_FALSE(result.adjusted);
     CHECK(controller->current().graphics.vsync == VsyncMode::Off);
     CHECK(fixture.target->vsync() == Rhi::VsyncMode::Off);
-    CHECK(fixture.target->samples() == 8);
+    CHECK(fixture.renderer.samples() == 8);
 
     wanted.graphics.anisotropy = 999.0f;
     wanted.graphics.msaa = 3;
@@ -82,7 +88,33 @@ TEST_CASE("applying settings changes the target, limits what the machine cannot 
     CHECK(result.adjusted);
     CHECK(controller->current().graphics.anisotropy == fixture.capabilities.maxAnisotropy);
     CHECK(controller->current().graphics.msaa == 2);
-    CHECK(fixture.target->samples() == 2);
+    CHECK(fixture.renderer.samples() == 2);
+}
+
+TEST_CASE("the exposure and the tone mapper reach the renderer with putIntoEffect and with apply")
+{
+    Fixture fixture;
+    EngineSettings wanted;
+    wanted.graphics.exposure = 1.0f;
+    wanted.graphics.toneMapper = ToneMapper::Reinhard;
+    const auto controller = fixture.make(wanted);
+    CHECK(fixture.renderer.exposure() == 0.0f);                 // the renderer's own defaults, until the settings are put into effect
+    CHECK(fixture.renderer.toneMapper() == ToneMapper::Aces);
+
+    controller->putIntoEffect();
+    CHECK(fixture.renderer.exposure() == 1.0f);
+    CHECK(fixture.renderer.toneMapper() == ToneMapper::Reinhard);
+
+    wanted.graphics.exposure = -2.0f;
+    wanted.graphics.toneMapper = ToneMapper::Neutral;
+    CHECK(controller->apply(wanted).applied);
+    CHECK(fixture.renderer.exposure() == -2.0f);
+    CHECK(fixture.renderer.toneMapper() == ToneMapper::Neutral);
+
+    wanted.graphics.exposure = 99.0f; // limited before it gets there
+    const ApplyResult result = controller->apply(wanted);
+    CHECK(result.adjusted);
+    CHECK(fixture.renderer.exposure() == maximumExposure);
 }
 
 TEST_CASE("applying the settings that are already current changes nothing")

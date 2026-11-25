@@ -62,7 +62,11 @@ namespace Lens::Internal {
         parts.entityTypes = std::make_unique<EntityTypeRegistry>(&globalEntityTypes());
         registerBuiltinEntities(*parts.entityTypes);
         parts.scene = std::make_unique<SceneImpl>(*parts.assets, *parts.entityTypes);
-        if (parts.target) parts.renderer = std::make_unique<Renderer>(*parts.device, *parts.target, *parts.assets);
+        if (parts.target) {
+            parts.renderer = std::make_unique<Renderer>(*parts.device, *parts.target, *parts.assets,
+                                                        static_cast<uint32_t>(parts.settings->current().graphics.msaa));
+            parts.settings->setRenderer(parts.renderer.get());
+        }
         parts.settings->putIntoEffect();
 
         parts.stats = std::make_unique<StatsRecorder>(*parts.device);

@@ -41,21 +41,27 @@ TEST_CASE("regions and an empty pass can be recorded, with or without a GPU time
     CHECK(target->readback().width == 16);
 }
 
-TEST_CASE("an anti-aliased pass is recorded with the resolve step and gives a picture")
+TEST_CASE("an anti-aliased pass into a render texture is recorded with the resolve step")
 {
     REQUIRE_VULKAN_DEVICE(device);
     if ((device->sampleCounts() & 2u) == 0) {
         MESSAGE("This GPU has no 2 samples: skipped");
         return;
     }
-    const auto target = device->createOffscreenTarget({16, 16}, 2);
+    const auto target = device->createOffscreenTarget({16, 16});
+    RenderTextureDesc desc;
+    desc.extent = {16, 16};
+    desc.samples = 2;
+    desc.depthFormat = Format::Depth32Float;
+    const auto texture = device->createRenderTexture(desc);
     CommandList* commands = target->beginFrame();
     REQUIRE(commands != nullptr);
-    commands->beginRendering({{1.0f, 1.0f, 1.0f, 1.0f}, 1.0f});
+    commands->beginRendering(*texture, {{1.0f, 1.0f, 1.0f, 1.0f}, 1.0f});
+    commands->endRendering();
+    commands->beginRendering({{0.0f, 0.0f, 0.0f, 1.0f}, 1.0f});
     commands->endRendering();
     target->endFrame();
-    const ImageData image = target->readback();
-    CHECK(image.pixels[0] == 255);
+    CHECK_NOTHROW(static_cast<void>(target->readback())); // waits for the GPU: the resolve and the layout changes were valid
 }
 
 TEST_CASE("the real mesh pipeline draws a triangle, with push constants and both buffers")

@@ -48,11 +48,11 @@ need it.
 |---|---|---|
 | 11.1 | **Texture quality (done):** mipmaps, anisotropic filtering, sampler settings (filter, wrap), correct sRGB vs linear data | Backend only at first; the options become settings in 11.2 |
 | 11.2 | **(done)** **Engine settings, version 1** (see below): graphics section with vsync modes, anisotropy ceiling, window mode and size; apply at run time; save and load. **Stats v1.** **The engine's optional dev overlay** (built-in bitmap font, minimal 2D pipeline with vertex layouts and alpha blending, toggled by a developer setting and an optional key) | vsync is hard-coded today (MAILBOX, else FIFO). The overlay pulls the first part of 11.5 (vertex layouts, blending) forward, and 12.2's text canvas reuses it |
-| 11.3 | **(done)** **MSAA** (anti-aliasing), a setting | Multisampled targets that resolve at the end |
+| 11.3 | **(done)** **MSAA** (anti-aliasing), a setting | Multisampled targets that resolve at the end (since 11.7 the Renderer owns it: the scene is drawn into a multisampled render texture) |
 | 11.4 | **(done)** **Lights:** colour and intensity, several lights, point lights | Per-frame light array in the uniform buffer, shader loop |
 | 11.5 | **(done)** **Shader tooling, GPU timing, debug drawing:** shader reflection checks, shader includes, debug labels and GPU timestamps, `engine->debug()` | Render textures, layout tracking and an ordered pass list moved to 11.7, their first real user |
 | 11.6 | **(done)** **PBR materials:** base colour, metallic-roughness, normal map, emissive, occlusion, with factors; alpha modes and double-sided; the glTF importer keeps that data | Library version 0.2.0 (`Vertex` got a tangent) |
-| 11.7 | **HDR and tone mapping** | Floating-point scene target and a final pass; brings render textures, automatic layout tracking and the ordered pass list |
+| 11.7 | **(done)** **HDR and tone mapping:** the scene is drawn in 16-bit floating point into a render texture, anti-aliased by the Renderer, and a tone mapping pass (ACES, Reinhard, Neutral, Linear, with an exposure in stops; both settings) brings it into the target; the overlay is drawn after it | Brought render textures, automatic layout changes and the ordered pass list (Scene, Tone mapping, Overlay); the targets no longer anti-alias |
 | 11.8 | **Shadow maps**, quality as a setting | First feature that needs a depth-only pass |
 | later | Image-based lighting, bloom, SSAO, optional game-supplied shaders / custom materials | |
 

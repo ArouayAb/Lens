@@ -48,7 +48,9 @@ namespace Lens::Rhi::Vulkan {
         binding.binding = 0;
         binding.inputRate = VK_VERTEX_INPUT_RATE_VERTEX;
         std::vector<VkVertexInputAttributeDescription> attributes = info.vertexAttributes;
-        if (attributes.empty()) {
+        if (info.noVertexInput) {
+            attributes.clear(); // the shader reads no vertex inputs
+        } else if (attributes.empty()) {
             binding.stride = sizeof(Vertex);
             attributes = {
                 {0, 0, VK_FORMAT_R32G32B32_SFLOAT, static_cast<uint32_t>(offsetof(Vertex, position))},
@@ -76,7 +78,7 @@ namespace Lens::Rhi::Vulkan {
 
         VkPipelineVertexInputStateCreateInfo vertexInput{};
         vertexInput.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
-        vertexInput.vertexBindingDescriptionCount = 1;
+        vertexInput.vertexBindingDescriptionCount = info.noVertexInput ? 0 : 1;
         vertexInput.pVertexBindingDescriptions = &binding;
         vertexInput.vertexAttributeDescriptionCount = static_cast<uint32_t>(attributes.size());
         vertexInput.pVertexAttributeDescriptions = attributes.data();

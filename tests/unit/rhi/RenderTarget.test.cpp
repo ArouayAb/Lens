@@ -23,14 +23,6 @@ namespace {
 
 } // namespace
 
-TEST_CASE("a target that does not say otherwise has no anti-aliasing and ignores a request for it")
-{
-    MinimalTarget target;
-    CHECK(target.samples() == 1);
-    target.setSamples(4);
-    CHECK(target.samples() == 1);
-}
-
 TEST_CASE("a target that does not say otherwise is paced with vsync only, and ignores other modes")
 {
     MinimalTarget target;

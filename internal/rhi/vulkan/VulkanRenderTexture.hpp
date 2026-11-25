@@ -1,0 +1,44 @@
+#pragma once
+
+#include <vulkan/vulkan_core.h>
+#include "rhi/Resources.hpp"
+#include "util/Log.hpp"
+#include "rhi/vulkan/Allocator.hpp"
+#include "rhi/vulkan/Device.hpp"
+#include "rhi/vulkan/Image.hpp"
+#include <memory>
+
+namespace Lens::Rhi::Vulkan {
+
+    // The Vulkan side of a render texture: the image that is read (always one sample per pixel), a multisampled image to draw into when the
+    // texture is anti-aliased (its samples are averaged into the first one when the pass ends), an optional depth image, and the sampler.
+    // The command list moves the read image between the layouts of drawing and reading; see VulkanCommandList::beginRendering. Must be
+    // destroyed before the device it was created from, and not while the GPU still uses it.
+    class VulkanRenderTexture final : public Rhi::RenderTexture {
+    public:
+        VulkanRenderTexture(const Allocator& allocator, const Device& device, const RenderTextureDesc& desc);
+        ~VulkanRenderTexture() override;
+
+        [[nodiscard]] Rhi::Extent extent() const noexcept override { return desc_.extent; }
+        [[nodiscard]] uint32_t mipLevels() const noexcept override { return 1; }
+        [[nodiscard]] Rhi::Format colorFormat() const noexcept override { return desc_.colorFormat; }
+        [[nodiscard]] Rhi::Format depthFormat() const noexcept override { return desc_.depthFormat; }
+        [[nodiscard]] uint32_t samples() const noexcept override { return desc_.samples; }
+
+        // The image shaders read.
+        [[nodiscard]] const Image& color() const noexcept { return *color_; }
+        // The image that is drawn into when the texture is anti-aliased; null otherwise.
+        [[nodiscard]] const Image* multisampled() const noexcept { return multisampled_.get(); }
+        [[nodiscard]] const Image* depth() const noexcept { return depth_.get(); }
+        [[nodiscard]] VkSampler sampler() const noexcept { return sampler_; }
+
+    private:
+        VkDevice device_;
+        RenderTextureDesc desc_;
+        std::unique_ptr<Image> color_;
+        std::unique_ptr<Image> multisampled_;
+        std::unique_ptr<Image> depth_;
+        VkSampler sampler_{VK_NULL_HANDLE};
+    };
+
+} // Lens::Rhi::Vulkan

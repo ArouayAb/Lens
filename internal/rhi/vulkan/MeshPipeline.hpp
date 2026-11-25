@@ -21,6 +21,7 @@ namespace Lens::Rhi::Vulkan {
         // The layout of one vertex. Empty `attributes` means Lens::Vertex (position, normal, uv, tangent).
         uint32_t vertexStride{0};
         std::vector<VkVertexInputAttributeDescription> vertexAttributes;
+        bool noVertexInput{false}; // no vertex buffer at all: the vertex shader makes its own positions
         bool alphaBlend{false};
         uint32_t samples{1};      // anti-aliasing: must equal the target's
         std::vector<VkDescriptorSetLayout> setLayouts;   // index = set number in the shader

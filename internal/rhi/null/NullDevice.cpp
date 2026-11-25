@@ -78,6 +78,53 @@ namespace Lens::Rhi::Null {
             size_t bytes_{0};
         };
 
+        // What the null backend knows about a render texture, shared with the bind groups that hold it: so using a texture in a way the real
+        // backends would reject (reading it while it is drawn into, reading it before anything was drawn) is an error here too.
+        struct RenderTextureState {
+            bool alive{true};
+            bool drawnInto{false}; // some pass has drawn into it and ended
+            bool beingDrawn{false}; // a pass is drawing into it now
+        };
+
+        class NullRenderTexture final : public Rhi::RenderTexture {
+        public:
+            NullRenderTexture(const RenderTextureDesc& desc, size_t& bytesInUse) : desc_(desc), bytesInUse_(bytesInUse)
+            {
+                LENS_LOG_BEGIN(debug, "NullRenderTexture::NullRenderTexture", desc, bytesInUse);
+                const size_t pixels = static_cast<size_t>(desc.extent.width) * desc.extent.height;
+                const size_t colorBytes = desc.colorFormat == Format::Rgba16Float ? 8 : 4;
+                bytes_ = pixels * colorBytes * (desc.samples > 1 ? 1 + desc.samples : 1); // the image that is read, and the multisampled one
+                if (desc.depthFormat != Format::Undefined) bytes_ += pixels * 4 * desc.samples;
+                bytesInUse_ += bytes_;
+                LENS_LOG_END(debug, "NullRenderTexture::NullRenderTexture");
+            }
+            ~NullRenderTexture() override
+            {
+                LENS_LOG_BEGIN(debug, "NullRenderTexture::~NullRenderTexture");
+                bytesInUse_ -= bytes_;
+                state_->alive = false;
+                LENS_LOG_END(debug, "NullRenderTexture::~NullRenderTexture");
+            }
+            [[nodiscard]] Extent extent() const noexcept override {
+                LENS_LOG_BEGIN(debug, "NullRenderTexture::extent"); LENS_RETURN(debug, "NullRenderTexture::extent", desc_.extent); }
+            [[nodiscard]] uint32_t mipLevels() const noexcept override {
+                LENS_LOG_BEGIN(debug, "NullRenderTexture::mipLevels"); { LENS_LOG_END(debug, "NullRenderTexture::mipLevels", 1); return 1; } }
+            [[nodiscard]] Format colorFormat() const noexcept override {
+                LENS_LOG_BEGIN(debug, "NullRenderTexture::colorFormat"); LENS_RETURN(debug, "NullRenderTexture::colorFormat", desc_.colorFormat); }
+            [[nodiscard]] Format depthFormat() const noexcept override {
+                LENS_LOG_BEGIN(debug, "NullRenderTexture::depthFormat"); LENS_RETURN(debug, "NullRenderTexture::depthFormat", desc_.depthFormat); }
+            [[nodiscard]] uint32_t samples() const noexcept override {
+                LENS_LOG_BEGIN(debug, "NullRenderTexture::samples"); LENS_RETURN(debug, "NullRenderTexture::samples", desc_.samples); }
+            [[nodiscard]] const std::shared_ptr<RenderTextureState>& state() const noexcept {
+                LENS_LOG_BEGIN(debug, "NullRenderTexture::state"); return state_; }
+
+        private:
+            RenderTextureDesc desc_;
+            size_t& bytesInUse_;
+            size_t bytes_{0};
+            std::shared_ptr<RenderTextureState> state_{std::make_shared<RenderTextureState>()};
+        };
+
         class NullBindGroupLayout final : public Rhi::BindGroupLayout {
         public:
             explicit NullBindGroupLayout(BindGroupLayoutDesc desc) : desc_(std::move(desc)) {
@@ -91,18 +138,39 @@ namespace Lens::Rhi::Null {
             BindGroupLayoutDesc desc_;
         };
 
-        class NullBindGroup final : public Rhi::BindGroup {};
+        class NullBindGroup final : public Rhi::BindGroup {
+        public:
+            explicit NullBindGroup(std::vector<std::shared_ptr<RenderTextureState>> renderTextures) : renderTextures_(std::move(renderTextures)) {
+                LENS_LOG_BEGIN(debug, "NullBindGroup::NullBindGroup", renderTextures);
+                LENS_LOG_END(debug, "NullBindGroup::NullBindGroup");
+            }
+            [[nodiscard]] const std::vector<std::shared_ptr<RenderTextureState>>& renderTextures() const noexcept {
+                LENS_LOG_BEGIN(debug, "NullBindGroup::renderTextures"); return renderTextures_; }
+
+        private:
+            std::vector<std::shared_ptr<RenderTextureState>> renderTextures_; // the render textures this group reads
+        };
         class NullPipeline final : public Rhi::Pipeline {
         public:
-            explicit NullPipeline(uint32_t samples) : samples_(samples) {
-                LENS_LOG_BEGIN(debug, "NullPipeline::NullPipeline", samples);
+            NullPipeline(uint32_t samples, Format colorFormat, Format depthFormat, bool needsVertices) :
+                samples_(samples), colorFormat_(colorFormat), depthFormat_(depthFormat), needsVertices_(needsVertices) {
+                LENS_LOG_BEGIN(debug, "NullPipeline::NullPipeline", samples, colorFormat, depthFormat, needsVertices);
                 LENS_LOG_END(debug, "NullPipeline::NullPipeline");
             }
+            [[nodiscard]] bool needsVertices() const noexcept {
+                LENS_LOG_BEGIN(debug, "NullPipeline::needsVertices"); { LENS_LOG_END(debug, "NullPipeline::needsVertices", needsVertices_); return needsVertices_; } }
+            [[nodiscard]] Format colorFormat() const noexcept {
+                LENS_LOG_BEGIN(debug, "NullPipeline::colorFormat"); { LENS_LOG_END(debug, "NullPipeline::colorFormat", colorFormat_); return colorFormat_; } }
+            [[nodiscard]] Format depthFormat() const noexcept {
+                LENS_LOG_BEGIN(debug, "NullPipeline::depthFormat"); { LENS_LOG_END(debug, "NullPipeline::depthFormat", depthFormat_); return depthFormat_; } }
             [[nodiscard]] uint32_t samples() const noexcept {
                 LENS_LOG_BEGIN(debug, "NullPipeline::samples"); { LENS_LOG_END(debug, "NullPipeline::samples", samples_); return samples_; } }
 
         private:
             uint32_t samples_;
+            Format colorFormat_;
+            Format depthFormat_;
+            bool needsVertices_;
         };
 
         class NullCommandList final : public Rhi::CommandList {
@@ -112,11 +180,11 @@ namespace Lens::Rhi::Null {
                 LENS_LOG_END(trace, "NullCommandList::NullCommandList");
             }
 
-            // `samples` is the sample count of the target being drawn into; pipelines must match it.
-            void begin(uint32_t samples)
+            void begin()
             {
-                LENS_LOG_BEGIN(trace, "NullCommandList::begin", samples);
-                targetSamples_ = samples;
+                LENS_LOG_BEGIN(trace, "NullCommandList::begin");
+                targetSamples_ = 1; // the frame's own target is never anti-aliased: that is done by a render texture
+                passTexture_ = nullptr;
                 rendering_ = false;
                 pipelineSet_ = false;
                 vertexBuffer_ = false;
@@ -156,8 +224,30 @@ namespace Lens::Rhi::Null {
                 LENS_LOG_BEGIN(trace, "NullCommandList::beginRendering", desc);
                 if (rendering_) throw std::logic_error("beginRendering called twice");
                 rendering_ = true;
+                targetSamples_ = 1;
+                passTexture_ = nullptr;
+                pipelineSet_ = false; // a pipeline of an earlier pass is not set in this one
                 ++stats_.renderPasses;
                 stats_.lastClearColor = desc.clearColor;
+                LENS_LOG_END(trace, "NullCommandList::beginRendering");
+            }
+
+            void beginRendering(Rhi::RenderTexture& target, const RenderingDesc& desc) override
+            {
+                LENS_LOG_BEGIN(trace, "NullCommandList::beginRendering", target, desc);
+                if (rendering_) throw std::logic_error("beginRendering called twice");
+                const auto* texture = dynamic_cast<const NullRenderTexture*>(&target);
+                if (texture == nullptr) throw std::invalid_argument("A render texture from a different backend");
+                (void)desc;
+                rendering_ = true;
+                targetSamples_ = texture->samples();
+                stats_.lastRenderTextureSamples = targetSamples_;
+                passTexture_ = texture;
+                passState_ = texture->state();
+                passState_->beingDrawn = true;
+                pipelineSet_ = false;
+                ++stats_.renderPasses;
+                ++stats_.renderTexturePasses;
                 LENS_LOG_END(trace, "NullCommandList::beginRendering");
             }
 
@@ -166,6 +256,12 @@ namespace Lens::Rhi::Null {
                 LENS_LOG_BEGIN(trace, "NullCommandList::endRendering");
                 if (!rendering_) throw std::logic_error("endRendering without beginRendering");
                 rendering_ = false;
+                if (passState_) {
+                    passState_->beingDrawn = false;
+                    passState_->drawnInto = true; // readable by the passes that follow
+                    passState_.reset();
+                }
+                passTexture_ = nullptr;
                 LENS_LOG_END(trace, "NullCommandList::endRendering");
             }
 
@@ -179,16 +275,28 @@ namespace Lens::Rhi::Null {
                     throw std::logic_error("The pipeline was made for " + std::to_string(nullPipeline->samples()) +
                                            " samples but the target has " + std::to_string(targetSamples_));
                 }
+                if (passTexture_ != nullptr) {
+                    if (nullPipeline->colorFormat() != passTexture_->colorFormat()) throw std::logic_error("The pipeline's colour format is not the render texture's");
+                    if (nullPipeline->depthFormat() != passTexture_->depthFormat()) throw std::logic_error("The pipeline's depth format is not the render texture's");
+                }
                 pipelineSet_ = true;
+                pipelineNeedsVertices_ = nullPipeline->needsVertices();
                 ++stats_.pipelineBinds;
                 LENS_LOG_END(trace, "NullCommandList::setPipeline");
             }
 
-            void setBindGroup(uint32_t, const Rhi::BindGroup&) override
+            void setBindGroup(uint32_t, const Rhi::BindGroup& group) override
             {
-                LENS_LOG_BEGIN(trace, "NullCommandList::setBindGroup");
+                LENS_LOG_BEGIN(trace, "NullCommandList::setBindGroup", group);
                 requireRendering("setBindGroup");
                 if (!pipelineSet_) throw std::logic_error("setBindGroup before setPipeline");
+                if (const auto* nullGroup = dynamic_cast<const NullBindGroup*>(&group)) {
+                    for (const std::shared_ptr<RenderTextureState>& texture : nullGroup->renderTextures()) {
+                        if (!texture->alive) throw std::logic_error("A bind group holds a render texture that no longer exists");
+                        if (texture->beingDrawn) throw std::logic_error("A render texture cannot be read in the pass that draws into it");
+                        if (!texture->drawnInto) throw std::logic_error("A render texture was read before anything was drawn into it");
+                    }
+                }
                 ++stats_.bindGroupBinds;
                 LENS_LOG_END(trace, "NullCommandList::setBindGroup");
             }
@@ -212,7 +320,7 @@ namespace Lens::Rhi::Null {
                 LENS_LOG_BEGIN(trace, "NullCommandList::draw", vertexCount);
                 requireRendering("draw");
                 if (!pipelineSet_) throw std::logic_error("draw before setPipeline");
-                if (!vertexBuffer_) throw std::logic_error("draw without a vertex buffer");
+                if (pipelineNeedsVertices_ && !vertexBuffer_) throw std::logic_error("draw without a vertex buffer");
                 ++stats_.draws;
                 ++stats_.unindexedDraws;
                 stats_.vertices += vertexCount;
@@ -239,11 +347,14 @@ namespace Lens::Rhi::Null {
             }
 
             NullStats& stats_;
-            uint32_t targetSamples_{1};
+            uint32_t targetSamples_{1}; // of whatever the open pass draws into
+            const NullRenderTexture* passTexture_{nullptr};
+            std::shared_ptr<RenderTextureState> passState_;
             int openRegions_{0};
             std::vector<std::string> regions_;
             bool rendering_{false};
             bool pipelineSet_{false};
+            bool pipelineNeedsVertices_{true};
             bool vertexBuffer_{false};
             bool indexBuffer_{false};
         };
@@ -260,26 +371,16 @@ namespace Lens::Rhi::Null {
 
         class NullTarget final : public Rhi::OffscreenTarget {
         public:
-            NullTarget(NullStats& stats, Extent extent, std::function<Extent()> sizeSource, uint32_t samples) :
-                stats_(stats), extent_(extent), sizeSource_(std::move(sizeSource)), commandList_(stats), samples_(samples)
+            NullTarget(NullStats& stats, Extent extent, std::function<Extent()> sizeSource) :
+                stats_(stats), extent_(extent), sizeSource_(std::move(sizeSource)), commandList_(stats)
             {
-                LENS_LOG_BEGIN(debug, "NullTarget::NullTarget", stats, extent, sizeSource, samples);
+                LENS_LOG_BEGIN(debug, "NullTarget::NullTarget", stats, extent, sizeSource);
                 ++stats_.targets;
                 LENS_LOG_END(debug, "NullTarget::NullTarget");
             }
 
             [[nodiscard]] const std::vector<GpuTiming>& gpuTimings() const override {
                 LENS_LOG_BEGIN(debug, "NullTarget::gpuTimings"); { LENS_LOG_END(debug, "NullTarget::gpuTimings", timings_); return timings_; } }
-            [[nodiscard]] uint32_t samples() const override {
-                LENS_LOG_BEGIN(debug, "NullTarget::samples"); { LENS_LOG_END(debug, "NullTarget::samples", samples_); return samples_; } }
-            void setSamples(uint32_t samples) override
-            {
-                LENS_LOG_BEGIN(debug, "NullTarget::setSamples", samples);
-                requireSupportedSamples(samples);
-                samples_ = samples;
-                LENS_LOG_END(debug, "NullTarget::setSamples");
-            }
-
             [[nodiscard]] Extent extent() const override {
                 LENS_LOG_BEGIN(debug, "NullTarget::extent"); { LENS_LOG_END(debug, "NullTarget::extent", extent_); return extent_; } }
             [[nodiscard]] Format colorFormat() const override {
@@ -310,8 +411,7 @@ namespace Lens::Rhi::Null {
                     extent_ = size;
                 }
                 frameOpen_ = true;
-                stats_.lastTargetSamples = samples_;
-                commandList_.begin(samples_);
+                commandList_.begin();
                 LENS_RETURN(debug, "NullTarget::beginFrame", &commandList_);
             }
 
@@ -353,7 +453,6 @@ namespace Lens::Rhi::Null {
             NullCommandList commandList_;
             uint32_t frameIndex_{0};
             VsyncMode vsync_{VsyncMode::On};
-            uint32_t samples_{1};
             std::vector<GpuTiming> timings_;
             bool frameOpen_{false};
         };
@@ -379,6 +478,21 @@ namespace Lens::Rhi::Null {
         ++stats_.textures;
         stats_.textureMipLevels += mipLevels;
         LENS_RETURN(debug, "NullDevice::createTexture", std::make_unique<NullTexture>(Extent{desc.width, desc.height}, mipLevels, stats_.bytesInUse));
+    }
+
+    std::unique_ptr<Rhi::RenderTexture> NullDevice::createRenderTexture(const RenderTextureDesc& desc)
+    {
+        LENS_LOG_BEGIN(debug, "NullDevice::createRenderTexture", desc);
+        if (desc.extent.width == 0 || desc.extent.height == 0) throw std::invalid_argument("A render texture needs a size");
+        if (desc.colorFormat != Format::Rgba16Float && desc.colorFormat != Format::Rgba8Unorm && desc.colorFormat != Format::Rgba8Srgb) {
+            throw std::invalid_argument("A render texture's colour format must be Rgba16Float, Rgba8Unorm or Rgba8Srgb");
+        }
+        if (desc.depthFormat != Format::Undefined && desc.depthFormat != Format::Depth32Float) {
+            throw std::invalid_argument("A render texture's depth format must be Depth32Float, or Undefined for none");
+        }
+        requireSupportedSamples(desc.samples);
+        ++stats_.renderTextures;
+        LENS_RETURN(debug, "NullDevice::createRenderTexture", std::make_unique<NullRenderTexture>(desc, stats_.bytesInUse));
     }
 
     void NullDevice::setAnisotropyCeiling(float ceiling)
@@ -419,13 +533,20 @@ namespace Lens::Rhi::Null {
             }
         }
         ++stats_.bindGroups;
-        LENS_RETURN(debug, "NullDevice::createBindGroup", std::make_unique<NullBindGroup>());
+        std::vector<std::shared_ptr<RenderTextureState>> renderTextures;
+        for (const BindGroupEntry& entry : entries) {
+            if (const auto* renderTexture = dynamic_cast<const NullRenderTexture*>(entry.texture)) renderTextures.push_back(renderTexture->state());
+        }
+        LENS_RETURN(debug, "NullDevice::createBindGroup", std::make_unique<NullBindGroup>(std::move(renderTextures)));
     }
 
     std::unique_ptr<Rhi::Pipeline> NullDevice::createPipeline(const PipelineDesc& desc)
     {
         LENS_LOG_BEGIN(debug, "NullDevice::createPipeline", desc);
         if (desc.shader.empty()) throw std::invalid_argument("A pipeline needs a shader name");
+        if (desc.vertexLayout.none && !desc.vertexLayout.attributes.empty()) {
+            throw std::invalid_argument("A pipeline with no vertex input cannot have vertex attributes");
+        }
         if (!desc.vertexLayout.attributes.empty()) {
             if (desc.vertexLayout.stride == 0) throw std::invalid_argument("A vertex layout needs a stride");
             for (size_t i = 0; i < desc.vertexLayout.attributes.size(); ++i) {
@@ -458,21 +579,20 @@ namespace Lens::Rhi::Null {
         }
         ++stats_.pipelines;
         if (desc.blend == BlendMode::Alpha) ++stats_.blendedPipelines;
-        LENS_RETURN(debug, "NullDevice::createPipeline", std::make_unique<NullPipeline>(desc.samples));
+        LENS_RETURN(debug, "NullDevice::createPipeline", std::make_unique<NullPipeline>(desc.samples, desc.colorFormat, desc.depthFormat, !desc.vertexLayout.none));
     }
 
     std::unique_ptr<Rhi::RenderTarget> NullDevice::createWindowTarget(const Rhi::NativeWindow& window)
     {
         LENS_LOG_BEGIN(debug, "NullDevice::createWindowTarget", window);
         const Extent initial = window.framebufferSize ? window.framebufferSize() : Extent{1280, 720};
-        LENS_RETURN(debug, "NullDevice::createWindowTarget", std::make_unique<NullTarget>(stats_, initial, window.framebufferSize, 1));
+        LENS_RETURN(debug, "NullDevice::createWindowTarget", std::make_unique<NullTarget>(stats_, initial, window.framebufferSize));
     }
 
-    std::unique_ptr<OffscreenTarget> NullDevice::createOffscreenTarget(Extent extent, uint32_t samples)
+    std::unique_ptr<OffscreenTarget> NullDevice::createOffscreenTarget(Extent extent)
     {
-        LENS_LOG_BEGIN(debug, "NullDevice::createOffscreenTarget", extent, samples);
-        requireSupportedSamples(samples);
-        LENS_RETURN(debug, "NullDevice::createOffscreenTarget", std::make_unique<NullTarget>(stats_, extent, nullptr, samples));
+        LENS_LOG_BEGIN(debug, "NullDevice::createOffscreenTarget", extent);
+        LENS_RETURN(debug, "NullDevice::createOffscreenTarget", std::make_unique<NullTarget>(stats_, extent, nullptr));
     }
 
     std::unique_ptr<Rhi::Device> createNullDevice(const Rhi::DeviceDesc&)

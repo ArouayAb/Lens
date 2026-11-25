@@ -211,6 +211,7 @@ TEST_CASE("anti-aliasing smooths the edges and leaves the rest of the picture al
         EngineConfig config;
         config.headless = true;
         config.device.backend = Backend::Vulkan;
+        config.settings.graphics.toneMapper = ToneMapper::Linear; // these tests compare exact light values, which a curve would change
         config.clock.fixed = true;
         config.settings.graphics.msaa = msaa;
         Engine* raw = createEngine(config);

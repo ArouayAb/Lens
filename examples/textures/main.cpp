@@ -31,6 +31,7 @@
 //   7  anti-aliasing (MSAA): cycles through the sample counts this GPU supports (1, 2, 4, 8)
 //   8  the two coloured lights that circle in front of the hearts: on/off
 //   9  debug shapes (the engine's debug drawing): the axes, a box around the hearts and a sphere around each light
+//   0  tone mapping: ACES, Reinhard, Neutral, linear (cut off at 1)      F6  exposure: -2, -1, 0, +1, +2 stops
 //   F3 the engine's developer overlay (frame times, memory, counters)        Tab  print the statistics
 //   F5 save the settings to the settings file                                  F9   load them again
 //   W A S D Q E, Shift and the right mouse button fly the camera (the FlyCamera entity type). Escape quits.
@@ -241,7 +242,7 @@ namespace {
 
             // The engine lists these (and its own overlay key) in the title bar and the overlay while the developer tools are on.
             const Lens::ControlHint hints[] = {
-                {"1", "mipmaps"}, {"2", "floor aniso"}, {"3", "vsync"}, {"4", "window mode"}, {"5", "aniso ceiling"}, {"6", "overlay size"}, {"7", "msaa"}, {"8", "lights"}, {"9", "debug shapes"},
+                {"1", "mipmaps"}, {"2", "floor aniso"}, {"3", "vsync"}, {"4", "window mode"}, {"5", "aniso ceiling"}, {"6", "overlay size"}, {"7", "msaa"}, {"8", "lights"}, {"9", "debug shapes"}, {"0", "tone mapping"}, {"F6", "exposure"},
                 {"Tab", "print stats"}, {"F5", "save"}, {"F9", "load"}, {"W A S D Q E", "fly"}, {"Esc", "quit"},
             };
             engine.setControlHints(hints);
@@ -306,6 +307,15 @@ namespace {
                 }
                 changed = true;
             }
+            if (input.wasPressed(Lens::Key::Num0)) {
+                settings.graphics.toneMapper = Lens::nextToneMapper(settings.graphics.toneMapper);
+                settingsChanged = true;
+            }
+            if (input.wasPressed(Lens::Key::F6)) {
+                // -2, -1, 0, +1, +2 stops and around
+                settings.graphics.exposure = settings.graphics.exposure >= 1.5f ? -2.0f : std::floor(settings.graphics.exposure + 1.001f);
+                settingsChanged = true;
+            }
             if (input.wasPressed(Lens::Key::Num9)) {
                 settings.developer.debugDraw = !settings.developer.debugDraw;
                 settingsChanged = true;
@@ -344,8 +354,10 @@ namespace {
             const char* window = graphics.windowMode == Lens::WindowMode::Windowed ? "windowed"
                                  : (graphics.windowMode == Lens::WindowMode::Borderless ? "borderless" : "fullscreen");
             // The engine adds the list of controls after this while the developer tools are on.
-            return std::format("Textures | mipmaps {} | floor aniso {} | ceiling {} | msaa {}x | lights {} | vsync {} | {}", mipmaps_ ? "on" : "off",
-                               anisotropic_ ? "on" : "off", graphics.anisotropy, graphics.msaa, lightsOn_ ? "on" : "off", vsync, window);
+            const char* toneMappers[] = {"ACES", "Reinhard", "Neutral", "linear"};
+            return std::format("Textures | mipmaps {} | floor aniso {} | ceiling {} | msaa {}x | lights {} | tone {} {:+.0f} | vsync {} | {}", mipmaps_ ? "on" : "off",
+                               anisotropic_ ? "on" : "off", graphics.anisotropy, graphics.msaa, lightsOn_ ? "on" : "off",
+                               toneMappers[static_cast<size_t>(graphics.toneMapper)], graphics.exposure, vsync, window);
         }
 
         void printStats() const
@@ -465,6 +477,7 @@ namespace {
                     {105, Lens::Key::Num7}, {112, Lens::Key::Num7}, {119, Lens::Key::Num7}, // anti-aliasing through the counts
                     {123, Lens::Key::Num8}, {130, Lens::Key::Num8},                         // the lights off and on
                     {133, Lens::Key::Num9}, {140, Lens::Key::Num9},                         // the debug shapes off and on
+                    {143, Lens::Key::Num0}, {147, Lens::Key::F6},                           // a tone mapper, and the exposure
                     {100, Lens::Key::Num1}, {110, Lens::Key::Num2}, // the floor's own options
                     {120, Lens::Key::F3}, {135, Lens::Key::F3},     // the engine's overlay off and on
                     {150, Lens::Key::Num4}, {200, Lens::Key::Num4}, {250, Lens::Key::Num4}, // borderless, fullscreen, windowed

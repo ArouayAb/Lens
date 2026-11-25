@@ -23,6 +23,14 @@ namespace Lens {
     // not offer all of them: see Capabilities.
     enum class VsyncMode { Off, On, LowLatency };
 
+    // How the HDR picture (light of any brightness) is turned into what a screen shows. Aces is the filmic default: contrast, and a soft shoulder
+    // that keeps bright things bright without clipping them. Reinhard is simpler and flatter. Neutral (Khronos PBR Neutral) keeps colours as they
+    // are, and only compresses the brightest part. Linear cuts everything at 1, which is what happens without tone mapping (to compare).
+    enum class ToneMapper { Aces, Reinhard, Neutral, Linear };
+
+    inline constexpr float minimumExposure = -8.0f; // in stops
+    inline constexpr float maximumExposure = 8.0f;
+
     struct GraphicsSettings {
         VsyncMode vsync = VsyncMode::On;
         WindowMode windowMode = WindowMode::Windowed;
@@ -33,6 +41,10 @@ namespace Lens {
         // Anti-aliasing: samples taken inside every pixel, which smooths jagged edges. 1 = off; 2, 4 or 8, as far as the graphics card
         // supports (see Capabilities). Costs memory and speed in proportion.
         int msaa = 1;
+        // How bright the picture is, in stops (a stop is a factor of two: +1 doubles the light, -1 halves it), from -8 to 8. The scene is drawn in
+        // HDR, and this decides which part of it the tone mapper brings into the visible range.
+        float exposure = 0.0f;
+        ToneMapper toneMapper = ToneMapper::Aces;
     };
 
     // Developer tools. One master switch turns the visible ones on: the overlay, and the list of the game's controls
@@ -98,6 +110,12 @@ namespace Lens {
             if (candidate > current && capabilities.supportsMsaa(candidate)) return candidate;
         }
         return capabilities.supportsMsaa(1) ? 1 : current; // past the highest: back to the start
+    }
+
+    // The next tone mapper after `current`, going Aces, Reinhard, Neutral, Linear and around.
+    [[nodiscard]] constexpr ToneMapper nextToneMapper(ToneMapper current)
+    {
+        return static_cast<ToneMapper>((static_cast<uint32_t>(current) + 1) % 4);
     }
 
     [[nodiscard]] constexpr WindowMode nextWindowMode(const Capabilities& capabilities, WindowMode current)
