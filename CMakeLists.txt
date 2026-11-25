@@ -72,17 +72,17 @@ add_custom_target(lens_shaders DEPENDS ${LENS_SPIRV})
 
 # --- The library ----------------------------------------------------
 # Lens ships as ONE shared library (lens.dll, liblens.dylib, liblens.so) plus the headers in include/lens/.
-# Everything in src/ is private: it is compiled into the library with hidden symbols, and only what is marked LENS_API
+# Everything in internal/ is private: it is compiled into the library with hidden symbols, and only what is marked LENS_API
 # (the public interfaces' factory functions) can be reached from outside. All third-party code (GLFW, EnTT, VMA,
 # cgltf, stb, json) is linked in statically, so users need nothing but the library file.
 # The internals are compiled once as an object library, then linked twice: into the shared library, and into a static
 # one (lens_internal) that the white-box tests use to reach the private classes.
 
-file(GLOB_RECURSE LENS_SOURCES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/src/*.cpp")
+file(GLOB_RECURSE LENS_SOURCES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/internal/*.cpp")
 add_library(lens_objects OBJECT ${LENS_SOURCES})
 target_include_directories(lens_objects
     PUBLIC ${CMAKE_SOURCE_DIR}/include
-    PRIVATE ${CMAKE_SOURCE_DIR}/src)
+    PRIVATE ${CMAKE_SOURCE_DIR}/internal)
 target_include_directories(lens_objects SYSTEM PRIVATE ${stb_SOURCE_DIR} ${cgltf_SOURCE_DIR})
 target_link_libraries(lens_objects PUBLIC glfw Vulkan::Vulkan EnTT::EnTT nlohmann_json::nlohmann_json GPUOpen::VulkanMemoryAllocator)
 target_compile_definitions(lens_objects
@@ -116,7 +116,7 @@ endif()
 
 add_library(lens_internal STATIC $<TARGET_OBJECTS:lens_objects>)
 target_link_libraries(lens_internal PUBLIC lens_objects)
-target_include_directories(lens_internal PUBLIC ${CMAKE_SOURCE_DIR}/src)
+target_include_directories(lens_internal PUBLIC ${CMAKE_SOURCE_DIR}/internal)
 target_compile_definitions(lens_internal PUBLIC LENS_STATIC)
 
 # Where the sample models and scenes live; used by the examples and the tests.

@@ -99,6 +99,6 @@ A script that is not registered by name can be attached from code: `scene.addScr
 ```
 include/lens/Script.hpp          Script, ScriptContext, ScriptParams
 include/lens/Scene.hpp           the scene interface (Scene::loadFile reads scene files)
-src/engine/ScriptSystem.*        private: the registry, the built-in scripts, the per-frame update
-src/engine/SceneLoader.*         private: the scene file loader
+internal/engine/ScriptSystem.*        private: the registry, the built-in scripts, the per-frame update
+internal/engine/SceneLoader.*         private: the scene file loader
 ```

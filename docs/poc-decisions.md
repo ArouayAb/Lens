@@ -231,7 +231,7 @@ The goal was refined again: users should drop **one library file** next to their
 
 - **Public headers moved to a small, stable surface.** `include/lens/` now holds only abstract interfaces (`Engine`, `Scene`,
   `Assets`, `Window`, `Input`, `Script`, `ScriptParams`), plain types (`Transform`, handles, math) and inline helpers.
-  Everything else moved to `src/` and is private: EnTT, GLFW, Vulkan, the renderer, the rhi and the backends.
+  Everything else moved to `internal/` and is private: EnTT, GLFW, Vulkan, the renderer, the rhi and the backends.
 - **ABI rules** (the library is a binary built with another compiler than the user's): pure virtual interfaces with
   protected destructors; objects created and released by the library (`Ptr<T>` calls `release()`); no `std::` types or
   exceptions in virtual signatures; errors as return values plus `lastError()`; the user's `Script` objects are allocated and
@@ -251,3 +251,5 @@ The goal was refined again: users should drop **one library file** next to their
   Debug and Release pictures are identical, and the window picture equals the offscreen picture (0 of 3,686,400 pixels differ).
 - **Known limit (next, 9c):** `libvulkan` is still linked at build time, so "drop in" still needs the Vulkan loader on the user's
   machine. Loading it at run time (volk) removes that, and also lets `Backend::Auto` fall back to the null backend cleanly.
+
+- **`src/` was renamed `internal/`** (headers and sources side by side) so the public/private split is visible in the name: only `include/` ships.

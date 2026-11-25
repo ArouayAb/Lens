@@ -14,7 +14,7 @@ int main() {
 }
 ```
 
-Only the headers in `include/lens/` are public. Everything else (GLFW, EnTT, Vulkan, the renderer) is compiled into the
+Only `include/` is public and ships with the library; `internal/` is private (its headers are never installed). Everything else (GLFW, EnTT, Vulkan, the renderer) is compiled into the
 library and hidden: the library exports three functions (`createEngine`, `version`, `lastError`) and everything else is
 reached through abstract interfaces. See "The public API" below.
 
@@ -41,7 +41,7 @@ include/lens/        PUBLIC headers: the only thing users of the library see
   core/                our own math (Vec2, Vec3, Mat4, Quat, Rect, Color, Angle) and plain data types, header-only
   Engine.hpp Scene.hpp Assets.hpp Script.hpp Input.hpp Window.hpp ...   abstract interfaces + inline helpers
   lens.hpp             include this one header to use everything
-src/                 PRIVATE implementation, compiled into the shared library with hidden symbols
+internal/            PRIVATE implementation, compiled into the shared library with hidden symbols
   engine/              EngineImpl (frame loop), SceneImpl (EnTT), AssetsImpl, scripts, scene files, glTF import, renderer
   platform/            GLFW window, input state, clock, image files (stb)
   rhi/                 the API-neutral rendering interface;  rhi/vulkan/ and rhi/null/ implement it
