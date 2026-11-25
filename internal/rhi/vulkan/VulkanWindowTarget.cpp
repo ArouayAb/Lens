@@ -4,6 +4,7 @@
 #include <iostream>
 #include <utility>
 #include "rhi/vulkan/Barriers.hpp"
+#include "rhi/vulkan/SwapchainSupportDetails.hpp"
 #include "rhi/vulkan/VulkanResources.hpp"
 
 namespace Lens::Rhi::Vulkan {
@@ -17,8 +18,21 @@ namespace Lens::Rhi::Vulkan {
         commandBuffers_(device, framesInFlight_),
         lastWindowSize_(window_.framebufferSize())
     {
-        swapchain_ = std::make_unique<Swapchain>(surface_, device_, lastWindowSize_);
+        supportedVsync_ = Swapchain::supportedVsyncModes(SwapchainSupportDetails::query(device_.physical(), surface_.handle()).presentModes);
+        swapchain_ = std::make_unique<Swapchain>(surface_, device_, lastWindowSize_, vsync_);
         createSwapchainResources();
+    }
+
+    void VulkanWindowTarget::setVsync(Rhi::VsyncMode mode)
+    {
+        // A mode this surface does not offer is replaced by On, which every surface has.
+        if ((supportedVsync_ & Rhi::vsyncBit(mode)) == 0) {
+            mode = Rhi::VsyncMode::On;
+        }
+        if (mode != vsync_) {
+            vsync_ = mode;
+            vsyncChanged_ = true;
+        }
     }
 
     VulkanWindowTarget::~VulkanWindowTarget()
@@ -62,10 +76,11 @@ namespace Lens::Rhi::Vulkan {
         sync_.reset();
         depthImages_.clear();
         imageViews_.reset();
-        auto fresh = std::make_unique<Swapchain>(surface_, device_, windowSize, swapchain_->handle());
+        auto fresh = std::make_unique<Swapchain>(surface_, device_, windowSize, vsync_, swapchain_->handle());
         swapchain_ = std::move(fresh); // the old swapchain is destroyed here
         createSwapchainResources();
         lastWindowSize_ = windowSize;
+        vsyncChanged_ = false;
 
         const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::high_resolution_clock::now() - begin);
         std::cout << "Swapchain recreated - time taken: " << elapsed.count() << " milliseconds\n";
@@ -78,7 +93,7 @@ namespace Lens::Rhi::Vulkan {
         if (windowSize.width == 0 || windowSize.height == 0) {
             return nullptr;
         }
-        if (windowSize != lastWindowSize_) {
+        if (windowSize != lastWindowSize_ || vsyncChanged_) {
             recreate(windowSize);
         }
 

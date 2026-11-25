@@ -1,0 +1,102 @@
+#pragma once
+
+#include <cstdint>
+#include <lens/Api.hpp>
+#include <lens/Input.hpp>
+#include <lens/Window.hpp>
+#include <lens/core/Rect.hpp>
+
+// Settings are what a player may change while playing, and that a game wants to show in an options menu, save and
+// restore: how the picture is paced, the window mode, the quality of texture filtering, developer tools.
+// The engine provides the mechanism (applying a change, limiting it to what the machine supports, saving and loading);
+// the game decides when and how: which keys or menu items, and where the file lives.
+//
+//     EngineSettings settings = engine->settings();
+//     settings.graphics.vsync = nextVsyncMode(engine->capabilities(), settings.graphics.vsync);
+//     engine->applySettings(settings);
+//     saveSettings(engine->settings(), "settings.json");
+
+namespace Lens {
+
+    // How the window is paced. Off shows frames as soon as they are drawn (fastest, may tear). On waits for the display
+    // (classic vsync). LowLatency also syncs to the display but always shows the newest finished frame. A machine may
+    // not offer all of them: see Capabilities.
+    enum class VsyncMode { Off, On, LowLatency };
+
+    struct GraphicsSettings {
+        VsyncMode vsync = VsyncMode::On;
+        WindowMode windowMode = WindowMode::Windowed;
+        SizeI windowSize{1280, 720}; // the size of the window when it is windowed
+        // A ceiling for anisotropic filtering of every texture (see TextureOptions). 1 turns it off; the graphics card
+        // limits the value (usually 16).
+        float anisotropy = 16.0f;
+    };
+
+    // Developer tools. One master switch turns the visible ones on: the overlay, and the list of the game's controls
+    // in the window's title bar and in the overlay. Everything about them (showing the controls, the overlay and its key)
+    // works only while `enabled` is true, so a released game carries no trace of them.
+    struct DeveloperSettings {
+        bool enabled = false;
+        bool collectStats = true; // measure frame times, memory and so on (see Engine::stats); cheap, but not free. Works without `enabled`
+        // The overlay is a panel the engine draws over the game with frame times, a graph, memory and counters, and the
+        // controls. It is shown while `enabled` and `overlay` are both true.
+        bool overlay = true;
+        // A key that shows and hides the overlay while `enabled` is true. The engine reads it for this one purpose; a game that
+        // wants the key for itself sets Key::Count here and changes `overlay` from its own code.
+        Key overlayKey = Key::F3;
+        // The size of the overlay's text relative to its default (1 = 12 points: 12 pixels on an ordinary screen, 24 on a
+        // Retina screen). It does not depend on the size of the window or its mode, so the text looks the same everywhere.
+        float overlayScale = 1.0f;
+    };
+
+    struct EngineSettings {
+        GraphicsSettings graphics;
+        DeveloperSettings developer;
+    };
+
+    // What this machine supports. Read only; use it to offer only valid choices.
+    // Window modes: macOS has no Fullscreen (use Borderless: it runs at the screen's native resolution).
+    struct Capabilities {
+        uint32_t vsyncModes = 0;   // bits: 1 << VsyncMode
+        uint32_t windowModes = 0;  // bits: 1 << WindowMode (0 without a window)
+        float maxAnisotropy = 1.0f;
+
+        [[nodiscard]] constexpr bool supports(VsyncMode mode) const { return (vsyncModes & (1u << static_cast<uint32_t>(mode))) != 0; }
+        [[nodiscard]] constexpr bool supports(WindowMode mode) const { return (windowModes & (1u << static_cast<uint32_t>(mode))) != 0; }
+    };
+
+    // The next mode after `current` that the machine supports, going Off, On, LowLatency and around. For an
+    // "option" button that cycles through the choices.
+    [[nodiscard]] constexpr VsyncMode nextVsyncMode(const Capabilities& capabilities, VsyncMode current)
+    {
+        for (uint32_t step = 1; step <= 3; ++step) {
+            const auto candidate = static_cast<VsyncMode>((static_cast<uint32_t>(current) + step) % 3);
+            if (capabilities.supports(candidate)) return candidate;
+        }
+        return current;
+    }
+
+    [[nodiscard]] constexpr WindowMode nextWindowMode(const Capabilities& capabilities, WindowMode current)
+    {
+        for (uint32_t step = 1; step <= 3; ++step) {
+            const auto candidate = static_cast<WindowMode>((static_cast<uint32_t>(current) + step) % 3);
+            if (capabilities.supports(candidate)) return candidate;
+        }
+        return current;
+    }
+
+    // What Engine::applySettings did.
+    struct ApplyResult {
+        bool applied = true;    // false if something went wrong (see Lens::lastError())
+        bool adjusted = false;  // true if a value was changed to fit what the machine supports; engine->settings() has the result
+    };
+
+    // Reads settings from a JSON file. Every key is optional: what the file leaves out keeps its value in `*settings`, keys
+    // the engine does not know are ignored, and values that do not fit are limited, not rejected. Returns false (and sets
+    // Lens::lastError()) if the file cannot be read or is not valid JSON.
+    LENS_API bool loadSettings(const char* path, EngineSettings* settings);
+
+    // Writes settings as JSON. Returns false (and sets Lens::lastError()) if the file cannot be written.
+    LENS_API bool saveSettings(const EngineSettings& settings, const char* path);
+
+} // Lens

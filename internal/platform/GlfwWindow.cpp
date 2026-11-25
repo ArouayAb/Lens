@@ -76,6 +76,9 @@ namespace Lens::Internal {
             throw std::runtime_error("Failed to create the window");
         }
 
+        baseTitle_ = settings.title;
+        shownTitle_ = baseTitle_;
+
         // GLFW calls back into C functions; the user pointer lets them find the input of this window.
         glfwSetWindowUserPointer(window_.get(), &input);
         glfwSetKeyCallback(window_.get(), [](GLFWwindow* window, int key, int /*scancode*/, int action, int /*mods*/) {
@@ -123,14 +126,83 @@ namespace Lens::Internal {
         return {width, height};
     }
 
+    float GlfwWindow::contentScale() const
+    {
+        const SizeI window = size();
+        const SizeI framebuffer = framebufferSize();
+        // The ratio of the two sizes (not the monitor's setting): it is what the drawable area really is.
+        return window.width > 0 && framebuffer.width > 0 ? static_cast<float>(framebuffer.width) / static_cast<float>(window.width) : 1.0f;
+    }
+
     void GlfwWindow::setTitle(const char* title)
     {
-        glfwSetWindowTitle(window_.get(), title);
+        baseTitle_ = title != nullptr ? title : "";
+        showTitle();
+    }
+
+    void GlfwWindow::setTitleSuffix(std::string suffix)
+    {
+        if (suffix != titleSuffix_) {
+            titleSuffix_ = std::move(suffix);
+            showTitle();
+        }
+    }
+
+    void GlfwWindow::showTitle()
+    {
+        shownTitle_ = baseTitle_ + titleSuffix_;
+        glfwSetWindowTitle(window_.get(), shownTitle_.c_str());
     }
 
     void GlfwWindow::resize(SizeI size)
     {
+        if (mode_ != WindowMode::Windowed) {
+            // Not now: the size is the one the window gets when it goes back to windowed.
+            windowedWidth_ = size.width;
+            windowedHeight_ = size.height;
+            return;
+        }
         glfwSetWindowSize(window_.get(), size.width, size.height);
+    }
+
+    void GlfwWindow::setMode(WindowMode mode)
+    {
+        if (mode == mode_) {
+            return;
+        }
+        GLFWwindow* window = window_.get();
+        GLFWmonitor* monitor = glfwGetPrimaryMonitor();
+        const GLFWvidmode* video = monitor != nullptr ? glfwGetVideoMode(monitor) : nullptr;
+        if (mode != WindowMode::Windowed && video == nullptr) {
+            return; // no screen to fill (a headless machine)
+        }
+
+        if (mode_ == WindowMode::Windowed) { // remember the window before it leaves
+            glfwGetWindowPos(window, &windowedX_, &windowedY_);
+            glfwGetWindowSize(window, &windowedWidth_, &windowedHeight_);
+        }
+
+        switch (mode) {
+            case WindowMode::Windowed:
+                glfwSetWindowAttrib(window, GLFW_DECORATED, GLFW_TRUE);
+                glfwSetWindowMonitor(window, nullptr, windowedX_, windowedY_, windowedWidth_, windowedHeight_, GLFW_DONT_CARE);
+                break;
+            case WindowMode::Borderless: {
+                int monitorX = 0;
+                int monitorY = 0;
+                glfwGetMonitorPos(monitor, &monitorX, &monitorY);
+                // Leave exclusive fullscreen first, then make an undecorated window as big as the screen.
+                glfwSetWindowMonitor(window, nullptr, monitorX, monitorY, video->width, video->height, GLFW_DONT_CARE);
+                glfwSetWindowAttrib(window, GLFW_DECORATED, GLFW_FALSE);
+                glfwSetWindowPos(window, monitorX, monitorY);
+                glfwSetWindowSize(window, video->width, video->height);
+                break;
+            }
+            case WindowMode::Fullscreen:
+                glfwSetWindowMonitor(window, monitor, 0, 0, video->width, video->height, video->refreshRate);
+                break;
+        }
+        mode_ = mode;
     }
 
     void GlfwWindow::setCursorCaptured(bool captured)

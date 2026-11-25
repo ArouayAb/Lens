@@ -1,0 +1,212 @@
+#include "engine/SettingsImpl.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <fstream>
+#include <nlohmann/json.hpp>
+#include <stdexcept>
+#include <string>
+#include "platform/KeyNames.hpp"
+#include "util/Errors.hpp"
+
+namespace Lens::Internal {
+
+    namespace {
+
+        using Json = nlohmann::json;
+
+        const char* vsyncName(VsyncMode mode)
+        {
+            switch (mode) {
+                case VsyncMode::Off: return "off";
+                case VsyncMode::On: return "on";
+                case VsyncMode::LowLatency: return "low-latency";
+            }
+            return "on";
+        }
+
+        const char* windowModeName(WindowMode mode)
+        {
+            switch (mode) {
+                case WindowMode::Windowed: return "windowed";
+                case WindowMode::Borderless: return "borderless";
+                case WindowMode::Fullscreen: return "fullscreen";
+            }
+            return "windowed";
+        }
+
+        // Each reader changes `value` only if the JSON has a usable entry for `key`: anything else keeps what was there.
+        void readVsync(const Json& object, const char* key, VsyncMode& value)
+        {
+            if (!object.contains(key) || !object[key].is_string()) return;
+            const std::string name = object[key].get<std::string>();
+            if (name == "off") value = VsyncMode::Off;
+            else if (name == "on") value = VsyncMode::On;
+            else if (name == "low-latency") value = VsyncMode::LowLatency;
+        }
+
+        void readWindowMode(const Json& object, const char* key, WindowMode& value)
+        {
+            if (!object.contains(key) || !object[key].is_string()) return;
+            const std::string name = object[key].get<std::string>();
+            if (name == "windowed") value = WindowMode::Windowed;
+            else if (name == "borderless") value = WindowMode::Borderless;
+            else if (name == "fullscreen") value = WindowMode::Fullscreen;
+        }
+
+        void readBool(const Json& object, const char* key, bool& value)
+        {
+            if (object.contains(key) && object[key].is_boolean()) value = object[key].get<bool>();
+        }
+
+        void readFloat(const Json& object, const char* key, float& value)
+        {
+            if (object.contains(key) && object[key].is_number()) value = object[key].get<float>();
+        }
+
+        void readSize(const Json& object, const char* key, SizeI& value)
+        {
+            if (!object.contains(key)) return;
+            const Json& entry = object[key];
+            if (entry.is_array() && entry.size() == 2 && entry[0].is_number() && entry[1].is_number()) {
+                value = {entry[0].get<int>(), entry[1].get<int>()};
+            }
+        }
+
+        void readKey(const Json& object, const char* key, Key& value)
+        {
+            if (!object.contains(key) || !object[key].is_string()) return;
+            const std::string name = object[key].get<std::string>();
+            const Key found = keyFromName(name);
+            if (found != Key::Count || keyName(Key::Count) == name) value = found; // "none" is a valid answer
+        }
+
+    } // namespace
+
+    EngineSettings clampSettings(const EngineSettings& wanted, const Capabilities& capabilities, bool* adjusted)
+    {
+        EngineSettings result = wanted;
+        bool changed = false;
+        const auto fix = [&](auto& value, auto limited) {
+            if (value != limited) {
+                value = limited;
+                changed = true;
+            }
+        };
+
+        GraphicsSettings& graphics = result.graphics;
+        if (!capabilities.supports(graphics.vsync)) fix(graphics.vsync, VsyncMode::On); // the one mode everything has
+        if (!capabilities.supports(graphics.windowMode)) {
+            // Fullscreen is not offered everywhere; borderless is what the player wants then (the whole screen).
+            const bool borderless = graphics.windowMode == WindowMode::Fullscreen && capabilities.supports(WindowMode::Borderless);
+            fix(graphics.windowMode, borderless ? WindowMode::Borderless : WindowMode::Windowed);
+        }
+        fix(graphics.windowSize.width, std::clamp(graphics.windowSize.width, minimumWindowSide, maximumWindowSide));
+        fix(graphics.windowSize.height, std::clamp(graphics.windowSize.height, minimumWindowSide, maximumWindowSide));
+
+        const float highest = std::max(capabilities.maxAnisotropy, 1.0f);
+        const float anisotropy = std::isnan(graphics.anisotropy) ? 1.0f : std::clamp(graphics.anisotropy, 1.0f, highest);
+        if (std::isnan(graphics.anisotropy) || graphics.anisotropy != anisotropy) {
+            graphics.anisotropy = anisotropy;
+            changed = true;
+        }
+
+        const float overlayScale = std::isnan(result.developer.overlayScale)
+                                           ? 1.0f
+                                           : std::clamp(result.developer.overlayScale, minimumOverlayScale, maximumOverlayScale);
+        if (std::isnan(result.developer.overlayScale) || result.developer.overlayScale != overlayScale) {
+            result.developer.overlayScale = overlayScale;
+            changed = true;
+        }
+
+        if (static_cast<size_t>(result.developer.overlayKey) > static_cast<size_t>(Key::Count)) fix(result.developer.overlayKey, Key::Count);
+
+        if (adjusted != nullptr) *adjusted = changed;
+        return result;
+    }
+
+    void loadSettingsFile(const std::filesystem::path& path, EngineSettings& settings)
+    {
+        std::ifstream file(path);
+        if (!file) {
+            throw std::runtime_error("Settings file " + path.string() + " cannot be opened");
+        }
+        Json root;
+        try {
+            root = Json::parse(file, nullptr, true, /*ignore_comments=*/true);
+        } catch (const Json::parse_error& error) {
+            throw std::runtime_error("Settings file " + path.string() + " is not valid JSON (" + error.what() + ")");
+        }
+        if (!root.is_object()) {
+            throw std::runtime_error("Settings file " + path.string() + " must contain a JSON object");
+        }
+
+        if (root.contains("graphics") && root["graphics"].is_object()) {
+            const Json& graphics = root["graphics"];
+            readVsync(graphics, "vsync", settings.graphics.vsync);
+            readWindowMode(graphics, "windowMode", settings.graphics.windowMode);
+            readSize(graphics, "windowSize", settings.graphics.windowSize);
+            readFloat(graphics, "anisotropy", settings.graphics.anisotropy);
+        }
+        if (root.contains("developer") && root["developer"].is_object()) {
+            const Json& developer = root["developer"];
+            readBool(developer, "enabled", settings.developer.enabled);
+            readBool(developer, "collectStats", settings.developer.collectStats);
+            readBool(developer, "overlay", settings.developer.overlay);
+            readKey(developer, "overlayKey", settings.developer.overlayKey);
+            readFloat(developer, "overlayScale", settings.developer.overlayScale);
+        }
+    }
+
+    void saveSettingsFile(const std::filesystem::path& path, const EngineSettings& settings)
+    {
+        Json root;
+        root["version"] = settingsFileVersion;
+        root["graphics"] = {
+            {"vsync", vsyncName(settings.graphics.vsync)},
+            {"windowMode", windowModeName(settings.graphics.windowMode)},
+            {"windowSize", {settings.graphics.windowSize.width, settings.graphics.windowSize.height}},
+            {"anisotropy", settings.graphics.anisotropy},
+        };
+        root["developer"] = {
+            {"enabled", settings.developer.enabled},
+            {"collectStats", settings.developer.collectStats},
+            {"overlay", settings.developer.overlay},
+            {"overlayKey", keyName(settings.developer.overlayKey)},
+            {"overlayScale", settings.developer.overlayScale},
+        };
+
+        std::ofstream file(path);
+        if (!file) {
+            throw std::runtime_error("Settings file " + path.string() + " cannot be written");
+        }
+        file << root.dump(2) << '\n';
+        if (!file) {
+            throw std::runtime_error("Settings file " + path.string() + " cannot be written");
+        }
+    }
+
+} // Lens::Internal
+
+// The public functions (declared in lens/Settings.hpp). Exceptions stay inside the library.
+namespace Lens {
+
+    bool loadSettings(const char* path, EngineSettings* settings)
+    {
+        return Internal::guarded(false, [&] {
+            if (path == nullptr || settings == nullptr) throw std::invalid_argument("loadSettings needs a path and a settings object");
+            Internal::loadSettingsFile(path, *settings);
+            return true;
+        });
+    }
+
+    bool saveSettings(const EngineSettings& settings, const char* path)
+    {
+        return Internal::guarded(false, [&] {
+            if (path == nullptr) throw std::invalid_argument("saveSettings needs a path");
+            Internal::saveSettingsFile(path, settings);
+            return true;
+        });
+    }
+
+} // Lens

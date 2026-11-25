@@ -87,6 +87,14 @@ Rules that apply to every step:
 - **Process memory and CPU load:** one small function per OS (`task_info`, `/proc/self/statm`, `GetProcessMemoryInfo`; `getrusage` / `GetProcessTimes` for CPU time divided by wall time once per second).
 - Collection is behind `developer.collectStats`; when off only the frame counter runs.
 
+**Part C - The dev overlay (engine side, optional)**
+- `DeveloperSettings` gets `overlay` (bool) and `overlayKey` (default F3; `Key::Count` = no key). When the key is set the engine reads it only for this toggle.
+- A built-in 8x8 public-domain bitmap font (a 1 KB table in `internal/`) is turned into an atlas texture at startup; a white pixel in the atlas serves solid rectangles. No font file, nothing to find on disk.
+- A small `OverlayRenderer` in `internal/engine/` builds one vertex array per frame (quads with position, uv and colour) in a CPU-writable buffer per frame in flight and draws it at the end of the scene pass, after the 3D objects, so it also appears in `renderToImage` and screenshots.
+- It needs the first part of the 11.5 pipeline generalisation: `PipelineDesc.vertexLayout` (attributes with format and offset, stride) and `blend` (none / alpha), plus a depth-less pipeline; the default layout stays the mesh layout so nothing else changes. A new `overlay.vert/.frag` pair draws in pixel coordinates (push constant: screen size).
+- Content: FPS and frame time with min/max, a frame-time graph of the last 120 frames, stage times, draw calls and triangles, GPU and process memory, CPU load, GPU name, backend, vsync mode.
+- Tests: layout and atlas unit tests (glyph coverage, quad counts for a string), null-backend draw counts with the overlay on and off, a screenshot test that finds overlay pixels in the top-left corner.
+
 **Checks:** clamping, defaults, partial-file and unknown-key loading, save/load round trip, `applySettings` result flags; vsync change causes exactly one
 swapchain recreation (the selftest already counts "Swapchain recreated"); stats: frame count grows, draw calls equal the null backend's counters, memory grows
 after loading a model.

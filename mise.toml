@@ -51,6 +51,11 @@ depends = ["build"]
 run = "./build/games/collector/lens_collector"
 
 [tasks.textures]
-description = "Build and run the texture options example (1: mipmaps, 2: anisotropy)"
+description = "Build and run the graphics options testbed (1-5 options, F3 overlay, F5/F9 save/load, Tab stats)"
 depends = ["build"]
 run = "./build/lens_textures"
+
+[tasks.game-dev]
+description = "Build and play Collector with the developer tools on (overlay, controls in the title bar, settings keys)"
+depends = ["build"]
+run = "./build/games/collector/lens_collector --devtools"

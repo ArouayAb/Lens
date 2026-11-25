@@ -18,13 +18,20 @@ namespace Lens::Rhi::Vulkan {
             return available.front();
         }
 
-        VkPresentModeKHR choosePresentMode(const std::vector<VkPresentModeKHR>& available)
+        bool has(const std::vector<VkPresentModeKHR>& available, VkPresentModeKHR mode)
         {
-            // Vsync on: MAILBOX (low-latency vsync) if available, otherwise FIFO (classic vsync, always available).
-            for (const auto& mode : available) {
-                if (mode == VK_PRESENT_MODE_MAILBOX_KHR) {
-                    return mode;
-                }
+            return std::find(available.begin(), available.end(), mode) != available.end();
+        }
+
+        // Off: show frames immediately (may tear). On: FIFO, classic vsync, always available. LowLatency: MAILBOX, which
+        // syncs to the display but replaces waiting frames with the newest one. What is missing becomes On.
+        VkPresentModeKHR choosePresentMode(const std::vector<VkPresentModeKHR>& available, Rhi::VsyncMode vsync)
+        {
+            if (vsync == Rhi::VsyncMode::Off && has(available, VK_PRESENT_MODE_IMMEDIATE_KHR)) {
+                return VK_PRESENT_MODE_IMMEDIATE_KHR;
+            }
+            if (vsync == Rhi::VsyncMode::LowLatency && has(available, VK_PRESENT_MODE_MAILBOX_KHR)) {
+                return VK_PRESENT_MODE_MAILBOX_KHR;
             }
             return VK_PRESENT_MODE_FIFO_KHR;
         }
@@ -42,7 +49,16 @@ namespace Lens::Rhi::Vulkan {
 
     } // namespace
 
-    Swapchain::Swapchain(const Surface& surface, const Device& device, Rhi::Extent windowSize, VkSwapchainKHR oldSwapchain) :
+    uint32_t Swapchain::supportedVsyncModes(const std::vector<VkPresentModeKHR>& presentModes)
+    {
+        uint32_t modes = Rhi::vsyncBit(Rhi::VsyncMode::On);
+        if (has(presentModes, VK_PRESENT_MODE_IMMEDIATE_KHR)) modes |= Rhi::vsyncBit(Rhi::VsyncMode::Off);
+        if (has(presentModes, VK_PRESENT_MODE_MAILBOX_KHR)) modes |= Rhi::vsyncBit(Rhi::VsyncMode::LowLatency);
+        return modes;
+    }
+
+    Swapchain::Swapchain(const Surface& surface, const Device& device, Rhi::Extent windowSize, Rhi::VsyncMode vsync,
+                         VkSwapchainKHR oldSwapchain) :
         device_(device.handle())
     {
         const auto support = SwapchainSupportDetails::query(device.physical(), surface.handle());
@@ -79,7 +95,7 @@ namespace Lens::Rhi::Vulkan {
 
         createInfo.preTransform = support.capabilities.currentTransform;
         createInfo.compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
-        createInfo.presentMode = choosePresentMode(support.presentModes);
+        createInfo.presentMode = choosePresentMode(support.presentModes, vsync);
         createInfo.clipped = VK_TRUE;
         createInfo.oldSwapchain = oldSwapchain;
 

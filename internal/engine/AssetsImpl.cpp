@@ -29,6 +29,7 @@ namespace Lens::Internal {
             }
         }
         meshes_.push_back(std::make_unique<Mesh>(device_, data));
+        meshBytes_ += meshes_.back()->bytes();
         const MeshHandle handle{static_cast<uint32_t>(meshes_.size() - 1)};
         if (!name.empty()) meshNames_[name] = handle;
         return handle;
@@ -41,6 +42,7 @@ namespace Lens::Internal {
             throw std::invalid_argument("A material image needs 4 bytes per pixel");
         }
         materials_.push_back(std::make_unique<Material>(device_, *materialLayout_, baseColor, options));
+        textureBytes_ += materials_.back()->textureBytes();
         const MaterialHandle handle{static_cast<uint32_t>(materials_.size() - 1)};
         if (!name.empty()) materialNames_[name] = handle;
         return handle;

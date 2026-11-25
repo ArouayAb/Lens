@@ -1,3 +1,7 @@
+#define VMA_STATIC_VULKAN_FUNCTIONS 1
+#define VMA_DYNAMIC_VULKAN_FUNCTIONS 0
+#include <vk_mem_alloc.h>
+
 #include "rhi/vulkan/VulkanDevice.hpp"
 
 #include <array>
@@ -57,7 +61,44 @@ namespace Lens::Rhi::Vulkan {
 
     std::unique_ptr<Rhi::Texture> VulkanDevice::createTexture(const TextureDesc& desc, const void* pixels)
     {
-        return std::make_unique<VulkanTexture>(allocator_, device_, desc, pixels);
+        return std::make_unique<VulkanTexture>(registry_, allocator_, device_, desc, pixels);
+    }
+
+    void VulkanDevice::setAnisotropyCeiling(float ceiling)
+    {
+        if (ceiling < 1.0f) {
+            throw std::invalid_argument("The anisotropy ceiling is at least 1 (1 means off)");
+        }
+        if (ceiling == device_.anisotropyCeiling()) {
+            return;
+        }
+        // Samplers and the descriptors that point to them cannot change while the GPU may be using them.
+        device_.waitIdle();
+        device_.setAnisotropyCeiling(ceiling);
+        for (VulkanTexture* texture : registry_.textures) {
+            texture->nativeMutable().rebuildSampler(device_);
+        }
+        for (VulkanBindGroup* group : registry_.bindGroups) {
+            group->refresh();
+        }
+    }
+
+    Rhi::MemoryUsage VulkanDevice::memoryUsage() const
+    {
+        VkPhysicalDeviceMemoryProperties properties;
+        vkGetPhysicalDeviceMemoryProperties(device_.physical(), &properties);
+        std::array<VmaBudget, VK_MAX_MEMORY_HEAPS> budgets{};
+        vmaGetHeapBudgets(allocator_.handle(), budgets.data());
+
+        // Only the heaps that live on the GPU (all of the memory on a machine with unified memory, like Apple silicon).
+        Rhi::MemoryUsage usage;
+        for (uint32_t heap = 0; heap < properties.memoryHeapCount; ++heap) {
+            if ((properties.memoryHeaps[heap].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) != 0) {
+                usage.used += budgets[heap].statistics.allocationBytes;
+                usage.budget += budgets[heap].budget;
+            }
+        }
+        return usage;
     }
 
     std::unique_ptr<Rhi::BindGroupLayout> VulkanDevice::createBindGroupLayout(const BindGroupLayoutDesc& desc)
@@ -68,7 +109,7 @@ namespace Lens::Rhi::Vulkan {
     std::unique_ptr<Rhi::BindGroup> VulkanDevice::createBindGroup(
             const Rhi::BindGroupLayout& layout, std::span<const BindGroupEntry> entries)
     {
-        return std::make_unique<VulkanBindGroup>(device_, descriptorPool_, expect<VulkanBindGroupLayout>(layout), entries);
+        return std::make_unique<VulkanBindGroup>(registry_, device_, descriptorPool_, expect<VulkanBindGroupLayout>(layout), entries);
     }
 
     std::unique_ptr<Rhi::Pipeline> VulkanDevice::createPipeline(const PipelineDesc& desc)

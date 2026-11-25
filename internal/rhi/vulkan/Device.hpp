@@ -25,6 +25,10 @@ namespace Lens::Rhi::Vulkan {
 
         // The highest anisotropic filtering the GPU offers (1 if the feature is missing).
         [[nodiscard]] float maxSamplerAnisotropy() const noexcept { return maxSamplerAnisotropy_; }
+        // A user-chosen limit below that (1 = off). Samplers are built with the lowest of the request, the GPU's limit
+        // and this ceiling; VulkanDevice rebuilds the existing ones when it changes.
+        [[nodiscard]] float anisotropyCeiling() const noexcept { return anisotropyCeiling_; }
+        void setAnisotropyCeiling(float ceiling) noexcept { anisotropyCeiling_ = ceiling; }
         // Whether images of this format can be shrunk with a linear blit, which is how mip levels are generated.
         [[nodiscard]] bool canGenerateMipmaps(VkFormat format) const;
 
@@ -46,6 +50,7 @@ namespace Lens::Rhi::Vulkan {
         QueueFamilyIndices families_{};
         VkFormat depthFormat_{VK_FORMAT_D32_SFLOAT};
         float maxSamplerAnisotropy_{1.0f};
+        float anisotropyCeiling_{16.0f};
         VkQueue graphicsQueue_{VK_NULL_HANDLE};
         VkQueue presentQueue_{VK_NULL_HANDLE};
         VkCommandPool transientPool_{VK_NULL_HANDLE};

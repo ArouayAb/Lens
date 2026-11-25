@@ -22,6 +22,12 @@ namespace Lens::Rhi {
         [[nodiscard]] virtual uint32_t framesInFlight() const = 0;
         [[nodiscard]] virtual uint32_t frameIndex() const = 0;
 
+        // Pacing of a window target. A set of VsyncMode bits says which modes it can do; asking for another one gives
+        // On (which every window target supports). Targets that are not windows only know On.
+        [[nodiscard]] virtual uint32_t supportedVsyncModes() const { return vsyncBit(VsyncMode::On); }
+        [[nodiscard]] virtual VsyncMode vsync() const { return VsyncMode::On; }
+        virtual void setVsync(VsyncMode /*mode*/) {}
+
         // Returns nullptr when nothing can be drawn right now (window minimized, swapchain being rebuilt):
         // skip the frame. Otherwise record into the returned list and call endFrame().
         [[nodiscard]] virtual CommandList* beginFrame() = 0;

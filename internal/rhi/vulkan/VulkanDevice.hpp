@@ -7,6 +7,7 @@
 #include "rhi/vulkan/Device.hpp"
 #include "rhi/vulkan/Instance.hpp"
 #include "rhi/vulkan/Surface.hpp"
+#include "rhi/vulkan/VulkanResources.hpp"
 #include <memory>
 #include <string>
 
@@ -30,6 +31,10 @@ namespace Lens::Rhi::Vulkan {
         [[nodiscard]] std::unique_ptr<Rhi::RenderTarget> createWindowTarget(const Rhi::NativeWindow& window) override;
         [[nodiscard]] std::unique_ptr<OffscreenTarget> createOffscreenTarget(Extent extent) override;
 
+        [[nodiscard]] float maxAnisotropy() const override { return device_.maxSamplerAnisotropy(); }
+        void setAnisotropyCeiling(float ceiling) override;
+        [[nodiscard]] Rhi::MemoryUsage memoryUsage() const override;
+
         void waitIdle() override;
 
     private:
@@ -40,6 +45,7 @@ namespace Lens::Rhi::Vulkan {
         Vulkan::Device device_;
         Allocator allocator_{instance_, device_};
         DescriptorPool descriptorPool_;
+        ResourceRegistry registry_; // textures and bind groups that exist (resources are destroyed before the device)
         std::string name_;
     };
 

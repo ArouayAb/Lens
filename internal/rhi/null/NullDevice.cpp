@@ -11,13 +11,15 @@ namespace Lens::Rhi::Null {
 
         class NullBuffer final : public Rhi::Buffer {
         public:
-            NullBuffer(const BufferDesc& desc, const void* initialData) :
-                bytes_(desc.size), memory_(desc.memory)
+            NullBuffer(const BufferDesc& desc, const void* initialData, size_t& bytesInUse) :
+                bytes_(desc.size), memory_(desc.memory), bytesInUse_(bytesInUse)
             {
                 if (initialData != nullptr) {
                     std::memcpy(bytes_.data(), initialData, bytes_.size());
                 }
+                bytesInUse_ += bytes_.size();
             }
+            ~NullBuffer() override { bytesInUse_ -= bytes_.size(); }
 
             [[nodiscard]] uint64_t size() const noexcept override { return bytes_.size(); }
 
@@ -35,17 +37,33 @@ namespace Lens::Rhi::Null {
         private:
             std::vector<std::byte> bytes_;
             MemoryKind memory_;
+            size_t& bytesInUse_;
         };
 
         class NullTexture final : public Rhi::Texture {
         public:
-            NullTexture(Extent extent, uint32_t mipLevels) : extent_(extent), mipLevels_(mipLevels) {}
+            NullTexture(Extent extent, uint32_t mipLevels, size_t& bytesInUse) :
+                extent_(extent), mipLevels_(mipLevels), bytesInUse_(bytesInUse)
+            {
+                // 4 bytes per pixel; every mip level is half as wide and high as the one before.
+                uint32_t width = extent.width;
+                uint32_t height = extent.height;
+                for (uint32_t level = 0; level < mipLevels; ++level) {
+                    bytes_ += static_cast<size_t>(width) * height * 4;
+                    width = width > 1 ? width / 2 : 1;
+                    height = height > 1 ? height / 2 : 1;
+                }
+                bytesInUse_ += bytes_;
+            }
+            ~NullTexture() override { bytesInUse_ -= bytes_; }
             [[nodiscard]] Extent extent() const noexcept override { return extent_; }
             [[nodiscard]] uint32_t mipLevels() const noexcept override { return mipLevels_; }
 
         private:
             Extent extent_;
             uint32_t mipLevels_;
+            size_t& bytesInUse_;
+            size_t bytes_{0};
         };
 
         class NullBindGroupLayout final : public Rhi::BindGroupLayout {
@@ -140,6 +158,12 @@ namespace Lens::Rhi::Null {
             [[nodiscard]] Format colorFormat() const override { return Format::Rgba8Srgb; }
             [[nodiscard]] Format depthFormat() const override { return Format::Depth32Float; }
             [[nodiscard]] uint32_t framesInFlight() const override { return framesInFlight_; }
+            // The null backend accepts every pacing mode, so tests can exercise all of them.
+            [[nodiscard]] uint32_t supportedVsyncModes() const override {
+                return vsyncBit(VsyncMode::Off) | vsyncBit(VsyncMode::On) | vsyncBit(VsyncMode::LowLatency);
+            }
+            [[nodiscard]] VsyncMode vsync() const override { return vsync_; }
+            void setVsync(VsyncMode mode) override { vsync_ = mode; }
             [[nodiscard]] uint32_t frameIndex() const override { return frameIndex_; }
 
             [[nodiscard]] Rhi::CommandList* beginFrame() override
@@ -185,6 +209,7 @@ namespace Lens::Rhi::Null {
             std::function<Extent()> sizeSource_;
             NullCommandList commandList_;
             uint32_t frameIndex_{0};
+            VsyncMode vsync_{VsyncMode::On};
             bool frameOpen_{false};
         };
 
@@ -193,7 +218,7 @@ namespace Lens::Rhi::Null {
     std::unique_ptr<Rhi::Buffer> NullDevice::createBuffer(const BufferDesc& desc, const void* initialData)
     {
         ++stats_.buffers;
-        return std::make_unique<NullBuffer>(desc, initialData);
+        return std::make_unique<NullBuffer>(desc, initialData, stats_.bytesInUse);
     }
 
     std::unique_ptr<Rhi::Texture> NullDevice::createTexture(const TextureDesc& desc, const void* pixels)
@@ -206,7 +231,14 @@ namespace Lens::Rhi::Null {
         const uint32_t mipLevels = desc.mipLevels == 0 ? fullChain : desc.mipLevels;
         ++stats_.textures;
         stats_.textureMipLevels += mipLevels;
-        return std::make_unique<NullTexture>(Extent{desc.width, desc.height}, mipLevels);
+        return std::make_unique<NullTexture>(Extent{desc.width, desc.height}, mipLevels, stats_.bytesInUse);
+    }
+
+    void NullDevice::setAnisotropyCeiling(float ceiling)
+    {
+        if (ceiling < 1.0f) throw std::invalid_argument("The anisotropy ceiling is at least 1 (1 means off)");
+        stats_.anisotropyCeiling = ceiling;
+        ++stats_.anisotropyChanges;
     }
 
     std::unique_ptr<Rhi::BindGroupLayout> NullDevice::createBindGroupLayout(const BindGroupLayoutDesc& desc)
@@ -242,7 +274,22 @@ namespace Lens::Rhi::Null {
     std::unique_ptr<Rhi::Pipeline> NullDevice::createPipeline(const PipelineDesc& desc)
     {
         if (desc.shader.empty()) throw std::invalid_argument("A pipeline needs a shader name");
+        if (!desc.vertexLayout.attributes.empty()) {
+            if (desc.vertexLayout.stride == 0) throw std::invalid_argument("A vertex layout needs a stride");
+            for (size_t i = 0; i < desc.vertexLayout.attributes.size(); ++i) {
+                const VertexAttribute& attribute = desc.vertexLayout.attributes[i];
+                if (attribute.offset + vertexFormatSize(attribute.format) > desc.vertexLayout.stride) {
+                    throw std::invalid_argument("A vertex attribute reaches past the end of the vertex");
+                }
+                for (size_t j = i + 1; j < desc.vertexLayout.attributes.size(); ++j) {
+                    if (desc.vertexLayout.attributes[j].location == attribute.location) {
+                        throw std::invalid_argument("Two vertex attributes use the same shader input");
+                    }
+                }
+            }
+        }
         ++stats_.pipelines;
+        if (desc.blend == BlendMode::Alpha) ++stats_.blendedPipelines;
         return std::make_unique<NullPipeline>();
     }
 

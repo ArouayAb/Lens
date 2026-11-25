@@ -1,17 +1,38 @@
 // Shows what the texture options do, using only the public Lens API.
 //
 //   lens_textures [--headless --screenshot FILE] [--mipmaps on|off] [--anisotropy N]
+//                 [--settings FILE] [--no-devtools] [--selftest]
+//
+// The settings file (F5 saves, F9 loads, and it is read at start) lives in your user settings folder by default:
+// ~/Library/Application Support/Lens on macOS, $XDG_CONFIG_HOME/lens (or ~/.config/lens) on Linux, %APPDATA%/Lens on Windows.
+//
+// --selftest presses the keys below by itself (including the window modes, which briefly fill the screen) and exits.
 //
 // The floor is a very fine black and white checker. Far away its cells are smaller than a pixel: without mipmaps it
 // flickers and shows moire rings, with mipmaps it settles to grey, and anisotropic filtering keeps more detail at the slant.
 // The two hearts are the same 16x16 pixel-art picture, the left one with a nearest filter (hard pixels) and the right
 // one with a linear filter (blurred between pixels).
 //
-// Keys: 1 turns mipmaps on and off, 2 turns anisotropic filtering on and off. W A S D Q E, Shift and the right mouse
-// button fly the camera (the FlyCamera script), Escape quits. The number keys are used because the letters belong to the camera.
+// This is the testbed for the engine's graphics options: it grows with every one that is added.
+//
+// The developer tools are on in this testbed (use --no-devtools to see the game without them). While they are on, the engine shows the
+// overlay, appends the list of controls below to the window title and lists them in the overlay, and these keys work; with the tools off
+// the keys do nothing, like the overlay key. The game only declares its controls (Engine::setControlHints).
+//
+// Keys (the number keys are used because the letters belong to the camera):
+//   1  mipmaps on/off, for the floor texture            2  anisotropy 16/off, for the floor texture
+//   3  vsync: cycles through the modes this machine offers
+//   4  window mode: windowed, borderless, fullscreen (macOS offers no exclusive fullscreen: borderless is native resolution)
+//   5  anisotropy ceiling for every texture: 1, 4, 16 (a setting of the engine, not of a material)
+//   6  size of the engine's overlay text: 0.75x, 1x, 1.5x, 2x
+//   F3 the engine's developer overlay (frame times, memory, counters)        Tab  print the statistics
+//   F5 save the settings to the settings file                                  F9   load them again
+//   W A S D Q E, Shift and the right mouse button fly the camera (the FlyCamera script). Escape quits.
 #include <lens/lens.hpp>
 
+#include <cstdio>
 #include <cstdlib>
+#include <filesystem>
 #include <format>
 #include <iostream>
 #include <string>
@@ -25,7 +46,31 @@ namespace {
         std::string screenshot;
         bool mipmaps = true;
         float anisotropy = 16.0f;
+        std::string settingsFile; // empty: the per-user settings folder (see defaultSettingsFile)
+        bool devtools = true;
+        bool selftest = false;
     };
+
+    // Where a game keeps the player's settings: the settings folder of the user, not the folder the program was started
+    // from. The engine does not choose this (it only reads and writes the file it is given); that is the game's job.
+    std::string defaultSettingsFile()
+    {
+        namespace fs = std::filesystem;
+        const auto fromEnvironment = [](const char* name) { const char* value = std::getenv(name); return value != nullptr ? fs::path(value) : fs::path(); };
+
+        fs::path folder;
+#if defined(_WIN32)
+        folder = fromEnvironment("APPDATA") / "Lens";
+#elif defined(__APPLE__)
+        folder = fromEnvironment("HOME") / "Library" / "Application Support" / "Lens";
+#else
+        const fs::path config = fromEnvironment("XDG_CONFIG_HOME");
+        folder = !config.empty() ? config / "lens" : fromEnvironment("HOME") / ".config" / "lens";
+#endif
+        std::error_code error;
+        fs::create_directories(folder, error); // if this fails, saving reports it; loading just finds no file
+        return (folder / "lens_textures_settings.json").string();
+    }
 
     Options parseOptions(int argc, char** argv)
     {
@@ -40,8 +85,12 @@ namespace {
             else if (name == "--screenshot") options.screenshot = value();
             else if (name == "--mipmaps") options.mipmaps = value() != "off";
             else if (name == "--anisotropy") options.anisotropy = std::stof(value());
+            else if (name == "--settings") options.settingsFile = value();
+            else if (name == "--no-devtools") options.devtools = false;
+            else if (name == "--selftest") options.selftest = true;
             else throw std::invalid_argument("Unknown option " + name);
         }
+        if (options.settingsFile.empty()) options.settingsFile = defaultSettingsFile();
         return options;
     }
 
@@ -114,29 +163,116 @@ namespace {
             scene.setActiveCamera(camera);
             scene.addScript(camera, "FlyCamera");
             scene.create("Sun").setLight({.direction = {-0.3f, -0.6f, -1.0f}});
+
+            // The engine lists these (and its own overlay key) in the title bar and the overlay while the developer tools are on.
+            const Lens::ControlHint hints[] = {
+                {"1", "mipmaps"}, {"2", "floor aniso"}, {"3", "vsync"}, {"4", "window mode"}, {"5", "aniso ceiling"}, {"6", "overlay size"},
+                {"Tab", "print stats"}, {"F5", "save"}, {"F9", "load"}, {"W A S D Q E", "fly"}, {"Esc", "quit"},
+            };
+            engine.setControlHints(hints);
             showState();
         }
 
-        // Call once per frame.
+        // Call once per frame. The engine only provides the mechanism (apply, limit, save, load); which key does what is
+        // decided here, in the game.
         void update()
         {
             const Lens::Input& input = engine_.input();
             if (input.wasPressed(Lens::Key::Escape)) engine_.requestQuit();
-            if (input.wasPressed(Lens::Key::Num1)) mipmaps_ = !mipmaps_;
-            if (input.wasPressed(Lens::Key::Num2)) anisotropic_ = !anisotropic_;
-            if (input.wasPressed(Lens::Key::Num1) || input.wasPressed(Lens::Key::Num2)) {
+            if (!engine_.settings().developer.enabled) return; // the rest are developer shortcuts
+
+            bool changed = false;
+            if (input.wasPressed(Lens::Key::Num1)) { mipmaps_ = !mipmaps_; changed = true; }
+            if (input.wasPressed(Lens::Key::Num2)) { anisotropic_ = !anisotropic_; changed = true; }
+            if (changed) {
                 engine_.scene().setMesh(floor_, engine_.scene().meshRenderer(floor_).mesh, currentFloor());
-                showState();
             }
+
+            Lens::EngineSettings settings = engine_.settings();
+            bool settingsChanged = false;
+            if (input.wasPressed(Lens::Key::Num3)) {
+                settings.graphics.vsync = Lens::nextVsyncMode(engine_.capabilities(), settings.graphics.vsync);
+                settingsChanged = true;
+            }
+            if (input.wasPressed(Lens::Key::Num4)) {
+                settings.graphics.windowMode = Lens::nextWindowMode(engine_.capabilities(), settings.graphics.windowMode);
+                settingsChanged = true;
+            }
+            if (input.wasPressed(Lens::Key::Num5)) {
+                settings.graphics.anisotropy = nextCeiling(settings.graphics.anisotropy);
+                settingsChanged = true;
+            }
+            if (input.wasPressed(Lens::Key::Num6)) {
+                settings.developer.overlayScale = nextOverlayScale(settings.developer.overlayScale);
+                settingsChanged = true;
+            }
+            if (input.wasPressed(Lens::Key::F9)) {
+                if (Lens::loadSettings(settingsFile_.c_str(), &settings)) {
+                    std::cout << "Loaded " << settingsFile_ << '\n';
+                    settingsChanged = true;
+                } else {
+                    std::cerr << Lens::lastError() << '\n';
+                }
+            }
+            if (settingsChanged) {
+                const Lens::ApplyResult result = engine_.applySettings(settings);
+                if (result.adjusted) std::cout << "The machine cannot do all of that; the settings were adjusted.\n";
+                changed = true;
+            }
+            if (input.wasPressed(Lens::Key::F5)) {
+                if (Lens::saveSettings(engine_.settings(), settingsFile_.c_str())) std::cout << "Saved " << settingsFile_ << '\n';
+                else std::cerr << Lens::lastError() << '\n';
+            }
+            if (input.wasPressed(Lens::Key::Tab)) printStats();
+            if (changed) showState();
         }
+
+        void setSettingsFile(const std::string& path) { settingsFile_ = path; }
 
         [[nodiscard]] std::string status() const
         {
-            return std::format("Textures | mipmaps {} | anisotropy {} | 1: mipmaps  2: anisotropy  Esc: quit", mipmaps_ ? "on" : "off",
-                               anisotropic_ ? "on" : "off");
+            const Lens::GraphicsSettings& graphics = engine_.settings().graphics;
+            const char* vsync = graphics.vsync == Lens::VsyncMode::Off ? "off" : (graphics.vsync == Lens::VsyncMode::On ? "on" : "low latency");
+            const char* window = graphics.windowMode == Lens::WindowMode::Windowed ? "windowed"
+                                 : (graphics.windowMode == Lens::WindowMode::Borderless ? "borderless" : "fullscreen");
+            // The engine adds the list of controls after this while the developer tools are on.
+            return std::format("Textures | mipmaps {} | floor aniso {} | ceiling {} | vsync {} | {}", mipmaps_ ? "on" : "off",
+                               anisotropic_ ? "on" : "off", graphics.anisotropy, vsync, window);
+        }
+
+        void printStats() const
+        {
+            const Lens::EngineStats& stats = engine_.stats();
+            std::printf("frame %llu: %.1f fps (avg %.2f ms, min %.2f, max %.2f, 1%% low %.2f)\n", static_cast<unsigned long long>(stats.frame),
+                        stats.fps, stats.frameTime.average, stats.frameTime.minimum, stats.frameTime.maximum, stats.frameTime.onePercentLow);
+            std::printf("  cpu ms: events %.2f scripts %.2f acquire %.2f record %.2f present %.2f\n", stats.stages.events, stats.stages.scripts,
+                        stats.stages.acquire, stats.stages.record, stats.stages.present);
+            std::printf("  draws %u, triangles %llu, entities %u, meshes %u, materials %u\n", stats.drawCalls,
+                        static_cast<unsigned long long>(stats.triangles), stats.entities, stats.meshes, stats.materials);
+            std::printf("  gpu memory %.1f MB of %.1f MB (meshes %.2f MB, textures %.2f MB), process %.1f MB, cpu %.2f cores\n",
+                        static_cast<double>(stats.memory.gpuUsed) / 1048576.0, static_cast<double>(stats.memory.gpuBudget) / 1048576.0,
+                        static_cast<double>(stats.memory.meshBytes) / 1048576.0, static_cast<double>(stats.memory.textureBytes) / 1048576.0,
+                        static_cast<double>(stats.memory.process) / 1048576.0, stats.cpuLoad);
         }
 
     private:
+        // 1 -> 4 -> 16 -> 1 (the engine limits it to what the GPU supports).
+        static float nextCeiling(float current)
+        {
+            if (current < 4.0f) return 4.0f;
+            if (current < 16.0f) return 16.0f;
+            return 1.0f;
+        }
+
+        // 0.75 -> 1 -> 1.5 -> 2 -> 0.75
+        static float nextOverlayScale(float current)
+        {
+            for (const float step : {0.75f, 1.0f, 1.5f, 2.0f}) {
+                if (step > current + 0.001f) return step;
+            }
+            return 0.75f;
+        }
+
         [[nodiscard]] Lens::MaterialHandle currentFloor() const { return floorMaterials_[mipmaps_ ? 1 : 0][anisotropic_ ? 1 : 0]; }
 
         void showState() const
@@ -149,6 +285,7 @@ namespace {
         bool anisotropic_;
         Lens::MaterialHandle floorMaterials_[2][2];
         Lens::Entity floor_;
+        std::string settingsFile_;
     };
 
 } // namespace
@@ -162,20 +299,61 @@ int main(int argc, char** argv)
         config.title = "Textures";
         config.headless = options.headless;
         config.useFixedTime = options.headless;
+        config.settings.developer.enabled = options.devtools;
+        if (!options.headless) {
+            // Start from the saved settings if there are any (a missing file is fine: the defaults are used).
+            if (Lens::loadSettings(options.settingsFile.c_str(), &config.settings)) std::cout << "Loaded " << options.settingsFile << '\n';
+            config.settings.developer.enabled = options.devtools; // the command line has the last word
+        }
         auto engine = Lens::Engine::create(config);
 
         Demo demo(*engine, options);
+        demo.setSettingsFile(options.settingsFile);
         std::cout << demo.status() << '\n';
 
         if (options.headless) {
             if (options.screenshot.empty()) throw std::invalid_argument("--headless needs --screenshot FILE");
-            if (!engine->beginFrame()) throw Lens::Error("the engine stopped before the first frame");
+            // A few frames first, so the statistics (and the overlay) have something to show.
+            for (int frame = 0; frame < 30; ++frame) {
+                if (!engine->beginFrame()) throw Lens::Error("the engine stopped before the first frame");
+                engine->endFrame();
+            }
             if (!engine->renderToFile({1280, 720}, options.screenshot.c_str())) throw Lens::Error(Lens::lastError());
             std::cout << "Wrote " << options.screenshot << '\n';
             return EXIT_SUCCESS;
         }
 
-        engine->run([&](Lens::Engine&, double) { demo.update(); });
+        // The self test presses keys at fixed frames by feeding the engine's input, exactly as the window would.
+        struct ScriptedKey {
+            long long frame;
+            Lens::Key key;
+        };
+        const ScriptedKey script[] = {
+            {20, Lens::Key::Num3}, {40, Lens::Key::Num3},   // vsync through the modes
+            {60, Lens::Key::Num5}, {80, Lens::Key::Num5},   // anisotropy ceiling 16 -> 1 -> 4
+            {90, Lens::Key::Num6}, {100, Lens::Key::Num6},  // overlay text size
+            {100, Lens::Key::Num1}, {110, Lens::Key::Num2}, // the floor's own options
+            {120, Lens::Key::F3}, {135, Lens::Key::F3},     // the engine's overlay off and on
+            {150, Lens::Key::Num4}, {200, Lens::Key::Num4}, {250, Lens::Key::Num4}, // borderless, fullscreen, windowed
+            {280, Lens::Key::F5}, {290, Lens::Key::Num3}, {300, Lens::Key::F9},    // save, change, load
+            {310, Lens::Key::Tab},
+        };
+        long long frame = 0;
+        engine->run([&](Lens::Engine& running, double) {
+            if (options.selftest) {
+                for (const ScriptedKey& step : script) {
+                    if (step.frame == frame) running.inputSink().keyEvent(step.key, true);
+                    if (step.frame + 1 == frame) running.inputSink().keyEvent(step.key, false);
+                }
+                if (frame >= 340) running.requestQuit();
+            }
+            ++frame;
+            demo.update();
+        });
+        if (options.selftest) {
+            std::cout << "Selftest finished: " << demo.status() << '\n';
+            if (Lens::Window* window = engine->window()) std::cout << "Window title: " << window->title() << '\n';
+        }
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return EXIT_FAILURE;

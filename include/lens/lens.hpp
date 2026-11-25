@@ -15,6 +15,8 @@
 #include <lens/Ptr.hpp>
 #include <lens/Scene.hpp>
 #include <lens/Script.hpp>
+#include <lens/Settings.hpp>
+#include <lens/Stats.hpp>
 #include <lens/Window.hpp>
 #include <lens/core/Math.hpp>
 #include <lens/core/Geometry.hpp>

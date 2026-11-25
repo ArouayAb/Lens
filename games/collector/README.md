@@ -7,9 +7,26 @@ check that the engine is usable by someone who is not the engine, and as an exam
 `W A S D` or the arrow keys move, `R` starts a new round (with the next level), `Escape` quits. The status line is in the
 window title, because Lens has no text rendering yet.
 
+**Developer tools** are off unless you start with `--devtools` (or set `"developer": {"enabled": true}` in the settings file). While they are on the engine
+shows the overlay, adds the list of the game's controls to the end of the window title and lists them in the overlay, and these settings keys work
+(they are the game's own code, `game/SettingsKeys.cpp`; the engine only provides apply, limit, save and load):
+
+| Key | What |
+|---|---|
+| `3` | vsync: cycles through the modes this machine offers (macOS: off, on) |
+| `4` | window mode: windowed, borderless (and fullscreen where offered: not on macOS, where borderless is the full-screen mode at native resolution) |
+| `5` | anisotropy ceiling for every texture: 1, 4, 16 |
+| `6` | size of the overlay text: 0.75x, 1x, 1.5x, 2x |
+| `F5` / `F9` | save / load the settings (`collector_settings.json` in your user settings folder, read at start) |
+| `F3` | shows or hides the overlay (the one key the engine handles itself; only while developer tools are on) |
+
+What a key did is printed in the terminal ("Vsync: off"). The window must have the keyboard focus: click it first if you started the game from a terminal.
+
 ```
 mise run game                       # build and play
+./build/games/collector/lens_collector --devtools      # overlay, controls in the title bar, settings keys
 ./build/games/collector/lens_collector --seed 7
+./build/games/collector/lens_collector --selftest         # presses the settings keys by itself and exits
 ./build/games/collector/lens_collector --assets ""     # no asset folder: a plain generated floor
 ./build/games/collector/lens_collector --headless --frames 5 --screenshot captures/collector.png
 ```
@@ -28,6 +45,7 @@ game/     everything that talks to the engine
   Behaviours scripts: PlayerController, Spinner, Patrol, ChaseCamera (one job each, no game rules)
   World      the entities of one round; builds them from a LevelLayout, removes them again
   Game       each frame: watches the world for events, tells the rules, shows the result; R and Escape
+  SettingsKeys  the keys 3, 4, 5, F5, F9 that change the engine settings, and where the settings file lives
 assets/   floor.jpg, a CC0 texture from ambientCG (see LICENSE.md); a game that ships puts such files next to its executable
 main.cpp  options and the Lens::Engine::run loop
 tests/    the logic with plain numbers; the game on a headless engine with the null backend (no GPU, no window)

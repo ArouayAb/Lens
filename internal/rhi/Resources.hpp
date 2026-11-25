@@ -96,7 +96,19 @@ namespace Lens::Rhi {
     };
 
     // --- Pipelines ----------------------------------------------------------------------------------
-    // Every mesh in Lens uses the vertex format Lens::Vertex, so the pipeline does not describe it.
+    // One piece of vertex data: which shader input (`location`) it goes to, its type, and where it sits in the vertex.
+    struct VertexAttribute {
+        uint32_t location{0};
+        VertexFormat format{VertexFormat::Float3};
+        uint32_t offset{0};
+    };
+
+    // How the vertices in a vertex buffer are laid out: `stride` bytes per vertex, with these attributes in them.
+    // An empty layout (no attributes) means the mesh layout of Lens::Vertex (position, normal, uv).
+    struct VertexLayout {
+        uint32_t stride{0};
+        std::vector<VertexAttribute> attributes;
+    };
 
     struct PipelineDesc {
         // Logical name of the shader program, for example "mesh". Each backend finds its own compiled form
@@ -106,6 +118,8 @@ namespace Lens::Rhi {
         Format depthFormat{Format::Undefined};
         bool depthTest{true};
         CullMode cull{CullMode::Back};
+        VertexLayout vertexLayout{};  // empty = the mesh layout
+        BlendMode blend{BlendMode::None};
         std::vector<const BindGroupLayout*> bindGroupLayouts; // index in this list = set index in the shader
         uint32_t pushConstantSize{0};                         // small per-draw data sent with the command
         ShaderStage pushConstantStages{ShaderStage::Vertex};

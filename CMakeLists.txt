@@ -58,7 +58,7 @@ FetchContent_MakeAvailable(glfw vma stb entt cgltf json)
 # The compiler (glslc) is needed to build Lens, never to run it: the library carries its shaders inside.
 set(LENS_SHADER_SRC_DIR ${CMAKE_SOURCE_DIR}/resources/shaders)
 set(LENS_SHADER_OUT_DIR ${CMAKE_BINARY_DIR}/shaders)
-set(LENS_SHADERS mesh.vert mesh.frag)
+set(LENS_SHADERS mesh.vert mesh.frag overlay.vert overlay.frag)
 set(LENS_SPIRV "")
 foreach(s ${LENS_SHADERS})
     add_custom_command(
@@ -80,6 +80,17 @@ add_custom_command(
     DEPENDS ${LENS_SPIRV} ${CMAKE_SOURCE_DIR}/cmake/EmbedShaders.cmake
     COMMENT "Embedding shaders into the library")
 
+# The overlay's font is embedded the same way (see resources/fonts/README.md for its licence).
+set(LENS_FONT_FILE ${CMAKE_SOURCE_DIR}/resources/fonts/RobotoMono-Regular.ttf)
+set(LENS_EMBEDDED_FONT_CPP ${CMAKE_BINARY_DIR}/generated/EmbeddedFontData.cpp)
+add_custom_command(
+    OUTPUT ${LENS_EMBEDDED_FONT_CPP}
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/generated
+    COMMAND ${CMAKE_COMMAND} -DINPUT=${LENS_FONT_FILE} -DOUTPUT=${LENS_EMBEDDED_FONT_CPP} -DSYMBOL=embeddedFontData
+            -P ${CMAKE_SOURCE_DIR}/cmake/EmbedBinary.cmake
+    DEPENDS ${LENS_FONT_FILE} ${CMAKE_SOURCE_DIR}/cmake/EmbedBinary.cmake
+    COMMENT "Embedding the overlay font into the library")
+
 # --- The library ----------------------------------------------------
 # Lens ships as ONE shared library (lens.dll, liblens.dylib, liblens.so) plus the headers in include/lens/.
 # Everything in internal/ is private: it is compiled into the library with hidden symbols, and only what is marked LENS_API
@@ -89,13 +100,16 @@ add_custom_command(
 # one (lens_internal) that the white-box tests use to reach the private classes.
 
 file(GLOB_RECURSE LENS_SOURCES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/internal/*.cpp")
-add_library(lens_objects OBJECT ${LENS_SOURCES} ${LENS_EMBEDDED_SHADERS_CPP})
+add_library(lens_objects OBJECT ${LENS_SOURCES} ${LENS_EMBEDDED_SHADERS_CPP} ${LENS_EMBEDDED_FONT_CPP})
 target_include_directories(lens_objects
     PUBLIC ${CMAKE_SOURCE_DIR}/include
     PRIVATE ${CMAKE_SOURCE_DIR}/internal)
 target_include_directories(lens_objects SYSTEM PRIVATE ${stb_SOURCE_DIR} ${cgltf_SOURCE_DIR})
 target_link_libraries(lens_objects PUBLIC glfw Vulkan::Vulkan EnTT::EnTT nlohmann_json::nlohmann_json GPUOpen::VulkanMemoryAllocator)
 target_compile_definitions(lens_objects PUBLIC LENS_BUILDING_LIBRARY)
+if(WIN32)
+    target_link_libraries(lens_objects PUBLIC psapi) # process memory (GetProcessMemoryInfo)
+endif()
 set_target_properties(lens_objects PROPERTIES
     POSITION_INDEPENDENT_CODE ON
     CXX_VISIBILITY_PRESET hidden
@@ -167,6 +181,8 @@ install(TARGETS lens EXPORT LensTargets
     LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
     ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
+# The font inside the library has a licence that has to travel with it.
+install(FILES resources/fonts/OFL.txt RENAME RobotoMono-OFL.txt DESTINATION ${CMAKE_INSTALL_DATADIR}/lens/licenses)
 install(DIRECTORY include/lens DESTINATION ${CMAKE_INSTALL_INCLUDEDIR} FILES_MATCHING PATTERN "*.hpp")
 install(EXPORT LensTargets NAMESPACE Lens:: DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/Lens)
 write_basic_package_version_file(${CMAKE_CURRENT_BINARY_DIR}/LensConfigVersion.cmake

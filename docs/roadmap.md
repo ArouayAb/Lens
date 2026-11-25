@@ -32,7 +32,7 @@ need it.
 | Step | What | Notes |
 |---|---|---|
 | 11.1 | **Texture quality (done):** mipmaps, anisotropic filtering, sampler settings (filter, wrap), correct sRGB vs linear data | Backend only at first; the options become settings in 11.2 |
-| 11.2 | **Engine settings, version 1** (see below): graphics section with vsync, anisotropy, resolution/fullscreen; apply at run time; save and load | vsync is hard-coded today (MAILBOX, else FIFO) |
+| 11.2 | **(done)** **Engine settings, version 1** (see below): graphics section with vsync modes, anisotropy ceiling, window mode and size; apply at run time; save and load. **Stats v1.** **The engine's optional dev overlay** (built-in bitmap font, minimal 2D pipeline with vertex layouts and alpha blending, toggled by a developer setting and an optional key) | vsync is hard-coded today (MAILBOX, else FIFO). The overlay pulls the first part of 11.5 (vertex layouts, blending) forward, and 12.2's text canvas reuses it |
 | 11.3 | **MSAA** (anti-aliasing), a setting | Multisampled targets that resolve at the end |
 | 11.4 | **Lights:** colour and intensity, several lights, point lights | Per-frame light array in the uniform buffer, shader loop |
 | 11.5 | **Multi-pass renderer and pipeline generalisation:** ordered passes with their own targets, other vertex layouts, shader includes for shared structs, shader reflection (C++ structs checked against the shader) | Needed by everything below, and by text in phase 12 |
@@ -74,7 +74,7 @@ code, tests and the headless engine; the on-screen overlay only arrives once the
 |---|---|---|
 | **T1 Stats v1** | `engine->stats()`: frame time (latest, average, min, max, 1% lows) and FPS; frame counter; time spent per stage (events, scripts, scene update, recording, present/wait); draw calls and triangles per frame; entity and asset counts; **memory**: GPU memory in use and the budget the driver gives us (from the allocator), memory per asset kind (meshes, textures), process memory (from the OS); process **CPU load** (from the OS) | 11.2, next to the settings, so later graphics features can be measured as they are added |
 | **T2 GPU timing and labels** | GPU time per pass through timestamp queries (so MSAA, shadows, PBR show their cost); named debug regions so captures in RenderDoc and Xcode show readable pass names | 11.5, when passes exist |
-| **T3 On-screen overlay** | Frame-time graph and the T1/T2 numbers drawn over the game, toggled by a key or a setting; an engine log shown on screen | 12.2, once text and 2D drawing exist |
+| **T3 On-screen overlay** | Frame-time graph and the T1/T2 numbers drawn over the game, an optional feature of the engine itself, switched by a developer setting (and an optional toggle key, F3 by default, which a game can disable); an engine log shown on screen | 11.2, with a built-in bitmap font so it needs no font file; GPU times join it at 11.5 |
 | **T4 Debug drawing** | Lines, boxes, spheres and axes drawn for one frame by code (`engine->debug().line(...)`); bounding boxes, cameras, lights; physics colliders and contacts when physics arrives | after 11.5 (needs the generalised pipelines); colliders with 12.4 |
 | **T5 Inspection** | List of entities and their components, asset list, setting values, printable as text and shown in the overlay; screenshot and "capture the next frame" helpers (offscreen rendering exists already) | 12.2 onward |
 | **T6 Profiler hooks** (optional) | Scoped timers games can place in their own code, shown next to the engine's; optional build switch to feed an external profiler | later |
@@ -89,8 +89,8 @@ Physics is built in three levels, all of them, one after the other.
 | Step | What | Notes |
 |---|---|---|
 | 12.1 | **Scene hierarchy**: parent/child transforms, world transforms, imported glTF nodes keep their hierarchy | Colliders and attachments need world transforms |
-| 12.2 | **Text and HUD:** font atlas and a 2D quad pass | Uses the generalised pipelines from 11.5 |
-| 12.3 | **Input:** gamepad, cursor capture, more keys, action bindings (the input section of the settings) | |
+| 12.2 | **Text and HUD for games:** a public immediate-mode canvas on top of the overlay's 2D pass | The overlay (11.2) already has the 2D pipeline and an embedded anti-aliased font (Roboto Mono, baked with stb_truetype); games will also want their own fonts and sizes |
+| 12.3 | **Input:** gamepad, cursor capture, more keys, action bindings (the input section of the settings): named actions, bindings saved in the settings file and rebindable, a game able to override them through settings. The control hints of 11.2 (`setControlHints`, shown by the dev tools) will come from these bindings | |
 | 12.4 | **Physics level 1: queries.** Colliders (box, sphere, capsule), `raycast`, overlap tests | Our own code. Collector's hand-written circles move to the engine API |
 | 12.5 | **Physics level 2: collision and kinematic movement.** Contact and trigger events for scripts, a character controller that slides along walls | Introduces the **fixed time step** in the frame loop |
 | 12.6 | **Audio** (an existing library, hidden behind the API), with the audio settings | |

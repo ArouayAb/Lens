@@ -31,8 +31,14 @@ namespace Lens::Internal {
         // Window
         SizeI size() const override;
         SizeI framebufferSize() const override;
+        float contentScale() const override;
         void setTitle(const char* title) override;
+        const char* title() const override { return shownTitle_.c_str(); }
+        // What the engine adds after the title the game sets (the list of controls). Empty for nothing.
+        void setTitleSuffix(std::string suffix);
         void resize(SizeI size) override;
+        void setMode(WindowMode mode) override;
+        WindowMode mode() const override { return mode_; }
         void requestClose() override { glfwSetWindowShouldClose(window_.get(), GLFW_TRUE); }
         bool closeRequested() const override { return glfwWindowShouldClose(window_.get()) == GLFW_TRUE; }
         void setCursorCaptured(bool captured) override;
@@ -43,6 +49,17 @@ namespace Lens::Internal {
         };
 
         std::unique_ptr<GLFWwindow, DestroyGLFWwindow> window_;
+        void showTitle();
+
+        std::string baseTitle_;
+        std::string titleSuffix_;
+        std::string shownTitle_;
+        WindowMode mode_{WindowMode::Windowed};
+        // Where and how big the window was while it was windowed, to go back to it.
+        int windowedX_{100};
+        int windowedY_{100};
+        int windowedWidth_{1280};
+        int windowedHeight_{720};
     };
 
 } // Lens::Internal

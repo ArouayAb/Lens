@@ -5,6 +5,8 @@
 #include <memory>
 #include <vector>
 #include "engine/AssetsImpl.hpp"
+#include "engine/OverlayContent.hpp"
+#include "engine/OverlayRenderer.hpp"
 #include "engine/SceneImpl.hpp"
 #include "rhi/Device.hpp"
 
@@ -22,6 +24,23 @@ namespace Lens::Internal {
         Mat4 model;
     };
 
+    // What drawing one frame cost and produced.
+    struct RenderStats {
+        uint32_t drawCalls{0};
+        uint64_t triangles{0};
+        double acquireMs{0.0}; // waiting for the GPU and for a free image
+        double recordMs{0.0};  // preparing and recording the commands
+        double presentMs{0.0}; // submitting and showing the frame (vsync waits here)
+    };
+
+    // What the overlay needs to draw itself: the statistics and some words. Pass nullptr to drawFrame for no overlay.
+    struct OverlayFrame {
+        const StatsCollector* collector{nullptr};
+        const OverlayInfo* info{nullptr};
+        float contentScale{1.0f}; // pixels per screen unit of the window (2 on a Retina screen); 1 for pictures without a window
+        float overlayScale{1.0f}; // the user's size setting
+    };
+
     // Draws a scene into a render target: every entity with a Transform and a MeshRenderer, seen through the
     // scene's active camera and lit by its directional light. It only knows the rhi interface, never a graphics API.
     class Renderer : Immovable {
@@ -29,8 +48,10 @@ namespace Lens::Internal {
         // The device, target and assets must outlive the renderer.
         Renderer(Rhi::Device& device, Rhi::RenderTarget& target, const AssetsImpl& assets);
 
-        // Draws and presents one frame. Does nothing if the target cannot be drawn to right now.
-        void drawFrame(const SceneImpl& scene);
+        // Draws and presents one frame. Does nothing (and returns only the waiting time) if the target cannot be drawn to
+        // right now.
+        // With an overlay frame, the developer overlay is drawn over the scene (and is not counted in the statistics).
+        RenderStats drawFrame(const SceneImpl& scene, const OverlayFrame* overlay = nullptr);
 
     private:
         // What each frame in flight owns: its uniform buffer and the bind group that points to it.
@@ -41,11 +62,14 @@ namespace Lens::Internal {
 
         void updateUniforms(uint32_t frame, const SceneImpl& scene);
 
+        Rhi::Device& device_;
         Rhi::RenderTarget& target_;
         const AssetsImpl& assets_;
         std::unique_ptr<Rhi::BindGroupLayout> frameLayout_; // set 0: per-frame uniforms
         std::unique_ptr<Rhi::Pipeline> pipeline_;
         std::vector<FrameResources> frames_;
+        std::unique_ptr<OverlayRenderer> overlay_; // made the first time an overlay is drawn
+        OverlayBuilder overlayBuilder_;
     };
 
 } // Lens::Internal

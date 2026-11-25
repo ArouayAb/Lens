@@ -2,6 +2,7 @@
 #include <doctest/doctest.h>
 
 #include <chrono>
+#include <filesystem>
 #include <cmath>
 #include <set>
 #include <thread>
@@ -12,6 +13,7 @@
 #include "Rules.hpp"
 #include "game/Behaviours.hpp"
 #include "game/Game.hpp"
+#include "game/SettingsKeys.hpp"
 
 using namespace Collector;
 
@@ -286,11 +288,12 @@ TEST_CASE("the status text shows the state of the round")
 namespace {
 
     // An engine with no window that draws nothing: everything the game does to the scene can be checked.
-    Lens::Ptr<Lens::Engine> makeEngine()
+    Lens::Ptr<Lens::Engine> makeEngine(bool developerTools = true)
     {
         Lens::EngineConfig config;
         config.headless = true;
         config.backend = Lens::Backend::Null;
+        config.settings.developer.enabled = developerTools; // most tests use the settings keys, which need them
         return Lens::Engine::create(config);
     }
 
@@ -561,4 +564,150 @@ TEST_CASE("the floor is reused when a new round starts")
     const Lens::Entity second = engine->scene().find("Floor");
     REQUIRE(second != Lens::NullEntity);
     CHECK(engine->scene().meshRenderer(second).mesh == mesh); // not a new mesh for every round
+}
+
+// --- The settings keys --------------------------------------------------------------------------------------------------
+
+namespace {
+
+    // Presses a key for one frame, as the window would, and returns what the settings keys said.
+    std::string pressSettingsKey(Lens::Engine& engine, SettingsKeys& keys, Lens::Key key)
+    {
+        engine.inputSink().keyEvent(key, true);
+        std::string said = keys.update();
+        engine.inputSink().keyEvent(key, false);
+        REQUIRE(engine.beginFrame());
+        engine.endFrame(); // the end of the frame forgets what was pressed
+        return said;
+    }
+
+} // namespace
+
+TEST_CASE("the anisotropy ceiling cycles 1, 4, 16")
+{
+    CHECK(SettingsKeys::nextCeiling(1.0f) == 4.0f);
+    CHECK(SettingsKeys::nextCeiling(4.0f) == 16.0f);
+    CHECK(SettingsKeys::nextCeiling(16.0f) == 1.0f);
+    CHECK(SettingsKeys::nextCeiling(8.0f) == 16.0f); // anything in between goes to the next step
+}
+
+TEST_CASE("the settings keys are developer shortcuts: they do nothing while the developer tools are off")
+{
+    auto engine = makeEngine(false);
+    SettingsKeys keys(*engine, "");
+    CHECK(pressSettingsKey(*engine, keys, Lens::Key::Num5).empty());
+    CHECK(engine->settings().graphics.anisotropy == doctest::Approx(16.0f)); // unchanged
+    CHECK(pressSettingsKey(*engine, keys, Lens::Key::Num6).empty());
+    CHECK(pressSettingsKey(*engine, keys, Lens::Key::F5).empty());
+
+    // Turning the developer tools on (the game or the player's settings file does that) brings them back.
+    Lens::EngineSettings settings = engine->settings();
+    settings.developer.enabled = true;
+    engine->applySettings(settings);
+    CHECK(pressSettingsKey(*engine, keys, Lens::Key::Num5) == "Anisotropy ceiling: 1x");
+}
+
+TEST_CASE("key 6 changes the size of the overlay text")
+{
+    CHECK(SettingsKeys::nextOverlayScale(0.75f) == 1.0f);
+    CHECK(SettingsKeys::nextOverlayScale(1.0f) == 1.5f);
+    CHECK(SettingsKeys::nextOverlayScale(1.5f) == 2.0f);
+    CHECK(SettingsKeys::nextOverlayScale(2.0f) == 0.75f);
+
+    auto engine = makeEngine();
+    SettingsKeys keys(*engine, "");
+    CHECK(engine->settings().developer.overlayScale == doctest::Approx(1.0f));
+    CHECK(pressSettingsKey(*engine, keys, Lens::Key::Num6) == "Overlay size: 1.5x");
+    CHECK(engine->settings().developer.overlayScale == doctest::Approx(1.5f));
+}
+
+TEST_CASE("key 5 changes the anisotropy ceiling of the engine")
+{
+    auto engine = makeEngine();
+    SettingsKeys keys(*engine, "");
+    REQUIRE(engine->settings().graphics.anisotropy == doctest::Approx(16.0f));
+
+    CHECK(pressSettingsKey(*engine, keys, Lens::Key::Num5) == "Anisotropy ceiling: 1x");
+    CHECK(engine->settings().graphics.anisotropy == doctest::Approx(1.0f));
+    CHECK(pressSettingsKey(*engine, keys, Lens::Key::Num5) == "Anisotropy ceiling: 4x");
+    CHECK(engine->settings().graphics.anisotropy == doctest::Approx(4.0f));
+    CHECK(pressSettingsKey(*engine, keys, Lens::Key::Num5) == "Anisotropy ceiling: 16x");
+}
+
+TEST_CASE("keys 3 and 4 say so when the machine cannot change vsync or the window mode")
+{
+    auto engine = makeEngine(); // headless: no window, only one vsync mode
+    SettingsKeys keys(*engine, "");
+
+    CHECK(pressSettingsKey(*engine, keys, Lens::Key::Num3) == "Vsync: on"); // the only mode there is
+    CHECK(engine->settings().graphics.vsync == Lens::VsyncMode::On);
+    CHECK(pressSettingsKey(*engine, keys, Lens::Key::Num4).find("no window") != std::string::npos);
+}
+
+TEST_CASE("a frame without a settings key says nothing, and other keys are ignored")
+{
+    auto engine = makeEngine();
+    SettingsKeys keys(*engine, "");
+    CHECK(keys.update().empty());
+    CHECK(pressSettingsKey(*engine, keys, Lens::Key::W).empty());
+    CHECK(pressSettingsKey(*engine, keys, Lens::Key::Num1).empty()); // 1 and 2 are not settings in this game
+}
+
+TEST_CASE("F5 saves the settings and F9 brings them back")
+{
+    const auto file = (std::filesystem::temp_directory_path() / "collector_test_settings.json").string();
+    std::filesystem::remove(file);
+
+    auto engine = makeEngine();
+    SettingsKeys keys(*engine, file);
+
+    pressSettingsKey(*engine, keys, Lens::Key::Num5);                  // 16 -> 1
+    pressSettingsKey(*engine, keys, Lens::Key::Num5);                  // 1 -> 4
+    CHECK(pressSettingsKey(*engine, keys, Lens::Key::F5).find("saved") != std::string::npos);
+    CHECK(std::filesystem::exists(file));
+
+    pressSettingsKey(*engine, keys, Lens::Key::Num5);                  // 4 -> 16
+    REQUIRE(engine->settings().graphics.anisotropy == doctest::Approx(16.0f));
+    CHECK(pressSettingsKey(*engine, keys, Lens::Key::F9).find("loaded") != std::string::npos);
+    CHECK(engine->settings().graphics.anisotropy == doctest::Approx(4.0f)); // back to what was saved
+
+    std::filesystem::remove(file);
+}
+
+TEST_CASE("loading settings that are not there, or saving without a file, is explained")
+{
+    auto engine = makeEngine();
+
+    SettingsKeys noFile(*engine, "");
+    CHECK(pressSettingsKey(*engine, noFile, Lens::Key::F5).find("no settings file") != std::string::npos);
+    CHECK(pressSettingsKey(*engine, noFile, Lens::Key::F9).find("no settings file") != std::string::npos);
+
+    SettingsKeys missing(*engine, "/definitely/not/here/settings.json");
+    const std::string said = pressSettingsKey(*engine, missing, Lens::Key::F9);
+    CHECK(said.find("not loaded") != std::string::npos);
+    CHECK(said.find("settings.json") != std::string::npos);
+    CHECK(pressSettingsKey(*engine, missing, Lens::Key::F5).find("not saved") != std::string::npos);
+}
+
+TEST_CASE("the game reads the settings keys every frame and hands over what they said")
+{
+    auto engine = makeEngine();
+    GameConfig config;
+    Game game(*engine, config);
+    CHECK(game.takeNotice().empty());
+
+    engine->inputSink().keyEvent(Lens::Key::Num5, true);
+    game.update(0.016f);
+    CHECK(game.takeNotice() == "Anisotropy ceiling: 1x");
+    CHECK(game.takeNotice().empty()); // taken once
+    CHECK(engine->settings().graphics.anisotropy == doctest::Approx(1.0f));
+}
+
+TEST_CASE("the settings file of the game is in the user's settings folder, not the current folder")
+{
+    const std::string file = userSettingsFile("collector_test_unused.json");
+    CHECK(std::filesystem::path(file).is_absolute());
+    CHECK(std::filesystem::path(file).filename() == "collector_test_unused.json");
+    CHECK(std::filesystem::exists(std::filesystem::path(file).parent_path())); // the folder was created
+    CHECK(std::filesystem::path(file).parent_path() != std::filesystem::current_path());
 }

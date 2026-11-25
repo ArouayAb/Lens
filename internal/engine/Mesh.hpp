@@ -13,6 +13,8 @@ namespace Lens::Internal {
         Mesh(Rhi::Device& device, const MeshData& data);
 
         [[nodiscard]] uint32_t indexCount() const noexcept { return indexCount_; }
+        // Memory of the two buffers.
+        [[nodiscard]] uint64_t bytes() const noexcept { return vertices_->size() + indices_->size(); }
 
         // Binds the buffers and draws all triangles. A pipeline must be set already.
         void draw(Rhi::CommandList& commandList) const;

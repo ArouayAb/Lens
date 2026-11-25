@@ -7,9 +7,11 @@
 #include <cmath>
 #include <cstdlib>
 #include <filesystem>
+#include <chrono>
 #include <fstream>
 #include <lens/lens.hpp>
 #include <string>
+#include <thread>
 
 using namespace Lens;
 
@@ -574,4 +576,325 @@ TEST_CASE("anisotropic filtering changes the picture where the GPU supports it")
         return;
     }
     CHECK(flat != sharp);
+}
+
+// --- Settings and statistics --------------------------------------------------------------------------------------
+
+TEST_CASE("a headless engine reports what it supports")
+{
+    auto engine = makeNullEngine();
+    const Capabilities& capabilities = engine->capabilities();
+    CHECK(capabilities.supports(VsyncMode::On));
+    CHECK_FALSE(capabilities.supports(VsyncMode::Off));        // there is no window to pace
+    CHECK_FALSE(capabilities.supports(WindowMode::Windowed));  // and no window mode
+    CHECK(capabilities.maxAnisotropy >= 1.0f);
+}
+
+TEST_CASE("the engine starts with the settings it was given, limited to the machine")
+{
+    EngineConfig config;
+    config.headless = true;
+    config.backend = Backend::Null;
+    config.settings.graphics.anisotropy = 4.0f;
+    config.settings.graphics.vsync = VsyncMode::Off;   // a headless engine cannot do this
+    config.settings.developer.enabled = true;
+    config.settings.developer.overlayScale = 1.5f;
+    auto engine = Engine::create(config);
+
+    CHECK(engine->settings().graphics.anisotropy == doctest::Approx(4.0f));
+    CHECK(engine->settings().graphics.vsync == VsyncMode::On); // limited
+    CHECK(engine->settings().developer.enabled);
+    CHECK(engine->settings().developer.overlay);               // shown by default while the developer tools are on
+    CHECK(engine->settings().developer.overlayScale == doctest::Approx(1.5f));
+}
+
+TEST_CASE("applying settings limits them and says so")
+{
+    auto engine = makeNullEngine();
+
+    EngineSettings wanted = engine->settings();
+    wanted.graphics.anisotropy = 2.0f;
+    ApplyResult result = engine->applySettings(wanted);
+    CHECK(result.applied);
+    CHECK_FALSE(result.adjusted);
+    CHECK(engine->settings().graphics.anisotropy == doctest::Approx(2.0f));
+
+    wanted.graphics.anisotropy = 1000.0f; // more than any GPU has
+    result = engine->applySettings(wanted);
+    CHECK(result.applied);
+    CHECK(result.adjusted);
+    CHECK(engine->settings().graphics.anisotropy == doctest::Approx(engine->capabilities().maxAnisotropy));
+
+    wanted.graphics.windowMode = WindowMode::Fullscreen; // no window
+    result = engine->applySettings(wanted);
+    CHECK(result.adjusted);
+    CHECK(engine->settings().graphics.windowMode == WindowMode::Windowed);
+}
+
+TEST_CASE("settings are saved and loaded as a file")
+{
+    const auto path = (std::filesystem::temp_directory_path() / "lens_api_settings.json").string();
+
+    EngineSettings settings;
+    settings.graphics.vsync = VsyncMode::Off;
+    settings.graphics.windowSize = {1600, 900};
+    settings.graphics.anisotropy = 8.0f;
+    settings.developer.enabled = true;
+    settings.developer.overlayKey = Key::F10;
+    REQUIRE(saveSettings(settings, path.c_str()));
+
+    EngineSettings loaded;
+    REQUIRE(loadSettings(path.c_str(), &loaded));
+    std::filesystem::remove(path);
+    CHECK(loaded.graphics.vsync == VsyncMode::Off);
+    CHECK(loaded.graphics.windowSize == SizeI{1600, 900});
+    CHECK(loaded.graphics.anisotropy == doctest::Approx(8.0f));
+    CHECK(loaded.developer.overlayKey == Key::F10);
+    CHECK(loaded.developer.enabled);
+
+    // Loaded settings go through applySettings like any others.
+    auto engine = makeNullEngine();
+    CHECK(engine->applySettings(loaded).applied);
+}
+
+TEST_CASE("settings file problems are reported with a message")
+{
+    EngineSettings settings;
+    CHECK_FALSE(loadSettings("/definitely/not/here.json", &settings));
+    CHECK(std::string(lastError()).find("here.json") != std::string::npos);
+    CHECK_FALSE(saveSettings(settings, "/definitely/not/a/folder/settings.json"));
+    CHECK_FALSE(loadSettings(nullptr, &settings));
+}
+
+TEST_CASE("the statistics follow the frames")
+{
+    auto engine = makeNullEngine();
+    engine->scene().create("A");
+    engine->scene().create("B");
+
+    for (int i = 0; i < 4; ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        REQUIRE(engine->beginFrame());
+        engine->endFrame();
+    }
+
+    const EngineStats& stats = engine->stats();
+    CHECK(stats.frame == 4);
+    CHECK(stats.entities == 2);
+    CHECK(stats.materials >= 2);                  // the engine's own white and checker materials
+    CHECK(stats.meshes >= 1);                     // the cube
+    CHECK(stats.frameTime.latest >= 4.0);         // each frame waited at least 5 ms
+    CHECK(stats.frameTime.average >= 4.0);
+    CHECK(stats.frameTime.maximum >= stats.frameTime.minimum);
+    CHECK(stats.fps > 0.0);
+    CHECK(stats.memory.process > 0);
+    CHECK(stats.memory.textureBytes > 0);
+    CHECK(stats.memory.meshBytes > 0);
+    CHECK(stats.memory.gpuUsed > 0); // measured about once a second, so it may lag behind the asset numbers
+}
+
+TEST_CASE("statistics grow with what is loaded")
+{
+    auto engine = makeNullEngine();
+    REQUIRE(engine->beginFrame());
+    engine->endFrame();
+    const uint64_t texturesBefore = engine->stats().memory.textureBytes;
+    const uint64_t meshesBefore = engine->stats().memory.meshBytes;
+
+    REQUIRE(engine->assets().loadModel(sampleModel).valid());
+    REQUIRE(engine->beginFrame());
+    engine->endFrame();
+    CHECK(engine->stats().memory.textureBytes > texturesBefore);
+    CHECK(engine->stats().memory.meshBytes > meshesBefore);
+}
+
+TEST_CASE("statistics can be turned off")
+{
+    EngineConfig config;
+    config.headless = true;
+    config.backend = Backend::Null;
+    config.settings.developer.collectStats = false;
+    auto engine = Engine::create(config);
+
+    for (int i = 0; i < 3; ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        REQUIRE(engine->beginFrame());
+        engine->endFrame();
+    }
+    CHECK(engine->stats().frame == 3);           // counting frames is free
+    CHECK(engine->stats().frameTime.latest == 0.0);
+    CHECK(engine->stats().memory.process == 0);
+}
+
+TEST_CASE("the developer tools are off by default, and the overlay key does nothing then")
+{
+    auto engine = makeNullEngine();
+    CHECK_FALSE(engine->settings().developer.enabled);
+    CHECK(engine->settings().developer.overlay); // the overlay is "on" but nothing is shown while the tools are off
+
+    engine->inputSink().keyEvent(Key::F3, true);
+    REQUIRE(engine->beginFrame());
+    engine->endFrame();
+    CHECK(engine->settings().developer.overlay); // unchanged: the key is not read while the developer tools are off
+}
+
+TEST_CASE("the overlay key toggles the overlay while the developer tools are on, and can be disabled")
+{
+    EngineConfig config;
+    config.headless = true;
+    config.backend = Backend::Null;
+    config.settings.developer.enabled = true;
+    auto engine = Engine::create(config);
+    CHECK(engine->settings().developer.overlay);
+
+    engine->inputSink().keyEvent(Key::F3, true);
+    REQUIRE(engine->beginFrame());
+    engine->endFrame();
+    CHECK_FALSE(engine->settings().developer.overlay);
+
+    engine->inputSink().keyEvent(Key::F3, false);
+    engine->inputSink().keyEvent(Key::F3, true);
+    REQUIRE(engine->beginFrame());
+    engine->endFrame();
+    CHECK(engine->settings().developer.overlay);
+
+    // A game that wants F3 for itself gives the engine no key.
+    EngineSettings settings = engine->settings();
+    settings.developer.overlayKey = Key::Count;
+    engine->applySettings(settings);
+    engine->inputSink().keyEvent(Key::F3, false);
+    engine->inputSink().keyEvent(Key::F3, true);
+    REQUIRE(engine->beginFrame());
+    engine->endFrame();
+    CHECK(engine->settings().developer.overlay); // unchanged: F3 is the game's now
+}
+
+TEST_CASE("the overlay is drawn over the picture on a real GPU")
+{
+    const auto render = [](bool overlay) -> std::vector<uint8_t> {
+        EngineConfig config;
+        config.headless = true;
+        config.backend = Backend::Vulkan;
+        config.useFixedTime = true;
+        config.settings.developer.enabled = overlay; // the overlay is shown while the developer tools are on
+        Engine* raw = createEngine(config);
+        if (raw == nullptr) {
+            MESSAGE("No usable Vulkan GPU, test skipped: ", lastError());
+            return {};
+        }
+        Ptr<Engine> engine(raw);
+        engine->scene().loadFile(demoScene);
+        for (int frame = 0; frame < 5; ++frame) {
+            REQUIRE(engine->beginFrame());
+            engine->endFrame();
+        }
+        return engine->renderToImage({640, 360});
+    };
+
+    const auto without = render(false);
+    if (without.empty()) return;
+    const auto with = render(true);
+    REQUIRE(with.size() == without.size());
+
+    // The overlay's panel is in the top left corner: some pixels there differ, the bottom right corner does not.
+    int differentInPanel = 0;
+    for (int y = 10; y < 100; ++y) {
+        for (int x = 10; x < 200; ++x) {
+            const size_t offset = (static_cast<size_t>(y) * 640 + static_cast<size_t>(x)) * 4;
+            if (with[offset] != without[offset] || with[offset + 1] != without[offset + 1] || with[offset + 2] != without[offset + 2]) ++differentInPanel;
+        }
+    }
+    CHECK(differentInPanel > 1000);
+
+    int differentElsewhere = 0;
+    for (int y = 250; y < 350; ++y) {
+        for (int x = 400; x < 630; ++x) {
+            const size_t offset = (static_cast<size_t>(y) * 640 + static_cast<size_t>(x)) * 4;
+            if (with[offset] != without[offset] || with[offset + 1] != without[offset + 1] || with[offset + 2] != without[offset + 2]) ++differentElsewhere;
+        }
+    }
+    CHECK(differentElsewhere == 0);
+}
+
+TEST_CASE("the overlay size can be set, and is limited")
+{
+    auto engine = makeNullEngine();
+    EngineSettings settings = engine->settings();
+    CHECK(settings.developer.overlayScale == doctest::Approx(1.0f));
+
+    settings.developer.overlayScale = 2.0f;
+    CHECK(engine->applySettings(settings).applied);
+    CHECK(engine->settings().developer.overlayScale == doctest::Approx(2.0f));
+
+    settings.developer.overlayScale = 50.0f;
+    CHECK(engine->applySettings(settings).adjusted);
+    CHECK(engine->settings().developer.overlayScale <= 4.0f);
+}
+
+TEST_CASE("the overlay text is the same size in pictures of every size")
+{
+    // A picture without a window has a pixel density of 1, so the overlay is 12 pixels high however big the picture is.
+    // The panel (a dark rectangle in the top left corner) is therefore the same number of pixels in a small and in a big picture.
+    const auto panelWidth = [](int width, int height) -> int {
+        EngineConfig config;
+        config.headless = true;
+        config.backend = Backend::Vulkan;
+        config.useFixedTime = true;
+        config.settings.developer.enabled = true;
+        Engine* raw = createEngine(config);
+        if (raw == nullptr) {
+            MESSAGE("No usable Vulkan GPU, test skipped: ", lastError());
+            return -1;
+        }
+        Ptr<Engine> engine(raw);
+        for (int frame = 0; frame < 3; ++frame) {
+            REQUIRE(engine->beginFrame());
+            engine->endFrame();
+        }
+        const std::vector<uint8_t> image = engine->renderToImage({width, height});
+        // Along the row 40 pixels from the top, count the pixels from the left edge until the panel ends: it is dark, the clear
+        // colour of the background is a little bluer. Use the first pixel that is back to the background colour.
+        const size_t rowStart = static_cast<size_t>(40) * static_cast<size_t>(width) * 4;
+        int last = 0;
+        for (int x = 0; x < width; ++x) {
+            const size_t offset = rowStart + static_cast<size_t>(x) * 4;
+            if (image[offset + 2] < 50) last = x; // panel pixels have a blue of about 36; the clear colour has about 63
+        }
+        return last;
+    };
+
+    const int small = panelWidth(640, 360);
+    if (small < 0) return;
+    const int big = panelWidth(1920, 1080);
+    CHECK(small > 100);
+    CHECK(big == small); // exactly the same: the picture is three times as large, the overlay is not
+}
+
+TEST_CASE("the developer tools and the overlay can be switched while the engine runs")
+{
+    auto engine = makeNullEngine();
+    EngineSettings settings = engine->settings();
+    settings.developer.enabled = true;
+    CHECK(engine->applySettings(settings).applied);
+    CHECK(engine->settings().developer.enabled);
+
+    settings.developer.overlay = false;
+    engine->applySettings(settings);
+    CHECK_FALSE(engine->settings().developer.overlay);
+    CHECK(engine->settings().developer.enabled); // the tools stay on, only the panel is hidden
+}
+
+TEST_CASE("a game can declare its controls, also with nothing to show them in")
+{
+    auto engine = makeNullEngine();
+    const ControlHint hints[] = {{"W A S D", "move"}, {"Space", "jump"}};
+    engine->setControlHints(hints);                 // the array form
+    engine->setControlHints(hints, 2);              // the pointer form
+    engine->setControlHints(nullptr, 0);            // an empty list
+    const ControlHint odd[] = {{nullptr, nullptr}}; // missing text is tolerated
+    engine->setControlHints(odd);
+
+    EngineSettings settings = engine->settings();
+    settings.developer.enabled = true;
+    CHECK(engine->applySettings(settings).applied); // a headless engine has no title bar, and nothing breaks
 }

@@ -29,12 +29,34 @@ namespace Lens::Rhi {
 
     enum class BindingType { UniformBuffer, SampledTexture };
 
+    // The kinds of per-vertex data a shader can read.
+    enum class VertexFormat { Float2, Float3, Float4, UByte4Norm /* four bytes read as 0..1 numbers, for colours */ };
+    [[nodiscard]] constexpr uint32_t vertexFormatSize(VertexFormat format) noexcept
+    {
+        switch (format) {
+            case VertexFormat::Float2: return 8;
+            case VertexFormat::Float3: return 12;
+            case VertexFormat::Float4: return 16;
+            case VertexFormat::UByte4Norm: return 4;
+        }
+        return 0;
+    }
+
+    // How a pixel that is drawn mixes with what is already there. Alpha: by the pixel's own alpha (text, panels).
+    enum class BlendMode { None, Alpha };
+
     // How a texture is read between its pixels (filter) and outside of 0..1 (wrap).
     enum class FilterMode { Nearest, Linear };
     enum class WrapMode { Repeat, ClampToEdge, MirroredRepeat };
     enum class CullMode { None, Back };
 
     enum class BackendKind { Vulkan, Null };
+
+    // How a window is paced. Off shows frames as soon as they are drawn (fastest, may tear), On waits for the
+    // display (classic vsync), LowLatency also syncs to the display but always shows the newest finished frame.
+    // Not every GPU and window system offers all of them; a target says which it supports.
+    enum class VsyncMode : uint32_t { Off = 0, On = 1, LowLatency = 2 };
+    [[nodiscard]] constexpr uint32_t vsyncBit(VsyncMode mode) noexcept { return 1u << static_cast<uint32_t>(mode); }
 
     // Combining flag enums with | and testing them.
 #define LENS_RHI_FLAGS(Enum)                                                                              \

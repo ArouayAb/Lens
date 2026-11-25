@@ -1,10 +1,15 @@
 #include "engine/EngineImpl.hpp"
 
+#include <algorithm>
+#include <cmath>
 #include <format>
 #include <iostream>
 #include <stdexcept>
 #include "backends/DeviceFactory.hpp"
+#include "engine/SettingsImpl.hpp"
 #include "platform/ImageIO.hpp"
+#include "platform/KeyNames.hpp"
+#include "platform/ProcessInfo.hpp"
 #include "util/Errors.hpp"
 
 namespace Lens {
@@ -18,14 +23,47 @@ namespace Lens {
 
 namespace Lens::Internal {
 
+    namespace {
+
+        // The public and the rendering-interface enums have the same order; the mapping is written out anyway, so a change in
+        // one of them cannot silently change the meaning.
+        Rhi::VsyncMode toRhi(VsyncMode mode)
+        {
+            switch (mode) {
+                case VsyncMode::Off: return Rhi::VsyncMode::Off;
+                case VsyncMode::On: return Rhi::VsyncMode::On;
+                case VsyncMode::LowLatency: return Rhi::VsyncMode::LowLatency;
+            }
+            return Rhi::VsyncMode::On;
+        }
+
+        uint32_t fromRhiModes(uint32_t rhiModes)
+        {
+            uint32_t modes = 0;
+            if (rhiModes & Rhi::vsyncBit(Rhi::VsyncMode::Off)) modes |= 1u << static_cast<uint32_t>(VsyncMode::Off);
+            if (rhiModes & Rhi::vsyncBit(Rhi::VsyncMode::On)) modes |= 1u << static_cast<uint32_t>(VsyncMode::On);
+            if (rhiModes & Rhi::vsyncBit(Rhi::VsyncMode::LowLatency)) modes |= 1u << static_cast<uint32_t>(VsyncMode::LowLatency);
+            return modes;
+        }
+
+        double millisecondsSince(std::chrono::steady_clock::time_point start)
+        {
+            return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+        }
+
+    } // namespace
+
     EngineImpl::EngineImpl(const EngineConfig& config) :
         title_(config.title != nullptr ? config.title : "Lens"),
         showFrameRate_(config.showFrameRate),
         useFixedTime_(config.useFixedTime),
-        fixedTime_(config.fixedTime)
+        fixedTime_(config.fixedTime),
+        settings_(config.settings)
     {
         if (!config.headless) {
-            window_ = std::make_unique<GlfwWindow>(WindowSettings{title_, config.windowSize, config.resizable}, input_);
+            const SizeI size{std::clamp(settings_.graphics.windowSize.width, minimumWindowSide, maximumWindowSide),
+                             std::clamp(settings_.graphics.windowSize.height, minimumWindowSide, maximumWindowSide)};
+            window_ = std::make_unique<GlfwWindow>(WindowSettings{title_, size, config.resizable}, input_);
         }
 
         // What the graphics backend needs to know about the window.
@@ -61,6 +99,17 @@ namespace Lens::Internal {
                 break;
         }
         gpuName_ = device_->name();
+        overlayInfo_.version = version();
+        overlayInfo_.gpu = gpuName_;
+        overlayInfo_.backend = backend_ == Backend::Vulkan ? "VULKAN" : "NULL";
+        overlayInfo_.vsync = "ON";
+
+        // The anisotropy ceiling goes in before any texture exists, so the first materials are made with it.
+        capabilities_.maxAnisotropy = std::max(device_->maxAnisotropy(), 1.0f);
+        settings_.graphics.anisotropy = std::isnan(settings_.graphics.anisotropy)
+                                                ? 1.0f
+                                                : std::clamp(settings_.graphics.anisotropy, 1.0f, capabilities_.maxAnisotropy);
+        device_->setAnisotropyCeiling(settings_.graphics.anisotropy);
 
         assets_ = std::make_unique<AssetsImpl>(*device_);
         registerBuiltinScripts(scripts_);
@@ -70,6 +119,21 @@ namespace Lens::Internal {
             target_ = device_->createWindowTarget(native);
             renderer_ = std::make_unique<Renderer>(*device_, *target_, *assets_);
         }
+
+        // What this machine supports, and the settings limited to it.
+        capabilities_.vsyncModes = target_ ? fromRhiModes(target_->supportedVsyncModes()) : (1u << static_cast<uint32_t>(VsyncMode::On));
+        capabilities_.windowModes = window_ ? ((1u << static_cast<uint32_t>(WindowMode::Windowed)) |
+                                               (1u << static_cast<uint32_t>(WindowMode::Borderless)))
+                                            : 0u;
+#if !defined(__APPLE__)
+        // Exclusive fullscreen changes the resolution of the display. On macOS that means a lower, non-Retina mode that the system
+        // stretches to the panel, which blurs everything; there borderless (native resolution) is the full-screen mode.
+        if (window_) capabilities_.windowModes |= 1u << static_cast<uint32_t>(WindowMode::Fullscreen);
+#endif
+        bool adjusted = false;
+        settings_ = clampSettings(settings_, capabilities_, &adjusted);
+        putIntoEffect(settings_);
+        refreshControlTexts();
     }
 
     EngineImpl::~EngineImpl()
@@ -78,16 +142,116 @@ namespace Lens::Internal {
         if (device_) device_->waitIdle();
     }
 
+    void EngineImpl::setControlHints(const ControlHint* hints, size_t count)
+    {
+        controlHints_.clear();
+        if (hints != nullptr) {
+            for (size_t i = 0; i < count; ++i) {
+                controlHints_.push_back({hints[i].keys != nullptr ? hints[i].keys : "", hints[i].description != nullptr ? hints[i].description : ""});
+            }
+        }
+        refreshControlTexts();
+    }
+
+    void EngineImpl::refreshControlTexts()
+    {
+        // Nothing of the developer tools is visible while they are off.
+        std::vector<ControlHintEntry> entries;
+        if (settings_.developer.enabled) {
+            if (settings_.developer.overlayKey != Key::Count) {
+                entries.push_back({keyName(settings_.developer.overlayKey), "overlay"});
+            }
+            entries.insert(entries.end(), controlHints_.begin(), controlHints_.end());
+        }
+        constexpr size_t overlayLineWidth = 46; // about as wide as the widest line of numbers
+        overlayInfo_.controls = controlsLines(entries, overlayLineWidth);
+        if (window_) {
+            window_->setTitleSuffix(controlsTitleSuffix(entries));
+        }
+    }
+
+    const OverlayFrame* EngineImpl::overlayFrame()
+    {
+        if (!settings_.developer.enabled || !settings_.developer.overlay) {
+            return nullptr;
+        }
+        const char* vsync = "ON";
+        if (target_) {
+            switch (target_->vsync()) {
+                case Rhi::VsyncMode::Off: vsync = "OFF"; break;
+                case Rhi::VsyncMode::On: vsync = "ON"; break;
+                case Rhi::VsyncMode::LowLatency: vsync = "LOW LATENCY"; break;
+            }
+        }
+        overlayInfo_.vsync = vsync;
+        // The text is sized by the screen's pixel density, not by the size of the picture: the same on every screen and in every mode.
+        // A picture without a window (renderToImage in a headless engine) has a density of 1.
+        overlayFrame_ = {&stats_, &overlayInfo_, window_ ? window_->contentScale() : 1.0f, settings_.developer.overlayScale};
+        return &overlayFrame_;
+    }
+
+    void EngineImpl::putIntoEffect(const EngineSettings& settings)
+    {
+        if (target_) {
+            target_->setVsync(toRhi(settings.graphics.vsync));
+        }
+        if (window_) {
+            window_->setMode(settings.graphics.windowMode);
+            if (settings.graphics.windowMode == WindowMode::Windowed) {
+                window_->resize(settings.graphics.windowSize);
+            }
+        }
+    }
+
+    ApplyResult EngineImpl::applySettings(const EngineSettings& wanted)
+    {
+        ApplyResult result;
+        const bool ok = guarded(false, [&] {
+            const EngineSettings limited = clampSettings(wanted, capabilities_, &result.adjusted);
+            const GraphicsSettings& before = settings_.graphics;
+            const GraphicsSettings& after = limited.graphics;
+
+            if (after.vsync != before.vsync && target_) {
+                target_->setVsync(toRhi(after.vsync));
+            }
+            if (window_) {
+                if (after.windowMode != before.windowMode) window_->setMode(after.windowMode);
+                if (after.windowMode == WindowMode::Windowed && after.windowSize != before.windowSize) window_->resize(after.windowSize);
+            }
+            if (after.anisotropy != before.anisotropy) {
+                device_->setAnisotropyCeiling(after.anisotropy); // waits for the GPU and rebuilds the samplers
+            }
+            settings_ = limited;
+            refreshControlTexts();
+            return true;
+        });
+        result.applied = ok;
+        return result;
+    }
+
     bool EngineImpl::beginFrame()
     {
+        const bool collect = settings_.developer.collectStats;
+        auto stageStart = std::chrono::steady_clock::now();
+
         if (window_) {
             window_->pollEvents();
             if (window_->closeRequested()) quit_ = true;
         }
         if (quit_) return false;
 
+        // The overlay key: the one key the engine reads for itself, and only while the developer tools are enabled.
+        const Key overlayKey = settings_.developer.overlayKey;
+        if (settings_.developer.enabled && overlayKey != Key::Count && input_.wasPressed(overlayKey)) {
+            settings_.developer.overlay = !settings_.developer.overlay;
+        }
+        if (collect) stages_.events = millisecondsSince(stageStart);
+
         deltaTime_ = clock_.tick();
         time_ = useFixedTime_ ? fixedTime_ : clock_.elapsed();
+        if (collect && frameCount_ > 0) {
+            stats_.addFrameTime(deltaTime_ * 1000.0); // the first frame has no predecessor
+        }
 
         // Show the frame rate in the title once per second.
         if (showFrameRate_ && window_) {
@@ -101,17 +265,56 @@ namespace Lens::Internal {
             }
         }
 
+        stageStart = std::chrono::steady_clock::now();
         guardedVoid([&] { updateScripts(*scene_, *assets_, input_, deltaTime_, time_); });
+        if (collect) stages_.scripts = millisecondsSince(stageStart);
         return true;
     }
 
     void EngineImpl::endFrame()
     {
+        RenderStats drawn;
         guardedVoid([&] {
-            if (renderer_) renderer_->drawFrame(*scene_);
+            if (renderer_) drawn = renderer_->drawFrame(*scene_, overlayFrame());
         });
         input_.newFrame();
         ++frameCount_;
+        stats_.frameFinished();
+
+        if (settings_.developer.collectStats) {
+            stages_.acquire = drawn.acquireMs;
+            stages_.record = drawn.recordMs;
+            stages_.present = drawn.presentMs;
+            stats_.setStages(stages_);
+            stats_.setDrawn(drawn.drawCalls, drawn.triangles);
+            stats_.setCounts(static_cast<uint32_t>(scene_->entityCount()), static_cast<uint32_t>(assets_->meshCount()),
+                             static_cast<uint32_t>(assets_->materialCount()));
+            sampleSlowStats();
+            // What the assets use is known exactly and costs nothing to read, so it is always current.
+            memory_.meshBytes = assets_->meshBytes();
+            memory_.textureBytes = assets_->textureBytes();
+            stats_.setMemory(memory_);
+        }
+    }
+
+    void EngineImpl::sampleSlowStats()
+    {
+        const auto now = std::chrono::steady_clock::now();
+        const bool first = lastSlowSample_ == std::chrono::steady_clock::time_point{};
+        const double wallSeconds = std::chrono::duration<double>(now - lastSlowSample_).count();
+        if (!first && wallSeconds < 1.0) {
+            return;
+        }
+
+        const Rhi::MemoryUsage usage = device_->memoryUsage();
+        memory_.gpuUsed = usage.used;
+        memory_.gpuBudget = usage.budget;
+        memory_.process = processMemoryBytes();
+
+        const double cpuSeconds = processCpuSeconds();
+        stats_.setCpuLoad(first ? 0.0 : (cpuSeconds - lastCpuSeconds_) / wallSeconds);
+        lastCpuSeconds_ = cpuSeconds;
+        lastSlowSample_ = now;
     }
 
     bool EngineImpl::registerScript(const char* name, ScriptFactory factory, void* userData)
@@ -134,7 +337,7 @@ namespace Lens::Internal {
             ImageData image;
             {
                 Renderer renderer(*device_, *target, *assets_);
-                renderer.drawFrame(*scene_);
+                renderer.drawFrame(*scene_, overlayFrame());
                 // readback() waits for the GPU, so the renderer's resources are not destroyed while still in use.
                 image = target->readback();
             }

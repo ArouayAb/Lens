@@ -16,6 +16,9 @@ namespace Lens::Internal {
     public:
         Material(Rhi::Device& device, const Rhi::BindGroupLayout& layout, const ImageData& baseColor, const TextureOptions& options = {});
 
+        // Memory of the texture with all its mip levels.
+        [[nodiscard]] uint64_t textureBytes() const;
+
         // The bind group a draw call binds (set 1) to use this material.
         [[nodiscard]] const Rhi::BindGroup& bindGroup() const noexcept { return *bindGroup_; }
 

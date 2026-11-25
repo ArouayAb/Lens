@@ -17,7 +17,11 @@ namespace Lens::Rhi::Null {
         size_t bindGroupLayouts{0};
         size_t bindGroups{0};
         size_t pipelines{0};
+        size_t blendedPipelines{0};    // pipelines that mix with what is already on screen
         size_t targets{0};
+        size_t bytesInUse{0};          // buffers and textures that exist right now
+        float anisotropyCeiling{16.0f};
+        size_t anisotropyChanges{0};   // times setAnisotropyCeiling was called
 
         size_t frames{0};          // completed beginFrame / endFrame pairs
         size_t renderPasses{0};    // beginRendering calls
@@ -47,6 +51,10 @@ namespace Lens::Rhi::Null {
         [[nodiscard]] std::unique_ptr<Rhi::Pipeline> createPipeline(const PipelineDesc& desc) override;
         [[nodiscard]] std::unique_ptr<Rhi::RenderTarget> createWindowTarget(const Rhi::NativeWindow& window) override;
         [[nodiscard]] std::unique_ptr<OffscreenTarget> createOffscreenTarget(Extent extent) override;
+
+        [[nodiscard]] float maxAnisotropy() const override { return 16.0f; }
+        void setAnisotropyCeiling(float ceiling) override;
+        [[nodiscard]] Rhi::MemoryUsage memoryUsage() const override { return {stats_.bytesInUse, 0}; }
 
         void waitIdle() override {}
 

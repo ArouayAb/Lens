@@ -26,12 +26,18 @@ namespace Lens::Rhi::Vulkan {
         // The number of mip levels the texture has (1 if the format cannot be shrunk by the GPU).
         [[nodiscard]] uint32_t mipLevels() const noexcept { return mipLevels_; }
 
+        // Makes the sampler again, for example after the device's anisotropy ceiling changed. The GPU must not be
+        // using the old sampler: wait for it to be idle first. Descriptors that point to the old sampler are stale.
+        void rebuildSampler(const Device& device);
+
     private:
         void generateMipmaps(VkCommandBuffer commandBuffer, VkExtent2D extent) const;
+        [[nodiscard]] VkSampler createSampler(const Device& device) const;
 
         VkDevice device_;
         uint32_t mipLevels_;
         std::unique_ptr<Image> image_;
+        Rhi::SamplerDesc requested_; // what the texture asked for; the device may limit it
         VkSampler sampler_{VK_NULL_HANDLE};
     };
 

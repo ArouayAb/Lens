@@ -14,6 +14,10 @@ namespace Lens::Rhi::Vulkan {
         VkFormat depthFormat{VK_FORMAT_UNDEFINED};
         bool depthTest{true};
         VkCullModeFlags cullMode{VK_CULL_MODE_BACK_BIT};
+        // The layout of one vertex. Empty `attributes` means Lens::Vertex (position, normal, uv).
+        uint32_t vertexStride{0};
+        std::vector<VkVertexInputAttributeDescription> vertexAttributes;
+        bool alphaBlend{false};
         std::vector<VkDescriptorSetLayout> setLayouts;   // index = set number in the shader
         uint32_t pushConstantSize{0};
         VkShaderStageFlags pushConstantStages{VK_SHADER_STAGE_VERTEX_BIT};

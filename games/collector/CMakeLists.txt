@@ -15,6 +15,7 @@ add_library(collector_game STATIC
     game/Behaviours.cpp
     game/Game.cpp
     game/Palette.cpp
+    game/SettingsKeys.cpp
     game/World.cpp)
 target_include_directories(collector_game PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(collector_game PUBLIC collector_logic Lens::lens)

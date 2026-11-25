@@ -1,13 +1,17 @@
 #pragma once
 
+#include <chrono>
 #include <lens/Engine.hpp>
 #include <lens/core/Immovable.hpp>
 #include <memory>
 #include <string>
 #include "engine/AssetsImpl.hpp"
+#include "engine/ControlHints.hpp"
+#include "engine/OverlayContent.hpp"
 #include "engine/Renderer.hpp"
 #include "engine/SceneImpl.hpp"
 #include "engine/ScriptSystem.hpp"
+#include "engine/StatsCollector.hpp"
 #include "platform/Clock.hpp"
 #include "platform/GlfwWindow.hpp"
 #include "platform/InputImpl.hpp"
@@ -40,6 +44,13 @@ namespace Lens::Internal {
 
         bool registerScript(const char* name, ScriptFactory factory, void* userData) override;
 
+        const EngineSettings& settings() const override { return settings_; }
+        const Capabilities& capabilities() const override { return capabilities_; }
+        ApplyResult applySettings(const EngineSettings& wanted) override;
+        const EngineStats& stats() const override { return stats_.stats(); }
+
+        void setControlHints(const ControlHint* hints, size_t count) override;
+
         Backend backend() const override { return backend_; }
         const char* gpuName() const override { return gpuName_.c_str(); }
 
@@ -47,12 +58,25 @@ namespace Lens::Internal {
         bool renderToFile(SizeI size, const char* pngPath) override;
 
     private:
+        // Puts settings (already limited to the capabilities) into effect.
+        void putIntoEffect(const EngineSettings& settings);
+        // The title suffix and the overlay's controls lines follow the developer switch and the list of controls.
+        void refreshControlTexts();
+
+        // What the overlay shows besides the numbers, brought up to date; nullptr when the overlay is off.
+        [[nodiscard]] const OverlayFrame* overlayFrame();
+
+        // Process memory, GPU memory and CPU load are asked from the operating system and the driver about once a second.
+        void sampleSlowStats();
+
         std::string title_;
         bool showFrameRate_;
         bool useFixedTime_;
         double fixedTime_;
         Backend backend_{Backend::Null};
         std::string gpuName_;
+        EngineSettings settings_;
+        Capabilities capabilities_;
 
         Clock clock_;
         InputImpl input_;
@@ -63,6 +87,15 @@ namespace Lens::Internal {
         std::unique_ptr<SceneImpl> scene_;
         std::unique_ptr<Rhi::RenderTarget> target_; // only with a window
         std::unique_ptr<Renderer> renderer_;
+
+        std::vector<ControlHintEntry> controlHints_; // the game's; the engine's own (the overlay key) is added when shown
+        StatsCollector stats_;
+        OverlayInfo overlayInfo_;
+        OverlayFrame overlayFrame_;
+        StageTimes stages_;
+        MemoryStats memory_; // the slow part (operating system, driver) is refreshed about once a second
+        std::chrono::steady_clock::time_point lastSlowSample_{};
+        double lastCpuSeconds_{0.0};
 
         bool quit_{false};
         double time_{0.0};

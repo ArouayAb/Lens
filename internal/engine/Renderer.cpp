@@ -1,10 +1,12 @@
 #include "engine/Renderer.hpp"
 
+#include <chrono>
 #include "engine/CameraMath.hpp"
 
 namespace Lens::Internal {
 
     Renderer::Renderer(Rhi::Device& device, Rhi::RenderTarget& target, const AssetsImpl& assets) :
+        device_(device),
         target_(target),
         assets_(assets)
     {
@@ -69,11 +71,20 @@ namespace Lens::Internal {
         frames_[frame].uniforms->write(&uniforms, sizeof(uniforms));
     }
 
-    void Renderer::drawFrame(const SceneImpl& scene)
+    RenderStats Renderer::drawFrame(const SceneImpl& scene, const OverlayFrame* overlay)
     {
+        using Clock = std::chrono::steady_clock;
+        const auto milliseconds = [](Clock::time_point from, Clock::time_point to) {
+            return std::chrono::duration<double, std::milli>(to - from).count();
+        };
+
+        RenderStats stats;
+        const auto start = Clock::now();
         Rhi::CommandList* commandList = target_.beginFrame();
+        const auto acquired = Clock::now();
+        stats.acquireMs = milliseconds(start, acquired);
         if (commandList == nullptr) {
-            return; // minimized or being resized: skip this frame
+            return stats; // minimized or being resized: skip this frame
         }
 
         const uint32_t frame = target_.frameIndex();
@@ -98,11 +109,27 @@ namespace Lens::Internal {
 
             const MeshPushConstants push{transform.matrix()};
             commandList->pushConstants(&push, sizeof(push));
-            assets_.mesh(renderer.mesh).draw(*commandList);
+            const Mesh& mesh = assets_.mesh(renderer.mesh);
+            mesh.draw(*commandList);
+            ++stats.drawCalls;
+            stats.triangles += mesh.indexCount() / 3;
+        }
+
+        // The overlay goes last, so it is on top of everything.
+        if (overlay != nullptr && overlay->collector != nullptr && overlay->info != nullptr) {
+            if (!overlay_) overlay_ = std::make_unique<OverlayRenderer>(device_, target_);
+            overlayBuilder_.clear();
+            buildOverlay(overlayBuilder_, *overlay->collector, *overlay->info,
+                         overlay_->font(overlayFontHeight(overlay->contentScale, overlay->overlayScale)));
+            overlay_->draw(*commandList, frame, target_.extent(), overlayBuilder_);
         }
 
         commandList->endRendering();
+        const auto recorded = Clock::now();
+        stats.recordMs = milliseconds(acquired, recorded);
         target_.endFrame();
+        stats.presentMs = milliseconds(recorded, Clock::now());
+        return stats;
     }
 
 } // Lens::Internal

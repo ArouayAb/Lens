@@ -32,6 +32,9 @@ namespace Lens::Internal {
         [[nodiscard]] MaterialHandle defaultMaterial() const noexcept { return white_; }
         [[nodiscard]] size_t meshCount() const noexcept { return meshes_.size(); }
         [[nodiscard]] size_t materialCount() const noexcept { return materials_.size(); }
+        // Memory the assets use on the GPU, in bytes.
+        [[nodiscard]] uint64_t meshBytes() const noexcept { return meshBytes_; }
+        [[nodiscard]] uint64_t textureBytes() const noexcept { return textureBytes_; }
 
         // --- Assets interface -----------------------------------------------------------------------------------
         MeshHandle cube() const override { return cube_; }
@@ -60,6 +63,8 @@ namespace Lens::Internal {
         std::vector<ModelData> models_;
         std::unordered_map<std::string, MeshHandle> meshNames_;
         std::unordered_map<std::string, MaterialHandle> materialNames_;
+        uint64_t meshBytes_{0};
+        uint64_t textureBytes_{0};
         MeshHandle cube_;
         MaterialHandle white_;
         MaterialHandle checker_;

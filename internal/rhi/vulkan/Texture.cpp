@@ -29,7 +29,8 @@ namespace Lens::Rhi::Vulkan {
     Texture::Texture(const Allocator& allocator, const Device& device, const ImageData& pixels, VkFormat format,
                      uint32_t mipLevels, const Rhi::SamplerDesc& sampler) :
         device_(device.handle()),
-        mipLevels_(mipLevels)
+        mipLevels_(mipLevels),
+        requested_(sampler)
     {
         if (pixels.pixels.size() != static_cast<size_t>(pixels.width) * pixels.height * 4) {
             throw std::invalid_argument("Texture expects 4 bytes per pixel");
@@ -69,6 +70,12 @@ namespace Lens::Rhi::Vulkan {
             generateMipmaps(commandBuffer, extent);
         });
 
+        sampler_ = createSampler(device);
+    }
+
+    VkSampler Texture::createSampler(const Device& device) const
+    {
+        const Rhi::SamplerDesc& sampler = requested_;
         VkSamplerCreateInfo samplerInfo{};
         samplerInfo.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
         samplerInfo.magFilter = toVk(sampler.filter);
@@ -78,13 +85,22 @@ namespace Lens::Rhi::Vulkan {
         samplerInfo.addressModeV = toVk(sampler.wrapV);
         samplerInfo.addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT;
         // Anisotropic filtering takes several samples along the direction a surface is stretched in, which keeps
-        // textures sharp at grazing angles. It needs linear filtering, and is limited by the GPU.
-        const float anisotropy = std::min(sampler.anisotropy, device.maxSamplerAnisotropy());
+        // textures sharp at grazing angles. It needs linear filtering, and is limited by the GPU and by the ceiling.
+        const float anisotropy = std::min({sampler.anisotropy, device.maxSamplerAnisotropy(), device.anisotropyCeiling()});
         samplerInfo.anisotropyEnable = (anisotropy > 1.0f && sampler.filter == FilterMode::Linear) ? VK_TRUE : VK_FALSE;
         samplerInfo.maxAnisotropy = std::max(anisotropy, 1.0f);
         samplerInfo.minLod = 0.0f;
         samplerInfo.maxLod = static_cast<float>(mipLevels_); // use every level
-        LENS_VK_CHECK(vkCreateSampler(device_, &samplerInfo, nullptr, &sampler_));
+        VkSampler created = VK_NULL_HANDLE;
+        LENS_VK_CHECK(vkCreateSampler(device_, &samplerInfo, nullptr, &created));
+        return created;
+    }
+
+    void Texture::rebuildSampler(const Device& device)
+    {
+        const VkSampler fresh = createSampler(device);
+        vkDestroySampler(device_, sampler_, nullptr);
+        sampler_ = fresh;
     }
 
     // Fills mip levels 1.. by shrinking each level into the next one, and leaves every level readable by shaders.

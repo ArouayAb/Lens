@@ -55,3 +55,7 @@ add_library(lens_header_checks OBJECT ${LENS_HEADER_CHECKS})
 set_source_files_properties(${LENS_HEADER_CHECKS} PROPERTIES GENERATED TRUE)
 target_link_libraries(lens_header_checks PRIVATE lens_headers)
 lens_enable_warnings(lens_header_checks)
+
+# The library may export only its public entry points (createEngine, version, lastError, loadSettings, saveSettings):
+# GLFW, EnTT, Vulkan and the engine's own classes must stay hidden.
+add_test(NAME lens_exports COMMAND ${CMAKE_COMMAND} -DLIBRARY=$<TARGET_FILE:lens> -P ${CMAKE_SOURCE_DIR}/cmake/CheckExports.cmake)

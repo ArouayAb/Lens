@@ -22,8 +22,17 @@ namespace Collector {
         seed_(config.seed),
         palette_(Palette::create(engine.assets(), config.assetDir)),
         rules_(config.rules),
-        world_(engine, palette_)
+        world_(engine, palette_),
+        settingsKeys_(engine, config.settingsFile)
     {
+        // Tell the engine what the controls are. It shows them in the window title and the overlay, but only while the developer tools
+        // are enabled (the game does not have to check).
+        const Lens::ControlHint hints[] = {
+            {"W A S D", "move"}, {"R", "new round"}, {"Esc", "quit"},
+            {"3", "vsync"}, {"4", "window mode"}, {"5", "anisotropy"}, {"6", "overlay size"}, {"F5", "save settings"}, {"F9", "load settings"},
+        };
+        engine_.setControlHints(hints);
+
         world_.build(generateLevel(config_.level, seed_));
         showState();
     }
@@ -58,6 +67,9 @@ namespace Collector {
         }
         if (input.wasPressed(Lens::Key::R)) {
             restart();
+        }
+        if (std::string notice = settingsKeys_.update(); !notice.empty()) {
+            notice_ = std::move(notice);
         }
     }
 

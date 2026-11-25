@@ -37,6 +37,20 @@ namespace Lens::Internal {
         return desc;
     }
 
+    uint64_t Material::textureBytes() const
+    {
+        // 4 bytes per pixel; every level is half as wide and high as the one before.
+        uint64_t total = 0;
+        uint64_t width = baseColor_->extent().width;
+        uint64_t height = baseColor_->extent().height;
+        for (uint32_t level = 0; level < baseColor_->mipLevels(); ++level) {
+            total += width * height * 4;
+            width = width > 1 ? width / 2 : 1;
+            height = height > 1 ? height / 2 : 1;
+        }
+        return total;
+    }
+
     Material::Material(Rhi::Device& device, const Rhi::BindGroupLayout& layout, const ImageData& baseColor, const TextureOptions& options) :
         baseColor_(device.createTexture(textureDesc(baseColor, options), baseColor.pixels.data()))
     {

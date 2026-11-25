@@ -84,7 +84,9 @@ namespace Lens::Rhi::Vulkan {
 
     // --- Texture ----------------------------------------------------------------------------------
 
-    VulkanTexture::VulkanTexture(const Allocator& allocator, const Device& device, const TextureDesc& desc, const void* pixels) :
+    VulkanTexture::VulkanTexture(ResourceRegistry& registry, const Allocator& allocator, const Device& device,
+                                 const TextureDesc& desc, const void* pixels) :
+        registry_(registry),
         extent_{desc.width, desc.height}
     {
         ImageData image;
@@ -97,11 +99,28 @@ namespace Lens::Rhi::Vulkan {
             throw std::invalid_argument("A texture cannot have more mip levels than a full chain");
         }
         texture_ = std::make_unique<Vulkan::Texture>(allocator, device, image, toVk(desc.format), mipLevels, desc.sampler);
+        registry_.textures.push_back(this); // last, so a constructor that throws leaves nothing registered
+    }
+
+    VulkanTexture::~VulkanTexture()
+    {
+        std::erase(registry_.textures, this);
     }
 
     // --- Bind groups ------------------------------------------------------------------------------
 
     namespace {
+
+        VkFormat toVk(VertexFormat format)
+        {
+            switch (format) {
+                case VertexFormat::Float2: return VK_FORMAT_R32G32_SFLOAT;
+                case VertexFormat::Float3: return VK_FORMAT_R32G32B32_SFLOAT;
+                case VertexFormat::Float4: return VK_FORMAT_R32G32B32A32_SFLOAT;
+                case VertexFormat::UByte4Norm: return VK_FORMAT_R8G8B8A8_UNORM;
+            }
+            return VK_FORMAT_UNDEFINED;
+        }
 
         VkDescriptorType toVk(BindingType type)
         {
@@ -126,8 +145,10 @@ namespace Lens::Rhi::Vulkan {
     {
     }
 
-    VulkanBindGroup::VulkanBindGroup(const Device& device, const DescriptorPool& pool, const VulkanBindGroupLayout& layout,
-                                     std::span<const BindGroupEntry> entries) :
+    VulkanBindGroup::VulkanBindGroup(ResourceRegistry& registry, const Device& device, const DescriptorPool& pool,
+                                     const VulkanBindGroupLayout& layout, std::span<const BindGroupEntry> entries) :
+        registry_(registry),
+        device_(device),
         set_(pool.allocate(layout.native()))
     {
         for (const BindGroupEntry& entry : entries) {
@@ -145,8 +166,25 @@ namespace Lens::Rhi::Vulkan {
                 writeUniformBuffer(device, set_, entry.binding, expect<VulkanBuffer>(*entry.buffer).native());
             } else {
                 if (entry.texture == nullptr) throw std::invalid_argument("Texture binding without a texture");
-                writeTexture(device, set_, entry.binding, expect<VulkanTexture>(*entry.texture).native());
+                const VulkanTexture& texture = expect<VulkanTexture>(*entry.texture);
+                writeTexture(device, set_, entry.binding, texture.native());
+                textureBindings_.push_back({entry.binding, &texture});
             }
+        }
+        if (!textureBindings_.empty()) {
+            registry_.bindGroups.push_back(this);
+        }
+    }
+
+    VulkanBindGroup::~VulkanBindGroup()
+    {
+        std::erase(registry_.bindGroups, this);
+    }
+
+    void VulkanBindGroup::refresh()
+    {
+        for (const TextureBinding& binding : textureBindings_) {
+            writeTexture(device_, set_, binding.binding, binding.texture->native());
         }
     }
 
@@ -162,6 +200,11 @@ namespace Lens::Rhi::Vulkan {
             info.depthFormat = Vulkan::toVk(desc.depthFormat);
             info.depthTest = desc.depthTest;
             info.cullMode = desc.cull == CullMode::Back ? VK_CULL_MODE_BACK_BIT : VK_CULL_MODE_NONE;
+            info.alphaBlend = desc.blend == BlendMode::Alpha;
+            info.vertexStride = desc.vertexLayout.stride;
+            for (const VertexAttribute& attribute : desc.vertexLayout.attributes) {
+                info.vertexAttributes.push_back({attribute.location, 0, toVk(attribute.format), attribute.offset});
+            }
             for (const BindGroupLayout* layout : desc.bindGroupLayouts) {
                 info.setLayouts.push_back(expect<VulkanBindGroupLayout>(*layout).native().handle());
             }

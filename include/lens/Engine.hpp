@@ -9,6 +9,8 @@
 #include <lens/Ptr.hpp>
 #include <lens/Scene.hpp>
 #include <lens/Script.hpp>
+#include <lens/Settings.hpp>
+#include <lens/Stats.hpp>
 #include <lens/Window.hpp>
 #include <lens/core/Rect.hpp>
 
@@ -24,7 +26,6 @@ namespace Lens {
     // How to create the engine. Every field has a sensible default, so `Engine::create({})` works.
     struct EngineConfig {
         const char* title = "Lens";
-        SizeI windowSize{1280, 720};
         bool resizable = true;
         bool showFrameRate = false; // append the frame time and FPS to the window title once per second
         // No window at all: render with renderToImage(). Useful for servers, tests and screenshots.
@@ -32,9 +33,20 @@ namespace Lens {
         Backend backend = Backend::Auto;
         bool validation = true; // extra error checking in debug builds of the graphics API
 
+        // How the engine starts: window size and mode, vsync, texture filtering, developer tools. The engine limits what the
+        // machine cannot do (see Engine::capabilities). Settings can be changed later with Engine::applySettings.
+        EngineSettings settings;
+
         // Make time() constant, so every run produces the same picture (for tests and screenshots).
         bool useFixedTime = false;
         double fixedTime = 0.0;
+    };
+
+    // One line of the list of a game's controls, for the developer tools to show: the keys (any text: "W A S D", "Space", "F5")
+    // and what they do ("move", "jump", "save settings").
+    struct ControlHint {
+        const char* keys;
+        const char* description;
     };
 
     // The entry point of Lens: a window, a graphics device, a scene and the assets, and the frame loop.
@@ -91,6 +103,29 @@ namespace Lens {
         bool registerScript(const char* name)
         {
             return registerScript(name, [](const ScriptParams& params, void*) -> Script* { return new T(params); }, nullptr);
+        }
+
+        // --- Settings and statistics --------------------------------------------------------------------------
+        // The settings in force. A change is made with applySettings, which limits it to what the machine supports and
+        // returns whether it had to adjust something; settings() then shows what is really in force.
+        [[nodiscard]] virtual const EngineSettings& settings() const = 0;
+        [[nodiscard]] virtual const Capabilities& capabilities() const = 0;
+        virtual ApplyResult applySettings(const EngineSettings& settings) = 0;
+
+        // Numbers about the last frame and about memory. The reference stays valid, and is updated, until the engine is released.
+        [[nodiscard]] virtual const EngineStats& stats() const = 0;
+
+        // --- Controls shown by the developer tools ----------------------------------------------------------------
+        // Tells the engine what the game's controls are. While the developer tools are enabled (settings().developer.enabled) the engine
+        // adds them to the end of the window's title and lists them in the overlay, next to its own (the overlay key). The text is
+        // copied. Calling it again replaces the list. Planned: real key bindings that are settings the player can change (step 12.3);
+        // the hints will then come from the bindings.
+        virtual void setControlHints(const ControlHint* hints, size_t count) = 0;
+
+        template<size_t N>
+        void setControlHints(const ControlHint (&hints)[N])
+        {
+            setControlHints(hints, N);
         }
 
         // --- Information --------------------------------------------------------------------------------------

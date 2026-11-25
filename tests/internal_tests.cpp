@@ -12,13 +12,20 @@
 #include <memory>
 #include "engine/AssetsImpl.hpp"
 #include "engine/CameraMath.hpp"
+#include "engine/ControlHints.hpp"
+#include "engine/OverlayContent.hpp"
+#include "engine/OverlayFont.hpp"
 #include "engine/Renderer.hpp"
 #include "engine/SceneImpl.hpp"
 #include "engine/SceneLoader.hpp"
+#include "engine/SettingsImpl.hpp"
+#include "engine/StatsCollector.hpp"
 #include "engine/ScriptSystem.hpp"
 #include "platform/Clock.hpp"
 #include "platform/ImageIO.hpp"
 #include "platform/InputImpl.hpp"
+#include "platform/KeyNames.hpp"
+#include "platform/ProcessInfo.hpp"
 #include "rhi/null/NullDevice.hpp"
 #include "rhi/vulkan/EmbeddedShaders.hpp"
 
@@ -611,4 +618,673 @@ TEST_CASE("scene file materials can set their texture options")
         check(R"("anisotropy": 0)", "anisotropy must be at least 1");
         check(R"("mipmaps": "yes")", "lens_tex_bad.json");
     }
+}
+
+// --- Settings -----------------------------------------------------------------------------------------------------
+
+namespace {
+
+    Capabilities windowCapabilities()
+    {
+        Capabilities capabilities;
+        capabilities.vsyncModes = 0b110; // On and LowLatency, but no way to turn vsync off
+        capabilities.windowModes = 0b111;
+        capabilities.maxAnisotropy = 8.0f;
+        return capabilities;
+    }
+
+    std::filesystem::path settingsPath(const std::string& name)
+    {
+        return std::filesystem::temp_directory_path() / name;
+    }
+
+} // namespace
+
+TEST_CASE("settings that fit the machine are left alone")
+{
+    EngineSettings wanted;
+    wanted.graphics.anisotropy = 8.0f; // the machine's limit
+    bool adjusted = true;
+    const EngineSettings result = clampSettings(wanted, windowCapabilities(), &adjusted);
+    CHECK_FALSE(adjusted);
+    CHECK(result.graphics.vsync == VsyncMode::On);
+    CHECK(result.graphics.anisotropy == doctest::Approx(8.0f));
+}
+
+TEST_CASE("the default anisotropy is limited to what the GPU can do")
+{
+    bool adjusted = false;
+    const EngineSettings result = clampSettings(EngineSettings{}, windowCapabilities(), &adjusted); // asks for 16, the machine has 8
+    CHECK(adjusted);
+    CHECK(result.graphics.anisotropy == doctest::Approx(8.0f));
+}
+
+TEST_CASE("settings are limited to what the machine supports")
+{
+    EngineSettings wanted;
+    wanted.graphics.vsync = VsyncMode::Off;               // not offered
+    wanted.graphics.windowSize = {10, 100000};            // too small, too large
+    wanted.graphics.anisotropy = 100.0f;                  // above the GPU's limit
+    Capabilities capabilities = windowCapabilities();
+    capabilities.windowModes = 0b001;                     // only windowed
+    wanted.graphics.windowMode = WindowMode::Fullscreen;  // not offered
+
+    bool adjusted = false;
+    const EngineSettings result = clampSettings(wanted, capabilities, &adjusted);
+    CHECK(adjusted);
+    CHECK(result.graphics.vsync == VsyncMode::On);
+    CHECK(result.graphics.windowMode == WindowMode::Windowed);
+    CHECK(result.graphics.windowSize.width == minimumWindowSide);
+    CHECK(result.graphics.windowSize.height == maximumWindowSide);
+    CHECK(result.graphics.anisotropy == doctest::Approx(8.0f));
+}
+
+TEST_CASE("fullscreen becomes borderless where it is not offered, and windowed where nothing is")
+{
+    Capabilities noFullscreen = windowCapabilities();
+    noFullscreen.windowModes = 0b011; // windowed and borderless: like macOS
+    EngineSettings wanted;
+    wanted.graphics.windowMode = WindowMode::Fullscreen;
+
+    bool adjusted = false;
+    EngineSettings result = clampSettings(wanted, noFullscreen, &adjusted);
+    CHECK(adjusted);
+    CHECK(result.graphics.windowMode == WindowMode::Borderless);   // the closest thing: the whole screen
+
+    Capabilities noWindow = windowCapabilities();
+    noWindow.windowModes = 0;                                       // no window at all
+    CHECK(clampSettings(wanted, noWindow, nullptr).graphics.windowMode == WindowMode::Windowed);
+
+    wanted.graphics.windowMode = WindowMode::Borderless;
+    noFullscreen.windowModes = 0b001;                               // only windowed
+    CHECK(clampSettings(wanted, noFullscreen, nullptr).graphics.windowMode == WindowMode::Windowed);
+}
+
+TEST_CASE("the overlay scale is limited and survives a file")
+{
+    EngineSettings wanted;
+    wanted.developer.overlayScale = 100.0f;
+    CHECK(clampSettings(wanted, windowCapabilities(), nullptr).developer.overlayScale == doctest::Approx(maximumOverlayScale));
+    wanted.developer.overlayScale = 0.0f;
+    CHECK(clampSettings(wanted, windowCapabilities(), nullptr).developer.overlayScale == doctest::Approx(minimumOverlayScale));
+    wanted.developer.overlayScale = std::nanf("");
+    CHECK(clampSettings(wanted, windowCapabilities(), nullptr).developer.overlayScale == doctest::Approx(1.0f));
+    wanted.developer.overlayScale = 1.5f;
+    bool adjusted = true;
+    CHECK(clampSettings(wanted, windowCapabilities(), &adjusted).developer.overlayScale == doctest::Approx(1.5f));
+    CHECK(adjusted); // only because the default anisotropy of 16 is above this machine's 8
+
+    const auto path = settingsPath("lens_settings_overlayscale.json");
+    saveSettingsFile(path, wanted);
+    EngineSettings loaded;
+    loadSettingsFile(path, loaded);
+    std::filesystem::remove(path);
+    CHECK(loaded.developer.overlayScale == doctest::Approx(1.5f));
+}
+
+TEST_CASE("nonsense anisotropy becomes off")
+{
+    EngineSettings wanted;
+    wanted.graphics.anisotropy = std::nanf("");
+    CHECK(clampSettings(wanted, windowCapabilities(), nullptr).graphics.anisotropy == doctest::Approx(1.0f));
+    wanted.graphics.anisotropy = -3.0f;
+    CHECK(clampSettings(wanted, windowCapabilities(), nullptr).graphics.anisotropy == doctest::Approx(1.0f));
+}
+
+TEST_CASE("nextVsyncMode cycles through the supported modes")
+{
+    Capabilities capabilities;
+    capabilities.vsyncModes = 0b111; // all three
+    CHECK(nextVsyncMode(capabilities, VsyncMode::Off) == VsyncMode::On);
+    CHECK(nextVsyncMode(capabilities, VsyncMode::On) == VsyncMode::LowLatency);
+    CHECK(nextVsyncMode(capabilities, VsyncMode::LowLatency) == VsyncMode::Off);
+
+    capabilities.vsyncModes = 0b011; // Off and On only (macOS offers no mailbox mode)
+    CHECK(nextVsyncMode(capabilities, VsyncMode::On) == VsyncMode::Off); // LowLatency is skipped
+    CHECK(nextVsyncMode(capabilities, VsyncMode::Off) == VsyncMode::On);
+
+    capabilities.vsyncModes = 0b010; // only On
+    CHECK(nextVsyncMode(capabilities, VsyncMode::On) == VsyncMode::On);
+}
+
+TEST_CASE("every key has a name that finds it again")
+{
+    for (size_t i = 0; i < static_cast<size_t>(Key::Count); ++i) {
+        const auto key = static_cast<Key>(i);
+        CHECK(keyFromName(keyName(key)) == key);
+    }
+    CHECK(keyFromName("f3") == Key::F3);      // any capitalisation
+    CHECK(keyFromName("nonsense") == Key::Count);
+    CHECK(keyName(Key::Count) == "none");
+}
+
+TEST_CASE("settings survive a trip through a file")
+{
+    EngineSettings original;
+    original.graphics.vsync = VsyncMode::LowLatency;
+    original.graphics.windowMode = WindowMode::Borderless;
+    original.graphics.windowSize = {1920, 1080};
+    original.graphics.anisotropy = 4.0f;
+    original.developer.collectStats = false;
+    original.developer.enabled = true;
+    original.developer.overlay = false;
+    original.developer.overlayKey = Key::F9;
+
+    const auto path = settingsPath("lens_settings_roundtrip.json");
+    saveSettingsFile(path, original);
+    EngineSettings loaded;
+    loadSettingsFile(path, loaded);
+    std::filesystem::remove(path);
+
+    CHECK(loaded.graphics.vsync == VsyncMode::LowLatency);
+    CHECK(loaded.graphics.windowMode == WindowMode::Borderless);
+    CHECK(loaded.graphics.windowSize == SizeI{1920, 1080});
+    CHECK(loaded.graphics.anisotropy == doctest::Approx(4.0f));
+    CHECK_FALSE(loaded.developer.collectStats);
+    CHECK(loaded.developer.enabled);
+    CHECK_FALSE(loaded.developer.overlay);
+    CHECK(loaded.developer.overlayKey == Key::F9);
+}
+
+TEST_CASE("a settings file may hold only some of the settings, and unknown things are ignored")
+{
+    const auto path = settingsPath("lens_settings_partial.json");
+    std::ofstream(path) << R"({
+        // comments are allowed
+        "version": 99,
+        "somethingNew": [1, 2, 3],
+        "graphics": { "vsync": "off", "futureOption": true, "anisotropy": "lots", "windowMode": "sideways" },
+        "developer": { "overlayKey": "none" }
+    })";
+
+    EngineSettings settings;
+    settings.graphics.anisotropy = 4.0f;
+    settings.graphics.windowMode = WindowMode::Fullscreen;
+    loadSettingsFile(path, settings);
+    std::filesystem::remove(path);
+
+    CHECK(settings.graphics.vsync == VsyncMode::Off);                   // read
+    CHECK(settings.graphics.anisotropy == doctest::Approx(4.0f));        // "lots" is not a number: kept
+    CHECK(settings.graphics.windowMode == WindowMode::Fullscreen);       // "sideways" is not a mode: kept
+    CHECK(settings.graphics.windowSize == SizeI{1280, 720});             // not in the file: kept
+    CHECK(settings.developer.overlayKey == Key::Count);                  // "none" means no key
+}
+
+TEST_CASE("settings file errors name the file")
+{
+    EngineSettings settings;
+    CHECK_THROWS_WITH_AS(loadSettingsFile("/no/such/settings.json", settings), doctest::Contains("settings.json"), std::runtime_error);
+
+    const auto broken = settingsPath("lens_settings_broken.json");
+    std::ofstream(broken) << "{ \"graphics\": ";
+    CHECK_THROWS_WITH_AS(loadSettingsFile(broken, settings), doctest::Contains("lens_settings_broken.json"), std::runtime_error);
+    std::filesystem::remove(broken);
+
+    const auto array = settingsPath("lens_settings_array.json");
+    std::ofstream(array) << "[1, 2]";
+    CHECK_THROWS_WITH_AS(loadSettingsFile(array, settings), doctest::Contains("JSON object"), std::runtime_error);
+    std::filesystem::remove(array);
+
+    CHECK_THROWS_WITH_AS(saveSettingsFile("/no/such/folder/settings.json", settings), doctest::Contains("cannot be written"), std::runtime_error);
+}
+
+// --- Rendering interface: vsync, anisotropy ceiling, memory ---------------------------------------------------------
+
+TEST_CASE("the null backend counts anisotropy ceiling changes and checks the value")
+{
+    Rhi::Null::NullDevice nullDevice;
+    Rhi::Device& device = nullDevice;
+    CHECK(device.maxAnisotropy() == doctest::Approx(16.0f));
+
+    device.setAnisotropyCeiling(4.0f);
+    CHECK(nullDevice.stats().anisotropyCeiling == doctest::Approx(4.0f));
+    CHECK(nullDevice.stats().anisotropyChanges == 1);
+    CHECK_THROWS_AS(device.setAnisotropyCeiling(0.5f), std::invalid_argument);
+}
+
+TEST_CASE("a window target remembers its pacing mode")
+{
+    Rhi::Null::NullDevice device;
+    const Rhi::NativeWindow window{nullptr, []() { return Rhi::Extent{640, 360}; }};
+    auto target = device.createWindowTarget(window);
+    CHECK(target->vsync() == Rhi::VsyncMode::On);
+    CHECK((target->supportedVsyncModes() & Rhi::vsyncBit(Rhi::VsyncMode::Off)) != 0);
+    target->setVsync(Rhi::VsyncMode::LowLatency);
+    CHECK(target->vsync() == Rhi::VsyncMode::LowLatency);
+}
+
+TEST_CASE("memory usage follows the buffers and textures that exist")
+{
+    Rhi::Null::NullDevice nullDevice;
+    Rhi::Device& device = nullDevice;
+    CHECK(device.memoryUsage().used == 0);
+
+    {
+        const auto buffer = device.createBuffer({1000, Rhi::BufferUsage::Uniform, Rhi::MemoryKind::CpuWritable});
+        CHECK(device.memoryUsage().used == 1000);
+
+        const std::vector<uint8_t> pixels(8 * 8 * 4, 0);
+        const auto texture = device.createTexture({8, 8, Rhi::Format::Rgba8Srgb, 0, {}}, pixels.data()); // 8, 4, 2, 1
+        CHECK(device.memoryUsage().used == 1000 + (64 + 16 + 4 + 1) * 4);
+    }
+    CHECK(device.memoryUsage().used == 0); // freed again
+}
+
+// --- Statistics ---------------------------------------------------------------------------------------------------
+
+TEST_CASE("frame time statistics are computed from the recent frames")
+{
+    StatsCollector collector;
+    for (const double milliseconds : {10.0, 20.0, 30.0}) collector.addFrameTime(milliseconds);
+
+    const FrameTimeStats& frameTime = collector.stats().frameTime;
+    CHECK(frameTime.latest == doctest::Approx(30.0));
+    CHECK(frameTime.average == doctest::Approx(20.0));
+    CHECK(frameTime.minimum == doctest::Approx(10.0));
+    CHECK(frameTime.maximum == doctest::Approx(30.0));
+    CHECK(collector.stats().fps == doctest::Approx(50.0)); // 1000 / 20
+}
+
+TEST_CASE("only the last 120 frames count, and the history is oldest first")
+{
+    StatsCollector collector;
+    for (int i = 1; i <= 200; ++i) collector.addFrameTime(static_cast<double>(i)); // 1 .. 200
+
+    REQUIRE(collector.historyCount() == StatsCollector::historySize);
+    CHECK(collector.historyAt(0) == doctest::Approx(81.0));    // 200 - 120 + 1
+    CHECK(collector.historyAt(119) == doctest::Approx(200.0));
+    CHECK(collector.stats().frameTime.minimum == doctest::Approx(81.0));
+    CHECK(collector.stats().frameTime.maximum == doctest::Approx(200.0));
+    CHECK(collector.historyAt(120) == 0.0); // past the end
+}
+
+TEST_CASE("the one percent low is the slowest frames, not the average")
+{
+    StatsCollector collector;
+    for (int i = 0; i < 119; ++i) collector.addFrameTime(10.0);
+    collector.addFrameTime(100.0); // one stutter in 120 frames
+
+    CHECK(collector.stats().frameTime.average == doctest::Approx(10.75));
+    CHECK(collector.stats().frameTime.maximum == doctest::Approx(100.0));
+    // 99th percentile of 120 values is the 119th: with a single outlier that is still 10, the outlier is the 120th.
+    CHECK(collector.stats().frameTime.onePercentLow == doctest::Approx(10.0));
+
+    collector.addFrameTime(100.0); // two stutters now
+    CHECK(collector.stats().frameTime.onePercentLow == doctest::Approx(100.0));
+}
+
+TEST_CASE("the operating system reports memory and CPU time of this program")
+{
+    CHECK(processMemoryBytes() > 1'000'000); // a running program uses more than a megabyte
+    const double before = processCpuSeconds();
+    volatile double sink = 0.0;
+    for (int i = 0; i < 5'000'000; ++i) sink = sink + std::sqrt(static_cast<double>(i));
+    CHECK(processCpuSeconds() >= before);
+}
+
+TEST_CASE("the renderer reports what it drew")
+{
+    NullWorld world;
+    const RenderStats stats = world.renderer.drawFrame(world.scene);
+    CHECK(stats.drawCalls == 3);          // floor and two cubes
+    CHECK(stats.triangles == 3u * 12u);   // a cube has 12 triangles
+    CHECK(stats.acquireMs >= 0.0);
+    CHECK(stats.recordMs >= 0.0);
+    CHECK(stats.presentMs >= 0.0);
+}
+
+TEST_CASE("assets know how much GPU memory they use")
+{
+    Rhi::Null::NullDevice device;
+    AssetsImpl assets(device);
+    const uint64_t meshesBefore = assets.meshBytes();
+    const uint64_t texturesBefore = assets.textureBytes();
+
+    assets.addMaterial(ImageData{8, 8, std::vector<uint8_t>(8 * 8 * 4, 1)}, "eight");
+    CHECK(assets.textureBytes() == texturesBefore + (64 + 16 + 4 + 1) * 4);
+
+    MeshData triangle;
+    triangle.vertices = {{{0, 0, 0}, {0, 0, 1}, {0, 0}}, {{1, 0, 0}, {0, 0, 1}, {1, 0}}, {{0, 1, 0}, {0, 0, 1}, {0, 1}}};
+    triangle.indices = {0, 1, 2};
+    assets.addMesh(triangle, "triangle");
+    CHECK(assets.meshBytes() == meshesBefore + 3 * sizeof(Vertex) + 3 * sizeof(uint32_t));
+}
+
+// --- The developer overlay -------------------------------------------------------------------------------------------
+
+TEST_CASE("the overlay font is baked at the size that was asked for")
+{
+    const OverlayFont small(12);
+    const OverlayFont large(24);
+
+    CHECK(small.pixelHeight() == 12);
+    CHECK(small.advance() > 4.0f);                  // a letter is several pixels wide
+    CHECK(large.advance() > small.advance() * 1.8f); // and twice the height means about twice the width
+    CHECK(small.lineHeight() >= 12.0f);             // a line is at least as tall as the letters
+    CHECK(small.ascent() > 0.0f);
+    CHECK(small.ascent() < small.lineHeight());
+    CHECK_THROWS_AS(OverlayFont(2), std::invalid_argument);
+}
+
+TEST_CASE("the overlay font is monospace and has every plain ASCII character")
+{
+    const OverlayFont font(16);
+    for (int code = 32; code <= 126; ++code) {
+        REQUIRE(font.glyph(static_cast<char>(code)) != nullptr);
+    }
+    CHECK(font.glyph('\xE9') == nullptr); // e with an accent is not in the baked range
+    CHECK(font.glyph('\n') == nullptr);
+
+    const float width = font.glyph('W')->advance;
+    CHECK(font.glyph('i')->advance == doctest::Approx(width));
+    CHECK(font.glyph('.')->advance == doctest::Approx(width));
+    CHECK(font.advance() == doctest::Approx(width));
+    CHECK(font.textWidth("abcde") == doctest::Approx(5.0f * width));
+}
+
+TEST_CASE("the font atlas holds smooth letter pictures and a solid block")
+{
+    const OverlayFont font(20);
+    const ImageData& atlas = font.atlas();
+    REQUIRE(atlas.width == atlas.height);
+    REQUIRE(atlas.pixels.size() == static_cast<size_t>(atlas.width) * atlas.height * 4);
+
+    const auto alphaAt = [&](int x, int y) { return atlas.pixels[(static_cast<size_t>(y) * atlas.width + static_cast<size_t>(x)) * 4 + 3]; };
+    const auto colorAt = [&](int x, int y) { return atlas.pixels[(static_cast<size_t>(y) * atlas.width + static_cast<size_t>(x)) * 4]; };
+
+    // A letter has pixels, and an anti-aliased one has edge pixels between fully off and fully on.
+    const BakedGlyph& letter = *font.glyph('O');
+    int covered = 0;
+    int partial = 0;
+    for (int y = static_cast<int>(letter.y0); y < static_cast<int>(letter.y1); ++y) {
+        for (int x = static_cast<int>(letter.x0); x < static_cast<int>(letter.x1); ++x) {
+            if (alphaAt(x, y) > 0) ++covered;
+            if (alphaAt(x, y) > 20 && alphaAt(x, y) < 235) ++partial;
+            CHECK(colorAt(x, y) == 255); // the colour is white; the alpha channel carries the shape
+        }
+    }
+    CHECK(covered > 20);
+    CHECK(partial > 4);
+
+    // A space draws nothing.
+    const BakedGlyph& space = *font.glyph(' ');
+    CHECK((space.x1 - space.x0) * (space.y1 - space.y0) <= 1.0f);
+
+    // The solid block in the corner is fully opaque.
+    const BakedGlyph solid = font.solid();
+    for (int y = static_cast<int>(solid.y0); y < static_cast<int>(solid.y1); ++y) {
+        for (int x = static_cast<int>(solid.x0); x < static_cast<int>(solid.x1); ++x) CHECK(alphaAt(x, y) == 255);
+    }
+}
+
+TEST_CASE("every drawn letter becomes one rectangle, spaces none")
+{
+    const OverlayFont font(14);
+    OverlayBuilder builder;
+    builder.text(0.0f, 0.0f, font, "FPS 60", {255, 255, 255, 255});
+    CHECK(builder.quadCount() == 5); // F P S 6 0, the space draws nothing
+    CHECK(builder.vertices().size() == 20);
+
+    builder.rect(10.0f, 20.0f, 30.0f, 40.0f, {1, 2, 3, 4}, font);
+    CHECK(builder.quadCount() == 6);
+    const OverlayVertex& corner = builder.vertices()[20];
+    CHECK(corner.x == doctest::Approx(10.0f));
+    CHECK(corner.y == doctest::Approx(20.0f));
+    CHECK(corner.r == 1);
+    CHECK(corner.a == 4);
+    CHECK(builder.vertices()[22].x == doctest::Approx(40.0f)); // the opposite corner
+    CHECK(builder.vertices()[22].y == doctest::Approx(60.0f));
+
+    builder.clear();
+    CHECK(builder.quadCount() == 0);
+    builder.text(0.0f, 0.0f, font, "\xE9\n", {255, 255, 255, 255}); // characters the font does not have draw nothing
+    CHECK(builder.quadCount() == 0);
+}
+
+TEST_CASE("letters are drawn at whole pixel positions, one advance apart")
+{
+    const OverlayFont font(15);
+    OverlayBuilder builder;
+    builder.text(100.0f, 50.0f, font, "MMMM", {255, 255, 255, 255});
+    REQUIRE(builder.quadCount() == 4);
+    const auto& v = builder.vertices();
+    for (size_t i = 0; i < 4; ++i) {
+        CHECK(v[i * 4].x == doctest::Approx(std::round(v[i * 4].x))); // crisp: no fraction of a pixel
+        CHECK(v[i * 4].y == doctest::Approx(std::round(v[i * 4].y)));
+        // The picture is drawn at its own size in the atlas: one atlas pixel is one screen pixel.
+        const BakedGlyph& m = *font.glyph('M');
+        CHECK(v[i * 4 + 1].x - v[i * 4].x == doctest::Approx(m.x1 - m.x0));
+        CHECK(v[i * 4 + 3].y - v[i * 4].y == doctest::Approx(m.y1 - m.y0));
+    }
+    // Neighbouring letters are one advance apart, to within the rounding of each position.
+    CHECK(std::abs((v[4].x - v[0].x) - font.advance()) <= 1.0f);
+    CHECK(std::abs((v[12].x - v[0].x) - 3.0f * font.advance()) <= 1.0f);
+}
+
+TEST_CASE("sizes and counts are written in readable units")
+{
+    CHECK(formatBytes(512) == "512 B");
+    CHECK(formatBytes(1536) == "1.5 KB");
+    CHECK(formatBytes(12'900'000) == "12.3 MB");
+    CHECK(formatBytes(3ull * 1024 * 1024 * 1024) == "3.00 GB");
+    CHECK(formatCount(950) == "950");
+    CHECK(formatCount(1234) == "1.2K");
+    CHECK(formatCount(3'400'000) == "3.4M");
+}
+
+TEST_CASE("the overlay shows the main numbers")
+{
+    EngineStats stats;
+    stats.fps = 59.94;
+    stats.frameTime.average = 16.68;
+    stats.drawCalls = 12;
+    stats.triangles = 1500;
+    stats.entities = 20;
+    stats.memory.gpuUsed = 12ull * 1024 * 1024;
+    stats.memory.gpuBudget = 2ull * 1024 * 1024 * 1024;
+    stats.cpuLoad = 0.5;
+    const OverlayInfo info{"0.1.0", "Test GPU", "VULKAN", "ON", {}};
+
+    const std::vector<std::string> lines = overlayLines(stats, info);
+    const auto has = [&](const std::string& part) {
+        for (const std::string& line : lines) {
+            if (line.find(part) != std::string::npos) return true;
+        }
+        return false;
+    };
+    CHECK(has("Test GPU"));
+    CHECK(has("vsync ON"));
+    CHECK(has("59.9 fps"));
+    CHECK(has("draws 12"));
+    CHECK(has("triangles 1.5K"));
+    CHECK(has("entities 20"));
+    CHECK(has("12.0 MB of 2.00 GB"));
+    CHECK(has("cpu 0.50 cores"));
+
+    const OverlayFont font(12);
+    for (const std::string& line : lines) {
+        for (const char character : line) CHECK(font.glyph(character) != nullptr); // everything shown can be drawn
+    }
+}
+
+TEST_CASE("the overlay font size depends on the screen's pixel density, not on the size of the picture")
+{
+    CHECK(overlayFontHeight(1.0f) == 12);           // an ordinary screen: 12 pixels
+    CHECK(overlayFontHeight(2.0f) == 24);           // a Retina screen: the same 12 points, twice the pixels
+    CHECK(overlayFontHeight(1.5f) == 18);
+    CHECK(overlayFontHeight(2.0f, 1.0f) == overlayFontHeight(2.0f)); // the size of the window is not an input at all
+
+    CHECK(overlayFontHeight(1.0f, 2.0f) == 24);     // the user's overlay scale multiplies it
+    CHECK(overlayFontHeight(2.0f, 0.5f) == 12);
+    CHECK(overlayFontHeight(0.01f) == 8);           // limits: never unreadably small
+    CHECK(overlayFontHeight(100.0f, 4.0f) == 128);  // or huge
+    CHECK(overlayFontHeight(std::nanf("")) == 12);  // nonsense falls back to the default
+    CHECK(overlayFontHeight(-1.0f) == 12);
+}
+
+TEST_CASE("the whole overlay fits in the budget and the panel holds all the text")
+{
+    StatsCollector collector;
+    for (int i = 0; i < 200; ++i) collector.addFrameTime(8.0 + static_cast<double>(i % 5));
+    const OverlayFont font(overlayFontHeight(1.0f));
+    OverlayBuilder builder;
+    buildOverlay(builder, collector, {"0.1.0", "Test GPU", "VULKAN", "ON", {}}, font);
+
+    CHECK(builder.quadCount() > 100);
+    CHECK(builder.quadCount() < OverlayRenderer::maxQuads);
+    // The first rectangle is the panel; every other rectangle lies inside it.
+    const auto& v = builder.vertices();
+    const float panelRight = v[1].x;
+    const float panelBottom = v[2].y;
+    for (size_t quad = 1; quad < builder.quadCount(); ++quad) {
+        CHECK(v[quad * 4].x >= v[0].x);
+        CHECK(v[quad * 4 + 2].x <= panelRight + 0.01f);
+        CHECK(v[quad * 4 + 2].y <= panelBottom + 0.01f);
+    }
+    // Small: the panel is a fraction of a 1280 x 720 picture.
+    CHECK(panelRight < 0.4f * 1280.0f);
+    CHECK(panelBottom < 0.5f * 720.0f);
+}
+
+TEST_CASE("a frame-time bar has the height of the frame time")
+{
+    StatsCollector collector;
+    collector.addFrameTime(17.0); // half of the 34 ms the graph shows
+    const OverlayFont font(overlayFontHeight(1.0f));
+    OverlayBuilder builder;
+    buildOverlay(builder, collector, {"0.1.0", "GPU", "NULL", "ON", {}}, font);
+
+    // The only green rectangle is the bar (17 ms is the limit of "good"). Its height is half of the graph's height.
+    const float graphHeight = std::round(font.lineHeight() * 2.5f);
+    const auto& v = builder.vertices();
+    int bars = 0;
+    for (size_t quad = 0; quad < builder.quadCount(); ++quad) {
+        const OverlayVertex& corner = v[quad * 4];
+        if (corner.r == 90 && corner.g == 200 && corner.b == 100) {
+            ++bars;
+            CHECK(v[quad * 4 + 2].y - corner.y == doctest::Approx(graphHeight * 0.5f));
+        }
+    }
+    CHECK(bars == 1);
+}
+
+TEST_CASE("the renderer draws the overlay as one extra 2D draw with its own pipeline")
+{
+    NullWorld world;
+    StatsCollector collector;
+    collector.addFrameTime(10.0);
+    const OverlayInfo info{"0.1.0", "Null device", "NULL", "ON", {}};
+    const OverlayFrame frame{&collector, &info};
+
+    const size_t pipelinesBefore = world.device.stats().pipelines;
+    world.renderer.drawFrame(world.scene);                       // no overlay
+    CHECK(world.device.stats().draws == 3);
+    CHECK(world.device.stats().pipelines == pipelinesBefore);    // nothing for the overlay was made
+
+    const RenderStats stats = world.renderer.drawFrame(world.scene, &frame);
+    CHECK(world.device.stats().draws == 3 + 3 + 1);              // three objects, and one draw for the overlay
+    CHECK(world.device.stats().pipelines == pipelinesBefore + 1);
+    CHECK(world.device.stats().blendedPipelines == 1);           // the overlay blends with the picture
+    CHECK(stats.drawCalls == 3);                                 // the overlay is not counted among the scene's draws
+
+    world.renderer.drawFrame(world.scene, &frame);               // the overlay's resources are made once
+    CHECK(world.device.stats().pipelines == pipelinesBefore + 1);
+}
+
+TEST_CASE("the null backend checks vertex layouts")
+{
+    Rhi::Null::NullDevice nullDevice;
+    Rhi::Device& device = nullDevice;
+    Rhi::PipelineDesc desc;
+    desc.shader = "overlay";
+
+    SUBCASE("a good layout") {
+        desc.vertexLayout = {20, {{0, Rhi::VertexFormat::Float2, 0}, {1, Rhi::VertexFormat::Float2, 8}, {2, Rhi::VertexFormat::UByte4Norm, 16}}};
+        CHECK_NOTHROW(static_cast<void>(device.createPipeline(desc)));
+    }
+    SUBCASE("an attribute that reaches past the vertex") {
+        desc.vertexLayout = {16, {{0, Rhi::VertexFormat::Float4, 4}}};
+        CHECK_THROWS_AS(static_cast<void>(device.createPipeline(desc)), std::invalid_argument);
+    }
+    SUBCASE("two attributes for the same input") {
+        desc.vertexLayout = {16, {{0, Rhi::VertexFormat::Float2, 0}, {0, Rhi::VertexFormat::Float2, 8}}};
+        CHECK_THROWS_AS(static_cast<void>(device.createPipeline(desc)), std::invalid_argument);
+    }
+    SUBCASE("a layout without a stride") {
+        desc.vertexLayout = {0, {{0, Rhi::VertexFormat::Float2, 0}}};
+        CHECK_THROWS_AS(static_cast<void>(device.createPipeline(desc)), std::invalid_argument);
+    }
+    SUBCASE("an empty layout is the mesh layout") {
+        CHECK_NOTHROW(static_cast<void>(device.createPipeline(desc)));
+    }
+}
+
+TEST_CASE("the overlay shaders are inside the library")
+{
+    for (const char* name : {"overlay.vert", "overlay.frag"}) {
+        const std::vector<uint32_t> words = Rhi::Vulkan::embeddedSpirv(name);
+        REQUIRE(words.size() > 5);
+        CHECK(words[0] == 0x07230203u);
+    }
+}
+
+// --- The list of controls --------------------------------------------------------------------------------------------
+
+TEST_CASE("a control is written as its keys in brackets and what it does")
+{
+    CHECK(formatControl({"W A S D", "move"}) == "[W A S D] move");
+    CHECK(formatControl({"F5", "save settings"}) == "[F5] save settings");
+}
+
+TEST_CASE("the window title gets the controls appended, and nothing without controls")
+{
+    CHECK(controlsTitleSuffix({}).empty());
+    const std::vector<ControlHintEntry> entries{{"F3", "overlay"}, {"R", "new round"}};
+    CHECK(controlsTitleSuffix(entries) == "  |  [F3] overlay  [R] new round");
+}
+
+TEST_CASE("the overlay's controls are wrapped to a width, and an entry is never split")
+{
+    const std::vector<ControlHintEntry> entries{{"F3", "overlay"}, {"W A S D", "move"}, {"R", "new round"}, {"Esc", "quit"}, {"F5", "save settings"}};
+
+    const std::vector<std::string> wide = controlsLines(entries, 200);
+    REQUIRE(wide.size() == 1);
+    CHECK(wide[0] == "[F3] overlay  [W A S D] move  [R] new round  [Esc] quit  [F5] save settings");
+
+    const std::vector<std::string> narrow = controlsLines(entries, 30);
+    REQUIRE(narrow.size() >= 3);
+    for (const std::string& line : narrow) {
+        CHECK(line.size() <= 30);
+        CHECK(line.front() == '['); // every line starts with a whole entry
+        CHECK(line.find(']') != std::string::npos);     // and holds at least one complete entry
+    }
+    // Nothing was lost or changed: the lines, put back together, hold every entry.
+    std::string joined;
+    for (const std::string& line : narrow) joined += line + "  ";
+    for (const ControlHintEntry& entry : entries) CHECK(joined.find(formatControl(entry)) != std::string::npos);
+
+    CHECK(controlsLines({}, 40).empty());
+    // An entry longer than the width still gets a line of its own.
+    CHECK(controlsLines({{"Space", "a description much longer than the width"}}, 10).size() == 1);
+}
+
+TEST_CASE("the overlay panel grows to hold the controls, in their own colour")
+{
+    StatsCollector collector;
+    collector.addFrameTime(10.0);
+    const OverlayFont font(overlayFontHeight(1.0f));
+
+    OverlayBuilder without;
+    buildOverlay(without, collector, {"0.1.0", "GPU", "NULL", "ON", {}}, font);
+    OverlayBuilder with;
+    buildOverlay(with, collector, {"0.1.0", "GPU", "NULL", "ON", {"[F3] overlay  [R] new round", "[Esc] quit"}}, font);
+
+    CHECK(with.quadCount() > without.quadCount());
+    CHECK(with.vertices()[2].y > without.vertices()[2].y + 2.0f * font.lineHeight()); // the panel (the first rectangle) is taller
+
+    int controlsLetters = 0;
+    for (const OverlayVertex& vertex : with.vertices()) {
+        if (vertex.r == 150 && vertex.g == 190 && vertex.b == 230) ++controlsLetters; // the colour of the controls
+    }
+    CHECK(controlsLetters > 4 * 20); // four corners for each of the letters
 }

@@ -33,15 +33,29 @@ namespace Lens::Rhi::Vulkan {
         std::unique_ptr<Vulkan::Buffer> buffer_;
     };
 
+    class VulkanTexture;
+    class VulkanBindGroup;
+
+    // Remembers which textures and bind groups exist, so that when the anisotropy ceiling changes the samplers can be
+    // rebuilt and the descriptors that use them rewritten. Owned by the device; resources register themselves.
+    struct ResourceRegistry {
+        std::vector<VulkanTexture*> textures;
+        std::vector<VulkanBindGroup*> bindGroups;
+    };
+
     class VulkanTexture final : public Rhi::Texture {
     public:
-        VulkanTexture(const Allocator& allocator, const Device& device, const TextureDesc& desc, const void* pixels);
+        VulkanTexture(ResourceRegistry& registry, const Allocator& allocator, const Device& device, const TextureDesc& desc,
+                      const void* pixels);
+        ~VulkanTexture() override;
 
         [[nodiscard]] Rhi::Extent extent() const noexcept override { return extent_; }
         [[nodiscard]] uint32_t mipLevels() const noexcept override { return texture_->mipLevels(); }
         [[nodiscard]] const Vulkan::Texture& native() const noexcept { return *texture_; }
+        [[nodiscard]] Vulkan::Texture& nativeMutable() noexcept { return *texture_; }
 
     private:
+        ResourceRegistry& registry_;
         Rhi::Extent extent_;
         std::unique_ptr<Vulkan::Texture> texture_;
     };
@@ -60,13 +74,25 @@ namespace Lens::Rhi::Vulkan {
 
     class VulkanBindGroup final : public Rhi::BindGroup {
     public:
-        VulkanBindGroup(const Device& device, const DescriptorPool& pool, const VulkanBindGroupLayout& layout,
-                        std::span<const BindGroupEntry> entries);
+        VulkanBindGroup(ResourceRegistry& registry, const Device& device, const DescriptorPool& pool,
+                        const VulkanBindGroupLayout& layout, std::span<const BindGroupEntry> entries);
+        ~VulkanBindGroup() override;
 
         [[nodiscard]] VkDescriptorSet native() const noexcept { return set_; }
 
+        // Writes the texture descriptors again (their samplers were rebuilt). The GPU must be idle.
+        void refresh();
+
     private:
+        struct TextureBinding {
+            uint32_t binding;
+            const VulkanTexture* texture;
+        };
+
+        ResourceRegistry& registry_;
+        const Device& device_;
         VkDescriptorSet set_{VK_NULL_HANDLE}; // owned by the descriptor pool
+        std::vector<TextureBinding> textureBindings_;
     };
 
     class VulkanPipeline final : public Rhi::Pipeline {

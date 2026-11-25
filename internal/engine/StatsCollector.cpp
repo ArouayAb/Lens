@@ -1,0 +1,40 @@
+#include "engine/StatsCollector.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <vector>
+
+namespace Lens::Internal {
+
+    void StatsCollector::addFrameTime(double milliseconds)
+    {
+        history_[next_] = milliseconds;
+        next_ = (next_ + 1) % historySize;
+        count_ = std::min(count_ + 1, historySize);
+
+        std::vector<double> sorted(history_.begin(), history_.begin() + static_cast<std::ptrdiff_t>(count_));
+        // While the history is not full yet, the valid entries are the first `count_` ones in storage.
+        double total = 0.0;
+        for (const double value : sorted) total += value;
+        std::sort(sorted.begin(), sorted.end());
+
+        FrameTimeStats& frameTime = stats_.frameTime;
+        frameTime.latest = milliseconds;
+        frameTime.average = total / static_cast<double>(count_);
+        frameTime.minimum = sorted.front();
+        frameTime.maximum = sorted.back();
+        // The slowest 1%: with 120 frames that is the worst one, so use the 99th percentile by rank (rounded up).
+        const auto rank = static_cast<size_t>(std::ceil(0.99 * static_cast<double>(count_)));
+        frameTime.onePercentLow = sorted[std::min(std::max<size_t>(rank, 1), count_) - 1];
+        stats_.fps = frameTime.average > 0.0 ? 1000.0 / frameTime.average : 0.0;
+    }
+
+    double StatsCollector::historyAt(size_t index) const
+    {
+        if (index >= count_) return 0.0;
+        // Oldest first: when the buffer is full the oldest is at `next_`; before that it is at 0.
+        const size_t oldest = count_ == historySize ? next_ : 0;
+        return history_[(oldest + index) % historySize];
+    }
+
+} // Lens::Internal
