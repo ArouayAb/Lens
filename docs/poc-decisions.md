@@ -140,3 +140,34 @@ Each entry says what was decided, why, and what the alternative was.
 - **`lens_headless`** renders the scene to a PNG/PPM: `--output --width --height --time --backend`.
 - **GPU tests skip themselves** when no Vulkan device exists, so the suite still passes on machines or CI without a GPU.
 - **Not done:** gamepads, text input, key rebinding, high-DPI scale reporting.
+
+## Engine layer: scene, assets, glTF
+
+- **ECS on EnTT v3.16.0** (v4.0.0 exists but is brand new). `Scene` wraps the registry and exposes it with
+  `registry()` so systems can loop over components directly. Entities are plain ids; `NullEntity` is the "none" value.
+  Alternative: a hand-written ECS; EnTT is mature and header-only, and the wrapper keeps the rest of the engine
+  from depending on its details.
+- **Components are plain structs:** `Name`, `Transform` (position, quaternion rotation, scale), `MeshRenderer`,
+  `CameraComponent`, `DirectionalLight`. There is **no parent/child hierarchy yet**: transforms are world transforms,
+  and imported nodes are flattened with their world matrices baked in.
+- **Assets are owned by `Assets` and referred to by small handles** (`MeshHandle`, `MaterialHandle`). Handles survive
+  storage growth and are safe to store in components. Nothing is ever unloaded until `Assets` is destroyed.
+- **A material is just a base colour texture** (plus its bind group) for now. glTF base colour *factors* become a
+  1x1 texture; if a material has both a texture and a factor, the factor is ignored. Metallic/roughness, normal maps
+  and emissive are not used by the shader yet.
+- **glTF import with cgltf v1.15** (single header, not added through its own CMake file, which needs an old CMake).
+  Supported: triangle meshes with positions, normals, one UV set; external or `.glb`-embedded base colour images;
+  node world transforms; meshes and materials shared by several nodes are uploaded once. Not supported: skins,
+  animation, cameras/lights in the file, KHR extensions, sparse accessors, images as `data:` URIs (a clear error says
+  so). Missing normals are generated (smooth).
+- **A real sample model is committed** (`resources/models/`, produced by `scripts/make_sample_model.py`) so the importer
+  is tested against an actual file with an external texture, a material factor and node transforms.
+- **The renderer draws whatever the scene contains:** every `Transform` + `MeshRenderer`, the active camera (a default
+  viewpoint if there is none) and the first `DirectionalLight`. It rebinds the material only when it changes. No
+  sorting, no culling, no instancing yet.
+- **`Application` owns the scene and assets and exposes `onUpdate`.** The callback gets delta time, absolute time, the
+  scene, the assets and the input. It runs before drawing each frame. This is the hook scripting builds on.
+- **The demo scene is built from entities** and its animation is a pure function of time, so it renders the same
+  picture as the earlier hard-coded scene (73 of 1.85 million channel values differ, by at most 3: float rounding).
+- **`LENS_FIXED_TIME` moved to the application's update time** (it used to live in the renderer).
+- **Not done yet:** scene file format, entity hierarchy, frustum culling, multiple lights, shadows, text.

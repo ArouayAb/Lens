@@ -4,7 +4,10 @@
 #include <cmath>
 #include <lens/common/Geometry.hpp>
 #include <lens/engine/Camera.hpp>
+#include <lens/engine/Assets.hpp>
+#include <lens/engine/DemoScene.hpp>
 #include <lens/engine/Renderer.hpp>
+#include <lens/engine/Scene.hpp>
 #include <lens/rhi/null/NullDevice.hpp>
 
 using namespace Lens;
@@ -51,36 +54,40 @@ TEST_CASE("the camera's projection keeps proportions when the aspect ratio chang
 
 namespace {
 
-    // One call that sets up what every renderer test needs.
-    struct NullScene {
+    // Everything a renderer test needs: a null device, an offscreen target, assets, the demo scene and a renderer.
+    // Members are destroyed in reverse order, so the renderer goes first and the device last.
+    struct NullWorld {
         Rhi::Null::NullDevice device;
         std::unique_ptr<Rhi::OffscreenTarget> target = device.createOffscreenTarget({640, 360});
+        Engine::Assets assets{device};
+        Engine::Scene scene;
+        Engine::DemoScene demo = Engine::buildDemoScene(assets, scene);
+        Engine::Renderer renderer{device, *target, assets};
     };
 
 } // namespace
 
 TEST_CASE("the renderer creates its resources once and draws the whole scene every frame")
 {
-    NullScene scene;
-    Engine::Renderer renderer(scene.device, *scene.target);
+    NullWorld world;
 
-    const Rhi::Null::NullStats created = scene.device.stats();
+    const Rhi::Null::NullStats created = world.device.stats();
     CHECK(created.pipelines == 1);
-    CHECK(created.textures == 1);
-    CHECK(created.bindGroupLayouts == 2);
-    CHECK(created.bindGroups == 3);  // one per frame in flight (2) plus the material
-    CHECK(created.buffers == 4);     // cube vertices and indices, plus one uniform buffer per frame in flight
+    CHECK(created.textures == 2);          // the default material's white pixel and the demo's checkerboard
+    CHECK(created.bindGroupLayouts == 2);  // frame uniforms and materials
+    CHECK(created.bindGroups == 4);        // two materials plus one per frame in flight
+    CHECK(created.buffers == 4);           // cube vertices and indices, plus one uniform buffer per frame in flight
 
     for (int i = 0; i < 3; ++i) {
-        renderer.drawFrame();
+        world.renderer.drawFrame(world.scene);
     }
 
-    const Rhi::Null::NullStats drawn = scene.device.stats();
+    const Rhi::Null::NullStats drawn = world.device.stats();
     CHECK(drawn.frames == 3);
     CHECK(drawn.renderPasses == 3);
     CHECK(drawn.draws == 9);               // three objects per frame
     CHECK(drawn.indices == 9u * 36u);
-    CHECK(drawn.bindGroupBinds == 6);      // frame group and material group, every frame
+    CHECK(drawn.bindGroupBinds == 6);      // the frame group, and the material once (all objects share it)
     CHECK(drawn.pushConstantBytes == 9u * 64u); // one model matrix per object
     // Nothing new is created while drawing.
     CHECK(drawn.buffers == created.buffers);
@@ -89,15 +96,14 @@ TEST_CASE("the renderer creates its resources once and draws the whole scene eve
 
 TEST_CASE("the frame index cycles through the frames in flight")
 {
-    NullScene scene;
-    Engine::Renderer renderer(scene.device, *scene.target);
-    CHECK(scene.target->framesInFlight() == 2);
+    NullWorld world;
+    CHECK(world.target->framesInFlight() == 2);
 
-    CHECK(scene.target->frameIndex() == 0);
-    renderer.drawFrame();
-    CHECK(scene.target->frameIndex() == 1);
-    renderer.drawFrame();
-    CHECK(scene.target->frameIndex() == 0);
+    CHECK(world.target->frameIndex() == 0);
+    world.renderer.drawFrame(world.scene);
+    CHECK(world.target->frameIndex() == 1);
+    world.renderer.drawFrame(world.scene);
+    CHECK(world.target->frameIndex() == 0);
 }
 
 TEST_CASE("a minimized window skips the frame instead of drawing")
@@ -106,14 +112,17 @@ TEST_CASE("a minimized window skips the frame instead of drawing")
     Rhi::Extent windowSize{800, 600};
     const Rhi::NativeWindow window{nullptr, [&]() { return windowSize; }};
     auto target = device.createWindowTarget(window);
-    Engine::Renderer renderer(device, *target);
+    Engine::Assets assets(device);
+    Engine::Scene scene;
+    Engine::buildDemoScene(assets, scene);
+    Engine::Renderer renderer(device, *target, assets);
 
     windowSize = {0, 0}; // minimized
-    renderer.drawFrame();
+    renderer.drawFrame(scene);
     CHECK(device.stats().frames == 0);
 
     windowSize = {1024, 576}; // restored at a different size
-    renderer.drawFrame();
+    renderer.drawFrame(scene);
     CHECK(device.stats().frames == 1);
     CHECK(target->extent() == Rhi::Extent{1024, 576});
 }
@@ -154,11 +163,10 @@ TEST_CASE("the null backend rejects wrong use of the interface")
 
 TEST_CASE("offscreen readback returns the clear colour the renderer used")
 {
-    NullScene scene;
-    Engine::Renderer renderer(scene.device, *scene.target);
-    renderer.drawFrame();
+    NullWorld world;
+    world.renderer.drawFrame(world.scene);
 
-    const ImageData image = scene.target->readback();
+    const ImageData image = world.target->readback();
     CHECK(image.width == 640);
     CHECK(image.height == 360);
     CHECK(image.pixels.size() == 640u * 360u * 4u);

@@ -4,7 +4,10 @@
 #include <algorithm>
 #include <cmath>
 #include <lens/backends/DeviceFactory.hpp>
+#include <lens/engine/Assets.hpp>
+#include <lens/engine/DemoScene.hpp>
 #include <lens/engine/Renderer.hpp>
+#include <lens/engine/Scene.hpp>
 
 using namespace Lens;
 
@@ -26,9 +29,12 @@ namespace {
         try {
             auto device = Backends::createDevice(Rhi::BackendKind::Vulkan, {nullptr, true});
             auto target = device->createOffscreenTarget({width, height});
-            Engine::Renderer renderer(*device, *target);
-            renderer.setTime(time);
-            renderer.drawFrame();
+            Engine::Assets assets(*device);
+            Engine::Scene scene;
+            const Engine::DemoScene demo = Engine::buildDemoScene(assets, scene);
+            Engine::animateDemoScene(scene, demo, time);
+            Engine::Renderer renderer(*device, *target, assets);
+            renderer.drawFrame(scene);
             return target->readback();
         } catch (const std::runtime_error& error) {
             MESSAGE("No usable Vulkan GPU, test skipped: ", error.what());

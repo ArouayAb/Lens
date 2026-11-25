@@ -9,8 +9,9 @@ namespace Lens::Engine {
     Application::Application(Platform::Window& window, Rhi::Device& device) :
         window_(window),
         device_(device),
+        assets_(std::make_unique<Assets>(device)),
         target_(device.createWindowTarget(makeNativeWindow(window))),
-        renderer_(std::make_unique<Renderer>(device, *target_))
+        renderer_(std::make_unique<Renderer>(device, *target_, *assets_))
     {
     }
 
@@ -23,6 +24,7 @@ namespace Lens::Engine {
     void Application::run()
     {
         // Test hooks, used by scripts/ to exercise resizing and shutdown without a human:
+        //   LENS_FIXED_TIME=S          the update callback sees time S instead of the real time (reproducible captures)
         //   LENS_EXIT_AFTER_FRAMES=N   closes the window after N frames
         //   LENS_RESIZE_AT_FRAME=N     resizes the window at frame N and again at frame 2N
         const auto readEnv = [](const char* name) -> uint64_t {
@@ -31,6 +33,7 @@ namespace Lens::Engine {
         };
         const uint64_t exitAfter = readEnv("LENS_EXIT_AFTER_FRAMES");
         const uint64_t resizeAt = readEnv("LENS_RESIZE_AT_FRAME");
+        const char* fixedTime = std::getenv("LENS_FIXED_TIME");
 
         Platform::Clock clock;
         uint64_t frame = 0;
@@ -56,8 +59,11 @@ namespace Lens::Engine {
                 secondTimer = 0.0;
             }
 
-            renderer_->setTime(clock.elapsed());
-            renderer_->drawFrame();
+            if (update_) {
+                const double time = fixedTime != nullptr ? std::strtod(fixedTime, nullptr) : clock.elapsed();
+                update_({deltaTime, time, scene_, *assets_, window_.input()});
+            }
+            renderer_->drawFrame(scene_);
 
             ++frame;
             if (resizeAt != 0 && frame == resizeAt) window_.resize(900, 500);

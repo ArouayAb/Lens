@@ -32,10 +32,22 @@ FetchContent_Declare(stb
     GIT_REPOSITORY https://github.com/nothings/stb.git
     GIT_TAG 6b5799bae8a1fe3792691ef4b72ae26434c3e799
     SYSTEM)
+FetchContent_Declare(entt
+    GIT_REPOSITORY https://github.com/skypjack/entt.git
+    GIT_TAG v3.16.0
+    GIT_SHALLOW TRUE
+    SYSTEM)
+# cgltf is a single header; its own CMake file only builds tests (and needs an old CMake), so it is not added.
+FetchContent_Declare(cgltf
+    GIT_REPOSITORY https://github.com/jkuhlmann/cgltf.git
+    GIT_TAG v1.15
+    GIT_SHALLOW TRUE
+    SOURCE_SUBDIR lens_header_only
+    SYSTEM)
 set(GLFW_BUILD_DOCS OFF CACHE BOOL "" FORCE)
 set(GLFW_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(GLFW_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
-FetchContent_MakeAvailable(glfw glm vma stb)
+FetchContent_MakeAvailable(glfw glm vma stb entt cgltf)
 
 # --- Shaders: compile GLSL -> SPIR-V at build time ------------------
 set(LENS_SHADER_SRC_DIR ${CMAKE_SOURCE_DIR}/resources/shaders)
@@ -103,7 +115,10 @@ target_link_libraries(lens_backends PUBLIC Lens::rhi PRIVATE Lens::rhi_vulkan Le
 # Application, renderer and scene. Talks to graphics only through Lens::rhi, so it cannot even include
 # Vulkan headers (they are not on its include path).
 lens_add_library(engine engine)
-target_link_libraries(lens_engine PUBLIC Lens::rhi Lens::platform Lens::common)
+target_link_libraries(lens_engine PUBLIC Lens::rhi Lens::platform Lens::common EnTT::EnTT)
+target_include_directories(lens_engine SYSTEM PRIVATE ${cgltf_SOURCE_DIR}) # glTF parsing
+# Where the sample models live; used by the applications and the tests.
+target_compile_definitions(lens_engine PUBLIC LENS_RESOURCE_DIR="${CMAKE_SOURCE_DIR}/resources")
 
 # --- Tests ----------------------------------------------------------
 enable_testing()

@@ -30,6 +30,23 @@ namespace Lens {
         return image;
     }
 
+    ImageData loadImageFromMemory(std::span<const uint8_t> bytes)
+    {
+        int width = 0;
+        int height = 0;
+        int channels = 0;
+        stbi_uc* data = stbi_load_from_memory(bytes.data(), static_cast<int>(bytes.size()), &width, &height, &channels, 4);
+        if (data == nullptr) {
+            throw std::runtime_error(std::string("Failed to decode image: ") + stbi_failure_reason());
+        }
+        ImageData image;
+        image.width = static_cast<uint32_t>(width);
+        image.height = static_cast<uint32_t>(height);
+        image.pixels.assign(data, data + static_cast<size_t>(width) * static_cast<size_t>(height) * 4);
+        stbi_image_free(data);
+        return image;
+    }
+
     void savePng(const std::filesystem::path& path, const ImageData& image)
     {
         const int stride = static_cast<int>(image.width) * 4;

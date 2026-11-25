@@ -2,8 +2,8 @@
 
 #include <glm/glm.hpp>
 #include <lens/common/Immovable.hpp>
-#include <lens/engine/Camera.hpp>
-#include <lens/engine/Mesh.hpp>
+#include <lens/engine/Assets.hpp>
+#include <lens/engine/Scene.hpp>
 #include <lens/rhi/Device.hpp>
 #include <memory>
 #include <vector>
@@ -22,18 +22,15 @@ namespace Lens::Engine {
         glm::mat4 model;
     };
 
-    // Draws the scene into a render target. A prototype: the scene is fixed. It only knows the rhi interface,
-    // never a graphics API.
+    // Draws a scene into a render target: every entity with a Transform and a MeshRenderer, seen through the
+    // scene's active camera and lit by its directional light. It only knows the rhi interface, never a graphics API.
     class Renderer : Immovable {
     public:
-        // The device and the target must outlive the renderer.
-        Renderer(Rhi::Device& device, Rhi::RenderTarget& target);
-
-        // The time (in seconds) the animation shows. The application advances it; headless tools can fix it.
-        void setTime(double seconds) noexcept { time_ = seconds; }
+        // The device, target and assets must outlive the renderer.
+        Renderer(Rhi::Device& device, Rhi::RenderTarget& target, const Assets& assets);
 
         // Draws and presents one frame. Does nothing if the target cannot be drawn to right now.
-        void drawFrame();
+        void drawFrame(const Scene& scene);
 
     private:
         // What each frame in flight owns: its uniform buffer and the bind group that points to it.
@@ -42,19 +39,13 @@ namespace Lens::Engine {
             std::unique_ptr<Rhi::BindGroup> bindGroup;
         };
 
-        void updateUniforms(uint32_t frame);
-        [[nodiscard]] double sceneTime() const;
+        void updateUniforms(uint32_t frame, const Scene& scene);
 
         Rhi::RenderTarget& target_;
-        Camera camera_;
-        std::unique_ptr<Mesh> cube_;
-        std::unique_ptr<Rhi::Texture> texture_;
-        std::unique_ptr<Rhi::BindGroupLayout> frameLayout_;    // set 0: per-frame uniforms
-        std::unique_ptr<Rhi::BindGroupLayout> materialLayout_; // set 1: the texture
+        const Assets& assets_;
+        std::unique_ptr<Rhi::BindGroupLayout> frameLayout_; // set 0: per-frame uniforms
         std::unique_ptr<Rhi::Pipeline> pipeline_;
         std::vector<FrameResources> frames_;
-        std::unique_ptr<Rhi::BindGroup> materialGroup_;
-        double time_{0.0};
     };
 
 } // Lens::Engine
