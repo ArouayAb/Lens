@@ -1,32 +1,59 @@
-﻿cmake_minimum_required (VERSION 3.8)
+﻿cmake_minimum_required(VERSION 3.24)
+project(draft-vk LANGUAGES CXX)
 
-project ("draft-vk")
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-if(EXISTS ${CMAKE_BINARY_DIR}/conanbuildinfo.cmake)
-    include(${CMAKE_BINARY_DIR}/conanbuildinfo.cmake)
-    conan_basic_setup()
-else()
-    message(WARNING "The file conanbuildinfo.cmake doesn't exist, you have to run conan install first")
-endif()
+# --- Dependencies ---------------------------------------------------
+find_package(Vulkan REQUIRED COMPONENTS glslc)
 
-file(GLOB_RECURSE vk_draft_sources CONFIGURE_DEPENDS "src/*.cpp")
-file(GLOB_RECURSE vk_draft_headers CONFIGURE_DEPENDS "headers/*.hpp")
+include(FetchContent)
+FetchContent_Declare(glfw
+    GIT_REPOSITORY https://github.com/glfw/glfw.git
+    GIT_TAG 3.4
+    GIT_SHALLOW TRUE)
+FetchContent_Declare(glm
+    GIT_REPOSITORY https://github.com/g-truc/glm.git
+    GIT_TAG 1.0.3
+    GIT_SHALLOW TRUE)
+set(GLFW_BUILD_DOCS OFF CACHE BOOL "" FORCE)
+set(GLFW_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+set(GLFW_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+FetchContent_MakeAvailable(glfw glm)
 
-set (vk_draft_headers_dirs "")
-foreach (_headerFile ${vk_draft_headers})
-    get_filename_component(_dir ${_headerFile} PATH)
-    list (APPEND vk_draft_headers_dirs ${_dir})
+# --- Sources (the deprecated/ folder is excluded) -------------------
+file(GLOB_RECURSE DVK_SOURCES CONFIGURE_DEPENDS "src/*.cpp")
+list(FILTER DVK_SOURCES EXCLUDE REGEX "/deprecated/")
+
+file(GLOB_RECURSE DVK_HEADERS CONFIGURE_DEPENDS "headers/*.hpp")
+set(DVK_INCLUDE_DIRS "")
+foreach(h ${DVK_HEADERS})
+    get_filename_component(dir ${h} PATH)
+    list(APPEND DVK_INCLUDE_DIRS ${dir})
 endforeach()
-list (REMOVE_DUPLICATES vk_draft_headers_dirs)
+list(REMOVE_DUPLICATES DVK_INCLUDE_DIRS)
 
-add_executable (vk-draft
-            ${vk_draft_sources}
-        )
-target_link_libraries(vk-draft ${CONAN_LIBS})
-target_include_directories(vk-draft
-        PRIVATE ${vk_draft_headers_dirs}
-)
+add_executable(vk-draft ${DVK_SOURCES})
+target_include_directories(vk-draft PRIVATE ${DVK_INCLUDE_DIRS})
+target_link_libraries(vk-draft PRIVATE Vulkan::Vulkan glfw glm::glm)
 
-if (CMAKE_VERSION VERSION_GREATER 3.12)
-  set_property(TARGET vk-draft PROPERTY CXX_STANDARD 20)
-endif()
+# --- Shaders: compile GLSL -> SPIR-V at build time ------------------
+set(DVK_SHADER_SRC_DIR ${CMAKE_SOURCE_DIR}/resources/shaders)
+set(DVK_SHADER_OUT_DIR ${CMAKE_BINARY_DIR}/shaders)
+set(DVK_SHADERS shader.vert shader.frag)
+set(DVK_SPIRV "")
+foreach(s ${DVK_SHADERS})
+    add_custom_command(
+        OUTPUT ${DVK_SHADER_OUT_DIR}/${s}.spv
+        COMMAND ${CMAKE_COMMAND} -E make_directory ${DVK_SHADER_OUT_DIR}
+        COMMAND Vulkan::glslc ${DVK_SHADER_SRC_DIR}/${s} -o ${DVK_SHADER_OUT_DIR}/${s}.spv
+        DEPENDS ${DVK_SHADER_SRC_DIR}/${s}
+        COMMENT "Compiling ${s}")
+    list(APPEND DVK_SPIRV ${DVK_SHADER_OUT_DIR}/${s}.spv)
+endforeach()
+add_custom_target(dvk_shaders DEPENDS ${DVK_SPIRV})
+add_dependencies(vk-draft dvk_shaders)
+
+# Tell the C++ code where the compiled shaders are
+target_compile_definitions(vk-draft PRIVATE DVK_SHADER_DIR="${DVK_SHADER_OUT_DIR}")

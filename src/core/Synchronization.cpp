@@ -18,9 +18,12 @@ namespace dvk {
 
     Synchronization::~Synchronization() {
         vkQueueWaitIdle(*graphicsQueue);
+        for(auto semaphore : renderFinishedSemaphores)
+        {
+            vkDestroySemaphore(*device, semaphore, nullptr);
+        }
         for(size_t i = 0; i < MAX_FRAMES_IN_FLIGHT; i++)
         {
-            vkDestroySemaphore(*device, renderFinishedSemaphores[i], nullptr);
             vkDestroySemaphore(*device, imageAvailableSemaphores[i], nullptr);
             vkDestroyFence(*device, inFlightFences[i], nullptr);
         }
@@ -29,7 +32,8 @@ namespace dvk {
     void Synchronization::createSyncObjects()
     {
         imageAvailableSemaphores.resize(MAX_FRAMES_IN_FLIGHT);
-        renderFinishedSemaphores.resize(MAX_FRAMES_IN_FLIGHT);
+        // One per swapchain image: the presentation engine holds this semaphore until the image is re-acquired.
+        renderFinishedSemaphores.resize(swapchainImages->size());
         inFlightFences.resize(MAX_FRAMES_IN_FLIGHT);
         imagesInFlight.resize(swapchainImages->size(), VK_NULL_HANDLE); //?
 
@@ -43,9 +47,16 @@ namespace dvk {
         for(size_t i = 0; i < MAX_FRAMES_IN_FLIGHT; i++)
         {
             if (vkCreateSemaphore(*device, &semaphoreInfos, nullptr, &imageAvailableSemaphores[i]) != VK_SUCCESS ||
-                vkCreateSemaphore(*device, &semaphoreInfos, nullptr, &renderFinishedSemaphores[i]) != VK_SUCCESS	||
                 vkCreateFence(*device, &fenceInfos, nullptr, &inFlightFences[i]) != VK_SUCCESS){
                 throw std::runtime_error("Failed to create syncronization objects for a frame!");
+            }
+        }
+
+        for(auto& semaphore : renderFinishedSemaphores)
+        {
+            if (vkCreateSemaphore(*device, &semaphoreInfos, nullptr, &semaphore) != VK_SUCCESS)
+            {
+                throw std::runtime_error("Failed to create a render finished semaphore!");
             }
         }
     }

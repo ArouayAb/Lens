@@ -43,8 +43,8 @@ namespace dvk {
 
     void GraphicsPipeline::createGraphicsPipeline()
     {
-        auto vertShaderCode = utils::readFile(R"(C:\Users\Arouay\Documents\Projects\draft-vk\resources\shaders\shader.spv)");
-        auto fragShaderCode = utils::readFile(R"(C:\Users\Arouay\Documents\Projects\draft-vk\resources\shaders\frag.spv)");
+        auto vertShaderCode = utils::readFile(DVK_SHADER_DIR "/shader.vert.spv");
+        auto fragShaderCode = utils::readFile(DVK_SHADER_DIR "/shader.frag.spv");
 
         auto bindingDescription = Vertex::getBindingDescription();
         auto attributeDescription = Vertex::getAttributeDescription();

@@ -19,6 +19,18 @@ namespace dvk::utils {
         {
             extensions.push_back(VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
         }
+
+#ifdef __APPLE__
+        // MoltenVK is a "portability" driver: the loader hides it unless this extension is enabled.
+        // GLFW may already add it, and listing an extension twice is invalid, so check first.
+        bool hasPortabilityEnumeration = std::any_of(extensions.begin(), extensions.end(), [](const char* name) {
+            return std::strcmp(name, VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME) == 0;
+        });
+        if (!hasPortabilityEnumeration)
+        {
+            extensions.push_back(VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME);
+        }
+#endif
         return extensions;
     }
 

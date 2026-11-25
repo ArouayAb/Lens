@@ -28,6 +28,10 @@ namespace dvk {
         VkInstanceCreateInfo createInfo{};
         createInfo.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
         createInfo.pApplicationInfo = &appInfo;
+#ifdef __APPLE__
+        // Tell the loader to also list portability drivers such as MoltenVK when enumerating GPUs.
+        createInfo.flags |= VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR;
+#endif
 
         std::vector<const char*> glfwExtensions = utils::getRequiredExtensions();
         createInfo.enabledExtensionCount = static_cast<uint32_t>(glfwExtensions.size());

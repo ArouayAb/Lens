@@ -86,17 +86,28 @@ namespace dvk {
         createInfo.queueCreateInfoCount = static_cast<uint32_t>(queueCreateInfos.size());
         createInfo.pQueueCreateInfos = queueCreateInfos.data();
         createInfo.pEnabledFeatures = &deviceFeatures;
-        createInfo.enabledExtensionCount = static_cast<uint32_t>(utils::deviceExtensions.size());
-        createInfo.ppEnabledExtensionNames = utils::deviceExtensions.data();
 
-        if (constants::enable_Validation_Layers)
+        // A device that only implements part of Vulkan (like MoltenVK) advertises "VK_KHR_portability_subset".
+        // The spec requires us to enable it whenever the device offers it.
+        std::vector<const char*> enabledDeviceExtensions = utils::deviceExtensions;
+        uint32_t deviceExtensionCount = 0;
+        vkEnumerateDeviceExtensionProperties(physicalDevice, nullptr, &deviceExtensionCount, nullptr);
+        std::vector<VkExtensionProperties> availableDeviceExtensions(deviceExtensionCount);
+        vkEnumerateDeviceExtensionProperties(physicalDevice, nullptr, &deviceExtensionCount, availableDeviceExtensions.data());
+        for (const auto& extension : availableDeviceExtensions)
         {
-            createInfo.enabledLayerCount = static_cast<uint32_t>(Debug::getValidationLayers().size());
-            createInfo.ppEnabledLayerNames = Debug::getValidationLayers().data();
+            if (std::strcmp(extension.extensionName, "VK_KHR_portability_subset") == 0)
+            {
+                enabledDeviceExtensions.push_back("VK_KHR_portability_subset");
+                break;
+            }
         }
-        else {
-            createInfo.enabledLayerCount = 0;
-        }
+
+        createInfo.enabledExtensionCount = static_cast<uint32_t>(enabledDeviceExtensions.size());
+        createInfo.ppEnabledExtensionNames = enabledDeviceExtensions.data();
+
+        // Device layers are deprecated: layers are enabled on the instance only.
+        createInfo.enabledLayerCount = 0;
 
         if (vkCreateDevice(physicalDevice, &createInfo, nullptr, &device) != VK_SUCCESS)
         {

@@ -100,7 +100,7 @@ namespace dvk::Core {
 
         VkSemaphore waitSemaphores[] = {(*(synchronization->getImageAvailableSemaphores()))[currentFrame]};
         VkPipelineStageFlags waitStages[] = {VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT};
-        VkSemaphore signalSemaphore[] = {(*(synchronization->getRenderFinishedSemaphores()))[currentFrame]};
+        VkSemaphore signalSemaphore[] = {(*(synchronization->getRenderFinishedSemaphores()))[imageIndex]};
 
         VkSubmitInfo submitInfo{};
         submitInfo.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
@@ -165,6 +165,7 @@ namespace dvk::Core {
 
         vkDeviceWaitIdle(*(device->getDevice()));
 
+        synchronization.reset();
         commandBuffers.reset();
         framebuffers.reset();
         swapchainImageViews.reset();
@@ -198,8 +199,15 @@ namespace dvk::Core {
                 vertexBuffer->getVertexBuffer(),
                 vertexBuffer->getVertices()
                 );
+        // The image count can change, so the per-image semaphores are rebuilt too.
+        synchronization = std::make_unique<Synchronization>(
+                device->getDevice(),
+                swapchain->getSwapchainImages(),
+                device->getGraphicsQueue(),
+                MAX_FRAMES_IN_FLIGHT
+                );
 
-        auto end = std::chrono::high_resolution_clock::now();
+        auto end =std::chrono::high_resolution_clock::now();
         auto time_taken = std::chrono::duration_cast<std::chrono::milliseconds>(end - start).count();
         std::cout << "Swapchain recreated - time taken: " << time_taken << " " << "milliseconds" << std::endl;
     }

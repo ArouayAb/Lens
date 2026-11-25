@@ -11,6 +11,8 @@
 #include <string>
 #include <stdexcept>
 #include <set>
+#include <algorithm>
+#include <cstring>
 #include <GLFW/glfw3.h>
 
 namespace dvk::utils {

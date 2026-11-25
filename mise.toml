@@ -1,0 +1,21 @@
+[tasks.configure]
+description = "Generate the Ninja build files (downloads GLFW/GLM on first run)"
+run = "cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug"
+
+[tasks.build]
+description = "Compile the engine and shaders"
+depends = ["configure"]
+run = "cmake --build build"
+
+[tasks.run]
+description = "Build and launch"
+depends = ["build"]
+run = "./build/vk-draft"
+
+[tasks.clean]
+description = "Delete the build folder"
+run = "rm -rf build build-release"
+
+[tasks.release]
+description = "Optimised build, validation layers off"
+run = ["cmake -B build-release -G Ninja -DCMAKE_BUILD_TYPE=Release", "cmake --build build-release"]
