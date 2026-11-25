@@ -1,4 +1,4 @@
-// Tests of RenderImportedModel.
+// Integration: the glTF importer, the scene and the renderer on the null backend.
 #include <doctest/doctest.h>
 
 #include "NullWorld.hpp"
@@ -21,4 +21,23 @@ TEST_CASE("the renderer draws an imported model together with the demo scene")
     CHECK(stats.draws == 5);                      // three demo objects plus the model's two parts
     CHECK(stats.indices == 3u * 36u + 36u + 18u); // cubes, the crate and the pyramid
     CHECK(stats.bindGroupBinds >= 4);
+}
+
+TEST_CASE("a model placed several times is drawn several times and uploads nothing more")
+{
+    NullWorld world;
+    const ModelHandle model = world.assets.loadModel(sampleModel);
+    REQUIRE(model.valid());
+    for (int i = 0; i < 4; ++i) {
+        Transform root;
+        root.position = {static_cast<float>(i) * 3.0f, 0.0f, 0.0f};
+        world.scene.instantiate(model, root, nullptr, 0);
+    }
+    const size_t buffers = world.device.stats().buffers;
+    const size_t textures = world.device.stats().textures;
+
+    const RenderStats stats = world.renderer.drawFrame(world.scene);
+    CHECK(stats.drawCalls == 3 + 4 * 2);
+    CHECK(world.device.stats().buffers == buffers);   // the same meshes
+    CHECK(world.device.stats().textures == textures); // and the same textures
 }
