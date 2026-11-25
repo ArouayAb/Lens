@@ -60,9 +60,10 @@ jobs:
         run: cmake --build build
 
       - name: Test
-        run: ctest --test-dir build --output-on-failure
+        run: ctest --test-dir build --output-on-failure -j4
 
-      - name: Install and use the package
+      # The test above already installs Lens and builds a program against it (tests/e2e); this lists what an installation contains.
+      - name: Show the installed package
         shell: bash
         run: |
           cmake --install build --prefix "$RUNNER_TEMP/lens-install"

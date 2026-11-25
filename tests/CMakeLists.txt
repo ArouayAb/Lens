@@ -78,6 +78,6 @@ lens_enable_warnings(lens_header_checks)
 add_test(NAME test_files_match_sources COMMAND ${CMAKE_COMMAND} -DSOURCE_DIR=${CMAKE_SOURCE_DIR} -P ${CMAKE_SOURCE_DIR}/cmake/CheckTestFiles.cmake)
 set_tests_properties(test_files_match_sources PROPERTIES LABELS checks)
 
-# The library may export only its public entry points (createEngine, version, lastError, loadSettings, saveSettings):
-# GLFW, EnTT, Vulkan and the engine's own classes must stay hidden.
-add_test(NAME lens_exports COMMAND ${CMAKE_COMMAND} -DLIBRARY=$<TARGET_FILE:lens> -P ${CMAKE_SOURCE_DIR}/cmake/CheckExports.cmake)
+# The programs that are built, run as a user would run them (see e2e/CMakeLists.txt).
+add_subdirectory(e2e)
+

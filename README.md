@@ -55,7 +55,7 @@ examples/            programs written against the public API only
   hello/ demo/ offscreen/ inspect/ textures/
 games/collector/    Collector, a small game built only on the public API (see its README)
 resources/           shaders, sample models/scenes/textures, the overlay font (Roboto Mono, OFL)
-tests/               api_tests (public API only), internal_tests (white-box), math_tests (against GLM)
+tests/               unit (one file per class, mirroring internal/), integration, api (public API only), e2e (the built programs); see docs/testing.md
 ```
 
 ## The public API

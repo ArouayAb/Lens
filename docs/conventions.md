@@ -53,7 +53,7 @@ Rules that keep the types predictable:
   exactly 10 pixels, and two rectangles that only touch along an edge do not overlap. It uses `minX/maxX/minY/maxY`, which
   do not say which way Y points, so it works for screen space and for a world with Y up.
 * Normalizing the zero vector gives the zero vector, not NaN.
-* All of it is checked: `tests/math_tests.cpp` compares the results with GLM (used only there, as a reference).
+* All of it is checked: `tests/unit/core/GlmReference.test.cpp` compares the results with GLM (used only there, as a reference).
 
 ## What belongs in `core`
 

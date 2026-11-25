@@ -1,7 +1,7 @@
 # Lens roadmap
 
-What is done, what comes next and in which order. Each step ends the same way: tests (public API tests for anything a
-user can reach, internal tests for the rest), Collector or another example using the feature where it makes sense,
+What is done, what comes next and in which order. Each step ends the same way: tests (a unit test file for every class, integration and
+public API tests where a user can reach the feature, an end-to-end test where a built program shows it; see `docs/testing.md`), Collector or another example using the feature where it makes sense,
 the docs updated, and one commit.
 
 Priorities (decided 2026-11-25): shippable first, then **graphics (textures and shaders)**, then **engine settings**

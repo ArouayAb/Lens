@@ -37,6 +37,3 @@ lens_add_test_suite(collector_unit_tests "collector unit" LABEL unit
     LIBS collector_game
     INCLUDES ${CMAKE_CURRENT_SOURCE_DIR}/tests/support
     DEFINES COLLECTOR_ASSET_DIR="${COLLECTOR_ASSET_DIR}")
-
-# The whole program, headless, for a few seconds of game time.
-add_test(NAME collector_smoke COMMAND lens_collector --headless --backend null --frames 120)

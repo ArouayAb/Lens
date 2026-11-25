@@ -553,3 +553,22 @@ and listens to the system's enter and exit notifications.
 Same scene (testbed, MacBook Pro M4 Pro, 3024x1964 panel), frame 1500: borderless 119 fps with frame times between 6.6 and 16 ms (vsync on), 560 fps (vsync off); native full screen 120 fps flat
 at 8.2-8.5 ms (vsync on), 945 fps (vsync off). Pixels explain 3 percent of that (full screen avoids the notch: 3024x1898). The rest fits the window server compositing a borderless window with the
 rest of the desktop on every frame, while a full-screen window can be put on the display directly. Not verified in the window server itself, only by these measurements.
+
+## Tests by layer and by class
+
+The tests were three big files (`internal_tests.cpp` with 110 cases, `api_tests.cpp` with 67, Collector's with 56). They are now four layers, each its own executable
+(unit, integration, api, end-to-end), with `tests/unit/` mirroring `internal/` one test file per class, Collector's tests the same, and `tests/support/` for the shared helpers. See
+`docs/testing.md` for how they are run and written. Decisions and what they cost:
+
+- **Every doctest case is a CTest test** (doctest's own discovery), so a failure names the case and `ctest -L unit -j8` runs them in parallel (about 3 seconds for ~490 tests). A
+  case that is not found or does not pass exactly once is a failure, because a doctest filter that matches nothing otherwise "passes". The price: names must be unique, and tests
+  must not share files (they use `writeTempFile`, which adds a random number to the name).
+- **The rule "every class has a test file" is enforced** by a check in the test run (`cmake/CheckTestFiles.cmake`), also for Collector. It checks that a file exists, and
+  coverage (`scripts/coverage.sh`) shows how much of it the tests run: about 90 percent of `internal/` by the unit tests alone.
+- **What writing the missing tests found:** `Scene::find` returned the newest entity of a name instead of the first (fixed); a GPU timing test destroyed resources the GPU still used
+  (validation reported it; fixed); two Collector cases had the same name.
+- **Vulkan classes are tested on a real GPU** and skip where there is none. The window classes use a window that is never shown. Windows and macOS full screen are not exercised end to end
+  by the unit tests (the self-tests do, with `-DLENS_E2E_WINDOWS=ON`).
+- **End to end** now includes a golden picture of the demo scene (compared with a tolerance), an installed Lens used by a separate CMake project, and the programs run headless. The
+  install test found that the installed library does not carry the Vulkan loader with it (the parked item of phase 10); the test tells the program where the loader is.
+- Not done: Linux and Windows have not run any of this. Mutation testing and sanitizer builds are not set up (listed under "Alongside the phases").
