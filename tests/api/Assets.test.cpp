@@ -32,8 +32,8 @@ namespace {
     {
         EngineConfig config;
         config.headless = true;
-        config.backend = Backend::Vulkan;
-        config.useFixedTime = true;
+        config.device.backend = Backend::Vulkan;
+        config.clock.fixed = true;
         Engine* raw = createEngine(config);
         if (raw == nullptr) {
             MESSAGE("No usable Vulkan GPU, test skipped: ", lastError());
@@ -59,7 +59,7 @@ namespace {
 
         Scene& scene = engine->scene();
         scene.create("Floor").setMesh(mesh, material);
-        const Entity camera = scene.create("Camera").setCamera();
+        const EntityId camera = scene.create("Camera").setCamera();
         scene.transform(camera).position = {0.0f, 0.8f, 25.0f}; // looking down -Z along the floor
         scene.setActiveCamera(camera);
 
@@ -97,8 +97,8 @@ namespace {
     {
         EngineConfig config;
         config.headless = true;
-        config.backend = Backend::Vulkan;
-        config.useFixedTime = true;
+        config.device.backend = Backend::Vulkan;
+        config.clock.fixed = true;
         Engine* raw = createEngine(config);
         if (raw == nullptr) {
             MESSAGE("No usable Vulkan GPU, test skipped: ", lastError());
@@ -116,7 +116,7 @@ namespace {
         quad.indices = clockwise ? std::vector<uint32_t>{0, 2, 1, 0, 3, 2} : std::vector<uint32_t>{0, 1, 2, 0, 2, 3};
         scene.create("Square").setMesh(engine->assets().createMesh(quad), makeMaterial(engine->assets()));
 
-        const Entity camera = scene.create("Camera").setCamera();
+        const EntityId camera = scene.create("Camera").setCamera();
         scene.transform(camera).position = {0.0f, 8.0f, 0.0f};
         scene.transform(camera).rotation = Quat::lookRotation({0.0f, -1.0f, 0.0f}, {0.0f, 0.0f, -1.0f});
         scene.setActiveCamera(camera);
@@ -407,7 +407,7 @@ TEST_CASE("blended objects are drawn far to near, whatever the order they were c
                 MaterialDesc desc;
                 desc.baseColor = {color.r, color.g, color.b, 0.5f};
                 desc.alphaMode = AlphaMode::Blend;
-                const Entity entity = engine.scene().create(name).setMesh(engine.assets().cube(), engine.assets().createMaterial(desc));
+                const EntityId entity = engine.scene().create(name).setMesh(engine.assets().cube(), engine.assets().createMaterial(desc));
                 engine.scene().transform(entity).position = {0.0f, height, 0.0f};
                 engine.scene().transform(entity).scale = {4.0f, 0.1f, 4.0f};
             };

@@ -6,9 +6,9 @@ its own CTest test, and every test carries the label of its layer.
 | Layer | Folder | What it checks | Needs |
 |---|---|---|---|
 | **unit** | `tests/unit/` | One class at a time. The folders mirror `internal/` (and `include/lens/core/` for the math types): `internal/engine/SceneImpl.cpp` is tested in `tests/unit/engine/SceneImpl.test.cpp` | nothing; the Vulkan classes use a real GPU and skip without one |
-| **integration** | `tests/integration/` | Several real classes together: scene, assets, scripts, settings and renderer on the null backend, on a GPU without a window, and in a hidden window | nothing; GPU parts skip without one |
-| **api** | `tests/api/` | What a user of Lens can do, written as a user would write it: only `include/lens/` and the shared library. One file per part of the API (`Engine`, `Scene`, `Assets`, `Components`, `Script`, `Input`, `Settings`, `Stats`, `DebugDraw`, `Api`) | nothing; picture tests skip without a GPU |
-| **e2e** | `tests/e2e/` | The built programs, run as a user runs them: Collector headless, `lens_inspect`, `lens_offscreen`, a golden picture of the demo scene, an installed Lens used by another project, the library's exports | `python3`; the golden picture needs a GPU |
+| **integration** | `tests/integration/` | Several real classes together: scene, assets, entities, settings and renderer on the null backend, on a GPU without a window, and in a hidden window | nothing; GPU parts skip without one |
+| **api** | `tests/api/` | What a user of Lens can do, written as a user would write it: only `include/lens/` and the shared library. One file per part of the API (`Engine`, `Scene`, `Assets`, `Components`, `Entity`, `Application`, `Input`, `Settings`, `Stats`, `DebugDraw`, `Api`) | nothing; picture tests skip without a GPU |
+| **e2e** | `tests/e2e/` | The built programs, run as a user runs them and started by `tests/support/Process.hpp`: the hello program and Collector (run by the engine, with `--help`, `--frames`, `--screenshot`), `lens_inspect`, `lens_offscreen`, a golden picture of the demo scene, an installed Lens used by another project, both with its own `main` and as a game built with `lens_add_game`; also the library's exports (a CMake check) | nothing else (no shell, no Python); the golden picture needs a GPU |
 
 Collector, the sample game, follows the same rule: `games/collector/tests/unit/{logic,game}/Foo.test.cpp` tests `games/collector/{logic,game}/Foo.*`.
 
@@ -25,17 +25,19 @@ Each kind of test has a `mise` task:
 | `mise run test:integration` | the integration tests |
 | `mise run test:api` | the API tests |
 | `mise run test:e2e` | the end-to-end tests |
-| `mise run test:checks` | the two checks (a test file for every class, the library's exports) |
+| `mise run test:checks` | the check that every class has a test file |
 | `mise run test:window` | the end-to-end tests that open windows (a display and a GPU; builds in `build-window`) |
 | `mise run test:release` | everything on an optimised build with warnings as errors, logging off (`build-release`) |
 | `mise run test:coverage` | line coverage of `internal/` by the unit tests |
+| `mise run golden:update` | rewrite the golden picture from what the GPU draws now |
 
-The same without mise:
+The tasks call the presets of `CMakePresets.json` (`debug`, `release`, `window`, `coverage`, `ci`), which are also what the CI and an IDE use. The same without mise:
 
 ```
-cmake --build build
-ctest --test-dir build -j8           # everything
-ctest --test-dir build -L unit -j8   # one layer: unit, integration, api, e2e (also: checks, window)
+cmake --preset debug && cmake --build --preset debug
+ctest --preset debug                 # everything
+ctest --preset unit                  # one layer: unit, integration, api, e2e, checks (window: with the window preset)
+ctest --test-dir build -j8 -L unit   # the same, without presets
 ctest --test-dir build -R "SceneImpl|scene"           # by name
 build/tests/lens_unit_tests -tc="*find*"              # one executable directly, with doctest's own filters
 ```
@@ -71,8 +73,8 @@ A test that does not run exactly once and pass is a failure, so a name that cann
 ## Coverage
 
 ```
-scripts/coverage.sh                 # lines of internal/ that the unit tests run, per file; HTML in build-coverage/html/
-scripts/coverage.sh unit integration api
+mise run test:coverage              # lines of internal/ that the unit tests run, per file; HTML in build-coverage/html/
+cmake --preset coverage -DLENS_COVERAGE_LAYERS="unit;integration;api" && cmake --build --preset coverage --target coverage
 ```
 
 Uses clang's source-based coverage (`llvm-cov` from Xcode's command line tools or LLVM). The unit tests alone run about 90 percent of the lines of
@@ -81,22 +83,21 @@ for other platforms.
 
 ## The golden picture
 
-`tests/e2e/golden/demo_320x180.png` is the demo scene at time 1.0, drawn on the GPU. The test compares with a tolerance (`tests/e2e/image_diff.py`:
+`tests/e2e/golden/demo_320x180.png` is the demo scene at time 1.0, drawn on the GPU. The test compares with a tolerance (`tests/support/ImageDiff.hpp`:
 mean difference per channel and the share of pixels that differ a lot), because GPUs and drivers round differently. When a change to the look is
-intended, draw the new picture and commit it with the change:
+intended, let the test rewrite the picture and commit it with the change (the diff of the commit shows the new look):
 
 ```
-build/lens_offscreen --output tests/e2e/golden/demo_320x180.png --width 320 --height 180 --time 1.0
+mise run golden:update       # the e2e test with LENS_UPDATE_GOLDEN=1
 ```
 
 ## Tests that open windows
 
-The self-tests of the testbed, of Collector and of the demo press their own keys, switch window modes (the screen is briefly filled) and fail on any
-validation error. They are only registered when asked for, because they need a display and flash the screen:
+The self-tests of the testbed, of Collector and of the demo (`--selftest`) press their own keys, switch window modes (the screen is briefly filled) and fail on any
+validation error. They are test cases like the others (`tests/e2e/window/`), but only built when asked for, because they need a display and flash the screen:
 
 ```
-cmake -B build -DLENS_E2E_WINDOWS=ON
-ctest --test-dir build -L window
+mise run test:window         # cmake --preset window, build, ctest --preset window
 ```
 
 ## Limits to be honest about

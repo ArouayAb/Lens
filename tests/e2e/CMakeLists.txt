@@ -1,75 +1,43 @@
 # End-to-end tests: the programs that are built, run the way a user would run them, and judged by what they print, write and return.
-# Registered with the label `e2e`. They use the examples and Collector, which are defined after this folder is read (that is fine: the
-# targets are only looked up when the build files are written).
+# Like the other layers they are doctest cases (one executable, `lens_e2e_tests`, every case a CTest test with the label `e2e`); the programs
+# are started by tests/support/Process.hpp, so nothing here needs a shell or Python. The programs they start are defined after this folder is
+# read (that is fine: the targets are only looked up when the build files are written).
 
-find_package(Python3 COMPONENTS Interpreter)
+# Where the programs are, and the files the tests need.
+set(LENS_E2E_PROGRAMS lens_collector lens_hello lens_inspect lens_offscreen lens_demo lens_textures)
+set(LENS_E2E_DEFINES
+    LENS_COLLECTOR_EXE="$<TARGET_FILE:lens_collector>"
+    LENS_HELLO_EXE="$<TARGET_FILE:lens_hello>"
+    LENS_INSPECT_EXE="$<TARGET_FILE:lens_inspect>"
+    LENS_OFFSCREEN_EXE="$<TARGET_FILE:lens_offscreen>"
+    LENS_DEMO_EXE="$<TARGET_FILE:lens_demo>"
+    LENS_TEXTURES_EXE="$<TARGET_FILE:lens_textures>"
+    LENS_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/golden")
 
-# --- Programs that need no window and no GPU -------------------------------------------------------------------------------------------
-add_test(NAME "e2e: Collector runs 120 frames headless" COMMAND lens_collector --headless --backend null --frames 120)
-
-add_test(NAME "e2e: lens_inspect lists a scene file" COMMAND lens_inspect ${LENS_RESOURCE_DIR}/scenes/demo.json)
-set_tests_properties("e2e: lens_inspect lists a scene file" PROPERTIES
-    PASS_REGULAR_EXPRESSION "5 entities.*Sun.*directional light.*Camera.*camera fov 50 \\(active\\).*Floor")
-
-add_test(NAME "e2e: lens_inspect lists a model" COMMAND lens_inspect ${LENS_RESOURCE_DIR}/models/sample.gltf)
-set_tests_properties("e2e: lens_inspect lists a model" PROPERTIES PASS_REGULAR_EXPRESSION "Crate|Pyramid")
-
-add_test(NAME "e2e: lens_inspect says so when a file is not there" COMMAND lens_inspect /definitely/not/here.json)
-set_tests_properties("e2e: lens_inspect says so when a file is not there" PROPERTIES WILL_FAIL TRUE)
-
-add_test(NAME "e2e: lens_offscreen writes a picture on the null backend"
-    COMMAND lens_offscreen --backend null --output ${CMAKE_CURRENT_BINARY_DIR}/null.png --width 64 --height 36)
-add_test(NAME "e2e: the picture of the null backend is a real PNG"
-    COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/image_diff.py
-            ${CMAKE_CURRENT_BINARY_DIR}/null.png ${CMAKE_CURRENT_BINARY_DIR}/null.png)
-set_tests_properties("e2e: the picture of the null backend is a real PNG" PROPERTIES DEPENDS "e2e: lens_offscreen writes a picture on the null backend")
-
-# --- The picture of the demo scene on a real GPU, against a golden picture (skipped without a GPU) ---------------------------------
-add_test(NAME "e2e: the demo scene looks like the golden picture"
-    COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/render_and_compare.py $<TARGET_FILE:lens_offscreen>
-            ${CMAKE_CURRENT_SOURCE_DIR}/golden/demo_320x180.png ${CMAKE_CURRENT_SOURCE_DIR}/image_diff.py ${CMAKE_CURRENT_BINARY_DIR}/demo.png)
-set_tests_properties("e2e: the demo scene looks like the golden picture" PROPERTIES SKIP_RETURN_CODE 77)
-
-# --- The installed package works for someone else ---------------------------------------------------------------------------------------
-# The installed library does not carry the Vulkan loader with it yet (see docs/roadmap.md, phase 10), so the program that uses it is told
-# where the loader is, the way a user's machine has it installed system-wide.
+# The installed package is built and used by another project (InstallAndUse.test.cpp). The installed library does not carry the Vulkan loader
+# with it yet (see docs/roadmap.md, phase 10), so the program that uses it is told where the loader is, the way a user's machine has it installed.
 find_package(Vulkan QUIET)
-get_filename_component(LENS_VULKAN_LIBRARY_DIR "${Vulkan_LIBRARY}" DIRECTORY)
-add_test(NAME "e2e: an installed Lens can be found and used by another project"
-    COMMAND ${CMAKE_COMMAND} -DBUILD_DIR=${CMAKE_BINARY_DIR} -DCONSUMER_DIR=${CMAKE_CURRENT_SOURCE_DIR}/consumer
-            -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/install_and_use -DLOADER_DIR=${LENS_VULKAN_LIBRARY_DIR} -P ${CMAKE_CURRENT_SOURCE_DIR}/InstallAndUse.cmake)
+get_filename_component(LENS_VULKAN_LOADER_DIR "${Vulkan_LIBRARY}" DIRECTORY)
+list(APPEND LENS_E2E_DEFINES
+    LENS_CMAKE_COMMAND="${CMAKE_COMMAND}"
+    LENS_BUILD_DIR="${CMAKE_BINARY_DIR}"
+    LENS_CONSUMER_DIR="${CMAKE_CURRENT_SOURCE_DIR}/consumer"
+    LENS_VULKAN_LOADER_DIR="${LENS_VULKAN_LOADER_DIR}")
 
-# --- The same checks as the library's own: its exports and that the test files match the sources ------------------------------------
+# lens_internal is only used to read and write picture files (platform/ImageIO.hpp); the programs themselves are black boxes.
+lens_add_test_suite(lens_e2e_tests e2e ROOT ${CMAKE_CURRENT_SOURCE_DIR} EXCLUDE window LIBS lens_internal INCLUDES ${CMAKE_CURRENT_SOURCE_DIR} DEFINES ${LENS_E2E_DEFINES})
+add_dependencies(lens_e2e_tests ${LENS_E2E_PROGRAMS} lens)
+
+# The library's exports are a check on the file itself, not on a program run, so it stays a CMake script.
 add_test(NAME "e2e: the library exports only the public entry points"
     COMMAND ${CMAKE_COMMAND} -DLIBRARY=$<TARGET_FILE:lens> -P ${CMAKE_SOURCE_DIR}/cmake/CheckExports.cmake)
+set_tests_properties("e2e: the library exports only the public entry points" PROPERTIES LABELS e2e ENVIRONMENT "LENS_LOG=off")
 
-# --- Programs that open a window and use the GPU: they run themselves with scripted keys, and fail on any validation error ----------------
-# They briefly fill the screen (the window modes), so they are only registered when asked for: cmake -DLENS_E2E_WINDOWS=ON
-option(LENS_E2E_WINDOWS "Also register the end-to-end tests that open windows (they need a display and a GPU, and flash the screen)" OFF)
+# Programs that open a window and use the GPU: they run themselves with scripted keys and fail on any validation message. They briefly fill
+# the screen (the window modes), so they are only built when asked for: cmake -DLENS_E2E_WINDOWS=ON  (mise run test:window)
+option(LENS_E2E_WINDOWS "Also build the end-to-end tests that open windows (they need a display and a GPU, and flash the screen)" OFF)
 if(LENS_E2E_WINDOWS)
-    set(no_validation_errors "VUID|Validation Error")
-    set(window_tests "e2e window: the testbed goes through all its settings keys" "e2e window: Collector goes through all its settings keys"
-                     "e2e window: the demo resizes its window and the swapchain follows")
-    add_test(NAME "e2e window: the testbed goes through all its settings keys" COMMAND lens_textures --selftest)
-    set_tests_properties("e2e window: the testbed goes through all its settings keys" PROPERTIES
-        PASS_REGULAR_EXPRESSION "Selftest finished" FAIL_REGULAR_EXPRESSION "${no_validation_errors}")
-    add_test(NAME "e2e window: Collector goes through all its settings keys" COMMAND lens_collector --selftest)
-    set_tests_properties("e2e window: Collector goes through all its settings keys" PROPERTIES
-        PASS_REGULAR_EXPRESSION "Collector \\|" FAIL_REGULAR_EXPRESSION "${no_validation_errors}")
-    add_test(NAME "e2e window: the demo resizes its window and the swapchain follows"
-        COMMAND ${CMAKE_SOURCE_DIR}/scripts/selftest.sh $<TARGET_FILE:lens_demo>)
-    set_tests_properties("e2e window: the demo resizes its window and the swapchain follows" PROPERTIES PASS_REGULAR_EXPRESSION "SELFTEST PASSED")
-    set_tests_properties(${window_tests} PROPERTIES LABELS "e2e;window")
+    lens_add_test_suite(lens_e2e_window_tests "e2e window" ROOT ${CMAKE_CURRENT_SOURCE_DIR}/window LABEL window LIBS lens_internal INCLUDES ${CMAKE_CURRENT_SOURCE_DIR}
+        DEFINES ${LENS_E2E_DEFINES})
+    add_dependencies(lens_e2e_window_tests ${LENS_E2E_PROGRAMS})
 endif()
-
-set_tests_properties(
-    "e2e: Collector runs 120 frames headless"
-    "e2e: lens_inspect lists a scene file"
-    "e2e: lens_inspect lists a model"
-    "e2e: lens_inspect says so when a file is not there"
-    "e2e: lens_offscreen writes a picture on the null backend"
-    "e2e: the picture of the null backend is a real PNG"
-    "e2e: the demo scene looks like the golden picture"
-    "e2e: an installed Lens can be found and used by another project"
-    "e2e: the library exports only the public entry points"
-    PROPERTIES LABELS e2e ENVIRONMENT "LENS_LOG=off")

@@ -13,7 +13,8 @@ lens_enable_warnings(collector_logic)
 # Everything that talks to the engine: palette, scripts, the world of entities and the game loop.
 add_library(collector_game STATIC
     game/Behaviours.cpp
-    game/Game.cpp
+    game/CollectorGame.cpp
+    game/Round.cpp
     game/Palette.cpp
     game/SettingsKeys.cpp
     game/World.cpp)
@@ -22,12 +23,11 @@ target_link_libraries(collector_game PUBLIC collector_logic Lens::lens)
 lens_enable_warnings(collector_game)
 
 # Where the game's pictures are. A game that ships would put them next to its executable; this is a sample, so it
-# points into the source folder.
+# points into the source folder (the tests need the path; the program finds them from lens.json).
 set(COLLECTOR_ASSET_DIR ${CMAKE_CURRENT_SOURCE_DIR}/assets)
 
-add_executable(lens_collector main.cpp)
-target_link_libraries(lens_collector PRIVATE collector_game)
-target_compile_definitions(lens_collector PRIVATE COLLECTOR_ASSET_DIR="${COLLECTOR_ASSET_DIR}")
+# The program: no main of its own. entry.cpp makes the engine find the game (LENS_GAME), lens.json is its project file, and the engine runs it.
+lens_add_game(lens_collector SOURCES entry.cpp PROJECT lens.json LIBRARIES collector_game)
 lens_enable_warnings(lens_collector)
 
 # Tests: one file per class, in the folders of logic/ and game/ (see tests/CMakeLists.txt for how the layers are built). The logic needs

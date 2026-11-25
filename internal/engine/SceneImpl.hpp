@@ -10,117 +10,127 @@
 namespace Lens::Internal {
 
     class AssetsImpl;
-    class ScriptRegistryImpl;
+    class EntityTypeRegistry;
 
     // A name, kept as a part of every entity.
     struct Name {
         std::string value;
     };
 
-    // The scripts of one entity. Move-only: the scripts are unique, and are destroyed through Script::destroy().
-    struct ScriptList {
-        struct Entry {
-            std::string type; // the registered name, or "" for scripts added from code
-            Script* script;
-        };
+    // The object that gives one entity its behaviour (a type derived from Entity). Move-only: the object is unique, and is released through
+    // Entity::release(), which runs in the module that made it.
+    struct EntityObject {
+        std::string type; // the registered name, or "" for an object made from code
+        Entity* object{nullptr};
+        bool started{false};    // onStart has been called
+        bool destroying{false}; // onDestroy has been called
 
-        ScriptList() = default;
-        ScriptList(const ScriptList&) = delete;
-        ScriptList& operator=(const ScriptList&) = delete;
-        ScriptList(ScriptList&& other) noexcept : entries(std::move(other.entries)), started(other.started) { other.entries.clear(); }
-        ScriptList& operator=(ScriptList&& other) noexcept
+        EntityObject() = default;
+        EntityObject(std::string typeName, Entity* instance) : type(std::move(typeName)), object(instance) {}
+        EntityObject(const EntityObject&) = delete;
+        EntityObject& operator=(const EntityObject&) = delete;
+        EntityObject(EntityObject&& other) noexcept :
+            type(std::move(other.type)), object(other.object), started(other.started), destroying(other.destroying)
+        {
+            other.object = nullptr;
+        }
+        EntityObject& operator=(EntityObject&& other) noexcept
         {
             if (this != &other) {
-                destroyAll();
-                entries = std::move(other.entries);
+                release();
+                type = std::move(other.type);
+                object = other.object;
                 started = other.started;
-                other.entries.clear();
+                destroying = other.destroying;
+                other.object = nullptr;
             }
             return *this;
         }
-        ~ScriptList() { destroyAll(); }
+        ~EntityObject() { release(); }
 
-        void destroyAll() noexcept
+        void release() noexcept
         {
-            LENS_LOG_BEGIN(debug, "ScriptList::destroyAll");
-            for (Entry& entry : entries) entry.script->destroy();
-            entries.clear();
-            LENS_LOG_END(debug, "ScriptList::destroyAll");
+            LENS_LOG_BEGIN(debug, "EntityObject::release");
+            if (object != nullptr) object->release();
+            object = nullptr;
+            LENS_LOG_END(debug, "EntityObject::release");
         }
-
-        std::vector<Entry> entries;
-        size_t started{0}; // the first `started` entries have had onStart called
     };
 
     // The Scene interface on top of EnTT. EnTT is only known in here: the rest of Lens sees the Scene interface,
     // your program sees it too.
     class SceneImpl final : public Scene, Immovable {
     public:
-        SceneImpl(AssetsImpl& assets, ScriptRegistryImpl& scripts) : assets_(assets), scripts_(scripts) {}
+        SceneImpl(AssetsImpl& assets, EntityTypeRegistry& types);
         ~SceneImpl();
 
         // --- engine-internal ---------------------------------------------------------------------------------
         [[nodiscard]] entt::registry& registry() noexcept { return registry_; }
         [[nodiscard]] const entt::registry& registry() const noexcept { return registry_; }
-        [[nodiscard]] std::vector<Entity> entitiesWithScripts() const;
-        [[nodiscard]] bool scriptNeedsStart(Entity entity, size_t index) const;
-        void markScriptStarted(Entity entity, size_t index);
-        [[nodiscard]] Script* scriptAt(Entity entity, size_t index);
+        [[nodiscard]] std::vector<EntityId> entitiesWithObjects() const;
+        [[nodiscard]] bool objectNeedsStart(EntityId entity) const;
+        void markObjectStarted(EntityId entity);
+        // What the entities' hooks see of the frame (the input, the time).
+        void setFrame(const Input& input, double deltaTime, double time);
         void flushDestroyed(); // applies destroyLater()
 
         // --- Scene interface ---------------------------------------------------------------------------------
-        Entity createEntity(const char* name) override;
-        void destroy(Entity entity) override;
-        void destroyLater(Entity entity) override;
-        bool exists(Entity entity) const override;
-        Entity find(const char* name) const override;
-        const char* name(Entity entity) const override;
+        EntityId createEntity(const char* name) override;
+        void destroy(EntityId entity) override;
+        void destroyLater(EntityId entity) override;
+        bool exists(EntityId entity) const override;
+        EntityId find(const char* name) const override;
+        const char* name(EntityId entity) const override;
         size_t entityCount() const override;
         void forEach(EntityCallback callback, void* userData) const override;
 
-        Transform& transform(Entity entity) override;
-        const Transform& transform(Entity entity) const override;
-        void setMesh(Entity entity, MeshHandle mesh, MaterialHandle material = {}) override;
-        bool hasMesh(Entity entity) const override;
-        MeshRenderer meshRenderer(Entity entity) const override;
-        void setCamera(Entity entity, const CameraSettings& settings) override;
-        bool hasCamera(Entity entity) const override;
-        CameraSettings camera(Entity entity) const override;
-        void setActiveCamera(Entity entity) override;
-        Entity activeCamera() const override { return activeCamera_; }
-        void setLight(Entity entity, const DirectionalLight& light) override;
-        bool hasLight(Entity entity) const override;
-        DirectionalLight light(Entity entity) const override;
-        void setPointLight(Entity entity, const PointLight& light) override;
-        bool hasPointLight(Entity entity) const override;
-        PointLight pointLight(Entity entity) const override;
+        Transform& transform(EntityId entity) override;
+        const Transform& transform(EntityId entity) const override;
+        void setMesh(EntityId entity, MeshHandle mesh, MaterialHandle material = {}) override;
+        bool hasMesh(EntityId entity) const override;
+        MeshRenderer meshRenderer(EntityId entity) const override;
+        void setCamera(EntityId entity, const CameraSettings& settings) override;
+        bool hasCamera(EntityId entity) const override;
+        CameraSettings camera(EntityId entity) const override;
+        void setActiveCamera(EntityId entity) override;
+        EntityId activeCamera() const override { return activeCamera_; }
+        void setLight(EntityId entity, const DirectionalLight& light) override;
+        bool hasLight(EntityId entity) const override;
+        DirectionalLight light(EntityId entity) const override;
+        void setPointLight(EntityId entity, const PointLight& light) override;
+        bool hasPointLight(EntityId entity) const override;
+        PointLight pointLight(EntityId entity) const override;
         void setAmbient(const Color& color) override { ambient_ = color; }
         Color ambient() const override { return ambient_; }
 
-        void addScript(Entity entity, Script* script) override;
-        bool addScript(Entity entity, const char* type) override;
-        size_t scriptCount(Entity entity) const override;
-        const char* scriptType(Entity entity, size_t index) const override;
+        bool attach(EntityId entity, Entity* object) override;
+        // Attaches an object of a type that came from a scene file or a registered name; `type` is remembered for tools that list entities.
+        bool attach(EntityId entity, Entity* object, const std::string& type);
+        bool attach(EntityId entity, const char* type) override;
+        EntityId spawnType(const char* type, const char* name = "") override;
+        Entity* object(EntityId entity) const override;
+        const char* typeName(EntityId entity) const override;
 
-        size_t instantiate(ModelHandle model, const Transform& root, Entity* created, size_t capacity) override;
+        size_t instantiate(ModelHandle model, const Transform& root, EntityId* created, size_t capacity) override;
         long long loadFile(const char* path) override;
 
-        using Scene::addScript; // keeps the header's template overload visible
+        using Scene::attach; // keeps the header's template overload visible
         using Scene::find;
         using Scene::forEach;
         using Scene::instantiate;
 
     private:
-        static Entity toEntity(entt::entity entity) { return Entity{static_cast<uint32_t>(entt::to_integral(entity))}; }
-        static entt::entity toEntt(Entity entity) { return static_cast<entt::entity>(entity.id); }
-        void require(Entity entity, const char* what) const;
+        static EntityId toEntity(entt::entity entity) { return EntityId{static_cast<uint32_t>(entt::to_integral(entity))}; }
+        static entt::entity toEntt(EntityId entity) { return static_cast<entt::entity>(entity.id); }
+        void require(EntityId entity, const char* what) const;
 
         AssetsImpl& assets_;
-        ScriptRegistryImpl& scripts_;
+        EntityTypeRegistry& types_;
+        EntityServices services_;
         entt::registry registry_;
         Color ambient_{0.25f, 0.25f, 0.25f};
-        Entity activeCamera_{NullEntity};
-        std::vector<Entity> pendingDestroy_;
+        EntityId activeCamera_{NullEntityId};
+        std::vector<EntityId> pendingDestroy_;
     };
 
 } // Lens::Internal

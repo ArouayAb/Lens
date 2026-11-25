@@ -1,0 +1,44 @@
+// End-to-end: the demo scene drawn on a real GPU looks like the golden picture (skipped where there is no GPU).
+//
+// When the look changes on purpose, run the tests once with LENS_UPDATE_GOLDEN=1: the golden picture is then rewritten from what is drawn, and
+// the change shows up in the diff of the commit, where a reviewer can look at it.
+#include <doctest/doctest.h>
+
+#include <cstdlib>
+#include <filesystem>
+#include "platform/ImageIO.hpp"
+#include "ImageDiff.hpp"
+#include "Programs.hpp"
+
+using namespace LensTest;
+namespace fs = std::filesystem;
+
+TEST_CASE("the demo scene looks like the golden picture")
+{
+    const fs::path golden = fs::path(LENS_GOLDEN_DIR) / "demo_320x180.png";
+    const fs::path picture = Programs::scratchFile("demo.png");
+
+    const ProcessResult drawn = runProcess(Programs::offscreen, {"--output", picture.string(), "--width", "320", "--height", "180", "--time", "1.0"});
+    REQUIRE(drawn.started);
+    if (drawn.exitCode != 0) {
+        if (Programs::looksLikeNoGpu(drawn.output)) {
+            MESSAGE("No usable GPU, test skipped: ", drawn.output);
+            return;
+        }
+        FAIL("lens_offscreen failed: " << drawn.output);
+    }
+    REQUIRE(fs::exists(picture));
+
+    if (const char* update = std::getenv("LENS_UPDATE_GOLDEN"); update != nullptr && std::string(update) == "1") {
+        fs::copy_file(picture, golden, fs::copy_options::overwrite_existing);
+        MESSAGE("The golden picture was rewritten: ", golden.string());
+        return;
+    }
+
+    const Lens::ImageData actual = Lens::loadImage(picture);
+    const Lens::ImageData expected = Lens::loadImage(golden);
+    const ImageDifference difference = compareImages(actual, expected);
+    INFO("mean difference " << difference.mean << " per channel, " << difference.outlierShare * 100.0 << "% of pixels differ a lot; the new picture is " << picture.string());
+    CHECK(difference.sameSize);
+    CHECK(isCloseEnough(difference));
+}

@@ -1,0 +1,199 @@
+# Making things move: entities, scenes and the game
+
+Lens runs your game for you: **you do not write `main`**. You write the parts that are yours, and the engine finds them, creates them and calls
+them every frame (like Unity and Unreal do).
+
+| You want to... | Use |
+|---|---|
+| place objects and give them an existing behaviour | a **scene file** (JSON), no C++ |
+| write a new behaviour for objects | an **Entity** (a C++ class) |
+| have logic that belongs to no object: the rules, the score, the level, the keys of the game | a **Game** (one C++ class) |
+| say what the program is called, where it starts, and what its settings are | the **project file** `lens.json`, no C++ |
+
+The engine does the rest: it reads the command line, finds `lens.json`, creates the window and the graphics, loads the player's settings, loads the
+start scene, runs the frame loop and quits. Run any Lens program with `--help` to see the options it understands.
+
+## Scene files
+
+A scene file lists entities. An entity has a name and any of these parts:
+
+```json
+{
+  "ambient": [0.25, 0.25, 0.3],
+  "materials": [ { "name": "wood", "image": "textures/wood.png", "filter": "linear", "wrap": "repeat" } ],
+  "models":    [ { "file": "models/tree.gltf", "transform": { "position": [0, -1.25, -1] } } ],
+  "entities": [
+    {
+      "name": "Crate",
+      "mesh": "cube",
+      "material": "wood",
+      "transform": { "position": [0, 1, 0], "rotation": [0, 45, 0], "scale": 2 },
+      "type": "Spin", "axis": [0, 1, 0], "speed": 90
+    },
+    { "name": "Eye",  "transform": { "position": [0, 1.5, 4] }, "camera": { "fov": 50 } },
+    { "name": "Sun",  "light": { "direction": [-0.5, -1, -0.3], "color": [1, 0.95, 0.9], "intensity": 0.75 } },
+    { "name": "Lamp", "transform": { "position": [2, 1, 0] }, "pointLight": { "color": [1, 0.2, 0.1], "intensity": 4, "radius": 8 } }
+  ]
+}
+```
+
+* `rotation` is three angles in **degrees** (X, Y, Z). `scale` can be one number for all three axes.
+* Meshes you can name: `cube`. Materials: `white`, `checker`, and your own from `"materials"`.
+* A material can say how its texture is sampled, all optional: `"mipmaps": true` (smaller copies that stop distant textures
+  from shimmering), `"filter": "nearest"` or `"linear"` (nearest keeps hard pixels, for pixel art), `"wrap": "repeat"`, `"clamp"` or
+  `"mirror"` (or `["repeat", "clamp"]` for horizontal and vertical), `"anisotropy": 16` (sharpness at grazing angles, 1 turns it
+  off).
+* **Physically based materials.** A material is described the way glTF does it. Every key is optional: `"image"` (the colour picture, sRGB),
+  `"baseColor": [r, g, b]` or `[r, g, b, alpha]` (a factor, multiplied with the picture), `"metallic"` and `"roughness"` (0 to 1),
+  `"metallicRoughness"` (a picture: green is roughness, blue is metallic), `"normal"` (a normal map) with `"normalScale"`, `"occlusion"`
+  (a picture, red channel) with `"occlusionStrength"`, `"emissive": [r, g, b]` (light the surface gives off by itself, linear values like
+  lights) with `"emissiveImage"`, `"alphaMode"`: `"opaque"`, `"mask"` (cut out below `"alphaCutoff"`, 0.5 by default) or `"blend"`
+  (transparent: drawn after the opaque objects, far to near), and `"doubleSided": true` (draw the back of the triangles too). Pictures other
+  than `"image"` and `"emissiveImage"` are read as data, not as colours. Without `"image"` the surface is just its `baseColor`.
+* **Lights.** `"light"` is the sun: it shines in one direction everywhere (`direction`), with a `color` and an `intensity`. `"pointLight"` shines in
+  all directions from the entity's position, fades to nothing at `radius`, and has a `color` and an `intensity`. `"ambient"` at the top is the light
+  that reaches everything. Colours are `[red, green, blue]` in linear light (1 is full brightness; more is allowed), not sRGB. What is left out keeps
+  its default. At most 16 point lights are drawn at a time (the ones closest to the camera). The defaults (sun 0.75, ambient 0.25) give a surface
+  facing the sun full brightness.
+* Paths are relative to the scene file. Comments (`//`) are allowed.
+* **`"type"`** gives the entity the behaviour of an Entity class, by name (see below). Every other key that the engine does not read itself (`name`, `transform`, `mesh`,
+  `material`, `camera`, `light`, `pointLight` are the engine's) goes to the object as a setting: a number, a text or `[x, y, z]`.
+* Mistakes give an error with the file name and the problem, for example
+  `Scene file demo.json: unknown mesh 'dragon'`.
+
+Load one with `./build/lens_demo my_scene.json`, or render it without a window:
+`./build/lens_offscreen --scene my_scene.json --time 2 --output out.png`.
+`./build/lens_inspect my_scene.json` lists what it contains, and needs no GPU.
+
+## Entities
+
+An **Entity** is the behaviour of one thing in your game. Derive from `Lens::Entity`, override the hooks you need, and register the class with one line.
+
+```cpp
+#include <lens/lens.hpp>
+
+// Makes the entity slide up when W is held. Vec3, Angle, Quat... are Lens' own math types, see docs/conventions.md.
+class Climber final : public Lens::Entity {
+public:
+    explicit Climber(const Lens::Properties& properties) : speed_(static_cast<float>(properties.number("speed", 1.0))) {}
+
+    void onUpdate() override {
+        if (input().isDown(Lens::Key::W)) transform().position.y += speed_ * static_cast<float>(deltaTime());
+    }
+
+private:
+    float speed_;
+};
+LENS_ENTITY(Climber);   // that is all: the engine now knows a type called "Climber"
+```
+
+A scene file can now say `{ "type": "Climber", "speed": 2 }`, and code can say `scene.spawn<Climber>("Player", properties...)` or `scene.spawnType("Climber")`.
+Nothing else: no registration call, no list of classes. `LENS_ENTITY` makes a small global object that tells the library about the type while the program
+starts (the cost is one map insert, once; nothing is looked up by name while the game runs, a frame only calls virtual functions). C++ has no reflection,
+so this macro is what Unreal's generator or Spring's classpath scan do for you elsewhere.
+
+The hooks:
+
+| Hook | When |
+|---|---|
+| `onStart()` | once, on the first frame after the object was attached, before its first `onUpdate` |
+| `onUpdate()` | every frame |
+| `onDestroy()` | when the entity is removed (not when the whole engine goes away) |
+
+What an entity can use (all of it works from `onStart` on, not in the constructor: the object is not in the scene yet):
+
+| | |
+|---|---|
+| `transform()` | this entity's position, rotation and scale; write to them to move it |
+| `deltaTime()`, `time()` | seconds since the last frame, and since the start |
+| `input()` | keyboard and mouse: `isDown`, `wasPressed`, `mouseDelta()` ... |
+| `scene()` | create entities, find them by name, read or change their components |
+| `assets()` | meshes, materials and models |
+| `id()`, `name()` | this entity |
+| `destroy()` | remove this entity after every entity has run this frame |
+
+The constructor is `T()` or `T(const Lens::Properties&)`; the second reads the settings that the scene file gave (`number`, `vec3`, `text`, each with a default).
+An entity has at most one object. Combine behaviours by keeping the logic in helper classes that your entity owns.
+
+Good habits:
+
+* **Move with `deltaTime()`** (`position += velocity * deltaTime()`), so speed does not depend on the frame rate.
+* Or compute the pose from `time()` (as `Spin` and `Orbit` do): the same time always gives the same picture, which is handy for tests and screenshots.
+* **Remove entities with `destroy()`** (or `scene().destroyLater(id)`). The entity disappears after every entity has run this frame, so nobody is deleted while still executing.
+
+Entity types that come with the engine: `Spin` (axis, speed), `Orbit` (center, radius, speed, phase, bob, spin), `FlyCamera` (moveSpeed, lookSensitivity; W A S D, Q/E, Shift,
+hold the right mouse button to look).
+
+From code, without a name: `scene.spawn<Climber>("Player", ...)` makes an entity with its object, `scene.attach<Climber>(entity, ...)` or
+`scene.create("Player").attach<Climber>(...)` gives an existing entity its behaviour, `scene.get<Climber>(entity)` finds the object again.
+The object is allocated in your program and released by it (through `Entity::release()`), never by the library's allocator.
+
+## The game
+
+Logic that belongs to no entity goes in one class derived from `Lens::Game`: the rules, the score, the level that is built at the start, the keys of the game itself.
+
+```cpp
+class MyGame final : public Lens::Game {
+public:
+    void onStart(Lens::Engine& engine, const Lens::GameInfo& info) override { engine_ = &engine; engine.scene().spawn<Player>("Player"); }
+    void onUpdate(double deltaTime) override { /* check the rules */ }
+private:
+    Lens::Engine* engine_{nullptr};
+};
+LENS_GAME(MyGame);
+```
+
+The engine makes it and calls, in this order: `onOption` (for command line options the engine does not know; `usage()` describes them for `--help`),
+`onConfigure` (to adjust the engine's configuration before it is made), then the engine is created and the start scene loaded, `onStart`, `onUpdate` every frame (after every
+entity has run), `onShutdown`, and the object is released. A game does not need one. Hooks must not let an exception out.
+
+## The project file and the program
+
+`lens.json` is the one place that says what the program is. Every key is optional, and a key that does not exist is an error (so a typo is not ignored):
+
+```json
+{
+  "title": "My game",
+  "startupScene": "scenes/start.json",
+  "settingsFile": "my_game.json",
+  "window": { "resizable": true },
+  "device": { "backend": "auto", "validation": true },
+  "settings": { "graphics": { "msaa": 4 }, "developer": { "enabled": false } }
+}
+```
+
+`settings` has the format of a settings file (`docs/testing.md` shows one): it is the game's default; the player's own settings file (in the user's settings folder, named after the
+title unless `settingsFile` says otherwise) goes on top, and the command line goes on top of that. `startupScene` is relative to the project file. The project file is the one given with
+`--project`, otherwise `lens.json` next to the program, in the current folder, or (for a development build) the one `lens_add_game` built in.
+
+CMake does the rest:
+
+```cmake
+find_package(Lens REQUIRED)
+lens_add_game(mygame SOURCES player.cpp mygame.cpp PROJECT lens.json)   # no main() anywhere
+```
+
+The files with `LENS_ENTITY` and `LENS_GAME` must be sources of the program itself (or an OBJECT library). If they were in a static library, the linker would drop their object
+files because nothing refers to them, and the registration with them. (`lens_add_game(... LIBRARIES mylib)` is fine for code that the sources use directly, as Collector does with its logic.)
+
+Prefer your own `main`? That works too: `Lens::Engine::create(config)` and `engine->run()` are the same engine, and `Lens::runApplication(argc, argv)` is what the generated `main` calls.
+
+### The options of every Lens program
+
+`--project FILE`, `--headless` (no window; the game runs without input), `--backend auto|vulkan|null`, `--frames N`, `--settings FILE`, `--msaa N`, `--devtools`,
+`--screenshot FILE` (saved when the program is done), `--fixed-time S` (the same picture on every run), `--help`. The program's own options (the Game's `onOption`) are listed after them.
+
+## Where things live
+
+```
+include/lens/Entity.hpp          Entity, Properties, LENS_ENTITY, registerEntityType
+include/lens/Game.hpp            Game, GameInfo, LENS_GAME, registerGameType
+include/lens/Application.hpp     runApplication: what the generated main() calls
+include/lens/Scene.hpp           the scene interface (Scene::loadFile reads scene files; spawn, attach, get)
+cmake/LensGame.cmake             lens_add_game
+internal/engine/EntitySystem.*   private: the registry of entity types, the built-in types, the per-frame update
+internal/engine/Application.*    private: the whole life of a game (options, project, engine, loop)
+internal/engine/CommandLine.*    private: the options of the engine
+internal/engine/ProjectConfig.*  private: lens.json
+internal/engine/SceneLoader.*    private: the scene file loader
+```

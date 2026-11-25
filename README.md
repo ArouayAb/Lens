@@ -1,22 +1,35 @@
 # Lens
 
 A small game engine, shipped as **one shared library** (`liblens.dylib`, `lens.dll`, `liblens.so`) plus its headers.
-You write `main`; Lens gives you a window, a scene, scripts, assets and a renderer through a code-only C++ API.
+You write the parts of the game that are yours; **the engine runs the program**: the window, the graphics, the settings, the command line and the frame loop are
+its job, like in Unity or Unreal. A whole game can be this:
 
 ```cpp
+// spinner.cpp: the behaviour of one kind of thing in the game
 #include <lens/lens.hpp>
 
-int main() {
-    auto engine = Lens::Engine::create({.title = "My game"});
-    engine->scene().create("Camera").setCamera();
-    engine->scene().create("Cube").setMesh(engine->assets().cube());
-    engine->run();
-}
+class Spinner final : public Lens::Entity {
+public:
+    void onUpdate() override { transform().rotation = Lens::Quat::angleAxis(Lens::Angle::radians(static_cast<float>(time())), Lens::Vec3::unitY()); }
+};
+LENS_ENTITY(Spinner);   // the engine finds the class by itself: a scene file can now say { "type": "Spinner" }
 ```
 
+```json
+// lens.json: what the program is
+{ "title": "My game", "startupScene": "start.json" }
+```
+
+```cmake
+lens_add_game(mygame SOURCES spinner.cpp PROJECT lens.json)   # no main() anywhere
+```
+
+(`examples/hello` is exactly this.) Logic that belongs to no entity (rules, score, the level) goes in one `Lens::Game`. Prefer to write `main` yourself? The library is the same:
+`Lens::Engine::create({.window = {.title = "My game"}})`, `scene().create(...)`, `engine->run()`. See `docs/entities.md`.
+
 Only `include/` is public and ships with the library; `internal/` is private (its headers are never installed). Everything else (GLFW, EnTT, Vulkan, the renderer) is compiled into the
-library and hidden: the library exports three functions (`createEngine`, `version`, `lastError`) and everything else is
-reached through abstract interfaces. See "The public API" below.
+library and hidden: the library exports a handful of functions (`createEngine`, `runApplication`, `registerEntityType`, `registerGameType`, `version`, `lastError`, the settings file functions)
+and everything else is reached through abstract interfaces. See "The public API" below.
 
 ## Build and run
 
@@ -26,17 +39,17 @@ header-only libraries are downloaded by CMake. `glslc` is only needed to build: 
 library. CI (`.github/workflows/ci.yml`) builds Linux, macOS and Windows; only macOS has been verified so far.
 
 ```
-mise run run        # build and start the demo scene (or: ./build/lens_demo my_scene.json | model.gltf)
+mise run run        # build and start the demo scene (or: ./build/lens_demo my_scene.json | model.gltf; every program takes --help)
 mise run game       # play Collector, the sample game
 mise run game-dev   # Collector with the developer tools on (overlay, controls in the title bar, settings keys)
 mise run textures   # the graphics options testbed: keys 1-8 (textures, vsync, window mode, overlay size, anti-aliasing, lights), F3 overlay, F5/F9 save/load settings
 mise run inspect    # list what a scene file contains
 mise run headless   # (the lens_offscreen example) render the scene to captures/headless.png without a window
-mise run test       # API tests, internal tests and math tests (the picture tests skip without a GPU)
-mise run selftest   # resize and close the app by itself, fail on any validation message
-mise run capture    # run for a few seconds and save one frame to captures/frame.png
+mise run test       # every test: unit, integration, api, e2e (the picture tests skip without a GPU); test:unit, test:e2e ... run one layer
+mise run test:window  # the end-to-end tests that open windows and change window modes (needs a display and a GPU)
 mise run release    # optimized build in build-release/
 mise run clean
+mise tasks          # all of them (presets are in CMakePresets.json, Python tools in tools/)
 ```
 
 ## Layout
@@ -44,15 +57,18 @@ mise run clean
 ```
 include/lens/        PUBLIC headers: the only thing users of the library see
   core/                our own math (Vec2, Vec3, Mat4, Quat, Rect, Color, Angle) and plain data types, header-only
-  Engine.hpp Scene.hpp Assets.hpp Script.hpp Input.hpp Window.hpp ...   abstract interfaces + inline helpers
+  Engine.hpp Scene.hpp Assets.hpp Input.hpp Window.hpp ...   abstract interfaces + inline helpers
+  Entity.hpp Game.hpp Application.hpp   the classes you derive from (LENS_ENTITY, LENS_GAME) and runApplication
   lens.hpp             include this one header to use everything
 internal/            PRIVATE implementation, compiled into the shared library with hidden symbols
-  engine/              EngineImpl (frame loop), SceneImpl (EnTT), AssetsImpl, scripts, scene files, glTF import, renderer
+  engine/              EngineImpl (the public face), Bootstrap (startup order), SettingsController, DeveloperTools, StatsRecorder, FrameLoop,
+                       Application (the whole life of a game), CommandLine, ProjectConfig, EntitySystem (entity types, per-frame hooks),
+                       SceneImpl (EnTT), AssetsImpl, scene files, glTF import, renderer
   platform/            GLFW window, input state, clock, image files (stb)
   rhi/                 the API-neutral rendering interface;  rhi/vulkan/ and rhi/null/ implement it
-  backends/            picks the backend (LENS_BACKEND=vulkan|null in the examples)
+  backends/            makes the graphics device and picks the backend (Vulkan, with a fallback to null, or what was asked for)
 examples/            programs written against the public API only
-  hello/ demo/ offscreen/ inspect/ textures/
+  hello/ demo/ textures/ (engine-run games, no main) offscreen/ inspect/ (tools with a main of their own)
 games/collector/    Collector, a small game built only on the public API (see its README)
 resources/           shaders, sample models/scenes/textures, the overlay font (Roboto Mono, OFL)
 tests/               unit (one file per class, mirroring internal/), integration, api (public API only), e2e (the built programs); see docs/testing.md
@@ -62,22 +78,22 @@ tests/               unit (one file per class, mirroring internal/), integration
 
 Because the library is a binary that users build against with their own compiler, the public headers follow strict rules:
 
-* Public types are **abstract interfaces** (`Engine`, `Scene`, `Assets`, `Window`, `Input`, `Script`) created by the
+* Public types are **abstract interfaces** (`Engine`, `Scene`, `Assets`, `Window`, `Input`) created by the
   library (`Engine::create`) and released through the library (`Ptr<Engine>` does it for you). Memory is always freed by
   the module that allocated it.
 * Interface functions use only plain types, Lens' own math types and `const char*`: no `std::string`, `std::vector` or
   exceptions cross the boundary. Convenience overloads that use them are inline in the headers and compile on the user's side.
 * A failing call returns `false`, `nullptr` or an invalid handle, and `Lens::lastError()` says why.
   `Engine::create` is the one inline helper that throws a `Lens::Error`.
-* A script is the user's own class (`Lens::Script`). The library only calls its virtual functions and destroys it through
-  `Script::destroy()`, so it is freed by the user's module.
+* An entity (`Lens::Entity`) and a game (`Lens::Game`) are the user's own classes. The library only calls their virtual functions and releases them through
+  `release()`, so they are freed by the user's module. The macros `LENS_ENTITY` and `LENS_GAME` register them while the program starts.
 * Build-time checks: every public header must compile on its own and must not include a third-party header.
 
 Install: `cmake --install build --prefix <dir>` puts `liblens.*`, the headers and a CMake package in `<dir>`;
-users then `find_package(Lens)` and link `Lens::lens`, or simply link the library file.
+users then `find_package(Lens)` and use `lens_add_game` (or link `Lens::lens` for their own `main`), or simply link the library file.
 Known limit for now: the library still links the Vulkan loader (`libvulkan`) at build time, so it must be present on the user's machine.
 
-Making things move (scenes, scripts): see `docs/scripting.md`. The math types and the coordinate conventions:
+Making things move (scenes, entities, the game, the project file): see `docs/entities.md`. The math types and the coordinate conventions:
 see `docs/conventions.md`.
 
 Decisions taken while building the proof of concept are collected in `docs/poc-decisions.md`.

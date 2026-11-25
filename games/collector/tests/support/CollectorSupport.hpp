@@ -7,7 +7,7 @@
 #include <thread>
 #include <doctest/doctest.h>
 #include <lens/lens.hpp>
-#include "game/Game.hpp"
+#include "game/Round.hpp"
 #include "game/SettingsKeys.hpp"
 
 using namespace Collector;
@@ -15,17 +15,19 @@ using namespace Collector;
 namespace CollectorTest {
 
     // An engine with no window that draws nothing: everything the game does to the scene can be checked.
-    inline Lens::Ptr<Lens::Engine> makeEngine(bool developerTools = true)
+    // `settingsFile`: the engine's settings file (empty for none; it must outlive the engine's creation only).
+    inline Lens::Ptr<Lens::Engine> makeEngine(bool developerTools = true, const std::string& settingsFile = "")
     {
         Lens::EngineConfig config;
+        if (!settingsFile.empty()) config.settingsFile = settingsFile.c_str();
         config.headless = true;
-        config.backend = Lens::Backend::Null;
+        config.device.backend = Lens::Backend::Null;
         config.settings.developer.enabled = developerTools; // most tests use the settings keys, which need them
         return Lens::Engine::create(config);
     }
 
     // Puts the player on top of an entity.
-    inline void movePlayerTo(Lens::Engine& engine, const Game& game, Lens::Entity target)
+    inline void movePlayerTo(Lens::Engine& engine, const Round& game, Lens::EntityId target)
     {
         engine.scene().transform(game.world().player()).position = engine.scene().transform(target).position;
     }
@@ -33,7 +35,7 @@ namespace CollectorTest {
     inline void runFrames(Lens::Engine& engine, int frames)
     {
         for (int i = 0; i < frames; ++i) {
-            std::this_thread::sleep_for(std::chrono::milliseconds(10)); // scripts need a bit of time to pass
+            std::this_thread::sleep_for(std::chrono::milliseconds(10)); // entities need a bit of time to pass
             REQUIRE(engine.beginFrame());
             engine.endFrame();
         }

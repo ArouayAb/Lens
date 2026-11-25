@@ -11,13 +11,13 @@ using namespace CollectorTest;
 TEST_CASE("the floor texture is loaded from the asset folder")
 {
     auto engine = makeEngine();
-    GameConfig config;
+    RoundConfig config;
     config.assetDir = COLLECTOR_ASSET_DIR;
-    const Game game(*engine, config);
+    const Round game(*engine, config);
 
     CHECK(engine->assets().findMaterial("collector.floor").valid());
-    const Lens::Entity floor = engine->scene().find("Floor");
-    REQUIRE(floor != Lens::NullEntity);
+    const Lens::EntityId floor = engine->scene().find("Floor");
+    REQUIRE(floor != Lens::NullEntityId);
     CHECK(engine->scene().hasMesh(floor));
     CHECK(engine->scene().meshRenderer(floor).material == engine->assets().findMaterial("collector.floor"));
 }
@@ -25,15 +25,15 @@ TEST_CASE("the floor texture is loaded from the asset folder")
 TEST_CASE("without an asset folder the game makes a plain floor")
 {
     auto engine = makeEngine();
-    GameConfig config; // assetDir is empty
-    const Game game(*engine, config);
+    RoundConfig config; // assetDir is empty
+    const Round game(*engine, config);
     CHECK(engine->assets().findMaterial("collector.floor").valid());
 }
 
 TEST_CASE("a missing floor texture is reported with the file name")
 {
     auto engine = makeEngine();
-    GameConfig config;
+    RoundConfig config;
     config.assetDir = "/definitely/not/here";
-    CHECK_THROWS_WITH_AS(Game(*engine, config), doctest::Contains("floor_color.jpg"), Lens::Error);
+    CHECK_THROWS_WITH_AS(Round(*engine, config), doctest::Contains("floor_color.jpg"), Lens::Error);
 }

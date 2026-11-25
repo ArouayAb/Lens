@@ -18,8 +18,8 @@ namespace {
         if (glfwInit() != GLFW_TRUE) return nullptr;
         glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE); // stays set: the engine's window opens while GLFW is already initialised
         EngineConfig config;
-        config.title = "integration";
-        config.backend = Backend::Vulkan;
+        config.window.title = "integration";
+        config.device.backend = Backend::Vulkan;
         settings.graphics.windowSize = {320, 200};
         config.settings = settings;
         try {
@@ -117,9 +117,9 @@ TEST_CASE("the frame rate can be shown in the title once a second")
     if (glfwInit() != GLFW_TRUE) return;
     glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
     EngineConfig config;
-    config.title = "rate";
-    config.backend = Backend::Vulkan;
-    config.showFrameRate = true;
+    config.window.title = "rate";
+    config.device.backend = Backend::Vulkan;
+    config.settings.developer.frameRateInTitle = true;
     std::unique_ptr<EngineImpl> engine;
     try {
         engine = std::make_unique<EngineImpl>(config);

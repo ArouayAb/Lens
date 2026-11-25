@@ -9,7 +9,7 @@
 #include <lens/Input.hpp>
 #include <lens/Ptr.hpp>
 #include <lens/Scene.hpp>
-#include <lens/Script.hpp>
+#include <lens/Entity.hpp>
 #include <lens/Settings.hpp>
 #include <lens/Stats.hpp>
 #include <lens/Window.hpp>
@@ -24,23 +24,40 @@ namespace Lens {
         Null, // draws nothing; for tests and tools that only need the scene
     };
 
-    // How to create the engine. Every field has a sensible default, so `Engine::create({})` works.
-    struct EngineConfig {
+    // The window of the engine. Ignored when the engine is headless.
+    struct WindowConfig {
         const char* title = "Lens";
         bool resizable = true;
-        bool showFrameRate = false; // append the frame time and FPS to the window title once per second
-        // No window at all: render with renderToImage(). Useful for servers, tests and screenshots.
-        bool headless = false;
+    };
+
+    // The graphics device, chosen once when the engine is created (it cannot change later, unlike the settings).
+    struct DeviceConfig {
         Backend backend = Backend::Auto;
         bool validation = true; // extra error checking in debug builds of the graphics API
+    };
+
+    // How the engine measures time. A fixed time makes every run produce the same picture, for tests and screenshots.
+    struct ClockConfig {
+        bool fixed = false;     // make time() constant
+        double fixedTime = 0.0; // what time() is, in seconds, when `fixed`
+    };
+
+    // How to create the engine, one group per concern. Every field has a sensible default, so `Engine::create({})` works.
+    struct EngineConfig {
+        // No window at all: render with renderToImage(). Useful for servers, tests and screenshots.
+        bool headless = false;
+        WindowConfig window;
+        DeviceConfig device;
+        ClockConfig clock;
 
         // How the engine starts: window size and mode, vsync, texture filtering, developer tools. The engine limits what the
         // machine cannot do (see Engine::capabilities). Settings can be changed later with Engine::applySettings.
         EngineSettings settings;
 
-        // Make time() constant, so every run produces the same picture (for tests and screenshots).
-        bool useFixedTime = false;
-        double fixedTime = 0.0;
+        // A file for the player's settings (null or "" for none). If it exists when the engine is created it is read on top of `settings` (a file
+        // that cannot be read is ignored, with a note on std::clog); Engine::saveSettings() and Engine::loadSettings() use it. The game chooses where
+        // it is (usually in the user's settings folder); a game run by Lens::runApplication gets one from its project file.
+        const char* settingsFile = nullptr;
     };
 
     // One line of the list of a game's controls, for the developer tools to show: the keys (any text: "W A S D", "Space", "F5")
@@ -52,7 +69,7 @@ namespace Lens {
 
     // The entry point of Lens: a window, a graphics device, a scene and the assets, and the frame loop.
     //
-    //     auto engine = Lens::Engine::create({.title = "My game"});
+    //     auto engine = Lens::Engine::create({.window = {.title = "My game"}});
     //     engine->scene().create("Cube").setMesh(engine->assets().cube());
     //     engine->run();
     //
@@ -70,7 +87,7 @@ namespace Lens {
         [[nodiscard]] virtual Window* window() = 0; // null in a headless engine
 
         // --- The frame loop -----------------------------------------------------------------------------------
-        // beginFrame: handles window events, advances the time, runs the scripts. Returns false when the program
+        // beginFrame: handles window events, advances the time, runs the entities' hooks. Returns false when the program
         // should stop (the window was closed or requestQuit() was called). endFrame: draws the scene and shows it.
         [[nodiscard]] virtual bool beginFrame() = 0;
         virtual void endFrame() = 0;
@@ -80,7 +97,7 @@ namespace Lens {
         [[nodiscard]] virtual double deltaTime() const = 0; // seconds the last frame took
         [[nodiscard]] virtual uint64_t frameCount() const = 0;
 
-        // Runs frames until the window closes. `update` is called once per frame after the scripts, before drawing:
+        // Runs frames until the window closes. `update` is called once per frame after the entities, before drawing:
         // engine.run([](Lens::Engine& engine, double dt) { ... });
         template<typename F>
         void run(F&& update)
@@ -95,15 +112,16 @@ namespace Lens {
             run([](Engine&, double) {});
         }
 
-        // --- Scripts by name ----------------------------------------------------------------------------------
-        // Makes a script usable from scene files and Scene::addScript(entity, "Name").
-        virtual bool registerScript(const char* name, ScriptFactory factory, void* userData) = 0;
+        // --- Entity types by name ------------------------------------------------------------------------------
+        // Makes an Entity type usable from scene files and Scene::spawnType in this engine only. Most games use LENS_ENTITY instead, which
+        // registers a type for every engine without any call.
+        virtual bool registerEntity(const char* name, EntityFactory factory, void* userData) = 0;
 
-        // For a script with a constructor taking `const ScriptParams&`: engine.registerScript<Climber>("Climber").
+        // For a type with a default constructor, or one taking `const Properties&`: engine.registerEntity<Climber>("Climber").
         template<typename T>
-        bool registerScript(const char* name)
+        bool registerEntity(const char* name)
         {
-            return registerScript(name, [](const ScriptParams& params, void*) -> Script* { return new T(params); }, nullptr);
+            return registerEntity(name, &detail::makeEntity<T>, nullptr);
         }
 
         // --- Settings and statistics --------------------------------------------------------------------------
@@ -112,6 +130,14 @@ namespace Lens {
         [[nodiscard]] virtual const EngineSettings& settings() const = 0;
         [[nodiscard]] virtual const Capabilities& capabilities() const = 0;
         virtual ApplyResult applySettings(const EngineSettings& settings) = 0;
+
+        // The settings file (EngineConfig::settingsFile), or "" if there is none.
+        [[nodiscard]] virtual const char* settingsFile() const = 0;
+        // Writes the settings in force to the settings file. Returns false, and sets Lens::lastError(), if there is no file or it cannot be written.
+        virtual bool saveSettings() = 0;
+        // Reads the settings file and applies it (see applySettings). `applied` is false, and Lens::lastError() says why, if there is no file or it
+        // cannot be read.
+        virtual ApplyResult loadSettings() = 0;
 
         // Numbers about the last frame and about memory. The reference stays valid, and is updated, until the engine is released.
         [[nodiscard]] virtual const EngineStats& stats() const = 0;

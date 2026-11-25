@@ -4,20 +4,28 @@
 #include <stdexcept>
 #include "engine/AssetsImpl.hpp"
 #include "engine/SceneLoader.hpp"
-#include "engine/ScriptSystem.hpp"
+#include "engine/EntitySystem.hpp"
 #include "util/Errors.hpp"
 
 namespace Lens::Internal {
 
+    SceneImpl::SceneImpl(AssetsImpl& assets, EntityTypeRegistry& types) : assets_(assets), types_(types)
+    {
+        LENS_LOG_BEGIN(info, "SceneImpl::SceneImpl", assets, types);
+        services_.scene = this;
+        services_.assets = &assets_;
+        LENS_LOG_END(info, "SceneImpl::SceneImpl");
+    }
+
     SceneImpl::~SceneImpl()
     {
         LENS_LOG_BEGIN(info, "SceneImpl::~SceneImpl");
-        // The registry destroys the ScriptLists, which destroy the scripts through Script::destroy().
+        // The registry destroys the EntityObjects, which release their objects through Entity::release(). onDestroy is not called: the whole engine goes away.
         registry_.clear();
         LENS_LOG_END(info, "SceneImpl::~SceneImpl");
     }
 
-    void SceneImpl::require(Entity entity, const char* what) const
+    void SceneImpl::require(EntityId entity, const char* what) const
     {
         LENS_LOG_BEGIN(trace, "SceneImpl::require", entity, what);
         if (entity.isNull() || !registry_.valid(toEntt(entity))) {
@@ -28,10 +36,10 @@ namespace Lens::Internal {
 
     // --- Entities ---------------------------------------------------------------------------------------------
 
-    Entity SceneImpl::createEntity(const char* name)
+    EntityId SceneImpl::createEntity(const char* name)
     {
         LENS_LOG_BEGIN(debug, "SceneImpl::createEntity", name);
-        LENS_RETURN(debug, "SceneImpl::createEntity", guarded(NullEntity, [&] {
+        LENS_RETURN(debug, "SceneImpl::createEntity", guarded(NullEntityId, [&] {
             const entt::entity entity = registry_.create();
             registry_.emplace<Name>(entity, Name{name != nullptr ? name : ""});
             registry_.emplace<Transform>(entity);
@@ -39,18 +47,23 @@ namespace Lens::Internal {
         }));
     }
 
-    void SceneImpl::destroy(Entity entity)
+    void SceneImpl::destroy(EntityId entity)
     {
         LENS_LOG_BEGIN(debug, "SceneImpl::destroy", entity);
         guardedVoid([&] {
             require(entity, "destroy");
-            if (activeCamera_ == entity) activeCamera_ = NullEntity;
+            if (EntityObject* held = registry_.try_get<EntityObject>(toEntt(entity)); held != nullptr && held->object != nullptr && !held->destroying) {
+                held->destroying = true;
+                held->object->onDestroy(); // the entity still exists while it runs
+                require(entity, "destroy"); // onDestroy destroyed the entity itself
+            }
+            if (activeCamera_ == entity) activeCamera_ = NullEntityId;
             registry_.destroy(toEntt(entity));
         });
         LENS_LOG_END(debug, "SceneImpl::destroy");
     }
 
-    void SceneImpl::destroyLater(Entity entity)
+    void SceneImpl::destroyLater(EntityId entity)
     {
         LENS_LOG_BEGIN(trace, "SceneImpl::destroyLater", entity);
         pendingDestroy_.push_back(entity);
@@ -60,38 +73,38 @@ namespace Lens::Internal {
     void SceneImpl::flushDestroyed()
     {
         LENS_LOG_BEGIN(trace, "SceneImpl::flushDestroyed");
-        // Destroying an entity can queue more destruction (a script's destructor, for instance): loop until empty.
+        // Destroying an entity can queue more destruction (an entity's onDestroy, for instance): loop until empty.
         while (!pendingDestroy_.empty()) {
-            const std::vector<Entity> batch = std::move(pendingDestroy_);
+            const std::vector<EntityId> batch = std::move(pendingDestroy_);
             pendingDestroy_.clear();
-            for (const Entity entity : batch) {
+            for (const EntityId entity : batch) {
                 if (exists(entity)) destroy(entity);
             }
         }
         LENS_LOG_END(trace, "SceneImpl::flushDestroyed");
     }
 
-    bool SceneImpl::exists(Entity entity) const
+    bool SceneImpl::exists(EntityId entity) const
     {
         LENS_LOG_BEGIN(trace, "SceneImpl::exists", entity);
         LENS_RETURN(trace, "SceneImpl::exists", !entity.isNull() && registry_.valid(toEntt(entity)));
     }
 
-    Entity SceneImpl::find(const char* name) const
+    EntityId SceneImpl::find(const char* name) const
     {
         LENS_LOG_BEGIN(debug, "SceneImpl::find", name);
         // The first one in the order the entities were made. (A view visits the newest first, so walk the storage from its start.)
         const std::string wanted = name != nullptr ? name : "";
         const auto* storage = registry_.storage<Name>(); // null while no entity was ever made
-        if (storage == nullptr) { LENS_LOG_END(debug, "SceneImpl::find", NullEntity); return NullEntity; }
+        if (storage == nullptr) { LENS_LOG_END(debug, "SceneImpl::find", NullEntityId); return NullEntityId; }
         for (size_t i = 0; i < storage->size(); ++i) {
             const entt::entity entity = *(storage->data() + i);
             if (storage->get(entity).value == wanted) LENS_RETURN(debug, "SceneImpl::find", toEntity(entity));
         }
-        { LENS_LOG_END(debug, "SceneImpl::find", NullEntity); return NullEntity; }
+        { LENS_LOG_END(debug, "SceneImpl::find", NullEntityId); return NullEntityId; }
     }
 
-    const char* SceneImpl::name(Entity entity) const
+    const char* SceneImpl::name(EntityId entity) const
     {
         LENS_LOG_BEGIN(trace, "SceneImpl::name", entity);
         LENS_RETURN(trace, "SceneImpl::name", guarded("", [&] {
@@ -117,7 +130,7 @@ namespace Lens::Internal {
 
     // --- Parts ------------------------------------------------------------------------------------------------
 
-    Transform& SceneImpl::transform(Entity entity)
+    Transform& SceneImpl::transform(EntityId entity)
     {
         LENS_LOG_BEGIN(trace, "SceneImpl::transform", entity);
         static Transform fallback; // what a bad entity gets, so no exception has to leave the library
@@ -127,7 +140,7 @@ namespace Lens::Internal {
         }));
     }
 
-    const Transform& SceneImpl::transform(Entity entity) const
+    const Transform& SceneImpl::transform(EntityId entity) const
     {
         LENS_LOG_BEGIN(trace, "SceneImpl::transform", entity);
         static const Transform fallback;
@@ -137,7 +150,7 @@ namespace Lens::Internal {
         }));
     }
 
-    void SceneImpl::setMesh(Entity entity, MeshHandle mesh, MaterialHandle material)
+    void SceneImpl::setMesh(EntityId entity, MeshHandle mesh, MaterialHandle material)
     {
         LENS_LOG_BEGIN(debug, "SceneImpl::setMesh", entity, mesh, material);
         guardedVoid([&] {
@@ -147,13 +160,13 @@ namespace Lens::Internal {
         LENS_LOG_END(debug, "SceneImpl::setMesh");
     }
 
-    bool SceneImpl::hasMesh(Entity entity) const
+    bool SceneImpl::hasMesh(EntityId entity) const
     {
         LENS_LOG_BEGIN(trace, "SceneImpl::hasMesh", entity);
         LENS_RETURN(trace, "SceneImpl::hasMesh", exists(entity) && registry_.all_of<MeshRenderer>(toEntt(entity)));
     }
 
-    MeshRenderer SceneImpl::meshRenderer(Entity entity) const
+    MeshRenderer SceneImpl::meshRenderer(EntityId entity) const
     {
         LENS_LOG_BEGIN(trace, "SceneImpl::meshRenderer", entity);
         LENS_RETURN(trace, "SceneImpl::meshRenderer", guarded(MeshRenderer{}, [&] {
@@ -163,7 +176,7 @@ namespace Lens::Internal {
         }));
     }
 
-    void SceneImpl::setCamera(Entity entity, const CameraSettings& settings)
+    void SceneImpl::setCamera(EntityId entity, const CameraSettings& settings)
     {
         LENS_LOG_BEGIN(debug, "SceneImpl::setCamera", entity, settings);
         guardedVoid([&] {
@@ -173,13 +186,13 @@ namespace Lens::Internal {
         LENS_LOG_END(debug, "SceneImpl::setCamera");
     }
 
-    bool SceneImpl::hasCamera(Entity entity) const
+    bool SceneImpl::hasCamera(EntityId entity) const
     {
         LENS_LOG_BEGIN(trace, "SceneImpl::hasCamera", entity);
         LENS_RETURN(trace, "SceneImpl::hasCamera", exists(entity) && registry_.all_of<CameraSettings>(toEntt(entity)));
     }
 
-    CameraSettings SceneImpl::camera(Entity entity) const
+    CameraSettings SceneImpl::camera(EntityId entity) const
     {
         LENS_LOG_BEGIN(trace, "SceneImpl::camera", entity);
         LENS_RETURN(trace, "SceneImpl::camera", guarded(CameraSettings{}, [&] {
@@ -189,7 +202,7 @@ namespace Lens::Internal {
         }));
     }
 
-    void SceneImpl::setActiveCamera(Entity entity)
+    void SceneImpl::setActiveCamera(EntityId entity)
     {
         LENS_LOG_BEGIN(debug, "SceneImpl::setActiveCamera", entity);
         guardedVoid([&] {
@@ -202,7 +215,7 @@ namespace Lens::Internal {
         LENS_LOG_END(debug, "SceneImpl::setActiveCamera");
     }
 
-    void SceneImpl::setLight(Entity entity, const DirectionalLight& light)
+    void SceneImpl::setLight(EntityId entity, const DirectionalLight& light)
     {
         LENS_LOG_BEGIN(debug, "SceneImpl::setLight", entity, light);
         guardedVoid([&] {
@@ -212,13 +225,13 @@ namespace Lens::Internal {
         LENS_LOG_END(debug, "SceneImpl::setLight");
     }
 
-    bool SceneImpl::hasLight(Entity entity) const
+    bool SceneImpl::hasLight(EntityId entity) const
     {
         LENS_LOG_BEGIN(trace, "SceneImpl::hasLight", entity);
         LENS_RETURN(trace, "SceneImpl::hasLight", exists(entity) && registry_.all_of<DirectionalLight>(toEntt(entity)));
     }
 
-    DirectionalLight SceneImpl::light(Entity entity) const
+    DirectionalLight SceneImpl::light(EntityId entity) const
     {
         LENS_LOG_BEGIN(trace, "SceneImpl::light", entity);
         LENS_RETURN(trace, "SceneImpl::light", guarded(DirectionalLight{}, [&] {
@@ -228,7 +241,7 @@ namespace Lens::Internal {
         }));
     }
 
-    void SceneImpl::setPointLight(Entity entity, const PointLight& light)
+    void SceneImpl::setPointLight(EntityId entity, const PointLight& light)
     {
         LENS_LOG_BEGIN(debug, "SceneImpl::setPointLight", entity, light);
         guardedVoid([&] {
@@ -238,13 +251,13 @@ namespace Lens::Internal {
         LENS_LOG_END(debug, "SceneImpl::setPointLight");
     }
 
-    bool SceneImpl::hasPointLight(Entity entity) const
+    bool SceneImpl::hasPointLight(EntityId entity) const
     {
         LENS_LOG_BEGIN(trace, "SceneImpl::hasPointLight", entity);
         LENS_RETURN(trace, "SceneImpl::hasPointLight", exists(entity) && registry_.all_of<PointLight>(toEntt(entity)));
     }
 
-    PointLight SceneImpl::pointLight(Entity entity) const
+    PointLight SceneImpl::pointLight(EntityId entity) const
     {
         LENS_LOG_BEGIN(trace, "SceneImpl::pointLight", entity);
         LENS_RETURN(trace, "SceneImpl::pointLight", guarded(PointLight{}, [&] {
@@ -254,83 +267,110 @@ namespace Lens::Internal {
         }));
     }
 
-    // --- Scripts ----------------------------------------------------------------------------------------------
+    // --- Behaviour --------------------------------------------------------------------------------------------
 
-    void SceneImpl::addScript(Entity entity, Script* script)
+    bool SceneImpl::attach(EntityId entity, Entity* object)
     {
-        LENS_LOG_BEGIN(debug, "SceneImpl::addScript", entity, script);
-        if (script == nullptr) LENS_RETURN_VOID(debug, "SceneImpl::addScript");
-        if (!exists(entity)) {
-            setLastError("addScript: the entity does not exist");
-            script->destroy(); // we own it from the moment it was handed over
-            LENS_RETURN_VOID(debug, "SceneImpl::addScript");
-        }
-        guardedVoid([&] {
-            ScriptList& list = registry_.get_or_emplace<ScriptList>(toEntt(entity));
-            list.entries.push_back({"", script});
-        });
-        LENS_LOG_END(debug, "SceneImpl::addScript");
+        LENS_LOG_BEGIN(debug, "SceneImpl::attach", entity, object);
+        LENS_RETURN(debug, "SceneImpl::attach", attach(entity, object, std::string{}));
     }
 
-    bool SceneImpl::addScript(Entity entity, const char* type)
+    bool SceneImpl::attach(EntityId entity, Entity* object, const std::string& type)
     {
-        LENS_LOG_BEGIN(debug, "SceneImpl::addScript", entity, type);
-        LENS_RETURN(debug, "SceneImpl::addScript", guarded(false, [&] {
-            require(entity, "addScript");
-            ParamsImpl defaults;
-            Script* script = scripts_.create(type != nullptr ? type : "", defaults);
-            ScriptList& list = registry_.get_or_emplace<ScriptList>(toEntt(entity));
-            list.entries.push_back({type, script});
-            return true;
+        LENS_LOG_BEGIN(debug, "SceneImpl::attach", entity, object, type);
+        if (object == nullptr) {
+            setLastError("attach: there is no object");
+            LENS_RETURN(debug, "SceneImpl::attach", false);
+        }
+        if (!exists(entity)) {
+            setLastError("attach: the entity does not exist");
+            object->release(); // we own it from the moment it was handed over
+            LENS_RETURN(debug, "SceneImpl::attach", false);
+        }
+        if (registry_.all_of<EntityObject>(toEntt(entity))) {
+            setLastError("attach: the entity '" + registry_.get<Name>(toEntt(entity)).value + "' already has an object");
+            object->release();
+            LENS_RETURN(debug, "SceneImpl::attach", false);
+        }
+        object->bind(services_, entity);
+        registry_.emplace<EntityObject>(toEntt(entity), type, object);
+        LENS_RETURN(debug, "SceneImpl::attach", true);
+    }
+
+    bool SceneImpl::attach(EntityId entity, const char* type)
+    {
+        LENS_LOG_BEGIN(debug, "SceneImpl::attach", entity, type);
+        LENS_RETURN(debug, "SceneImpl::attach", guarded(false, [&] {
+            require(entity, "attach");
+            const std::string typeName = type != nullptr ? type : "";
+            const PropertiesImpl defaults;
+            Entity* object = types_.create(typeName, defaults); // throws for an unknown name
+            return attach(entity, object, typeName);
         }));
     }
 
-    size_t SceneImpl::scriptCount(Entity entity) const
+    EntityId SceneImpl::spawnType(const char* type, const char* name)
     {
-        LENS_LOG_BEGIN(trace, "SceneImpl::scriptCount", entity);
-        if (!exists(entity)) { LENS_LOG_END(trace, "SceneImpl::scriptCount", 0); return 0; }
-        const ScriptList* list = registry_.try_get<ScriptList>(toEntt(entity));
-        LENS_RETURN(trace, "SceneImpl::scriptCount", list != nullptr ? list->entries.size() : 0);
+        LENS_LOG_BEGIN(debug, "SceneImpl::spawnType", type, name);
+        LENS_RETURN(debug, "SceneImpl::spawnType", guarded(NullEntityId, [&] {
+            const std::string typeName = type != nullptr ? type : "";
+            const PropertiesImpl defaults;
+            Entity* object = types_.create(typeName, defaults); // throws for an unknown name, before anything is created
+            const EntityId entity = createEntity(name != nullptr ? name : "");
+            attach(entity, object, typeName);
+            return entity;
+        }));
     }
 
-    const char* SceneImpl::scriptType(Entity entity, size_t index) const
+    Entity* SceneImpl::object(EntityId entity) const
     {
-        LENS_LOG_BEGIN(trace, "SceneImpl::scriptType", entity, index);
-        if (!exists(entity)) { LENS_LOG_END(trace, "SceneImpl::scriptType", ""); return ""; }
-        const ScriptList* list = registry_.try_get<ScriptList>(toEntt(entity));
-        LENS_RETURN(trace, "SceneImpl::scriptType", list != nullptr && index < list->entries.size() ? list->entries[index].type.c_str() : "");
+        LENS_LOG_BEGIN(trace, "SceneImpl::object", entity);
+        if (!exists(entity)) { LENS_LOG_END(trace, "SceneImpl::object", nullptr); return nullptr; }
+        const EntityObject* held = registry_.try_get<EntityObject>(toEntt(entity));
+        LENS_RETURN(trace, "SceneImpl::object", held != nullptr ? held->object : nullptr);
     }
 
-    std::vector<Entity> SceneImpl::entitiesWithScripts() const
+    const char* SceneImpl::typeName(EntityId entity) const
     {
-        LENS_LOG_BEGIN(trace, "SceneImpl::entitiesWithScripts");
-        std::vector<Entity> result;
-        for (const auto [entity, list] : registry_.view<const ScriptList>().each()) result.push_back(toEntity(entity));
-        { LENS_LOG_END(trace, "SceneImpl::entitiesWithScripts", result); return result; }
+        LENS_LOG_BEGIN(trace, "SceneImpl::typeName", entity);
+        if (!exists(entity)) { LENS_LOG_END(trace, "SceneImpl::typeName", ""); return ""; }
+        const EntityObject* held = registry_.try_get<EntityObject>(toEntt(entity));
+        LENS_RETURN(trace, "SceneImpl::typeName", held != nullptr ? held->type.c_str() : "");
     }
 
-    bool SceneImpl::scriptNeedsStart(Entity entity, size_t index) const
+    std::vector<EntityId> SceneImpl::entitiesWithObjects() const
     {
-        LENS_LOG_BEGIN(trace, "SceneImpl::scriptNeedsStart", entity, index);
-        LENS_RETURN(trace, "SceneImpl::scriptNeedsStart", index >= registry_.get<ScriptList>(toEntt(entity)).started);
+        LENS_LOG_BEGIN(trace, "SceneImpl::entitiesWithObjects");
+        std::vector<EntityId> result;
+        for (const auto [entity, held] : registry_.view<const EntityObject>().each()) result.push_back(toEntity(entity));
+        { LENS_LOG_END(trace, "SceneImpl::entitiesWithObjects", result); return result; }
     }
 
-    void SceneImpl::markScriptStarted(Entity entity, size_t index)
+    bool SceneImpl::objectNeedsStart(EntityId entity) const
     {
-        LENS_LOG_BEGIN(trace, "SceneImpl::markScriptStarted", entity, index);
-        registry_.get<ScriptList>(toEntt(entity)).started = index + 1;
-        LENS_LOG_END(trace, "SceneImpl::markScriptStarted");
+        LENS_LOG_BEGIN(trace, "SceneImpl::objectNeedsStart", entity);
+        LENS_RETURN(trace, "SceneImpl::objectNeedsStart", !registry_.get<EntityObject>(toEntt(entity)).started);
     }
 
-    Script* SceneImpl::scriptAt(Entity entity, size_t index)
+    void SceneImpl::markObjectStarted(EntityId entity)
     {
-        LENS_LOG_BEGIN(trace, "SceneImpl::scriptAt", entity, index);
-        LENS_RETURN(trace, "SceneImpl::scriptAt", registry_.get<ScriptList>(toEntt(entity)).entries[index].script);
+        LENS_LOG_BEGIN(trace, "SceneImpl::markObjectStarted", entity);
+        registry_.get<EntityObject>(toEntt(entity)).started = true;
+        LENS_LOG_END(trace, "SceneImpl::markObjectStarted");
+    }
+
+    void SceneImpl::setFrame(const Input& input, double deltaTime, double time)
+    {
+        LENS_LOG_BEGIN(trace, "SceneImpl::setFrame", input, deltaTime, time);
+        services_.input = &input;
+        services_.deltaTime = deltaTime;
+        services_.time = time;
+        LENS_LOG_END(trace, "SceneImpl::setFrame");
     }
 
     // --- Models and scene files -------------------------------------------------------------------------------
 
-    size_t SceneImpl::instantiate(ModelHandle model, const Transform& root, Entity* created, size_t capacity)
+    size_t SceneImpl::instantiate(ModelHandle model, const Transform& root, EntityId* created, size_t capacity)
     {
         LENS_LOG_BEGIN(debug, "SceneImpl::instantiate", model, root, created, capacity);
         LENS_RETURN(debug, "SceneImpl::instantiate", guarded(size_t{0}, [&] {
@@ -353,7 +393,7 @@ namespace Lens::Internal {
     long long SceneImpl::loadFile(const char* path)
     {
         LENS_LOG_BEGIN(debug, "SceneImpl::loadFile", path);
-        LENS_RETURN(debug, "SceneImpl::loadFile", guarded(-1LL, [&] { return static_cast<long long>(loadSceneFile(path != nullptr ? path : "", *this, assets_, scripts_)); }));
+        LENS_RETURN(debug, "SceneImpl::loadFile", guarded(-1LL, [&] { return static_cast<long long>(loadSceneFile(path != nullptr ? path : "", *this, assets_, types_)); }));
     }
 
 } // Lens::Internal

@@ -1,7 +1,10 @@
 // Shows what the texture options do, using only the public Lens API.
 //
-//   lens_textures [--headless --screenshot FILE] [--mipmaps on|off] [--anisotropy N]
-//                 [--msaa N] [--settings FILE] [--no-devtools] [--selftest]
+//   lens_textures [--mipmaps on|off] [--anisotropy N] [--no-devtools] [--selftest]
+//                 and the options of every Lens program: --msaa N, --settings FILE, --headless --frames N --screenshot FILE, ... (--help)
+//
+// This program has no main(): the engine runs it (Lens::runApplication). The project file lens.json says its title and that the developer tools are on; the
+// class TexturesGame at the end is the Lens::Game that builds the scene and handles the options of this testbed.
 //
 // The settings file (F5 saves, F9 loads, and it is read at start) lives in your user settings folder by default:
 // ~/Library/Application Support/Lens on macOS, $XDG_CONFIG_HOME/lens (or ~/.config/lens) on Linux, %APPDATA%/Lens on Windows.
@@ -30,7 +33,7 @@
 //   9  debug shapes (the engine's debug drawing): the axes, a box around the hearts and a sphere around each light
 //   F3 the engine's developer overlay (frame times, memory, counters)        Tab  print the statistics
 //   F5 save the settings to the settings file                                  F9   load them again
-//   W A S D Q E, Shift and the right mouse button fly the camera (the FlyCamera script). Escape quits.
+//   W A S D Q E, Shift and the right mouse button fly the camera (the FlyCamera entity type). Escape quits.
 #include <lens/lens.hpp>
 
 #include <cmath>
@@ -39,6 +42,7 @@
 #include <filesystem>
 #include <format>
 #include <iostream>
+#include <memory>
 #include <string>
 
 namespace {
@@ -46,66 +50,9 @@ namespace {
     const std::string textureDir = std::string(LENS_RESOURCE_DIR) + "/textures/";
 
     struct Options {
-        bool headless = false;
-        std::string screenshot;
         bool mipmaps = true;
         float anisotropy = 16.0f;
-        int msaa = 0; // 0: from the settings
-        std::string settingsFile; // empty: the per-user settings folder (see defaultSettingsFile)
-        bool devtools = true;
-        bool selftest = false;
     };
-
-    // Where a game keeps the player's settings: the settings folder of the user, not the folder the program was started
-    // from. The engine does not choose this (it only reads and writes the file it is given); that is the game's job.
-    std::string defaultSettingsFile()
-    {
-        namespace fs = std::filesystem;
-        const auto fromEnvironment = [](const char* name) { const char* value = std::getenv(name); return value != nullptr ? fs::path(value) : fs::path(); };
-
-        fs::path folder;
-#if defined(_WIN32)
-        folder = fromEnvironment("APPDATA") / "Lens";
-#elif defined(__APPLE__)
-        folder = fromEnvironment("HOME") / "Library" / "Application Support" / "Lens";
-#else
-        const fs::path config = fromEnvironment("XDG_CONFIG_HOME");
-        folder = !config.empty() ? config / "lens" : fromEnvironment("HOME") / ".config" / "lens";
-#endif
-        std::error_code error;
-        fs::create_directories(folder, error); // if this fails, saving reports it; loading just finds no file
-        return (folder / "lens_textures_settings.json").string();
-    }
-
-    Options parseOptions(int argc, char** argv)
-    {
-        Options options;
-        for (int i = 1; i < argc; ++i) {
-            const std::string name = argv[i];
-            const auto value = [&]() -> std::string {
-                if (i + 1 >= argc) throw std::invalid_argument(name + " needs a value");
-                return argv[++i];
-            };
-            if (name == "--headless") options.headless = true;
-            else if (name == "--screenshot") options.screenshot = value();
-            else if (name == "--mipmaps") options.mipmaps = value() != "off";
-            else if (name == "--anisotropy") options.anisotropy = std::stof(value());
-            else if (name == "--msaa") options.msaa = std::stoi(value());
-            else if (name == "--settings") options.settingsFile = value();
-            else if (name == "--no-devtools") options.devtools = false;
-            else if (name == "--selftest") options.selftest = true;
-            else throw std::invalid_argument("Unknown option " + name);
-        }
-        if (options.settingsFile.empty()) {
-            if (options.selftest) { // a test must not read or overwrite the player's own settings, and starts from the defaults every time
-                options.settingsFile = (std::filesystem::temp_directory_path() / "lens_textures_selftest_settings.json").string();
-                std::filesystem::remove(options.settingsFile);
-            } else {
-                options.settingsFile = defaultSettingsFile();
-            }
-        }
-        return options;
-    }
 
     Lens::MaterialHandle load(Lens::Assets& assets, const std::string& file, const char* name, const Lens::TextureOptions& options)
     {
@@ -175,7 +122,7 @@ namespace {
         if (!ball.valid()) throw Lens::Error(Lens::lastError());
 
         const auto place = [&](const char* name, Lens::MeshHandle mesh, Lens::MaterialHandle material, const Lens::Vec3& at, const Lens::Vec3& scale = Lens::Vec3{1.0f}) {
-            const Lens::Entity entity = scene.create(name).setMesh(mesh, material);
+            const Lens::EntityId entity = scene.create(name).setMesh(mesh, material);
             scene.transform(entity).position = at;
             scene.transform(entity).scale = scale;
         };
@@ -223,14 +170,14 @@ namespace {
     }
 
     // A light that moves in a circle around a point, to show what lights do to everything near them.
-    class OrbitingLight final : public Lens::Script {
+    class OrbitingLight final : public Lens::Entity {
     public:
         OrbitingLight(Lens::Vec3 center, float radius, float speed, float phase) : center_(center), radius_(radius), speed_(speed), phase_(phase) {}
 
-        void onUpdate(Lens::ScriptContext& context) override
+        void onUpdate() override
         {
-            const float angle = static_cast<float>(context.time) * speed_ + phase_;
-            context.transform().position = center_ + Lens::Vec3{std::cos(angle) * radius_, 0.0f, std::sin(angle) * radius_};
+            const float angle = static_cast<float>(time()) * speed_ + phase_;
+            transform().position = center_ + Lens::Vec3{std::cos(angle) * radius_, 0.0f, std::sin(angle) * radius_};
         }
 
     private:
@@ -270,15 +217,15 @@ namespace {
 
             Lens::Scene& scene = engine.scene();
             floor_ = scene.create("Floor").setMesh(ground, currentFloor());
-            const Lens::Entity left = scene.create("Heart (nearest)").setMesh(heart, load(assets, "pixel_heart.png", "heart.nearest", crisp));
-            const Lens::Entity right = scene.create("Heart (linear)").setMesh(heart, load(assets, "pixel_heart.png", "heart.linear", smooth));
+            const Lens::EntityId left = scene.create("Heart (nearest)").setMesh(heart, load(assets, "pixel_heart.png", "heart.nearest", crisp));
+            const Lens::EntityId right = scene.create("Heart (linear)").setMesh(heart, load(assets, "pixel_heart.png", "heart.linear", smooth));
             scene.transform(left).position = {-1.6f, 1.3f, 6.0f};
             scene.transform(right).position = {1.6f, 1.3f, 6.0f};
 
-            const Lens::Entity camera = scene.create("Camera").setCamera();
+            const Lens::EntityId camera = scene.create("Camera").setCamera();
             scene.transform(camera).position = {0.0f, 1.0f, 12.0f}; // looks down -Z, along the floor, at the hearts
             scene.setActiveCamera(camera);
-            scene.addScript(camera, "FlyCamera");
+            scene.attach(camera, "FlyCamera");
             // A dimmer sun and less ambient light than the default, so that the lights below show.
             scene.create("Sun").setLight({.direction = {-0.3f, -0.6f, -1.0f}, .color = {1.0f, 0.97f, 0.9f}, .intensity = 0.45f});
             scene.setAmbient({0.12f, 0.12f, 0.16f});
@@ -287,8 +234,8 @@ namespace {
             const Lens::Vec3 center{0.0f, 1.3f, 8.0f};
             red_ = scene.create("Red light").setPointLight({.color = {1.0f, 0.15f, 0.1f}, .intensity = 6.0f, .radius = 7.0f});
             blue_ = scene.create("Blue light").setPointLight({.color = {0.15f, 0.35f, 1.0f}, .intensity = 6.0f, .radius = 7.0f});
-            scene.addScript<OrbitingLight>(red_, center, 3.5f, 0.9f, 0.0f);
-            scene.addScript<OrbitingLight>(blue_, center, 3.5f, 0.9f, 3.14159f);
+            scene.attach<OrbitingLight>(red_, center, 3.5f, 0.9f, 0.0f);
+            scene.attach<OrbitingLight>(blue_, center, 3.5f, 0.9f, 3.14159f);
 
             addMaterialShowcase(engine);
 
@@ -310,7 +257,7 @@ namespace {
             Lens::Transform origin;
             debug.axes(origin, 2.0f);
             debug.boxBetween({-2.9f, 0.0f, 5.9f}, {2.9f, 2.5f, 6.1f}, Lens::Color::fromHex(0x66CCFF)); // around the hearts
-            for (const Lens::Entity light : {red_, blue_}) {
+            for (const Lens::EntityId light : {red_, blue_}) {
                 const Lens::PointLight lamp = engine_.scene().pointLight(light);
                 debug.sphere(engine_.scene().transform(light).position, 0.25f, lamp.intensity > 0.0f ? lamp.color : Lens::Color::fromHex(0x555555));
             }
@@ -352,7 +299,7 @@ namespace {
             }
             if (input.wasPressed(Lens::Key::Num8)) {
                 lightsOn_ = !lightsOn_;
-                for (const Lens::Entity light : {red_, blue_}) {
+                for (const Lens::EntityId light : {red_, blue_}) {
                     Lens::PointLight lamp = engine_.scene().pointLight(light);
                     lamp.intensity = lightsOn_ ? 6.0f : 0.0f;
                     engine_.scene().setPointLight(light, lamp);
@@ -368,9 +315,11 @@ namespace {
                 settingsChanged = true;
             }
             if (input.wasPressed(Lens::Key::F9)) {
-                if (Lens::loadSettings(settingsFile_.c_str(), &settings)) {
-                    std::cout << "Loaded " << settingsFile_ << '\n';
-                    settingsChanged = true;
+                const Lens::ApplyResult loaded = engine_.loadSettings();
+                if (loaded.applied) {
+                    std::cout << "Loaded " << engine_.settingsFile() << '\n';
+                    if (loaded.adjusted) std::cout << "The machine cannot do all of that; the settings were adjusted.\n";
+                    changed = true;
                 } else {
                     std::cerr << Lens::lastError() << '\n';
                 }
@@ -381,14 +330,12 @@ namespace {
                 changed = true;
             }
             if (input.wasPressed(Lens::Key::F5)) {
-                if (Lens::saveSettings(engine_.settings(), settingsFile_.c_str())) std::cout << "Saved " << settingsFile_ << '\n';
+                if (engine_.saveSettings()) std::cout << "Saved " << engine_.settingsFile() << '\n';
                 else std::cerr << Lens::lastError() << '\n';
             }
             if (input.wasPressed(Lens::Key::Tab)) printStats();
             if (changed) showState();
         }
-
-        void setSettingsFile(const std::string& path) { settingsFile_ = path; }
 
         [[nodiscard]] std::string status() const
         {
@@ -406,7 +353,7 @@ namespace {
             const Lens::EngineStats& stats = engine_.stats();
             std::printf("frame %llu: %.1f fps (avg %.2f ms, min %.2f, max %.2f, 1%% low %.2f)\n", static_cast<unsigned long long>(stats.frame),
                         stats.fps, stats.frameTime.average, stats.frameTime.minimum, stats.frameTime.maximum, stats.frameTime.onePercentLow);
-            std::printf("  cpu ms: events %.2f scripts %.2f acquire %.2f record %.2f present %.2f\n", stats.stages.events, stats.stages.scripts,
+            std::printf("  cpu ms: events %.2f entities %.2f acquire %.2f record %.2f present %.2f\n", stats.stages.events, stats.stages.entities,
                         stats.stages.acquire, stats.stages.record, stats.stages.present);
             std::printf("  draws %u, triangles %llu, entities %u, meshes %u, materials %u\n", stats.drawCalls,
                         static_cast<unsigned long long>(stats.triangles), stats.entities, stats.meshes, stats.materials);
@@ -445,86 +392,112 @@ namespace {
         bool mipmaps_;
         bool anisotropic_;
         Lens::MaterialHandle floorMaterials_[2][2];
-        Lens::Entity floor_;
-        Lens::Entity red_;
-        Lens::Entity blue_;
+        Lens::EntityId floor_;
+        Lens::EntityId red_;
+        Lens::EntityId blue_;
         bool lightsOn_{true};
-        std::string settingsFile_;
+    };
+
+    // The Lens::Game of this program: what is not an entity and not the engine's. It takes the options of the testbed, builds the scene when the engine is
+    // ready, and moves the demo (and the self-test) along every frame.
+    class TexturesGame final : public Lens::Game {
+    public:
+        size_t onOption(const char* const* arguments, size_t count) override
+        {
+            const std::string name = arguments[0];
+            if (name == "--no-devtools") {
+                devtools_ = false;
+                return 1;
+            }
+            if (name == "--selftest") {
+                selftest_ = true;
+                return 1;
+            }
+            if (count < 2) return 0;
+            try {
+                if (name == "--mipmaps") options_.mipmaps = std::string(arguments[1]) != "off";
+                else if (name == "--anisotropy") options_.anisotropy = std::stof(arguments[1]);
+                else return 0;
+            } catch (const std::exception&) {
+                return 0;
+            }
+            return 2;
+        }
+
+        [[nodiscard]] const char* usage() const override
+        {
+            return "  --mipmaps on|off   mipmaps for the floor texture at the start (default on)\n"
+                   "  --anisotropy N     anisotropy of the floor texture at the start (default 16)\n"
+                   "  --no-devtools      start without the developer tools (the overlay and the keys)\n"
+                   "  --selftest         presses the keys by itself (the window modes briefly fill the screen), then quits\n";
+        }
+
+        void onConfigure(Lens::EngineConfig& config) override
+        {
+            config.settings.developer.enabled = devtools_;
+            if (selftest_ && config.settingsFile != nullptr && *config.settingsFile != '\0') {
+                // A test must not read or overwrite the player's own settings, and starts from the defaults every time.
+                selftestSettingsFile_ = (std::filesystem::temp_directory_path() / "lens_textures_selftest_settings.json").string();
+                std::filesystem::remove(selftestSettingsFile_);
+                config.settingsFile = selftestSettingsFile_.c_str();
+            }
+        }
+
+        void onStart(Lens::Engine& engine, const Lens::GameInfo&) override
+        {
+            engine_ = &engine;
+            demo_ = std::make_unique<Demo>(engine, options_);
+            std::cout << demo_->status() << '\n';
+        }
+
+        void onUpdate(double) override
+        {
+            // The self test presses keys at fixed frames by feeding the engine's input, exactly as the window would.
+            if (selftest_) {
+                struct ScriptedKey {
+                    long long frame;
+                    Lens::Key key;
+                };
+                static const ScriptedKey script[] = {
+                    {20, Lens::Key::Num3}, {40, Lens::Key::Num3},   // vsync through the modes
+                    {60, Lens::Key::Num5}, {80, Lens::Key::Num5},   // anisotropy ceiling 16 -> 1 -> 4
+                    {90, Lens::Key::Num6}, {100, Lens::Key::Num6},  // overlay text size
+                    {105, Lens::Key::Num7}, {112, Lens::Key::Num7}, {119, Lens::Key::Num7}, // anti-aliasing through the counts
+                    {123, Lens::Key::Num8}, {130, Lens::Key::Num8},                         // the lights off and on
+                    {133, Lens::Key::Num9}, {140, Lens::Key::Num9},                         // the debug shapes off and on
+                    {100, Lens::Key::Num1}, {110, Lens::Key::Num2}, // the floor's own options
+                    {120, Lens::Key::F3}, {135, Lens::Key::F3},     // the engine's overlay off and on
+                    {150, Lens::Key::Num4}, {200, Lens::Key::Num4}, {250, Lens::Key::Num4}, // borderless, fullscreen, windowed
+                    {280, Lens::Key::F5}, {290, Lens::Key::Num3}, {300, Lens::Key::F9},    // save, change, load
+                    {310, Lens::Key::Tab},
+                };
+                for (const ScriptedKey& step : script) {
+                    if (step.frame == frame_) engine_->inputSink().keyEvent(step.key, true);
+                    if (step.frame + 1 == frame_) engine_->inputSink().keyEvent(step.key, false);
+                }
+                if (frame_ >= 340) engine_->requestQuit();
+            }
+            ++frame_;
+            demo_->update();
+        }
+
+        void onShutdown() override
+        {
+            if (!selftest_) return;
+            std::cout << "Selftest finished: " << demo_->status() << '\n';
+            if (Lens::Window* window = engine_->window()) std::cout << "Window title: " << window->title() << '\n';
+        }
+
+    private:
+        Options options_;
+        bool devtools_{true};
+        bool selftest_{false};
+        std::string selftestSettingsFile_; // kept here: the engine configuration only points to it
+        Lens::Engine* engine_{nullptr};
+        std::unique_ptr<Demo> demo_;
+        long long frame_{0};
     };
 
 } // namespace
 
-int main(int argc, char** argv)
-{
-    try {
-        const Options options = parseOptions(argc, argv);
-
-        Lens::EngineConfig config;
-        config.title = "Textures";
-        config.headless = options.headless;
-        config.useFixedTime = options.headless;
-        config.settings.developer.enabled = options.devtools;
-        if (!options.headless) {
-            // Start from the saved settings if there are any (a missing file is fine: the defaults are used).
-            if (Lens::loadSettings(options.settingsFile.c_str(), &config.settings)) std::cout << "Loaded " << options.settingsFile << '\n';
-            config.settings.developer.enabled = options.devtools; // the command line has the last word
-        }
-        if (options.msaa > 0) config.settings.graphics.msaa = options.msaa;
-        auto engine = Lens::Engine::create(config);
-
-        Demo demo(*engine, options);
-        demo.setSettingsFile(options.settingsFile);
-        std::cout << demo.status() << '\n';
-
-        if (options.headless) {
-            if (options.screenshot.empty()) throw std::invalid_argument("--headless needs --screenshot FILE");
-            // A few frames first, so the statistics (and the overlay) have something to show.
-            for (int frame = 0; frame < 30; ++frame) {
-                if (!engine->beginFrame()) throw Lens::Error("the engine stopped before the first frame");
-                engine->endFrame();
-            }
-            if (!engine->renderToFile({1280, 720}, options.screenshot.c_str())) throw Lens::Error(Lens::lastError());
-            std::cout << "Wrote " << options.screenshot << '\n';
-            return EXIT_SUCCESS;
-        }
-
-        // The self test presses keys at fixed frames by feeding the engine's input, exactly as the window would.
-        struct ScriptedKey {
-            long long frame;
-            Lens::Key key;
-        };
-        const ScriptedKey script[] = {
-            {20, Lens::Key::Num3}, {40, Lens::Key::Num3},   // vsync through the modes
-            {60, Lens::Key::Num5}, {80, Lens::Key::Num5},   // anisotropy ceiling 16 -> 1 -> 4
-            {90, Lens::Key::Num6}, {100, Lens::Key::Num6},  // overlay text size
-            {105, Lens::Key::Num7}, {112, Lens::Key::Num7}, {119, Lens::Key::Num7}, // anti-aliasing through the counts
-            {123, Lens::Key::Num8}, {130, Lens::Key::Num8},                         // the lights off and on
-            {133, Lens::Key::Num9}, {140, Lens::Key::Num9},                         // the debug shapes off and on
-            {100, Lens::Key::Num1}, {110, Lens::Key::Num2}, // the floor's own options
-            {120, Lens::Key::F3}, {135, Lens::Key::F3},     // the engine's overlay off and on
-            {150, Lens::Key::Num4}, {200, Lens::Key::Num4}, {250, Lens::Key::Num4}, // borderless, fullscreen, windowed
-            {280, Lens::Key::F5}, {290, Lens::Key::Num3}, {300, Lens::Key::F9},    // save, change, load
-            {310, Lens::Key::Tab},
-        };
-        long long frame = 0;
-        engine->run([&](Lens::Engine& running, double) {
-            if (options.selftest) {
-                for (const ScriptedKey& step : script) {
-                    if (step.frame == frame) running.inputSink().keyEvent(step.key, true);
-                    if (step.frame + 1 == frame) running.inputSink().keyEvent(step.key, false);
-                }
-                if (frame >= 340) running.requestQuit();
-            }
-            ++frame;
-            demo.update();
-        });
-        if (options.selftest) {
-            std::cout << "Selftest finished: " << demo.status() << '\n';
-            if (Lens::Window* window = engine->window()) std::cout << "Window title: " << window->title() << '\n';
-        }
-    } catch (const std::exception& error) {
-        std::cerr << error.what() << '\n';
-        return EXIT_FAILURE;
-    }
-    return EXIT_SUCCESS;
-}
+LENS_GAME(TexturesGame);

@@ -3,13 +3,13 @@
 #include <lens/lens.hpp>
 #include "Level.hpp"
 
-// Scripts are how a game gives entities behaviour with the Lens API: each one is a small class with onStart and
-// onUpdate, attached to an entity. Each script does one thing and knows nothing about the game's rules; the rules
-// live in Game.
+// Entity classes are how a game gives entities behaviour with the Lens API: each one is a small class with onStart and
+// onUpdate hooks, attached to an entity. Each one does one thing and knows nothing about the game's rules; the rules
+// live in Round.
 
 namespace Collector {
 
-    // Longest time step a script will simulate. A frame that takes much longer (a window drag, a breakpoint) must not
+    // Longest time step an entity will simulate. A frame that takes much longer (a window drag, a breakpoint) must not
     // make things jump through walls.
     inline constexpr float maxTimeStep = 0.05f;
 
@@ -18,7 +18,7 @@ namespace Collector {
     [[nodiscard]] Lens::Vec2 readMoveDirection(const Lens::Input& input);
 
     // Moves the player with the keyboard, keeps it inside the arena and turns it to face where it goes.
-    class PlayerController final : public Lens::Script {
+    class PlayerController final : public Lens::Entity {
     public:
         struct Config {
             float speed{7.0f};         // units per second
@@ -34,7 +34,7 @@ namespace Collector {
         void setEnabled(bool enabled) { enabled_ = enabled; }
         [[nodiscard]] bool enabled() const { return enabled_; }
 
-        void onUpdate(Lens::ScriptContext& context) override;
+        void onUpdate() override;
 
     private:
         Config config_;
@@ -42,7 +42,7 @@ namespace Collector {
     };
 
     // Spins an entity around the vertical axis and bobs it up and down. Used for the coins.
-    class Spinner final : public Lens::Script {
+    class Spinner final : public Lens::Entity {
     public:
         struct Config {
             float degreesPerSecond{120.0f};
@@ -53,7 +53,7 @@ namespace Collector {
         };
 
         explicit Spinner(const Config& config) : config_(config) {}
-        void onUpdate(Lens::ScriptContext& context) override;
+        void onUpdate() override;
 
     private:
         Config config_;
@@ -61,21 +61,21 @@ namespace Collector {
 
     // Keeps an entity in place relative to another one: its transform is the other's, then `local` on top. Models are placed as one entity per part
     // (there is no parent and child in the scene yet), so the game moves one root entity and every part of the model follows it with this.
-    class Attached final : public Lens::Script {
+    class Attached final : public Lens::Entity {
     public:
-        Attached(Lens::Entity parent, const Lens::Transform& local) : parent_(parent), local_(local) {}
-        void onUpdate(Lens::ScriptContext& context) override;
+        Attached(Lens::EntityId parent, const Lens::Transform& local) : parent_(parent), local_(local) {}
+        void onUpdate() override;
 
     private:
-        Lens::Entity parent_;
+        Lens::EntityId parent_;
         Lens::Transform local_;
     };
 
     // Slides an entity back and forth along a HazardPath.
-    class Patrol final : public Lens::Script {
+    class Patrol final : public Lens::Entity {
     public:
         Patrol(const HazardPath& path, float height) : path_(path), height_(height) {}
-        void onUpdate(Lens::ScriptContext& context) override;
+        void onUpdate() override;
 
     private:
         HazardPath path_;
@@ -83,18 +83,18 @@ namespace Collector {
     };
 
     // Follows another entity from a fixed offset and keeps looking at it, easing into position instead of snapping.
-    class ChaseCamera final : public Lens::Script {
+    class ChaseCamera final : public Lens::Entity {
     public:
         struct Config {
             Lens::Vec3 offset{0.0f, 11.0f, 8.0f};
             float stiffness{4.0f};   // higher follows more tightly
         };
 
-        ChaseCamera(Lens::Entity target, const Config& config) : target_(target), config_(config) {}
-        void onUpdate(Lens::ScriptContext& context) override;
+        ChaseCamera(Lens::EntityId target, const Config& config) : target_(target), config_(config) {}
+        void onUpdate() override;
 
     private:
-        Lens::Entity target_;
+        Lens::EntityId target_;
         Config config_;
     };
 

@@ -9,7 +9,7 @@ int main()
 {
     Lens::EngineConfig config;
     config.headless = true;
-    config.backend = Lens::Backend::Null; // the check is about the package, not about a GPU
+    config.device.backend = Lens::Backend::Null; // the check is about the package, not about a GPU
     auto engine = Lens::Engine::create(config);
     if (!engine) {
         std::fprintf(stderr, "no engine: %s\n", Lens::lastError());

@@ -3,7 +3,7 @@
 //   lens_offscreen [--output scene.png] [--width 1280] [--height 720] [--time 1.0]
 //                  [--scene file.json] [--model file.gltf] [--backend vulkan|null]
 //
-// Writing .ppm instead of .png is not supported here; use scripts/compare_ppm.py on captured frames for that.
+// Only PNG is written.
 #include <lens/lens.hpp>
 
 #include <cstdlib>
@@ -40,9 +40,9 @@ int main(int argc, char** argv)
 
         Lens::EngineConfig config;
         config.headless = true;
-        config.backend = backend;
-        config.useFixedTime = true;
-        config.fixedTime = time;
+        config.device.backend = backend;
+        config.clock.fixed = true;
+        config.clock.fixedTime = time;
         auto engine = Lens::Engine::create(config);
         std::clog << "GPU: " << engine->gpuName() << '\n';
 

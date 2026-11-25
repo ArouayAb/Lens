@@ -1,0 +1,81 @@
+#include "engine/Bootstrap.hpp"
+#include "util/Log.hpp"
+
+#include <algorithm>
+#include <filesystem>
+#include <iostream>
+#include <string>
+#include "backends/BackendSelector.hpp"
+#include "engine/CapabilityProbe.hpp"
+#include "engine/SettingsImpl.hpp"
+
+namespace Lens::Internal {
+
+    Subsystems bootstrap(const EngineConfig& config)
+    {
+        LENS_LOG_BEGIN(info, "bootstrap", config);
+        Subsystems parts;
+        const std::string title = config.window.title != nullptr ? config.window.title : "Lens";
+
+        // The settings the engine starts with: the game's, with the player's settings file on top of them.
+        EngineSettings wanted = config.settings;
+        parts.settingsFile = config.settingsFile != nullptr ? config.settingsFile : "";
+        if (!parts.settingsFile.empty() && std::filesystem::exists(parts.settingsFile)) {
+            try {
+                loadSettingsFile(parts.settingsFile, wanted);
+            } catch (const std::exception& error) {
+                std::clog << "Lens: " << error.what() << "; the settings of the game are used\n"; // a damaged file must not stop the game
+                wanted = config.settings;
+            }
+        }
+
+        parts.input = std::make_unique<InputImpl>();
+        if (!config.headless) {
+            const GraphicsSettings& graphics = wanted.graphics;
+            const SizeI size{std::clamp(graphics.windowSize.width, minimumWindowSide, maximumWindowSide),
+                             std::clamp(graphics.windowSize.height, minimumWindowSide, maximumWindowSide)};
+            parts.window = std::make_unique<GlfwWindow>(WindowSettings{title, size, config.window.resizable}, *parts.input);
+        }
+
+        // What the graphics backend needs to know about the window.
+        Rhi::NativeWindow native;
+        if (parts.window) {
+            native.handle = parts.window->handle();
+            GlfwWindow* window = parts.window.get();
+            native.framebufferSize = [window]() {
+                const SizeI size = window->framebufferSize();
+                return Rhi::Extent{static_cast<uint32_t>(size.width), static_cast<uint32_t>(size.height)};
+            };
+        }
+        const Rhi::DeviceDesc deviceDesc{parts.window ? &native : nullptr, config.device.validation};
+
+        Backends::BackendChoice choice = Backends::selectBackend(config.device.backend, deviceDesc);
+        parts.device = std::move(choice.device);
+        parts.backend = choice.backend;
+        if (parts.window) parts.target = parts.device->createWindowTarget(native);
+
+        // What this machine supports, and the settings limited to it. The anisotropy ceiling goes in before any texture exists.
+        const Capabilities capabilities = probeCapabilities(*parts.device, parts.target.get(), parts.window != nullptr);
+        parts.settings = std::make_unique<SettingsController>(wanted, capabilities, *parts.device, parts.target.get(), parts.window.get());
+
+        parts.assets = std::make_unique<AssetsImpl>(*parts.device);
+        parts.entityTypes = std::make_unique<EntityTypeRegistry>(&globalEntityTypes());
+        registerBuiltinEntities(*parts.entityTypes);
+        parts.scene = std::make_unique<SceneImpl>(*parts.assets, *parts.entityTypes);
+        if (parts.target) parts.renderer = std::make_unique<Renderer>(*parts.device, *parts.target, *parts.assets);
+        parts.settings->putIntoEffect();
+
+        parts.stats = std::make_unique<StatsRecorder>(*parts.device);
+        OverlayInfo info;
+        info.version = version();
+        info.gpu = parts.device->name();
+        info.backend = parts.backend == Backend::Vulkan ? "VULKAN" : "NULL";
+        parts.tools = std::make_unique<DeveloperTools>(parts.stats->collector(), parts.window.get(), parts.target.get(), title, std::move(info));
+        parts.tools->refresh(parts.settings->current().developer);
+
+        parts.frame = std::make_unique<FrameLoop>(config.clock.fixed, config.clock.fixedTime);
+        LENS_LOG_END(info, "bootstrap");
+        return parts;
+    }
+
+} // Lens::Internal

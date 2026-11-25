@@ -1,7 +1,7 @@
 #pragma once
 
 // Helpers of the tests that use Lens only through its public API: an engine on the null backend, scene files written to the
-// temporary folder, a script that counts, and the demo scene drawn on a real GPU.
+// temporary folder, an entity that counts, and the demo scene drawn on a real GPU.
 
 #include <string>
 #include <lens/lens.hpp>
@@ -16,9 +16,9 @@ namespace LensTest {
     {
         EngineConfig config;
         config.headless = true;
-        config.backend = Backend::Null;
-        config.useFixedTime = true;
-        config.fixedTime = fixedTime;
+        config.device.backend = Backend::Null;
+        config.clock.fixed = true;
+        config.clock.fixedTime = fixedTime;
         return Engine::create(config);
     }
 
@@ -29,11 +29,11 @@ namespace LensTest {
     }
 
     // Counts how often it is called, so the tests can check the order and the frequency.
-    class Counter final : public Script {
+    class Counter final : public Entity {
     public:
         Counter(int* starts, int* updates) : starts_(starts), updates_(updates) {}
-        void onStart(ScriptContext&) override { ++*starts_; }
-        void onUpdate(ScriptContext&) override { ++*updates_; }
+        void onStart() override { ++*starts_; }
+        void onUpdate() override { ++*updates_; }
 
     private:
         int* starts_;
@@ -45,9 +45,9 @@ namespace LensTest {
     {
         EngineConfig config;
         config.headless = true;
-        config.backend = Backend::Vulkan;
-        config.useFixedTime = true;
-        config.fixedTime = time;
+        config.device.backend = Backend::Vulkan;
+        config.clock.fixed = true;
+        config.clock.fixedTime = time;
         Engine* raw = createEngine(config);
         if (raw == nullptr) {
             MESSAGE("No usable Vulkan GPU, test skipped: ", lastError());
@@ -55,7 +55,7 @@ namespace LensTest {
         }
         Ptr<Engine> engine(raw);
         REQUIRE(engine->scene().loadFile(demoScene) == 5);
-        REQUIRE(engine->beginFrame()); // runs the scripts at the fixed time
+        REQUIRE(engine->beginFrame()); // runs the entities at the fixed time
         return engine->renderToImage({width, height});
     }
 

@@ -99,7 +99,7 @@ namespace Lens::Internal {
         lines.push_back(std::format("{:.1f} fps | {:.2f} ms", stats.fps, frame.average));
         lines.push_back(std::format("min {:.2f} | max {:.2f} | 1% low {:.2f} ms", frame.minimum, frame.maximum, frame.onePercentLow));
         // -- the graph goes here --
-        lines.push_back(std::format("events {:.2f} | scripts {:.2f} ms", stages.events, stages.scripts));
+        lines.push_back(std::format("events {:.2f} | entities {:.2f} ms", stages.events, stages.entities));
         lines.push_back(std::format("acquire {:.2f} | record {:.2f} | present {:.2f} ms", stages.acquire, stages.record, stages.present));
         if (stats.gpuPassCount > 0) {
             // "gpu Frame 0.52 | Scene 0.31 | Overlay 0.04 ms": the first is all of the frame, the others are parts of it.

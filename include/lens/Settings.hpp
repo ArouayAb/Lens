@@ -46,6 +46,9 @@ namespace Lens {
         bool overlay = true;
         // Whether what a game draws with Engine::debug() is shown while `enabled` is true.
         bool debugDraw = true;
+        // Whether the window title shows the frame time and the frame rate, updated once per second. Works without `enabled`, like
+        // `collectStats`; a window that is not there has no title to show it in.
+        bool frameRateInTitle = false;
         // A key that shows and hides the overlay while `enabled` is true. The engine reads it for this one purpose; a game that
         // wants the key for itself sets Key::Count here and changes `overlay` from its own code.
         Key overlayKey = Key::F3;

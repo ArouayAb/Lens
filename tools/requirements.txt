@@ -1,0 +1,3 @@
+# The Python packages the tools need, pinned. `mise run tools:setup` installs them into .venv.
+# Only instrument_logging.py needs anything: the asset generators use nothing but Python's standard library.
+libclang==18.1.1

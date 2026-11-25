@@ -4,7 +4,7 @@
 # The public entry points are the functions marked LENS_API in include/lens/. Everything else (GLFW, EnTT, Vulkan, the
 # engine's own classes) must stay hidden; see "The public API" in the README.
 
-set(allowed createEngine version lastError loadSettings saveSettings)
+set(allowed createEngine version lastError loadSettings saveSettings registerEntityType runApplication registerGameType)
 
 if(APPLE)
     execute_process(COMMAND nm -gU "${LIBRARY}" OUTPUT_VARIABLE symbols RESULT_VARIABLE status)

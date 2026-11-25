@@ -1,33 +1,16 @@
-// The smallest Lens program: a spinning cube. It needs only <lens/lens.hpp> and the Lens library.
+// The smallest Lens program: a spinning cube. There is no main() and no engine setup: this file is one Entity class, and the engine finds it.
+//
+//   lens.json    the project: its title and the scene to start with
+//   hello.json   the scene: a camera, a light, and a cube whose "type" is Spinner
+//   this file    what a Spinner does
+//
+// Everything else (the window, the graphics, the frame loop, the command line: try --help) is the engine's job.
 #include <lens/lens.hpp>
 
-#include <iostream>
-
-// Your own game logic: a script is attached to an entity and runs every frame.
-class Spinner final : public Lens::Script {
+class Spinner final : public Lens::Entity {
 public:
-    void onUpdate(Lens::ScriptContext& context) override
-    {
-        context.transform().rotation = Lens::Quat::angleAxis(Lens::Angle::radians(static_cast<float>(context.time)), {0.0f, 1.0f, 0.0f});
-    }
+    // The engine calls this on every Spinner, every frame.
+    void onUpdate() override { transform().rotation = Lens::Quat::angleAxis(Lens::Angle::radians(static_cast<float>(time())), Lens::Vec3::unitY()); }
 };
 
-int main()
-{
-    try {
-        auto engine = Lens::Engine::create({.title = "Lens - hello"});
-        Lens::Scene& scene = engine->scene();
-
-        scene.create("Camera").setCamera();
-        scene.transform(scene.find("Camera")).position = {0.0f, 1.0f, 4.0f};
-        scene.setActiveCamera(scene.find("Camera"));
-        scene.create("Sun").setLight();
-        scene.create("Cube").setMesh(engine->assets().cube(), engine->assets().checkerMaterial()).addScript<Spinner>();
-
-        engine->run();
-    } catch (const Lens::Error& error) {
-        std::cerr << error.what() << '\n';
-        return 1;
-    }
-    return 0;
-}
+LENS_ENTITY(Spinner); // that is all it takes for hello.json to say { "type": "Spinner" }

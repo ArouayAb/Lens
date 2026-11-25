@@ -1,0 +1,5 @@
+{
+  // The project file of the demo: the title, and the frame rate in the window title.
+  "title": "Lens",
+  "settings": { "developer": { "frameRateInTitle": true } }
+}

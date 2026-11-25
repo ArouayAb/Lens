@@ -23,8 +23,8 @@ TEST_CASE("a null title falls back to the default")
 {
     EngineConfig config;
     config.headless = true;
-    config.backend = Backend::Null;
-    config.title = nullptr;
+    config.device.backend = Backend::Null;
+    config.window.title = nullptr;
     CHECK_NOTHROW(static_cast<void>(Engine::create(config)));
 }
 

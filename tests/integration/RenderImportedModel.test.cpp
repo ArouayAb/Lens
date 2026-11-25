@@ -12,7 +12,7 @@ TEST_CASE("the renderer draws an imported model together with the demo scene")
     NullWorld world;
     const ModelHandle model = world.assets.loadModel(sampleModel);
     REQUIRE(model.valid());
-    std::vector<Entity> created(2);
+    std::vector<EntityId> created(2);
     world.scene.instantiate(model, Transform{}, created.data(), created.size());
 
     world.renderer.drawFrame(world.scene);

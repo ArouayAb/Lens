@@ -14,13 +14,13 @@ TEST_CASE("entities carry components and can be found by name")
 {
     auto engine = makeNullEngine();
     Scene& scene = engine->scene();
-    const Entity player = scene.createEntity("Player");
+    const EntityId player = scene.createEntity("Player");
     scene.transform(player).position = {1.0f, 2.0f, 3.0f};
-    const Entity tree = scene.createEntity("Tree");
+    const EntityId tree = scene.createEntity("Tree");
 
     CHECK(scene.entityCount() == 2);
     CHECK(scene.find("Player") == player);
-    CHECK(scene.find("Nobody") == NullEntity);
+    CHECK(scene.find("Nobody") == NullEntityId);
     CHECK(std::string(scene.name(player)) == "Player");
     CHECK(scene.transform(player).position == Vec3{1.0f, 2.0f, 3.0f});
 
@@ -31,7 +31,7 @@ TEST_CASE("entities carry components and can be found by name")
     CHECK_FALSE(scene.hasCamera(tree));
 
     int visited = 0;
-    scene.forEach([&](Entity) { ++visited; });
+    scene.forEach([&](EntityId) { ++visited; });
     CHECK(visited == 2);
 
     scene.destroy(player);
@@ -43,7 +43,7 @@ TEST_CASE("the fluent EntityRef helper builds entities in one expression")
 {
     auto engine = makeNullEngine();
     Scene& scene = engine->scene();
-    const Entity entity = scene.create("Box").setMesh(engine->assets().cube(), engine->assets().checkerMaterial()).setLight();
+    const EntityId entity = scene.create("Box").setMesh(engine->assets().cube(), engine->assets().checkerMaterial()).setLight();
     CHECK(scene.hasMesh(entity));
     CHECK(scene.hasLight(entity));
     CHECK(scene.meshRenderer(entity).material == engine->assets().checkerMaterial());
@@ -53,12 +53,12 @@ TEST_CASE("destroying the active camera clears it")
 {
     auto engine = makeNullEngine();
     Scene& scene = engine->scene();
-    const Entity camera = scene.create("Camera").setCamera();
+    const EntityId camera = scene.create("Camera").setCamera();
     scene.setActiveCamera(camera);
     CHECK(scene.activeCamera() == camera);
 
     scene.destroy(camera);
-    CHECK(scene.activeCamera() == NullEntity);
+    CHECK(scene.activeCamera() == NullEntityId);
 }
 
 TEST_CASE("instantiating a model places its parts relative to the root transform")
@@ -70,7 +70,7 @@ TEST_CASE("instantiating a model places its parts relative to the root transform
     Transform root;
     root.position = {10.0f, 0.0f, 0.0f};
     root.scale = Vec3{2.0f};
-    const std::vector<Entity> entities = engine->scene().instantiate(engine->assets(), model, root);
+    const std::vector<EntityId> entities = engine->scene().instantiate(engine->assets(), model, root);
 
     REQUIRE(entities.size() == 2);
     const Transform& crate = engine->scene().transform(entities[0]);
@@ -80,19 +80,19 @@ TEST_CASE("instantiating a model places its parts relative to the root transform
     CHECK(engine->scene().hasMesh(entities[0]));
 }
 
-TEST_CASE("the demo scene file loads with its entities, camera, light and scripts")
+TEST_CASE("the demo scene file loads with its entities, camera, light and types")
 {
     auto engine = makeNullEngine();
     Scene& scene = engine->scene();
     CHECK(scene.loadFile(demoScene) == 5);
 
     CHECK(scene.transform(scene.find("Floor")).scale.x == doctest::Approx(7.0f));
-    const Entity camera = scene.find("Camera");
+    const EntityId camera = scene.find("Camera");
     CHECK(scene.activeCamera() == camera);
     CHECK(scene.transform(camera).forward().y < 0.0f); // tilted down towards the scene
     CHECK(scene.hasLight(scene.find("Sun")));
-    REQUIRE(scene.scriptCount(scene.find("Spinning cube")) == 1);
-    CHECK(std::string(scene.scriptType(scene.find("Spinning cube"), 0)) == "Spin");
+    REQUIRE(scene.object(scene.find("Spinning cube")) != nullptr);
+    CHECK(std::string(scene.typeName(scene.find("Spinning cube"))) == "Spin");
     CHECK(scene.transform(scene.find("Circling cube")).scale.x == doctest::Approx(0.4f)); // one number scales all axes
 }
 
@@ -145,7 +145,7 @@ TEST_CASE("scene file errors name the file and the problem")
         std::filesystem::remove(path);
     };
     check("lens_api_bad_mesh.json", R"({ "entities": [ { "name": "A", "mesh": "dragon" } ] })", "unknown mesh 'dragon'");
-    check("lens_api_bad_script.json", R"({ "entities": [ { "name": "A", "scripts": [ { "type": "Dance" } ] } ] })", "Unknown script 'Dance'");
+    check("lens_api_bad_type.json", R"({ "entities": [ { "name": "A", "type": "Dance" } ] })", "Unknown entity type 'Dance'");
     check("lens_api_broken.json", R"({ "entities": [ )", "lens_api_broken"); // the file's name is in the message (with the suffix that makes it unique)
     check("lens_api_bad_vec.json", R"({ "entities": [ { "transform": { "position": [1, 2] } } ] })", "[x, y, z]");
 }

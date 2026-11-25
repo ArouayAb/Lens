@@ -21,8 +21,8 @@ namespace {
     {
         EngineConfig config;
         config.headless = true;
-        config.backend = Backend::Vulkan;
-        config.useFixedTime = true;
+        config.device.backend = Backend::Vulkan;
+        config.clock.fixed = true;
         Engine* raw = createEngine(config);
         if (raw == nullptr) {
             MESSAGE("No usable Vulkan GPU, test skipped: ", lastError());
@@ -39,7 +39,7 @@ namespace {
         quad.indices = {0, 1, 2, 0, 2, 3};
         scene.create("Floor").setMesh(engine->assets().createMesh(quad), engine->assets().whiteMaterial());
 
-        const Entity camera = scene.create("Camera").setCamera();
+        const EntityId camera = scene.create("Camera").setCamera();
         scene.transform(camera).position = {0.0f, 8.0f, 0.0f};
         scene.transform(camera).rotation = Quat::lookRotation({0.0f, -1.0f, 0.0f}, {0.0f, 0.0f, -1.0f}); // looking straight down
         scene.setActiveCamera(camera);
@@ -92,7 +92,7 @@ TEST_CASE("point lights are components of entities")
 {
     auto engine = makeNullEngine();
     Scene& scene = engine->scene();
-    const Entity lamp = scene.create("Lamp").setPointLight({.color = {1.0f, 0.5f, 0.0f}, .intensity = 3.0f, .radius = 5.0f});
+    const EntityId lamp = scene.create("Lamp").setPointLight({.color = {1.0f, 0.5f, 0.0f}, .intensity = 3.0f, .radius = 5.0f});
 
     CHECK(scene.hasPointLight(lamp));
     const PointLight light = scene.pointLight(lamp);
@@ -100,7 +100,7 @@ TEST_CASE("point lights are components of entities")
     CHECK(light.intensity == doctest::Approx(3.0f));
     CHECK(light.radius == doctest::Approx(5.0f));
 
-    const Entity plain = scene.createEntity("Plain");
+    const EntityId plain = scene.createEntity("Plain");
     CHECK_FALSE(scene.hasPointLight(plain));
     CHECK_FALSE(scene.hasLight(lamp)); // a point light is not a directional light
 
@@ -114,7 +114,7 @@ TEST_CASE("point lights are components of entities")
 TEST_CASE("lights of an entity that does not exist are reported, not thrown")
 {
     auto engine = makeNullEngine();
-    const Entity gone = engine->scene().createEntity("Gone");
+    const EntityId gone = engine->scene().createEntity("Gone");
     engine->scene().destroy(gone);
     engine->scene().setPointLight(gone, PointLight{});
     CHECK(std::string(lastError()).find("setPointLight") != std::string::npos);
@@ -184,8 +184,8 @@ TEST_CASE("a point light lights what is near it, in its colour, and nothing beyo
 TEST_CASE("several lights add up, and a light with no brightness changes nothing")
 {
     const auto two = renderLitFloor(0.0f, {0.0f, 0.0f, 0.0f}, [](Scene& scene) {
-        const Entity red = scene.create("Red").setPointLight({.color = {1.0f, 0.0f, 0.0f}, .intensity = 1.0f, .radius = 6.0f});
-        const Entity blue = scene.create("Blue").setPointLight({.color = {0.0f, 0.0f, 1.0f}, .intensity = 1.0f, .radius = 6.0f});
+        const EntityId red = scene.create("Red").setPointLight({.color = {1.0f, 0.0f, 0.0f}, .intensity = 1.0f, .radius = 6.0f});
+        const EntityId blue = scene.create("Blue").setPointLight({.color = {0.0f, 0.0f, 1.0f}, .intensity = 1.0f, .radius = 6.0f});
         scene.transform(red).position = {0.0f, 1.0f, 0.0f};
         scene.transform(blue).position = {0.0f, 1.0f, 0.0f};
     });
@@ -196,7 +196,7 @@ TEST_CASE("several lights add up, and a light with no brightness changes nothing
     CHECK(std::abs(centre.b - 187) <= 3);
 
     const auto off = renderLitFloor(0.0f, {0.0f, 0.0f, 0.0f}, [](Scene& scene) {
-        const Entity lamp = scene.create("Off").setPointLight({.color = {1.0f, 1.0f, 1.0f}, .intensity = 0.0f, .radius = 6.0f});
+        const EntityId lamp = scene.create("Off").setPointLight({.color = {1.0f, 1.0f, 1.0f}, .intensity = 0.0f, .radius = 6.0f});
         scene.transform(lamp).position = {0.0f, 1.0f, 0.0f};
     });
     CHECK(pixelAt(off, 32, 32).r == 0);

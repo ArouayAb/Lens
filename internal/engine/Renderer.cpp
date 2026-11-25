@@ -88,7 +88,7 @@ namespace Lens::Internal {
 
         // The camera: the scene's active camera entity, or a default viewpoint when there is none.
         Camera camera;
-        const Entity cameraEntity = scene.activeCamera();
+        const EntityId cameraEntity = scene.activeCamera();
         if (scene.hasCamera(cameraEntity)) {
             const Transform& transform = scene.transform(cameraEntity);
             const CameraSettings settings = scene.camera(cameraEntity);

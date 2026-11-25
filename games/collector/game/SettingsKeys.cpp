@@ -1,7 +1,5 @@
 #include "SettingsKeys.hpp"
 
-#include <cstdlib>
-#include <filesystem>
 #include <format>
 
 namespace Collector {
@@ -95,39 +93,17 @@ namespace Collector {
             return std::format("Debug shapes: {}", engine_.settings().developer.debugDraw ? "on" : "off");
         }
         if (input.wasPressed(Lens::Key::F5)) {
-            if (settingsFile_.empty()) return "Settings: there is no settings file";
-            if (!Lens::saveSettings(engine_.settings(), settingsFile_.c_str())) return std::format("Settings not saved: {}", Lens::lastError());
-            return std::format("Settings saved to {}", settingsFile_);
+            if (*engine_.settingsFile() == '\0') return "Settings: there is no settings file";
+            if (!engine_.saveSettings()) return std::format("Settings not saved: {}", Lens::lastError());
+            return std::format("Settings saved to {}", engine_.settingsFile());
         }
         if (input.wasPressed(Lens::Key::F9)) {
-            if (settingsFile_.empty()) return "Settings: there is no settings file";
-            if (!Lens::loadSettings(settingsFile_.c_str(), &settings)) return std::format("Settings not loaded: {}", Lens::lastError());
-            const Lens::ApplyResult result = engine_.applySettings(settings);
-            return std::format("Settings loaded from {}{}", settingsFile_, adjustedNote(result));
+            if (*engine_.settingsFile() == '\0') return "Settings: there is no settings file";
+            const Lens::ApplyResult result = engine_.loadSettings();
+            if (!result.applied) return std::format("Settings not loaded: {}", Lens::lastError());
+            return std::format("Settings loaded from {}{}", engine_.settingsFile(), adjustedNote(result));
         }
         return {};
-    }
-
-    std::string userSettingsFile(const std::string& fileName)
-    {
-        namespace fs = std::filesystem;
-        const auto fromEnvironment = [](const char* name) {
-            const char* value = std::getenv(name);
-            return value != nullptr ? fs::path(value) : fs::path();
-        };
-
-        fs::path folder;
-#if defined(_WIN32)
-        folder = fromEnvironment("APPDATA") / "Lens";
-#elif defined(__APPLE__)
-        folder = fromEnvironment("HOME") / "Library" / "Application Support" / "Lens";
-#else
-        const fs::path config = fromEnvironment("XDG_CONFIG_HOME");
-        folder = !config.empty() ? config / "lens" : fromEnvironment("HOME") / ".config" / "lens";
-#endif
-        std::error_code error;
-        fs::create_directories(folder, error); // if this fails, saving reports it; loading just finds no file
-        return (folder / fileName).string();
     }
 
 } // Collector

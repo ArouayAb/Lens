@@ -1,1 +1,2 @@
 include("${CMAKE_CURRENT_LIST_DIR}/LensTargets.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/LensGame.cmake")

@@ -23,7 +23,7 @@ TEST_CASE("failures come back as return values with a message, never as exceptio
     CHECK(engine->scene().loadFile("/no/such/scene.json") < 0);
     CHECK(std::string(lastError()).find("scene.json") != std::string::npos);
 
-    CHECK_FALSE(engine->scene().addScript(engine->scene().createEntity("A"), "Dance"));
+    CHECK_FALSE(engine->scene().attach(engine->scene().createEntity("A"), "Dance"));
     CHECK(std::string(lastError()).find("Dance") != std::string::npos);
 
     uint8_t tiny[4];

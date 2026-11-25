@@ -4,7 +4,7 @@
 #include <lens/core/Color.hpp>
 #include <lens/core/Math.hpp>
 
-// The parts an entity can have. They are plain data; the Scene stores them, the renderer and your scripts use them.
+// The parts an entity can have. They are plain data; the Scene stores them, the renderer and your Entity classes use them.
 
 namespace Lens {
 

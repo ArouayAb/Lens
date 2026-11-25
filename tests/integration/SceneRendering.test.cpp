@@ -17,9 +17,9 @@ namespace {
     {
         EngineConfig config;
         config.headless = true;
-        config.backend = Backend::Vulkan;
-        config.useFixedTime = true;
-        config.fixedTime = 1.0;
+        config.device.backend = Backend::Vulkan;
+        config.clock.fixed = true;
+        config.clock.fixedTime = 1.0;
         config.settings = settings;
         try {
             auto engine = std::make_unique<EngineImpl>(config);
@@ -57,11 +57,11 @@ TEST_CASE("the moment of the frame decides where the scripts put things")
 {
     EngineConfig config;
     config.headless = true;
-    config.backend = Backend::Vulkan;
-    config.useFixedTime = true;
+    config.device.backend = Backend::Vulkan;
+    config.clock.fixed = true;
     std::vector<std::vector<uint8_t>> pictures;
     for (const double time : {0.0, 2.0}) {
-        config.fixedTime = time;
+        config.clock.fixedTime = time;
         try {
             EngineImpl engine(config);
             engine.scene().loadFile(demoScene);

@@ -17,7 +17,7 @@ other values are named by their type, or by their number of items.
 
 | Level | What logs at it |
 |---|---|
-| `trace` | what runs every frame or every draw: the renderer's frame, the command lists, input, the clock, the statistics, the scene's accessors, the scripts that come with the engine. Very many lines |
+| `trace` | what runs every frame or every draw: the renderer's frame, the command lists, input, the clock, the statistics, the scene's accessors, the entity types that come with the engine. Very many lines |
 | `debug` | everything else |
 | `info` | what is created and destroyed once: the engine, the device, the window, the swapchain and targets, the assets, loading a scene, a model or settings |
 
@@ -68,11 +68,12 @@ a type that can be neither copied nor moved, such as `makePool` in `VulkanDevice
 
 ## Adding logging to new code
 
-`scripts/instrument_logging.py` adds the macros to every function that does not have them yet (it reads the code with libclang; the instructions are at its top):
+`tools/instrument_logging.py` adds the macros to every function that does not have them yet (it reads the code with libclang; the instructions are at its top).
+`mise run tools:setup` makes `.venv` with the pinned libclang, and:
 
 ```
-python3 -m venv /tmp/clangenv && /tmp/clangenv/bin/pip install libclang
-/tmp/clangenv/bin/python scripts/instrument_logging.py internal/engine/NewThing.cpp
+mise run instrument                                   # all of internal/
+mise run instrument -- internal/engine/NewThing.cpp   # or only some files
 ```
 
 It skips what cannot or should not log: `constexpr` functions, functions with a deduced return type, lambdas, getters of one statement in headers, functions whose

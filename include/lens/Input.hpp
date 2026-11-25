@@ -17,7 +17,7 @@ namespace Lens {
 
     enum class MouseButton : uint8_t { Left, Right, Middle, Count };
 
-    // Keyboard and mouse state, as seen by the current frame. Read it from scripts (ScriptContext::input) or from
+    // Keyboard and mouse state, as seen by the current frame. Read it from an Entity (Entity::input) or from
     // your own loop (Engine::input()). Gamepads will come later.
     class Input {
     public:

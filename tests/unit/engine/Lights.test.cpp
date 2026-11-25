@@ -2,7 +2,7 @@
 #include <doctest/doctest.h>
 
 #include "engine/AssetsImpl.hpp"
-#include "engine/ScriptSystem.hpp"
+#include "engine/EntitySystem.hpp"
 #include "rhi/null/NullDevice.hpp"
 #include "SceneHelpers.hpp"
 #include "engine/Lights.hpp"
@@ -15,7 +15,7 @@ TEST_CASE("a scene without lights is lit by the default sun and the default ambi
 {
     Rhi::Null::NullDevice device;
     AssetsImpl assets(device);
-    ScriptRegistryImpl registry;
+    EntityTypeRegistry registry;
     SceneImpl scene(assets, registry);
 
     const FrameLights lights = gatherLights(scene, Vec3{0.0f, 0.0f, 0.0f});
@@ -31,10 +31,10 @@ TEST_CASE("the directional light and the ambient light of the scene are what the
 {
     Rhi::Null::NullDevice device;
     AssetsImpl assets(device);
-    ScriptRegistryImpl registry;
+    EntityTypeRegistry registry;
     SceneImpl scene(assets, registry);
 
-    const Entity sun = scene.createEntity("Sun");
+    const EntityId sun = scene.createEntity("Sun");
     scene.setLight(sun, DirectionalLight{{0.0f, -2.0f, 0.0f}, Color{1.0f, 0.5f, 0.25f}, 2.0f});
     scene.setAmbient({0.1f, 0.2f, 0.3f});
 
@@ -50,7 +50,7 @@ TEST_CASE("point lights are collected with their position, reach and colour time
 {
     Rhi::Null::NullDevice device;
     AssetsImpl assets(device);
-    ScriptRegistryImpl registry;
+    EntityTypeRegistry registry;
     SceneImpl scene(assets, registry);
     addPointLight(scene, {1.0f, 2.0f, 3.0f}, PointLight{Color{1.0f, 0.5f, 0.0f}, 3.0f, 7.0f});
 
@@ -70,7 +70,7 @@ TEST_CASE("lights that change nothing are left out")
 {
     Rhi::Null::NullDevice device;
     AssetsImpl assets(device);
-    ScriptRegistryImpl registry;
+    EntityTypeRegistry registry;
     SceneImpl scene(assets, registry);
     addPointLight(scene, {0, 0, 0}, PointLight{Color{1, 1, 1}, 0.0f, 5.0f});   // no brightness
     addPointLight(scene, {1, 0, 0}, PointLight{Color{1, 1, 1}, 5.0f, 0.0f});   // no reach
@@ -84,7 +84,7 @@ TEST_CASE("only the point lights nearest to the camera are used, nearest first, 
 {
     Rhi::Null::NullDevice device;
     AssetsImpl assets(device);
-    ScriptRegistryImpl registry;
+    EntityTypeRegistry registry;
     SceneImpl scene(assets, registry);
 
     // 20 lights in a row at x = 0, 1, 2 ... 19. The camera is at x = 0: the 16 nearest are x = 0 .. 15.

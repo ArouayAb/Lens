@@ -11,8 +11,8 @@ using namespace CollectorTest;
 TEST_CASE("the keys move the player, and it stops at the wall")
 {
     auto engine = makeEngine();
-    GameConfig config;
-    const Game game(*engine, config);
+    RoundConfig config;
+    const Round game(*engine, config);
     const Lens::Vec3 start = engine->scene().transform(game.world().player()).position;
 
     engine->inputSink().keyEvent(Lens::Key::D, true); // right
@@ -54,8 +54,8 @@ TEST_CASE("the move direction from the keys is normalized and opposite keys canc
 TEST_CASE("hazards and coins move on their own while frames pass")
 {
     auto engine = makeEngine();
-    GameConfig config;
-    const Game game(*engine, config);
+    RoundConfig config;
+    const Round game(*engine, config);
     const Lens::Vec3 hazardBefore = engine->scene().transform(game.world().hazards()[0]).position;
     const float coinHeightBefore = engine->scene().transform(game.world().coins()[0]).position.y;
 
@@ -68,12 +68,12 @@ TEST_CASE("an attached entity follows its parent, with its own offset on top")
 {
     auto engine = makeEngine();
     Lens::Scene& scene = engine->scene();
-    const Lens::Entity parent = scene.create("Parent");
-    const Lens::Entity child = scene.create("Child");
+    const Lens::EntityId parent = scene.create("Parent");
+    const Lens::EntityId child = scene.create("Child");
     Lens::Transform local;
     local.position = {1.0f, 0.0f, 0.0f};
     local.scale = {2.0f, 2.0f, 2.0f};
-    scene.addScript<Attached>(child, parent, local);
+    scene.attach<Attached>(child, parent, local);
 
     scene.transform(parent).position = {0.0f, 3.0f, 0.0f};
     scene.transform(parent).rotation = Lens::Quat::angleAxis(Lens::Angle::degrees(90.0f), Lens::Vec3::unitY());

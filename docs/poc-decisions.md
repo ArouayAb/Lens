@@ -505,7 +505,7 @@ to 11.7, where the HDR target is the first real user. Building them now would be
   per triangle, which is the usual limit of this method (two interlocking transparent meshes can still be wrong).
 - **glTF import** keeps the factors, all five textures (deduplicated per texture and colour space), sampler settings per texture, alpha mode and cutoff, double-sidedness and
   `KHR_materials_emissive_strength`. Primitives with no material get Lens' default (not metallic), because glTF's default of fully metallic looks black without an environment.
-- **Scene files** can describe the same materials (`metallic`, `roughness`, `baseColor`, `normal`, `emissive`, `alphaMode` ...), see `docs/scripting.md`.
+- **Scene files** can describe the same materials (`metallic`, `roughness`, `baseColor`, `normal`, `emissive`, `alphaMode` ...), see `docs/entities.md`.
 
 **Examples.** The testbed has a showcase (a roughness sweep of plastic and gold spheres, a bumpy stone with a normal map made in code, a glowing lamp, a pane of glass in front of a
 red ball). Collector's coins are half-metal gold with a glow of their own and the hazards glow a little: a full metal came out dark brown because there is no environment to reflect yet.
@@ -572,3 +572,78 @@ The tests were three big files (`internal_tests.cpp` with 110 cases, `api_tests.
 - **End to end** now includes a golden picture of the demo scene (compared with a tolerance), an installed Lens used by a separate CMake project, and the programs run headless. The
   install test found that the installed library does not carry the Vulkan loader with it (the parked item of phase 10); the test tells the program where the loader is.
 - Not done: Linux and Windows have not run any of this. Mutation testing and sanitizer builds are not set up (listed under "Alongside the phases").
+
+## Engine structure: one responsibility per part (Track A, 2026-11-25)
+
+`EngineImpl` had grown into one object that created the window, chose the backend, probed the GPU, limited and applied the settings, built the overlay, sampled the slow statistics and
+kept the clock. It is now a thin public face over parts that each have one job. Nothing the player or the game sees changed (the golden picture and every test are the same).
+
+| Part | The one thing it does | Does not do |
+|---|---|---|
+| `Bootstrap` (`bootstrap()`, `Subsystems`) | knows the order the parts are made in, and connects them | run anything |
+| `BackendSelector` | turns "Vulkan / Null / Auto" into a device, with the fallback | know what the device is for |
+| `CapabilityProbe` | asks the device, target and window what the machine supports | change anything |
+| `SettingsController` | limits settings to the capabilities and puts them into the window, target and device | decide when settings change |
+| `StatsRecorder` | records what a frame produced, and samples memory and CPU once a second | show anything, or do the averages (`StatsCollector`) |
+| `DeveloperTools` | the overlay, the list of controls, debug shapes, frame rate in the title | decide the settings |
+| `FrameLoop` | frame counter, time, delta time, the request to quit | do any work in a frame |
+| `EngineImpl` | forwards the public calls, and runs a frame in order | decide anything the parts decide |
+
+Decisions and what they cost:
+
+- **The render target is made before the assets.** The capability probe needs it (the vsync modes), and the anisotropy ceiling needs the probe and must be set before the first
+  texture, so the order changed from "assets, scene, target, renderer" to "target, settings, assets, scene, renderer". Behaviour is the same; the full test suite and the window tests pass.
+- **`Subsystems` lists the parts in creation order**, so C++ destroys them in the opposite order, also when creating one fails halfway. `EngineImpl` moves them into members declared in the same order.
+- **`EngineConfig` is now four groups** (`window`, `device`, `clock`, plus `headless` and `settings`): what is chosen once at creation is no longer mixed with what can change later.
+  `showFrameRate` is gone from it: showing the frame rate is a developer tool the game may switch at run time, so it is the setting `developer.frameRateInTitle` (also in the settings file).
+  It works without `developer.enabled`, like `collectStats`. This breaks the old field names on purpose; there is no compatibility layer (the engine is still being made, and the only
+  game is the Collector testbed).
+- **Not changed, on purpose:** the order of a frame in `EngineImpl::beginFrame` and `endFrame` stays in one place, because the order is the engine's decision.
+- The new classes are logged like all of `internal/` (written by hand: `scripts/instrument_logging.py` needs libclang, which is not installed here) and have a unit test file each.
+
+## Tooling: end-to-end tests as real tests, presets, tools/ (Track C, 2026-11-25)
+
+The end-to-end tests were `add_test` lines judged by regular expressions, helped by Python scripts (`image_diff.py`, `render_and_compare.py`), a bash script for the demo
+(`selftest.sh`, with two environment-variable hooks in the demo) and a CMake script for the install check. They are now doctest cases like every other layer:
+
+- **`lens_e2e_tests`** (`tests/e2e/*.test.cpp`, label `e2e`) starts the built programs with `tests/support/Process.hpp` (posix_spawn, or CreateProcess on Windows: written, not yet run
+  there), which brings back the exit code and everything written to stdout and stderr. Assertions are on the output and the files, not regular expressions in CMake. The golden picture is
+  compared in C++ (`tests/support/ImageDiff.hpp`, same tolerance as before) and is rewritten with `LENS_UPDATE_GOLDEN=1` (`mise run golden:update`). The install-and-use check is a test case
+  that runs `cmake`. The helpers have tests of their own (`TestSupport.test.cpp`). The exports check stays a CMake script: it looks at a file, not at a program run.
+- **The window tests** are `tests/e2e/window/`, a second executable built only with `-DLENS_E2E_WINDOWS=ON`, label `window`. The demo got a `--selftest` option like Collector and the
+  testbed, replacing the two environment hooks. They check for validation messages in the output, and that the swapchain was recreated.
+- **`CMakePresets.json`** (debug, release, window, coverage, ci, with build and test presets) is the one place that says how things are configured; `mise.toml` and the CI call it.
+  The CI workflow no longer repeats the options.
+- **Coverage** is the CMake target `coverage` (`cmake/Coverage.cmake`) instead of a shell script, and works the same with the LLVM tools on Linux.
+- **`scripts/` is `tools/`**, with a README. Removed as obsolete: `capture.sh` and its helpers `ppm2png.py` and `compare_ppm.py` (the Vulkan screenshot layer; the engine writes its own
+  pictures now, `renderToFile`), `selftest.sh`, `coverage.sh`. `mise run tools:setup` makes `.venv` with the pinned libclang for `instrument_logging.py`; the asset generators need
+  nothing but Python. Older sections of this file mention the removed scripts: they describe what was done at the time.
+- **Checked:** all tasks run through mise; 545 tests pass on the debug and the release build, the 3 window tests pass, and the instrumenter finds nothing left to instrument in the code
+  written by hand during Track A.
+
+## Entities, the Game and an engine that runs the program (Track B, 2026-11-25)
+
+Before, a game wrote `main`: it made an engine, wired window options, settings files and scripts by hand, and ran the loop. Now the engine runs the program and the game only writes its
+own logic (the model of Unity and Unreal, with C++ means). Decisions and what they cost:
+
+- **`Script` is gone, `Entity` replaces it.** A class derived from `Lens::Entity` (hooks `onStart`, `onUpdate`, `onDestroy`; `transform()`, `scene()`, `input()`, `deltaTime()`, `time()`,
+  `destroy()` as members) is the behaviour of one scene entity. An entity has at most one object (the old `Script` could be several per entity; combine behaviours inside a class).
+  The ECS handle that used to be called `Entity` is now `EntityId` (and `NullEntityId`), everywhere. No compatibility layer, by design.
+- **No reflection, a macro.** `LENS_ENTITY(Type)` is a global object whose constructor calls the exported `registerEntityType` before `main()`; `LENS_GAME(Type)` does the same for the one
+  `Game`. A frame never looks anything up by name, it calls virtual functions. A type's name is its class name. Each engine asks its own registry first, then the process-wide one,
+  so `Engine::registerEntity` still works for one engine (tests, plugins loaded later). The cost: the registration object must be linked into the program (a static library's unreferenced
+  object file is dropped), which `lens_add_game` and its documentation say; and the registry is a process-wide global.
+- **Scene files say `"type"`**, not a `"scripts"` array; the other keys of the entity that the engine does not read go to the object as `Properties`. The old key is refused with a hint.
+- **`Lens::runApplication` is the program** (`Application`): options (`CommandLine`), the project (`lens.json`, `ProjectConfig`, strict about unknown keys), the player's settings file in the user's
+  settings folder (`UserDirectories`, which moved here from Collector), the engine, the start scene, the loop, `--frames`, `--screenshot`, the exit code (0, 1 for a failure, 2 for a wrong command
+  line). The generated `main` of `lens_add_game` passes the project file's place as a default for development builds. The engine now owns the settings file (`EngineConfig::settingsFile`,
+  `Engine::saveSettings`, `loadSettings`); a damaged file is ignored with a note instead of stopping the game.
+- **The `Game` hook** is optional and has `onOption`/`usage` (its own command line), `onConfigure` (change the engine's configuration before it exists: Collector's self-test uses it to get a
+  settings file of its own), `onStart`, `onUpdate`, `onShutdown`. The engine releases the game before the engine goes away, however the run ends. Collector's old `Game` class is `Round`
+  (the name was taken). Hooks must not let exceptions out of the game's module.
+- **Examples:** hello is one Entity class, a scene and a project file; demo, textures and Collector are games the engine runs; `lens_offscreen` and `lens_inspect` stay tools with a `main`.
+  The environment variables of the demo are replaced by the engine's options (`--backend`, `--fixed-time`).
+- **Checked:** `tests/e2e/consumer` is built against an installed package with `lens_add_game` and run (a game with no `main`), next to the old program that uses the engine directly.
+  Unit tests for the new classes, API tests for `LENS_ENTITY` through the real shared library, 599 tests in all; debug, release (warnings as errors) and the window tests pass.
+- **Not done:** a second `Game` or several entity types with the same name are not detected (the last registration wins); Windows and Linux have not built any of this; exceptions
+  thrown by a game's hooks are caught by the application as a safety net, but crossing a shared library boundary with them is not something to rely on.

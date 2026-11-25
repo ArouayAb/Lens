@@ -40,7 +40,7 @@ TEST_CASE("a minimized window skips the frame instead of drawing")
     const Rhi::NativeWindow window{nullptr, [&]() { return windowSize; }};
     auto target = device.createWindowTarget(window);
     AssetsImpl assets(device);
-    ScriptRegistryImpl registry;
+    EntityTypeRegistry registry;
     SceneImpl scene(assets, registry);
     Renderer renderer(device, *target, assets);
 
@@ -59,7 +59,7 @@ TEST_CASE("entities without a mesh, or without a valid mesh handle, are not draw
     Rhi::Null::NullDevice device;
     auto target = device.createOffscreenTarget({64, 64});
     AssetsImpl assets(device);
-    ScriptRegistryImpl registry;
+    EntityTypeRegistry registry;
     SceneImpl scene(assets, registry);
     scene.createEntity("Empty marker");                    // no MeshRenderer at all
     scene.setMesh(scene.createEntity("Unset mesh"), MeshHandle{}); // invalid handle
@@ -110,7 +110,7 @@ TEST_CASE("the renderer makes its pipelines again when the target's anti-aliasin
     const Rhi::NativeWindow window{nullptr, []() { return Rhi::Extent{640, 360}; }};
     auto target = device.createWindowTarget(window);
     AssetsImpl assets(device);
-    ScriptRegistryImpl registry;
+    EntityTypeRegistry registry;
     SceneImpl scene(assets, registry);
     scene.setMesh(scene.createEntity("Box"), assets.cube());
     Renderer renderer(device, *target, assets);

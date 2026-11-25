@@ -10,9 +10,9 @@ namespace LensTest {
     using namespace Lens::Internal;
 
     // A point light at a position, on an entity of its own.
-    inline Entity addPointLight(SceneImpl& scene, const Vec3& position, const PointLight& light)
+    inline EntityId addPointLight(SceneImpl& scene, const Vec3& position, const PointLight& light)
     {
-        const Entity entity = scene.createEntity("Lamp");
+        const EntityId entity = scene.createEntity("Lamp");
         scene.transform(entity).position = position;
         scene.setPointLight(entity, light);
         return entity;

@@ -8,9 +8,9 @@ namespace Collector {
 
     namespace {
 
-        float stepOf(const Lens::ScriptContext& context)
+        float stepOf(double deltaTime)
         {
-            return std::min(static_cast<float>(context.deltaTime), maxTimeStep);
+            return std::min(static_cast<float>(deltaTime), maxTimeStep);
         }
 
         bool anyDown(const Lens::Input& input, Lens::Key first, Lens::Key second)
@@ -30,18 +30,18 @@ namespace Collector {
         return normalize(direction); // opposite keys cancel out; the zero vector stays zero
     }
 
-    void PlayerController::onUpdate(Lens::ScriptContext& context)
+    void PlayerController::onUpdate()
     {
         if (!enabled_) {
             return;
         }
-        const float dt = stepOf(context);
-        const Lens::Vec2 direction = readMoveDirection(context.input);
+        const float dt = stepOf(deltaTime());
+        const Lens::Vec2 direction = readMoveDirection(input());
         if (lengthSquared(direction) == 0.0f) {
             return;
         }
 
-        Lens::Transform& transform = context.transform();
+        Lens::Transform& transform = this->transform();
 
         const Lens::Vec2 moved = groundPosition(transform.position) + direction * (config_.speed * dt);
         const Lens::Vec2 inside = clampToArena(moved, config_.halfExtent, config_.radius);
@@ -54,42 +54,42 @@ namespace Collector {
         transform.rotation = slerp(transform.rotation, target, blend);
     }
 
-    void Spinner::onUpdate(Lens::ScriptContext& context)
+    void Spinner::onUpdate()
     {
-        const auto time = static_cast<float>(context.time);
-        Lens::Transform& transform = context.transform();
-        Lens::Angle turned = Lens::Angle::degrees(config_.degreesPerSecond * time);
+        const auto now = static_cast<float>(time());
+        Lens::Transform& transform = this->transform();
+        Lens::Angle turned = Lens::Angle::degrees(config_.degreesPerSecond * now);
         turned += Lens::Angle::radians(config_.phase);
         transform.rotation = Lens::Quat::angleAxis(turned, Lens::Vec3::unitY());
-        transform.position.y = config_.baseHeight + config_.bobHeight * std::sin(time * config_.bobSpeed + config_.phase);
+        transform.position.y = config_.baseHeight + config_.bobHeight * std::sin(now * config_.bobSpeed + config_.phase);
     }
 
-    void Attached::onUpdate(Lens::ScriptContext& context)
+    void Attached::onUpdate()
     {
-        if (!context.scene.exists(parent_)) {
+        if (!scene().exists(parent_)) {
             return;
         }
-        context.transform() = Lens::Transform::fromMatrix(context.scene.transform(parent_).matrix() * local_.matrix());
+        transform() = Lens::Transform::fromMatrix(scene().transform(parent_).matrix() * local_.matrix());
     }
 
-    void Patrol::onUpdate(Lens::ScriptContext& context)
+    void Patrol::onUpdate()
     {
-        const auto time = static_cast<float>(context.time);
-        Lens::Transform& transform = context.transform();
-        const Lens::Vec2 ground = path_.positionAt(time);
+        const auto now = static_cast<float>(time());
+        Lens::Transform& transform = this->transform();
+        const Lens::Vec2 ground = path_.positionAt(now);
         transform.position = {ground.x, height_, ground.y};
-        transform.rotation = Lens::Quat::angleAxis(Lens::Angle::degrees(time * 45.0f), Lens::Vec3::unitY());
+        transform.rotation = Lens::Quat::angleAxis(Lens::Angle::degrees(now * 45.0f), Lens::Vec3::unitY());
     }
 
-    void ChaseCamera::onUpdate(Lens::ScriptContext& context)
+    void ChaseCamera::onUpdate()
     {
-        if (!context.scene.exists(target_)) {
+        if (!scene().exists(target_)) {
             return;
         }
-        const Lens::Vec3 focus = context.scene.transform(target_).position;
-        Lens::Transform& transform = context.transform();
+        const Lens::Vec3 focus = scene().transform(target_).position;
+        Lens::Transform& transform = this->transform();
 
-        const float blend = 1.0f - std::exp(-config_.stiffness * stepOf(context));
+        const float blend = 1.0f - std::exp(-config_.stiffness * stepOf(deltaTime()));
         transform.position = Lens::lerp(transform.position, focus + config_.offset, blend);
         transform.rotation = Lens::Quat::lookRotation(focus - transform.position);
     }

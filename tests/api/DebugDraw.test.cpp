@@ -20,7 +20,7 @@ TEST_CASE("debug drawing is part of the developer tools: off by default, on with
 
     EngineConfig config;
     config.headless = true;
-    config.backend = Backend::Null;
+    config.device.backend = Backend::Null;
     config.settings.developer.enabled = true;
     auto on = Engine::create(config);
     CHECK(on->debug().enabled());
@@ -40,7 +40,7 @@ TEST_CASE("debug shapes can be drawn every frame without trouble")
 {
     EngineConfig config;
     config.headless = true;
-    config.backend = Backend::Null;
+    config.device.backend = Backend::Null;
     config.settings.developer.enabled = true;
     auto engine = Engine::create(config);
     for (int frame = 0; frame < 5; ++frame) {
@@ -57,8 +57,8 @@ TEST_CASE("a debug line shows in the picture, in its colour, only while the deve
     const auto render = [](bool developerTools) -> std::vector<uint8_t> {
         EngineConfig config;
         config.headless = true;
-        config.backend = Backend::Vulkan;
-        config.useFixedTime = true;
+        config.device.backend = Backend::Vulkan;
+        config.clock.fixed = true;
         config.settings.developer.enabled = developerTools;
         config.settings.developer.overlay = false; // the overlay panel would cover this small picture
         Engine* raw = createEngine(config);
@@ -68,7 +68,7 @@ TEST_CASE("a debug line shows in the picture, in its colour, only while the deve
         }
         Ptr<Engine> engine(raw);
         Scene& scene = engine->scene();
-        const Entity camera = scene.create("Camera").setCamera();
+        const EntityId camera = scene.create("Camera").setCamera();
         scene.transform(camera).position = {0.0f, 8.0f, 0.0f};
         scene.transform(camera).rotation = Quat::lookRotation({0.0f, -1.0f, 0.0f}, {0.0f, 0.0f, -1.0f}); // looking straight down
         scene.setActiveCamera(camera);

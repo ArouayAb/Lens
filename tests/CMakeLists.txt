@@ -26,11 +26,12 @@ FetchContent_MakeAvailable(glm)
 # Cases that need a GPU skip themselves when there is none.
 include(${doctest_SOURCE_DIR}/scripts/cmake/doctest.cmake)
 
-# lens_add_test_suite(<target> <name> ROOT <folder> [LABEL <label>] [LIBS ...] [INCLUDES ...] [DEFINES ...])
+# lens_add_test_suite(<target> <name> ROOT <folder> [LABEL <label>...] [EXCLUDE <folder>...] [LIBS ...] [INCLUDES ...] [DEFINES ...])
 #   <name>  the prefix of the CTest names ("unit", or "collector unit"); LABEL defaults to the name
 #   ROOT    the folder whose `*.test.cpp` files (searched below it) make the executable
+#   EXCLUDE folders below ROOT whose test files belong to another suite
 function(lens_add_test_suite target name)
-    cmake_parse_arguments(ARG "" "ROOT;LABEL" "LIBS;INCLUDES;DEFINES" ${ARGN})
+    cmake_parse_arguments(ARG "" "ROOT" "LABEL;EXCLUDE;LIBS;INCLUDES;DEFINES" ${ARGN})
     if(NOT ARG_LABEL)
         set(ARG_LABEL ${name})
     endif()
@@ -38,6 +39,9 @@ function(lens_add_test_suite target name)
         set(ARG_ROOT ${CMAKE_CURRENT_SOURCE_DIR}/${ARG_ROOT})
     endif()
     file(GLOB_RECURSE sources CONFIGURE_DEPENDS "${ARG_ROOT}/*.test.cpp")
+    foreach(excluded ${ARG_EXCLUDE})
+        list(FILTER sources EXCLUDE REGEX "^${ARG_ROOT}/${excluded}/")
+    endforeach()
     add_executable(${target} ${sources} ${CMAKE_SOURCE_DIR}/tests/support/TestMain.cpp)
     target_link_libraries(${target} PRIVATE doctest::doctest ${ARG_LIBS})
     target_include_directories(${target} PRIVATE ${CMAKE_SOURCE_DIR}/tests/support ${ARG_INCLUDES})
@@ -45,7 +49,7 @@ function(lens_add_test_suite target name)
     lens_enable_warnings(${target})
     doctest_discover_tests(${target}
         TEST_PREFIX "${name}: "
-        PROPERTIES LABELS ${ARG_LABEL} ENVIRONMENT "LENS_LOG=off" PASS_REGULAR_EXPRESSION "test cases: +1 \\| +1 passed \\| +0 failed")
+        PROPERTIES LABELS "${ARG_LABEL}" ENVIRONMENT "LENS_LOG=off" PASS_REGULAR_EXPRESSION "test cases: +1 \\| +1 passed \\| +0 failed")
 endfunction()
 
 # The public headers of Lens, for tests (and Collector's logic) that need nothing else. GLM is only a reference for checking our own math.

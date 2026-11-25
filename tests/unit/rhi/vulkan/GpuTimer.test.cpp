@@ -20,8 +20,8 @@ TEST_CASE("a real GPU measures regions in milliseconds, and nothing is measured 
     }
     auto target = device->createOffscreenTarget({128, 72});
     AssetsImpl assets(*device);
-    ScriptRegistryImpl registry;
-    registerBuiltinScripts(registry);
+    EntityTypeRegistry registry;
+    registerBuiltinEntities(registry);
     SceneImpl scene(assets, registry);
     loadSceneFile(LENS_RESOURCE_DIR "/scenes/demo.json", scene, assets, registry);
     Renderer renderer(*device, *target, assets);

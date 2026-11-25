@@ -1,0 +1,47 @@
+#pragma once
+
+#include <lens/Settings.hpp>
+#include "platform/GlfwWindow.hpp"
+#include "rhi/Device.hpp"
+#include "rhi/RenderTarget.hpp"
+#include "util/Log.hpp"
+
+namespace Lens::Internal {
+
+    // Keeps the engine's current settings and what the machine supports, and is the only thing that puts settings into effect: it limits
+    // what is asked for to the capabilities, and passes the result on to the window, the render target and the device. It does not decide
+    // when settings change (the game, or the player's keys, do) and does not show anything.
+    //
+    // The device, the target and the window must outlive it. The target and the window are null in a headless engine.
+    class SettingsController {
+    public:
+        // Limits `wanted` to `capabilities`, and sets the device's anisotropy ceiling at once, so the first textures are made with it.
+        // Nothing else is put into effect until putIntoEffect(): the renderer is made in between.
+        SettingsController(const EngineSettings& wanted, const Capabilities& capabilities, Rhi::Device& device, Rhi::RenderTarget* target,
+                           GlfwWindow* window);
+
+        [[nodiscard]] const EngineSettings& current() const { return settings_; }
+        [[nodiscard]] const Capabilities& capabilities() const { return capabilities_; }
+
+        // Puts every setting into effect: vsync, anti-aliasing, window mode and size.
+        void putIntoEffect();
+
+        // Limits `wanted` to the capabilities and puts into effect what differs from the current settings. `adjusted` tells whether anything
+        // had to be limited. Throws if the window, target or device refuse; the current settings are then left as they were.
+        ApplyResult apply(const EngineSettings& wanted);
+
+        // The player changed the window mode without us (the green button on macOS, the system's own shortcuts): the setting follows the window.
+        void adoptWindowMode(WindowMode mode);
+
+        // The overlay key was pressed.
+        void toggleOverlay();
+
+    private:
+        EngineSettings settings_;
+        Capabilities capabilities_;
+        Rhi::Device& device_;
+        Rhi::RenderTarget* target_;
+        GlfwWindow* window_;
+    };
+
+} // Lens::Internal

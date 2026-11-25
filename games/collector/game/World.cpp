@@ -63,10 +63,10 @@ namespace Collector {
         clear();
     }
 
-    Lens::Entity World::spawn(const char* name, const Lens::Vec3& position, const Lens::Vec3& scale, Lens::MaterialHandle material)
+    Lens::EntityId World::spawn(const char* name, const Lens::Vec3& position, const Lens::Vec3& scale, Lens::MaterialHandle material)
     {
         Lens::Scene& scene = engine_.scene();
-        const Lens::Entity entity = scene.create(name).setMesh(palette_.cube, material);
+        const Lens::EntityId entity = scene.create(name).setMesh(palette_.cube, material);
         Lens::Transform& transform = scene.transform(entity);
         transform.position = position;
         transform.scale = scale;
@@ -74,7 +74,7 @@ namespace Collector {
         return entity;
     }
 
-    Lens::Entity World::spawnWall(const char* name, const Lens::Vec3& position, const Lens::Vec3& size)
+    Lens::EntityId World::spawnWall(const char* name, const Lens::Vec3& position, const Lens::Vec3& size)
     {
         if (!palette_.fromFiles) {
             return spawn(name, position, size, palette_.wall); // no asset folder: the plain cube, scaled
@@ -88,23 +88,23 @@ namespace Collector {
             }
         }
         Lens::Scene& scene = engine_.scene();
-        const Lens::Entity entity = scene.create(name).setMesh(mesh, palette_.wall);
+        const Lens::EntityId entity = scene.create(name).setMesh(mesh, palette_.wall);
         scene.transform(entity).position = position;
         spawned_.push_back(entity);
         return entity;
     }
 
-    Lens::Entity World::spawnObject(const char* name, Lens::ModelHandle model, const Lens::Vec3& position, float scale,
-                                    Lens::MaterialHandle fallbackMaterial, float fallbackScale, Lens::Entity* body)
+    Lens::EntityId World::spawnObject(const char* name, Lens::ModelHandle model, const Lens::Vec3& position, float scale,
+                                    Lens::MaterialHandle fallbackMaterial, float fallbackScale, Lens::EntityId* body)
     {
         if (!model.valid()) {
-            const Lens::Entity entity = spawn(name, position, Lens::Vec3{fallbackScale}, fallbackMaterial);
+            const Lens::EntityId entity = spawn(name, position, Lens::Vec3{fallbackScale}, fallbackMaterial);
             if (body != nullptr) *body = entity;
             return entity;
         }
 
         Lens::Scene& scene = engine_.scene();
-        const Lens::Entity root = scene.create(name);
+        const Lens::EntityId root = scene.create(name);
         scene.transform(root).position = position;
         spawned_.push_back(root);
 
@@ -116,8 +116,8 @@ namespace Collector {
             local.position = local.position * scale;                             // ... sized to the game
             local.scale = local.scale * scale;
 
-            const Lens::Entity entity = scene.create(part.name).setMesh(part.mesh, part.material);
-            scene.addScript<Attached>(entity, root, local);
+            const Lens::EntityId entity = scene.create(part.name).setMesh(part.mesh, part.material);
+            scene.attach<Attached>(entity, root, local);
             scene.transform(entity) = Lens::Transform::fromMatrix(scene.transform(root).matrix() * local.matrix()); // right from the first frame
             spawned_.push_back(entity);
             parts_[root].push_back(entity);
@@ -179,15 +179,15 @@ namespace Collector {
         controls.halfExtent = layout.halfExtent;
         controls.radius = playerRadius;
         controls.groundHeight = playerHeight;
-        playerController_ = &scene.addScript<PlayerController>(player_, controls);
+        playerController_ = &scene.attach<PlayerController>(player_, controls);
 
         // The coins
         for (size_t i = 0; i < layout.coins.size(); ++i) {
             const Lens::Vec2 at = layout.coins[i];
             Spinner::Config spin;
             spin.phase = static_cast<float>(i) * 0.9f;
-            const Lens::Entity coin = spawnObject("Coin", palette_.coinModel, {at.x, spin.baseHeight, at.y}, coinModelScale, palette_.coin, coinSize);
-            scene.addScript<Spinner>(coin, spin);
+            const Lens::EntityId coin = spawnObject("Coin", palette_.coinModel, {at.x, spin.baseHeight, at.y}, coinModelScale, palette_.coin, coinSize);
+            scene.attach<Spinner>(coin, spin);
             scene.setPointLight(coin, coinGlow);
             coins_.push_back(coin);
         }
@@ -196,31 +196,31 @@ namespace Collector {
         for (const HazardPath& path : layout.hazards) {
             const Lens::Vec2 at = path.positionAt(0.0f);
             constexpr float hazardHeight = hazardSize * 0.5f;
-            const Lens::Entity hazard = spawnObject("Hazard", palette_.hazardModel, {at.x, hazardHeight, at.y}, hazardModelScale, palette_.hazard, hazardSize);
-            scene.addScript<Patrol>(hazard, path, hazardHeight);
+            const Lens::EntityId hazard = spawnObject("Hazard", palette_.hazardModel, {at.x, hazardHeight, at.y}, hazardModelScale, palette_.hazard, hazardSize);
+            scene.attach<Patrol>(hazard, path, hazardHeight);
             scene.setPointLight(hazard, hazardGlow);
             hazards_.push_back(hazard);
         }
 
         // The light and the camera
-        const Lens::Entity sun = scene.create("Sun").setLight({.direction = {-0.4f, -1.0f, -0.6f}, .color = {1.0f, 0.96f, 0.9f}, .intensity = 0.6f});
+        const Lens::EntityId sun = scene.create("Sun").setLight({.direction = {-0.4f, -1.0f, -0.6f}, .color = {1.0f, 0.96f, 0.9f}, .intensity = 0.6f});
         scene.setAmbient({0.2f, 0.21f, 0.26f}); // a little blue: the shadowed side of things
         spawned_.push_back(sun);
 
-        const Lens::Entity camera = scene.create("Camera").setCamera();
+        const Lens::EntityId camera = scene.create("Camera").setCamera();
         spawned_.push_back(camera);
         ChaseCamera::Config chase;
         // Start already at the right place instead of swooping in on the first frame.
         scene.transform(camera).position = scene.transform(player_).position + chase.offset;
         scene.transform(camera).rotation = Lens::Quat::lookRotation(-chase.offset);
-        scene.addScript<ChaseCamera>(camera, player_, chase);
+        scene.attach<ChaseCamera>(camera, player_, chase);
         scene.setActiveCamera(camera);
     }
 
     void World::clear()
     {
         Lens::Scene& scene = engine_.scene();
-        for (const Lens::Entity entity : spawned_) {
+        for (const Lens::EntityId entity : spawned_) {
             if (scene.exists(entity)) {
                 scene.destroy(entity);
             }
@@ -229,13 +229,13 @@ namespace Collector {
         coins_.clear();
         hazards_.clear();
         parts_.clear();
-        playerBody_ = Lens::NullEntity;
-        player_ = Lens::NullEntity;
+        playerBody_ = Lens::NullEntityId;
+        player_ = Lens::NullEntityId;
         playerController_ = nullptr;
         playerMaterial_ = {};
     }
 
-    Lens::Vec2 World::groundPositionOf(Lens::Entity entity) const
+    Lens::Vec2 World::groundPositionOf(Lens::EntityId entity) const
     {
         const Lens::Vec3 position = engine_.scene().transform(entity).position;
         return {position.x, position.z};
@@ -243,9 +243,9 @@ namespace Collector {
 
     void World::removeCoin(size_t index)
     {
-        const Lens::Entity coin = coins_.at(index);
+        const Lens::EntityId coin = coins_.at(index);
         if (const auto found = parts_.find(coin); found != parts_.end()) {
-            for (const Lens::Entity part : found->second) engine_.scene().destroy(part); // the model's parts go with the coin
+            for (const Lens::EntityId part : found->second) engine_.scene().destroy(part); // the model's parts go with the coin
             parts_.erase(found);
         }
         engine_.scene().destroy(coin);

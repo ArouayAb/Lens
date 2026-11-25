@@ -56,7 +56,7 @@ TEST_CASE("statistics can be turned off")
 {
     EngineConfig config;
     config.headless = true;
-    config.backend = Backend::Null;
+    config.device.backend = Backend::Null;
     config.settings.developer.collectStats = false;
     auto engine = Engine::create(config);
 
@@ -75,8 +75,8 @@ TEST_CASE("the overlay is drawn over the picture on a real GPU")
     const auto render = [](bool overlay) -> std::vector<uint8_t> {
         EngineConfig config;
         config.headless = true;
-        config.backend = Backend::Vulkan;
-        config.useFixedTime = true;
+        config.device.backend = Backend::Vulkan;
+        config.clock.fixed = true;
         config.settings.developer.enabled = overlay; // the overlay is shown while the developer tools are on
         Engine* raw = createEngine(config);
         if (raw == nullptr) {
@@ -124,8 +124,8 @@ TEST_CASE("the overlay text is the same size in pictures of every size")
     const auto panelWidth = [](int width, int height) -> int {
         EngineConfig config;
         config.headless = true;
-        config.backend = Backend::Vulkan;
-        config.useFixedTime = true;
+        config.device.backend = Backend::Vulkan;
+        config.clock.fixed = true;
         config.settings.developer.enabled = true;
         Engine* raw = createEngine(config);
         if (raw == nullptr) {

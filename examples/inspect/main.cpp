@@ -28,7 +28,7 @@ namespace {
     {
         std::cout << scene.entityCount() << " entities\n\n";
 
-        scene.forEach([&](Lens::Entity entity) {
+        scene.forEach([&](Lens::EntityId entity) {
             const std::string name = scene.name(entity);
             const Lens::Transform& transform = scene.transform(entity);
             std::cout << "- " << (name.empty() ? "(unnamed)" : name) << '\n';
@@ -47,10 +47,9 @@ namespace {
             if (scene.hasLight(entity)) {
                 std::cout << "    directional light " << vec(scene.light(entity).direction) << '\n';
             }
-            if (scene.scriptCount(entity) > 0) {
-                std::cout << "    scripts:";
-                for (size_t i = 0; i < scene.scriptCount(entity); ++i) std::cout << ' ' << scene.scriptType(entity, i);
-                std::cout << '\n';
+            if (scene.object(entity) != nullptr) {
+                const std::string type = scene.typeName(entity);
+                std::cout << "    type: " << (type.empty() ? "(made in code)" : type) << '\n';
             }
         });
     }
@@ -68,7 +67,7 @@ int main(int argc, char** argv)
         const std::string file = argv[1];
         Lens::EngineConfig config;
         config.headless = true;
-        config.backend = Lens::Backend::Null;
+        config.device.backend = Lens::Backend::Null;
         auto engine = Lens::Engine::create(config);
 
         if (file.size() >= 5 && file.compare(file.size() - 5, 5, ".json") == 0) {

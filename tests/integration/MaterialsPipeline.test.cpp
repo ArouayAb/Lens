@@ -32,7 +32,7 @@ TEST_CASE("every kind of material is drawn with the pipeline made for it, and on
     const MaterialHandle glass = material(world.assets, AlphaMode::Blend, false);
 
     // Start from an empty scene, so the counts below are only about these objects.
-    for (const Entity entity : {world.scene.find("Spinning cube"), world.scene.find("Circling cube"), world.scene.find("Floor")}) world.scene.destroy(entity);
+    for (const EntityId entity : {world.scene.find("Spinning cube"), world.scene.find("Circling cube"), world.scene.find("Floor")}) world.scene.destroy(entity);
     addMesh(world.scene, "Opaque", world.assets.cube(), opaque);
     addMesh(world.scene, "Leaf", world.assets.cube(), twoSided);
     addMesh(world.scene, "Glass", world.assets.cube(), glass);
@@ -46,7 +46,7 @@ TEST_CASE("every kind of material is drawn with the pipeline made for it, and on
 TEST_CASE("objects that share a pipeline and a material do not rebind them")
 {
     NullWorld world;
-    for (const Entity entity : {world.scene.find("Spinning cube"), world.scene.find("Circling cube"), world.scene.find("Floor")}) world.scene.destroy(entity);
+    for (const EntityId entity : {world.scene.find("Spinning cube"), world.scene.find("Circling cube"), world.scene.find("Floor")}) world.scene.destroy(entity);
     const MaterialHandle plain = material(world.assets, AlphaMode::Opaque, false);
     for (int i = 0; i < 5; ++i) addMesh(world.scene, "Box", world.assets.cube(), plain);
 

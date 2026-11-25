@@ -147,6 +147,7 @@ TEST_CASE("settings survive a trip through a file")
     original.developer.enabled = true;
     original.developer.overlay = false;
     original.developer.overlayKey = Key::F9;
+    original.developer.frameRateInTitle = true;
 
     const auto path = settingsPath("lens_settings_roundtrip.json");
     saveSettingsFile(path, original);
@@ -162,6 +163,7 @@ TEST_CASE("settings survive a trip through a file")
     CHECK(loaded.developer.enabled);
     CHECK_FALSE(loaded.developer.overlay);
     CHECK(loaded.developer.overlayKey == Key::F9);
+    CHECK(loaded.developer.frameRateInTitle);
 }
 
 TEST_CASE("a settings file may hold only some of the settings, and unknown things are ignored")

@@ -6,24 +6,14 @@
 #include <lens/core/Immovable.hpp>
 #include <memory>
 #include <string>
-#include "engine/AssetsImpl.hpp"
-#include "engine/ControlHints.hpp"
-#include "engine/DebugDrawImpl.hpp"
-#include "engine/OverlayContent.hpp"
-#include "engine/Renderer.hpp"
-#include "engine/SceneImpl.hpp"
-#include "engine/ScriptSystem.hpp"
-#include "engine/StatsCollector.hpp"
-#include "platform/Clock.hpp"
-#include "platform/GlfwWindow.hpp"
-#include "platform/InputImpl.hpp"
-#include "rhi/Device.hpp"
+#include "engine/Bootstrap.hpp"
 
 namespace Lens::Internal {
 
-    // The object behind the Engine interface: owns the window, the graphics device, the assets, the scene and the
-    // renderer, and runs the frame loop. Members are declared in dependency order: they are created top to bottom
-    // and destroyed bottom to top.
+    // The object behind the Engine interface: the public face of a running engine. It owns the parts (made by bootstrap), forwards each
+    // public call to the part that is responsible, and runs the frame in order: events, time, scripts, drawing, statistics. The decisions
+    // belong to the parts (SettingsController, DeveloperTools, StatsRecorder, FrameLoop); this class only calls them. Members are
+    // declared in dependency order: destroyed bottom to top.
     class EngineImpl final : public Engine, Immovable {
     public:
         explicit EngineImpl(const EngineConfig& config); // throws; createEngine() catches
@@ -33,26 +23,29 @@ namespace Lens::Internal {
 
         Scene& scene() override { return *scene_; }
         Assets& assets() override { return *assets_; }
-        Input& input() override { return input_; }
-        InputSink& inputSink() override { return input_; }
+        Input& input() override { return *input_; }
+        InputSink& inputSink() override { return *input_; }
         Window* window() override { return window_.get(); }
 
         bool beginFrame() override;
         void endFrame() override;
-        void requestQuit() override { quit_ = true; }
-        double time() const override { return time_; }
-        double deltaTime() const override { return deltaTime_; }
-        uint64_t frameCount() const override { return frameCount_; }
+        void requestQuit() override { frame_->requestQuit(); }
+        double time() const override { return frame_->time(); }
+        double deltaTime() const override { return frame_->deltaTime(); }
+        uint64_t frameCount() const override { return frame_->frameCount(); }
 
-        bool registerScript(const char* name, ScriptFactory factory, void* userData) override;
+        bool registerEntity(const char* name, EntityFactory factory, void* userData) override;
 
-        const EngineSettings& settings() const override { return settings_; }
-        const Capabilities& capabilities() const override { return capabilities_; }
+        const EngineSettings& settings() const override { return settings_->current(); }
+        const Capabilities& capabilities() const override { return settings_->capabilities(); }
         ApplyResult applySettings(const EngineSettings& wanted) override;
-        const EngineStats& stats() const override { return stats_.stats(); }
+        const char* settingsFile() const override { return settingsFile_.c_str(); }
+        bool saveSettings() override;
+        ApplyResult loadSettings() override;
+        const EngineStats& stats() const override { return stats_->stats(); }
 
         void setControlHints(const ControlHint* hints, size_t count) override;
-        DebugDraw& debug() override { return debug_; }
+        DebugDraw& debug() override { return tools_->debug(); }
 
         Backend backend() const override { return backend_; }
         const char* gpuName() const override { return gpuName_.c_str(); }
@@ -61,52 +54,24 @@ namespace Lens::Internal {
         bool renderToFile(SizeI size, const char* pngPath) override;
 
     private:
-        // Puts settings (already limited to the capabilities) into effect.
-        void putIntoEffect(const EngineSettings& settings);
-        // The title suffix and the overlay's controls lines follow the developer switch and the list of controls.
-        void refreshControlTexts();
+        explicit EngineImpl(Subsystems&& parts);
 
-        // What the overlay shows besides the numbers, brought up to date; nullptr when the overlay is off.
-        [[nodiscard]] const OverlayFrame* overlayFrame();
-
-        // Process memory, GPU memory and CPU load are asked from the operating system and the driver about once a second.
-        void sampleSlowStats();
-
-        std::string title_;
-        bool showFrameRate_;
-        bool useFixedTime_;
-        double fixedTime_;
-        Backend backend_{Backend::Null};
+        Backend backend_;
         std::string gpuName_;
-        EngineSettings settings_;
-        Capabilities capabilities_;
+        std::string settingsFile_;
 
-        Clock clock_;
-        InputImpl input_;
+        std::unique_ptr<InputImpl> input_;
         std::unique_ptr<GlfwWindow> window_; // before the device: the device's surface needs the window to exist
         std::unique_ptr<Rhi::Device> device_;
-        std::unique_ptr<AssetsImpl> assets_;
-        ScriptRegistryImpl scripts_;
-        std::unique_ptr<SceneImpl> scene_;
         std::unique_ptr<Rhi::RenderTarget> target_; // only with a window
+        std::unique_ptr<SettingsController> settings_;
+        std::unique_ptr<AssetsImpl> assets_;
+        std::unique_ptr<EntityTypeRegistry> entityTypes_;
+        std::unique_ptr<SceneImpl> scene_;
         std::unique_ptr<Renderer> renderer_;
-
-        std::vector<ControlHintEntry> controlHints_; // the game's; the engine's own (the overlay key) is added when shown
-        DebugDrawImpl debug_;
-        StatsCollector stats_;
-        OverlayInfo overlayInfo_;
-        OverlayFrame overlayFrame_;
-        StageTimes stages_;
-        MemoryStats memory_; // the slow part (operating system, driver) is refreshed about once a second
-        std::chrono::steady_clock::time_point lastSlowSample_{};
-        double lastCpuSeconds_{0.0};
-
-        bool quit_{false};
-        double time_{0.0};
-        double deltaTime_{0.0};
-        uint64_t frameCount_{0};
-        uint64_t framesThisSecond_{0};
-        double secondTimer_{0.0};
+        std::unique_ptr<StatsRecorder> stats_;
+        std::unique_ptr<DeveloperTools> tools_;
+        std::unique_ptr<FrameLoop> frame_;
     };
 
 } // Lens::Internal

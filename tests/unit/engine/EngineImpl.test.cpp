@@ -1,7 +1,11 @@
 // Tests of EngineImpl: the object behind the Engine interface, headless on the null backend (the window and the GPU have their own tests).
 #include <doctest/doctest.h>
 
+#include <filesystem>
+#include <fstream>
+#include <iostream>
 #include <memory>
+#include <sstream>
 #include <string>
 #include <vector>
 #include "engine/EngineImpl.hpp"
@@ -18,19 +22,19 @@ namespace {
     {
         EngineConfig config;
         config.headless = true;
-        config.backend = Backend::Null;
-        config.useFixedTime = true;
-        config.fixedTime = 2.5;
+        config.device.backend = Backend::Null;
+        config.clock.fixed = true;
+        config.clock.fixedTime = 2.5;
         return config;
     }
 
-    struct Ticker final : Script {
+    struct Ticker final : Entity {
         int* updates;
         explicit Ticker(int* counter) : updates(counter) {}
-        void onUpdate(ScriptContext&) override { ++*updates; }
+        void onUpdate() override { ++*updates; }
     };
 
-    Script* makeTicker(const ScriptParams&, void* userData)
+    Entity* makeTicker(const Properties&, void* userData)
     {
         return new Ticker(static_cast<int*>(userData));
     }
@@ -80,13 +84,13 @@ TEST_CASE("requesting to quit makes the next beginFrame return false")
     CHECK_FALSE(engine.beginFrame());
 }
 
-TEST_CASE("scripts run in beginFrame with the time of the frame")
+TEST_CASE("entities run in beginFrame with the time of the frame")
 {
     EngineImpl engine(headless());
     int updates = 0;
-    REQUIRE(engine.registerScript("Ticker", &makeTicker, &updates));
-    const Entity entity = engine.scene().createEntity("T");
-    REQUIRE(engine.scene().addScript(entity, "Ticker"));
+    REQUIRE(engine.registerEntity("Ticker", &makeTicker, &updates));
+    const EntityId entity = engine.scene().createEntity("T");
+    REQUIRE(engine.scene().attach(entity, "Ticker"));
 
     engine.beginFrame();
     engine.endFrame();
@@ -95,18 +99,18 @@ TEST_CASE("scripts run in beginFrame with the time of the frame")
     CHECK(updates == 2);
 }
 
-TEST_CASE("registering a script needs a name and a factory, and registering a name again replaces it")
+TEST_CASE("registering an entity type needs a name and a factory, and registering a name again replaces it")
 {
     EngineImpl engine(headless());
     int unused = 0;
     setLastError("");
-    CHECK_FALSE(engine.registerScript(nullptr, &makeTicker, &unused));
-    CHECK_FALSE(engine.registerScript("", &makeTicker, &unused));
-    CHECK_FALSE(engine.registerScript("NoFactory", nullptr, &unused));
+    CHECK_FALSE(engine.registerEntity(nullptr, &makeTicker, &unused));
+    CHECK_FALSE(engine.registerEntity("", &makeTicker, &unused));
+    CHECK_FALSE(engine.registerEntity("NoFactory", nullptr, &unused));
     CHECK_FALSE(std::string(lastError()).empty());
 
-    CHECK(engine.registerScript("Once", &makeTicker, &unused));
-    CHECK(engine.registerScript("Once", &makeTicker, &unused)); // the second one wins
+    CHECK(engine.registerEntity("Once", &makeTicker, &unused));
+    CHECK(engine.registerEntity("Once", &makeTicker, &unused)); // the second one wins
 }
 
 TEST_CASE("settings given at creation are limited to what the machine supports")
@@ -231,4 +235,80 @@ TEST_CASE("an engine can be released through the interface")
 {
     Engine* engine = new EngineImpl(headless());
     CHECK_NOTHROW(engine->release()); // deletes it
+}
+
+TEST_CASE("an engine without a settings file says so, and cannot save or load")
+{
+    EngineImpl engine(headless());
+    CHECK(std::string(engine.settingsFile()).empty());
+    setLastError("");
+    CHECK_FALSE(engine.saveSettings());
+    CHECK(std::string(lastError()).find("no settings file") != std::string::npos);
+    setLastError("");
+    CHECK_FALSE(engine.loadSettings().applied);
+    CHECK(std::string(lastError()).find("no settings file") != std::string::npos);
+}
+
+TEST_CASE("a settings file is read at creation on top of the settings given, saved on request, and loaded again")
+{
+    const std::filesystem::path file = std::filesystem::temp_directory_path() / uniqueName("lens_engine_settings.json");
+    std::ofstream(file) << R"({ "graphics": { "msaa": 4, "anisotropy": 2 } })";
+
+    EngineConfig config = headless();
+    const std::string path = file.string();
+    config.settingsFile = path.c_str();
+    config.settings.graphics.anisotropy = 8.0f; // the file overrides this one, and leaves the rest as given
+    config.settings.developer.overlayScale = 2.0f;
+    {
+        EngineImpl engine(config);
+        CHECK(std::string(engine.settingsFile()) == path);
+        CHECK(engine.settings().graphics.msaa == 4);
+        CHECK(engine.settings().graphics.anisotropy == 2.0f);
+        CHECK(engine.settings().developer.overlayScale == 2.0f);
+
+        EngineSettings changed = engine.settings();
+        changed.graphics.msaa = 2;
+        REQUIRE(engine.applySettings(changed).applied);
+        REQUIRE(engine.saveSettings());
+    }
+    {
+        EngineImpl engine(config); // reads what was saved
+        CHECK(engine.settings().graphics.msaa == 2);
+
+        EngineSettings changed = engine.settings();
+        changed.graphics.msaa = 8;
+        REQUIRE(engine.applySettings(changed).applied);
+        const ApplyResult loaded = engine.loadSettings(); // back to what is in the file
+        CHECK(loaded.applied);
+        CHECK(engine.settings().graphics.msaa == 2);
+    }
+    std::filesystem::remove(file);
+}
+
+TEST_CASE("a damaged settings file is ignored with a note, and loading it later reports the problem")
+{
+    const std::filesystem::path file = std::filesystem::temp_directory_path() / uniqueName("lens_engine_damaged.json");
+    std::ofstream(file) << "{ not json";
+    EngineConfig config = headless();
+    const std::string path = file.string();
+    config.settingsFile = path.c_str();
+    config.settings.graphics.msaa = 2;
+
+    std::ostringstream note;
+    std::streambuf* const old = std::clog.rdbuf(note.rdbuf());
+    std::unique_ptr<EngineImpl> engine;
+    try {
+        engine = std::make_unique<EngineImpl>(config);
+    } catch (...) {
+        std::clog.rdbuf(old);
+        FAIL("a damaged settings file must not stop the engine");
+    }
+    std::clog.rdbuf(old);
+    CHECK(note.str().find("not valid JSON") != std::string::npos);
+    CHECK(engine->settings().graphics.msaa == 2); // the settings of the game
+
+    setLastError("");
+    CHECK_FALSE(engine->loadSettings().applied);
+    CHECK(std::string(lastError()).find(path) != std::string::npos);
+    std::filesystem::remove(file);
 }

@@ -8,8 +8,10 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 include(cmake/Warnings.cmake)
 
-# Coverage of the tests (clang source-based coverage). Use scripts/coverage.sh, which builds with this on and prints a report per file.
+# Coverage of the tests (clang source-based coverage), built with the `coverage` preset. The `coverage` target runs the tests of some layers and prints
+# which lines of internal/ they ran, per file (see cmake/Coverage.cmake):  cmake --build --preset coverage --target coverage
 option(LENS_COVERAGE "Instrument the build to measure which lines the tests run" OFF)
+set(LENS_COVERAGE_LAYERS "unit" CACHE STRING "The test layers the coverage target runs: unit, integration, api (a list)")
 if(LENS_COVERAGE)
     add_compile_options(-fprofile-instr-generate -fcoverage-mapping)
     add_link_options(-fprofile-instr-generate)
@@ -204,6 +206,15 @@ target_link_libraries(lens_internal PUBLIC lens_objects)
 target_include_directories(lens_internal PUBLIC ${CMAKE_SOURCE_DIR}/internal)
 target_compile_definitions(lens_internal PUBLIC LENS_STATIC)
 
+# The main() of a game that lets the engine run it (see include/lens/Application.hpp): link it next to Lens::lens.
+add_library(lens_main STATIC main/lens_main.cpp)
+add_library(Lens::main ALIAS lens_main)
+target_link_libraries(lens_main PUBLIC lens)
+set_target_properties(lens_main PROPERTIES EXPORT_NAME main) # Lens::main once installed
+lens_enable_warnings(lens_main)
+
+include(cmake/LensGame.cmake) # lens_add_game(): the helper that games use (installed with the package)
+
 # Where the sample models and scenes live; used by the examples and the tests.
 set(LENS_RESOURCE_DIR ${CMAKE_SOURCE_DIR}/resources)
 
@@ -220,11 +231,18 @@ function(lens_add_example name source)
     lens_enable_warnings(${name})
 endfunction()
 
-lens_add_example(lens_hello examples/hello/main.cpp)
-lens_add_example(lens_demo examples/demo/main.cpp)         # the windowed demo (mise run run)
+# Programs the engine runs (no main of their own): see lens_add_game in cmake/LensGame.cmake.
+function(lens_add_example_game name source project)
+    lens_add_game(${name} SOURCES ${source} PROJECT ${project})
+    target_compile_definitions(${name} PRIVATE LENS_RESOURCE_DIR="${LENS_RESOURCE_DIR}")
+    lens_enable_warnings(${name})
+endfunction()
+
+lens_add_example_game(lens_hello examples/hello/main.cpp examples/hello/lens.json)       # one Entity class and a scene: a spinning cube
+lens_add_example_game(lens_demo examples/demo/main.cpp examples/demo/lens.json)          # the windowed demo (mise run run)
 lens_add_example(lens_offscreen examples/offscreen/main.cpp)   # renders to a PNG without a window
 lens_add_example(lens_inspect examples/inspect/main.cpp)   # lists what a scene or model contains
-lens_add_example(lens_textures examples/textures/main.cpp) # mipmaps, anisotropy, nearest vs linear
+lens_add_example_game(lens_textures examples/textures/main.cpp examples/textures/lens.json) # mipmaps, anisotropy, nearest vs linear
 
 # --- A small game built on the public API (also serves as a test of the engine) ---
 add_subdirectory(games/collector)
@@ -234,11 +252,12 @@ add_subdirectory(games/collector)
 # Users then drop /some/where/lib/liblens.* next to their program (or use find_package(Lens) and link Lens::lens).
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
-install(TARGETS lens EXPORT LensTargets
+install(TARGETS lens lens_main EXPORT LensTargets
     LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
     ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
 # The font inside the library has a licence that has to travel with it.
+install(FILES cmake/LensGame.cmake DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/Lens)
 install(FILES resources/fonts/OFL.txt RENAME RobotoMono-OFL.txt DESTINATION ${CMAKE_INSTALL_DATADIR}/lens/licenses)
 install(DIRECTORY include/lens DESTINATION ${CMAKE_INSTALL_INCLUDEDIR} FILES_MATCHING PATTERN "*.hpp")
 install(EXPORT LensTargets NAMESPACE Lens:: DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/Lens)
@@ -247,3 +266,12 @@ write_basic_package_version_file(${CMAKE_CURRENT_BINARY_DIR}/LensConfigVersion.c
 configure_file(cmake/LensConfig.cmake.in ${CMAKE_CURRENT_BINARY_DIR}/LensConfig.cmake COPYONLY)
 install(FILES ${CMAKE_CURRENT_BINARY_DIR}/LensConfig.cmake ${CMAKE_CURRENT_BINARY_DIR}/LensConfigVersion.cmake
     DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/Lens)
+
+if(LENS_COVERAGE)
+    add_custom_target(coverage
+        COMMAND ${CMAKE_COMMAND} -DBUILD_DIR=${CMAKE_BINARY_DIR} -DSOURCE_DIR=${CMAKE_SOURCE_DIR} -DCTEST_COMMAND=${CMAKE_CTEST_COMMAND}
+                "-DLAYERS=${LENS_COVERAGE_LAYERS}" -P ${CMAKE_SOURCE_DIR}/cmake/Coverage.cmake
+        DEPENDS lens_unit_tests lens_integration_tests lens_api_tests
+        USES_TERMINAL
+        COMMENT "Running the tests and measuring which lines they run")
+endif()

@@ -1,7 +1,7 @@
 # Assets
 
 Everything here is CC0 1.0 (public domain). CC0 needs no attribution; the origin of every file is listed so it is known.
-`scripts/make_collector_assets.py` downloads the sources again and rebuilds `models/` and `textures/` (except `textures/floor_color.jpg`).
+`tools/make_collector_assets.py` downloads the sources again and rebuilds `models/` and `textures/` (except `textures/floor_color.jpg`).
 
 ## Models (`models/`)
 

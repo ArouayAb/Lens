@@ -19,9 +19,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: Linux,   os: ubuntu-24.04, experimental: false, generator: Ninja }
-          - { name: macOS,   os: macos-14,     experimental: false, generator: Ninja }
-          - { name: Windows, os: windows-2022, experimental: true,  generator: Ninja }
+          - { name: Linux,   os: ubuntu-24.04, experimental: false }
+          - { name: macOS,   os: macos-14,     experimental: false }
+          - { name: Windows, os: windows-2022, experimental: true }
 
     steps:
       - uses: actions/checkout@v4
@@ -51,16 +51,15 @@ jobs:
         if: runner.os == 'Windows'
         uses: ilammy/msvc-dev-cmd@v1
 
+      # The presets are in CMakePresets.json; "ci" is a Release build with warnings as errors, and a platform that is allowed to fail turns them off.
       - name: Configure
-        run: >
-          cmake -B build -G "${{ matrix.generator }}" -DCMAKE_BUILD_TYPE=Release
-          -DLENS_WARNINGS_AS_ERRORS=${{ matrix.experimental && 'OFF' || 'ON' }}
+        run: cmake --preset ci -DLENS_WARNINGS_AS_ERRORS=${{ matrix.experimental && 'OFF' || 'ON' }}
 
       - name: Build
-        run: cmake --build build
+        run: cmake --build --preset ci
 
       - name: Test
-        run: ctest --test-dir build --output-on-failure -j4
+        run: ctest --preset ci
 
       # The test above already installs Lens and builds a program against it (tests/e2e); this lists what an installation contains.
       - name: Show the installed package

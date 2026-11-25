@@ -3,7 +3,7 @@
 #include <lens/Components.hpp>
 #include "engine/AssetsImpl.hpp"
 #include "engine/SceneImpl.hpp"
-#include "engine/ScriptSystem.hpp"
+#include "engine/EntitySystem.hpp"
 #include <lens/Assets.hpp>
 
 #include "platform/ImageIO.hpp"
@@ -89,10 +89,10 @@ TEST_CASE("importing a glTF model creates the meshes, materials and textures it 
     CHECK(device.stats().textureMipLevels == before.textureMipLevels + 1);
 
     // Placing the model many times uploads nothing more.
-    ScriptRegistryImpl registry;
+    EntityTypeRegistry registry;
     SceneImpl scene(assets, registry);
     const size_t buffers = device.stats().buffers;
-    std::vector<Entity> parts(2);
+    std::vector<EntityId> parts(2);
     for (int i = 0; i < 5; ++i) {
         Transform root;
         root.position = {static_cast<float>(i), 0.0f, 0.0f};

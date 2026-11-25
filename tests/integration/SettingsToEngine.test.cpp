@@ -22,7 +22,7 @@ TEST_CASE("settings saved by one run start the next: written, read, limited to t
 
     EngineConfig config;
     config.headless = true;
-    config.backend = Backend::Null;
+    config.device.backend = Backend::Null;
     REQUIRE(loadSettings(path.string().c_str(), &config.settings));
     std::filesystem::remove(path);
 
@@ -39,7 +39,7 @@ TEST_CASE("a settings file asking for more than the machine has is limited when 
                                     R"({ "version": 1, "graphics": { "anisotropy": 99, "msaa": 3, "vsync": "off", "windowMode": "fullscreen", "windowSize": [1, 1] } })");
     EngineConfig config;
     config.headless = true;
-    config.backend = Backend::Null;
+    config.device.backend = Backend::Null;
     REQUIRE(loadSettings(path.string().c_str(), &config.settings));
     std::filesystem::remove(path);
 
@@ -55,7 +55,7 @@ TEST_CASE("applying settings later is limited the same way, and says it adjusted
 {
     EngineConfig config;
     config.headless = true;
-    config.backend = Backend::Null;
+    config.device.backend = Backend::Null;
     EngineImpl engine(config);
 
     EngineSettings wanted = engine.settings();

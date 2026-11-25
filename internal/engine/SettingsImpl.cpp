@@ -172,6 +172,13 @@ namespace Lens::Internal {
             throw std::runtime_error("Settings file " + path.string() + " must contain a JSON object");
         }
 
+        applySettingsJson(root, settings);
+        LENS_LOG_END(info, "loadSettingsFile");
+    }
+
+    void applySettingsJson(const nlohmann::json& root, EngineSettings& settings)
+    {
+        LENS_LOG_BEGIN(debug, "applySettingsJson", root, settings);
         if (root.contains("graphics") && root["graphics"].is_object()) {
             const Json& graphics = root["graphics"];
             readVsync(graphics, "vsync", settings.graphics.vsync);
@@ -186,10 +193,11 @@ namespace Lens::Internal {
             readBool(developer, "collectStats", settings.developer.collectStats);
             readBool(developer, "overlay", settings.developer.overlay);
             readBool(developer, "debugDraw", settings.developer.debugDraw);
+            readBool(developer, "frameRateInTitle", settings.developer.frameRateInTitle);
             readKey(developer, "overlayKey", settings.developer.overlayKey);
             readFloat(developer, "overlayScale", settings.developer.overlayScale);
         }
-        LENS_LOG_END(info, "loadSettingsFile");
+        LENS_LOG_END(debug, "applySettingsJson");
     }
 
     void saveSettingsFile(const std::filesystem::path& path, const EngineSettings& settings)
@@ -209,6 +217,7 @@ namespace Lens::Internal {
             {"collectStats", settings.developer.collectStats},
             {"overlay", settings.developer.overlay},
             {"debugDraw", settings.developer.debugDraw},
+            {"frameRateInTitle", settings.developer.frameRateInTitle},
             {"overlayKey", keyName(settings.developer.overlayKey)},
             {"overlayScale", settings.developer.overlayScale},
         };

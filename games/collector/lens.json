@@ -1,0 +1,4 @@
+{
+  // Collector's project file: what the engine needs to know to run it. The game itself is in game/ and logic/; the world is built by the game.
+  "title": "Collector"
+}

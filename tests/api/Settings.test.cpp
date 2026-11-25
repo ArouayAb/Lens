@@ -25,7 +25,7 @@ TEST_CASE("the engine starts with the settings it was given, limited to the mach
 {
     EngineConfig config;
     config.headless = true;
-    config.backend = Backend::Null;
+    config.device.backend = Backend::Null;
     config.settings.graphics.anisotropy = 4.0f;
     config.settings.graphics.vsync = VsyncMode::Off;   // a headless engine cannot do this
     config.settings.developer.enabled = true;
@@ -113,7 +113,7 @@ TEST_CASE("the overlay key toggles the overlay while the developer tools are on,
 {
     EngineConfig config;
     config.headless = true;
-    config.backend = Backend::Null;
+    config.device.backend = Backend::Null;
     config.settings.developer.enabled = true;
     auto engine = Engine::create(config);
     CHECK(engine->settings().developer.overlay);
@@ -197,7 +197,7 @@ TEST_CASE("an engine can start with anti-aliasing and renders pictures with it")
 {
     EngineConfig config;
     config.headless = true;
-    config.backend = Backend::Null;
+    config.device.backend = Backend::Null;
     config.settings.graphics.msaa = 4;
     auto engine = Engine::create(config);
     CHECK(engine->settings().graphics.msaa == 4);
@@ -210,8 +210,8 @@ TEST_CASE("anti-aliasing smooths the edges and leaves the rest of the picture al
     const auto render = [](int msaa) -> std::vector<uint8_t> {
         EngineConfig config;
         config.headless = true;
-        config.backend = Backend::Vulkan;
-        config.useFixedTime = true;
+        config.device.backend = Backend::Vulkan;
+        config.clock.fixed = true;
         config.settings.graphics.msaa = msaa;
         Engine* raw = createEngine(config);
         if (raw == nullptr) {

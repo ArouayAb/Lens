@@ -2,6 +2,7 @@
 
 #include <lens/Settings.hpp>
 #include <filesystem>
+#include <nlohmann/json_fwd.hpp>
 
 namespace Lens::Internal {
 
@@ -22,6 +23,10 @@ namespace Lens::Internal {
     // loadSettingsFile only changes what the file contains; see loadSettings in lens/Settings.hpp for the rules.
     void loadSettingsFile(const std::filesystem::path& path, EngineSettings& settings);
     void saveSettingsFile(const std::filesystem::path& path, const EngineSettings& settings);
+
+    // Applies the keys of a settings object ({ "graphics": {...}, "developer": {...} }), the same format as a settings file, on top of `settings`:
+    // what the object leaves out keeps its value. Used for the settings file and for the settings inside a project file.
+    void applySettingsJson(const nlohmann::json& root, EngineSettings& settings);
 
     inline constexpr int settingsFileVersion = 1;
 

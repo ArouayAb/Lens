@@ -6,7 +6,7 @@
 #include <stdexcept>
 #include "engine/AssetsImpl.hpp"
 #include "engine/SceneImpl.hpp"
-#include "engine/ScriptSystem.hpp"
+#include "engine/EntitySystem.hpp"
 #include "platform/ImageIO.hpp"
 
 namespace Lens::Internal {
@@ -111,25 +111,27 @@ namespace Lens::Internal {
             }
         };
 
-        ParamsImpl toParams(const Json& json, const Reader& reader)
+        // The settings of an entity's object: every key of its entry that is not one the engine reads itself.
+        PropertiesImpl toProperties(const Json& json, const Reader& reader)
         {
-            LENS_LOG_BEGIN(debug, "toParams", json, reader);
-            ParamsImpl params;
+            LENS_LOG_BEGIN(debug, "toProperties", json, reader);
+            static const char* const engineKeys[] = {"name", "type", "transform", "mesh", "material", "camera", "light", "pointLight"};
+            PropertiesImpl params;
             for (const auto& [key, value] : json.items()) {
-                if (key == "type") continue;
+                if (std::find(std::begin(engineKeys), std::end(engineKeys), key) != std::end(engineKeys)) continue;
                 if (value.is_number()) params.set(key, value.get<double>());
                 else if (value.is_string()) params.set(key, value.get<std::string>());
                 else if (value.is_array() && value.size() == 3) params.set(key, reader.vec3(value, key));
-                else reader.fail("script setting '" + key + "' must be a number, a string or [x, y, z]");
+                else reader.fail("setting '" + key + "' must be a number, a string or [x, y, z]");
             }
-            { LENS_LOG_END(debug, "toParams", params); return params; }
+            { LENS_LOG_END(debug, "toProperties", params); return params; }
         }
 
     } // namespace
 
-    size_t loadSceneFile(const std::filesystem::path& path, SceneImpl& scene, AssetsImpl& assets, const ScriptRegistryImpl& scripts)
+    size_t loadSceneFile(const std::filesystem::path& path, SceneImpl& scene, AssetsImpl& assets, const EntityTypeRegistry& types)
     {
-        LENS_LOG_BEGIN(info, "loadSceneFile", path, scene, assets, scripts);
+        LENS_LOG_BEGIN(info, "loadSceneFile", path, scene, assets, types);
         const Reader reader{path};
 
         std::ifstream file(path);
@@ -192,7 +194,7 @@ namespace Lens::Internal {
 
             for (const Json& json : root.value("entities", Json::array())) {
                 const std::string name = json.value("name", std::string{});
-                const Entity entity = scene.createEntity(name.c_str());
+                const EntityId entity = scene.createEntity(name.c_str());
                 scene.transform(entity) = reader.transform(json);
                 ++created;
 
@@ -238,14 +240,13 @@ namespace Lens::Internal {
                     scene.setPointLight(entity, light);
                 }
 
-                for (const Json& script : json.value("scripts", Json::array())) {
-                    const std::string type = script.at("type").get<std::string>();
+                if (json.contains("scripts")) reader.fail("entity '" + name + "' has \"scripts\": scripts are gone, give the entity a \"type\" instead (see docs/entities.md)");
+                if (json.contains("type")) {
+                    const std::string type = json["type"].get<std::string>();
                     try {
-                        const ParamsImpl params = toParams(script, reader);
-                        Script* instance = scripts.create(type, params);
-                        scene.addScript(entity, instance);
-                        // remember the registered name for tools that list an entity's scripts
-                        scene.registry().get<ScriptList>(static_cast<entt::entity>(entity.id)).entries.back().type = type;
+                        const PropertiesImpl properties = toProperties(json, reader);
+                        Entity* object = types.create(type, properties);
+                        scene.attach(entity, object, type);
                     } catch (const std::out_of_range& error) {
                         reader.fail(error.what());
                     }

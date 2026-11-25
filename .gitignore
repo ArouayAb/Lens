@@ -9,3 +9,6 @@ captures
 # Settings files written by examples when given a path inside the repository
 *_settings.json
 build-*/
+
+# The Python environment of tools/ (mise run tools:setup)
+.venv/

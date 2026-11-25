@@ -7,3 +7,6 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 find_package(Lens 0.2 REQUIRED CONFIG)
 add_executable(consumer main.cpp)
 target_link_libraries(consumer PRIVATE Lens::lens)
+
+# The same package used the way a game does: no main(), an Entity type and a Game that the engine finds, and a project file.
+lens_add_game(consumer_game SOURCES game.cpp PROJECT lens.json)

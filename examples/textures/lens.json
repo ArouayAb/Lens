@@ -1,0 +1,5 @@
+{
+  // The project file of the textures testbed: its title, and that the developer tools are on (--no-devtools turns them off).
+  "title": "Textures",
+  "settings": { "developer": { "enabled": true } }
+}

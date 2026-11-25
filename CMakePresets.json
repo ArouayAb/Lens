@@ -1,0 +1,71 @@
+{
+  "version": 6,
+  "cmakeMinimumRequired": { "major": 3, "minor": 25, "patch": 0 },
+  "configurePresets": [
+    {
+      "name": "base",
+      "hidden": true,
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/${presetName}"
+    },
+    {
+      "name": "debug",
+      "displayName": "Debug: logging of every function, validation layers (the everyday build)",
+      "inherits": "base",
+      "binaryDir": "${sourceDir}/build",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" }
+    },
+    {
+      "name": "release",
+      "displayName": "Release: optimised, warnings are errors, logging off",
+      "inherits": "base",
+      "binaryDir": "${sourceDir}/build-release",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "LENS_WARNINGS_AS_ERRORS": "ON" }
+    },
+    {
+      "name": "window",
+      "displayName": "Debug with the end-to-end tests that open windows (needs a display and a GPU)",
+      "inherits": "base",
+      "binaryDir": "${sourceDir}/build-window",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug", "LENS_E2E_WINDOWS": "ON" }
+    },
+    {
+      "name": "coverage",
+      "displayName": "Debug instrumented to measure which lines the tests run",
+      "inherits": "base",
+      "binaryDir": "${sourceDir}/build-coverage",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug", "LENS_COVERAGE": "ON" }
+    },
+    {
+      "name": "ci",
+      "displayName": "What the CI builds: Release, warnings are errors (a platform that may fail turns them off with -DLENS_WARNINGS_AS_ERRORS=OFF)",
+      "inherits": "base",
+      "binaryDir": "${sourceDir}/build",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "LENS_WARNINGS_AS_ERRORS": "ON" }
+    }
+  ],
+  "buildPresets": [
+    { "name": "debug", "configurePreset": "debug" },
+    { "name": "release", "configurePreset": "release" },
+    { "name": "window", "configurePreset": "window" },
+    { "name": "coverage", "configurePreset": "coverage" },
+    { "name": "ci", "configurePreset": "ci" }
+  ],
+  "testPresets": [
+    {
+      "name": "base",
+      "hidden": true,
+      "output": { "outputOnFailure": true },
+      "execution": { "jobs": 8 }
+    },
+    { "name": "debug", "inherits": "base", "configurePreset": "debug" },
+    { "name": "unit", "inherits": "base", "configurePreset": "debug", "filter": { "include": { "label": "^unit$" } } },
+    { "name": "integration", "inherits": "base", "configurePreset": "debug", "filter": { "include": { "label": "^integration$" } } },
+    { "name": "api", "inherits": "base", "configurePreset": "debug", "filter": { "include": { "label": "^api$" } } },
+    { "name": "e2e", "inherits": "base", "configurePreset": "debug", "filter": { "include": { "label": "^e2e$" } } },
+    { "name": "checks", "inherits": "base", "configurePreset": "debug", "filter": { "include": { "label": "^checks$" } } },
+    { "name": "release", "inherits": "base", "configurePreset": "release" },
+    { "name": "window", "inherits": "base", "configurePreset": "window", "filter": { "include": { "label": "^window$" } } },
+    { "name": "ci", "inherits": "base", "configurePreset": "ci", "execution": { "jobs": 4 } }
+  ]
+}

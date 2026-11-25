@@ -10,14 +10,14 @@ namespace Lens {
     // An entity is just an id. What it is and does comes from the parts attached to it (see Scene).
     // The id contains a version, so the id of a destroyed entity is detected as invalid instead of
     // silently pointing at a newer entity that reused the slot.
-    struct Entity {
+    struct EntityId {
         static constexpr uint32_t invalid = std::numeric_limits<uint32_t>::max();
         uint32_t id{invalid};
 
         [[nodiscard]] constexpr bool isNull() const noexcept { return id == invalid; }
-        friend constexpr bool operator==(const Entity&, const Entity&) = default;
+        friend constexpr bool operator==(const EntityId&, const EntityId&) = default;
     };
-    inline constexpr Entity NullEntity{};
+    inline constexpr EntityId NullEntityId{};
 
     // References to things the engine owns. Small, copyable, and safe to store in your own classes.
     template<typename Tag>
@@ -42,7 +42,7 @@ namespace Lens {
 
 namespace std {
     template<>
-    struct hash<Lens::Entity> {
-        size_t operator()(const Lens::Entity& entity) const noexcept { return std::hash<uint32_t>{}(entity.id); }
+    struct hash<Lens::EntityId> {
+        size_t operator()(const Lens::EntityId& entity) const noexcept { return std::hash<uint32_t>{}(entity.id); }
     };
 } // std

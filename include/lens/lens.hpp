@@ -3,19 +3,21 @@
 // Lens: include this one header to use everything.
 //
 //     #include <lens/lens.hpp>
-//     int main() { auto engine = Lens::Engine::create({.title = "My game"}); engine->run(); }
+//     int main() { auto engine = Lens::Engine::create({.window = {.title = "My game"}}); engine->run(); }
 
 #include <lens/Api.hpp>
+#include <lens/Application.hpp>
 #include <lens/Assets.hpp>
 #include <lens/Components.hpp>
 #include <lens/DebugDraw.hpp>
 #include <lens/Engine.hpp>
+#include <lens/Game.hpp>
 #include <lens/Error.hpp>
 #include <lens/Handles.hpp>
 #include <lens/Input.hpp>
 #include <lens/Ptr.hpp>
 #include <lens/Scene.hpp>
-#include <lens/Script.hpp>
+#include <lens/Entity.hpp>
 #include <lens/Settings.hpp>
 #include <lens/Stats.hpp>
 #include <lens/Window.hpp>

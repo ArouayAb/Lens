@@ -7,7 +7,7 @@
 #include "engine/Renderer.hpp"
 #include "engine/SceneImpl.hpp"
 #include "engine/SceneLoader.hpp"
-#include "engine/ScriptSystem.hpp"
+#include "engine/EntitySystem.hpp"
 #include "platform/InputImpl.hpp"
 #include "rhi/null/NullDevice.hpp"
 #include "TestResources.hpp"
@@ -17,20 +17,20 @@ namespace LensTest {
     using namespace Lens;
     using namespace Lens::Internal;
 
-    // A device, assets, a registry with the built-in scripts and an empty scene. The scene is declared last so
-    // that it is destroyed first (scripts may refer to the others).
+    // A device, assets, a registry with the built-in entity types and an empty scene. The scene is declared last so
+    // that it is destroyed first (entities may refer to the others).
     struct World {
         Rhi::Null::NullDevice device;
         AssetsImpl assets{device};
-        ScriptRegistryImpl registry;
+        EntityTypeRegistry registry;
         InputImpl input;
         SceneImpl scene{assets, registry};
 
-        World() { registerBuiltinScripts(registry); }
-        void update(double deltaTime, double time) { updateScripts(scene, assets, input, deltaTime, time); }
-        void addScript(Entity entity, const char* name, const ScriptParams& params)
+        World() { registerBuiltinEntities(registry); }
+        void update(double deltaTime, double time) { updateEntities(scene, assets, input, deltaTime, time); }
+        void attach(EntityId entity, const char* name, const Properties& params)
         {
-            scene.addScript(entity, registry.create(name, params));
+            scene.attach(entity, registry.create(name, params));
         }
     };
 
@@ -40,13 +40,13 @@ namespace LensTest {
         Rhi::Null::NullDevice device;
         std::unique_ptr<Rhi::OffscreenTarget> target = device.createOffscreenTarget({640, 360});
         AssetsImpl assets{device};
-        ScriptRegistryImpl registry;
+        EntityTypeRegistry registry;
         SceneImpl scene{assets, registry};
         Renderer renderer{device, *target, assets};
 
         NullWorld()
         {
-            registerBuiltinScripts(registry);
+            registerBuiltinEntities(registry);
             loadSceneFile(demoScene, scene, assets, registry);
         }
     };

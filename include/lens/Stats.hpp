@@ -19,7 +19,7 @@ namespace Lens {
     // Where the CPU spent the last frame.
     struct StageTimes {
         double events = 0.0;   // window events and input
-        double scripts = 0.0;  // the scripts of every entity
+        double entities = 0.0; // the hooks of every entity (onStart, onUpdate)
         double acquire = 0.0;  // waiting for the GPU to finish an older frame and for a free image
         double record = 0.0;   // preparing and recording the drawing commands
         double present = 0.0;  // submitting and showing the frame (this is where vsync waits)

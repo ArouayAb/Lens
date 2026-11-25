@@ -109,10 +109,10 @@ namespace {
     struct Loading {
         Rhi::Null::NullDevice device;
         AssetsImpl assets{device};
-        ScriptRegistryImpl registry;
+        EntityTypeRegistry registry;
         SceneImpl scene{assets, registry};
 
-        Loading() { registerBuiltinScripts(registry); }
+        Loading() { registerBuiltinEntities(registry); }
 
         size_t load(const std::string& json)
         {
@@ -176,11 +176,11 @@ TEST_CASE("a bad colour or alpha mode in a material names the problem")
                          doctest::Contains("alphaMode 'frosted'"), std::runtime_error);
 }
 
-TEST_CASE("a script setting must be a number, a text or three numbers")
+TEST_CASE("an entity setting must be a number, a text or three numbers")
 {
     Loading loading;
-    CHECK_THROWS_WITH_AS(static_cast<void>(loading.load(R"({ "entities": [ { "name": "A", "scripts": [ { "type": "Spin", "speed": [1, 2] } ] } ] })")),
-                         doctest::Contains("script setting 'speed'"), std::runtime_error);
+    CHECK_THROWS_WITH_AS(static_cast<void>(loading.load(R"({ "entities": [ { "name": "A", "type": "Spin", "speed": [1, 2]  } ] })")),
+                         doctest::Contains("setting 'speed'"), std::runtime_error);
 }
 
 TEST_CASE("a model can be placed from a scene file, and a model that cannot be loaded is reported")
@@ -194,10 +194,10 @@ TEST_CASE("a model can be placed from a scene file, and a model that cannot be l
                          doctest::Contains("cannot load model"), std::runtime_error);
 }
 
-TEST_CASE("unknown scripts, meshes and materials in a scene file are reported by name")
+TEST_CASE("unknown entity types, meshes and materials in a scene file are reported by name")
 {
     Loading loading;
-    CHECK_THROWS_WITH_AS(static_cast<void>(loading.load(R"({ "entities": [ { "name": "A", "scripts": [ { "type": "Nope" } ] } ] })")),
+    CHECK_THROWS_WITH_AS(static_cast<void>(loading.load(R"({ "entities": [ { "name": "A", "type": "Nope"  } ] })")),
                          doctest::Contains("Nope"), std::runtime_error);
     CHECK_THROWS_WITH_AS(static_cast<void>(loading.load(R"({ "entities": [ { "name": "A", "mesh": "ghost" } ] })")), doctest::Contains("ghost"), std::runtime_error);
     CHECK_THROWS_WITH_AS(static_cast<void>(loading.load(R"({ "entities": [ { "name": "A", "mesh": "cube", "material": "ghost" } ] })")), doctest::Contains("ghost"), std::runtime_error);
