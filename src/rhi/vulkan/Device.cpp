@@ -34,6 +34,25 @@ namespace Lens::Rhi::Vulkan {
         if (!findQueueFamilies(candidate, surface_) || !utils::supportsDeviceExtensions(candidate)) {
             return false;
         }
+
+        // We draw with dynamic rendering (no render pass objects) and use the newer barrier API.
+        VkPhysicalDeviceVulkan13Features features13{};
+        features13.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES;
+        VkPhysicalDeviceFeatures2 features2{};
+        features2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
+        features2.pNext = &features13;
+        vkGetPhysicalDeviceFeatures2(candidate, &features2);
+        if (features13.dynamicRendering != VK_TRUE || features13.synchronization2 != VK_TRUE) {
+            return false;
+        }
+
+        // The depth buffer format must be usable as a depth attachment.
+        VkFormatProperties depthProperties;
+        vkGetPhysicalDeviceFormatProperties(candidate, VK_FORMAT_D32_SFLOAT, &depthProperties);
+        if ((depthProperties.optimalTilingFeatures & VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT) == 0) {
+            return false;
+        }
+
         return SwapchainSupportDetails::query(candidate, surface_).adequate();
     }
 
@@ -104,13 +123,20 @@ namespace Lens::Rhi::Vulkan {
             }
         }
 
-        VkPhysicalDeviceFeatures features{};
+        VkPhysicalDeviceVulkan13Features features13{};
+        features13.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES;
+        features13.dynamicRendering = VK_TRUE;
+        features13.synchronization2 = VK_TRUE;
+
+        VkPhysicalDeviceFeatures2 features2{};
+        features2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
+        features2.pNext = &features13;
 
         VkDeviceCreateInfo createInfo{};
         createInfo.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;
+        createInfo.pNext = &features2; // features are chained here, so pEnabledFeatures stays null
         createInfo.queueCreateInfoCount = static_cast<uint32_t>(queueInfos.size());
         createInfo.pQueueCreateInfos = queueInfos.data();
-        createInfo.pEnabledFeatures = &features;
         createInfo.enabledExtensionCount = static_cast<uint32_t>(extensions.size());
         createInfo.ppEnabledExtensionNames = extensions.data();
         // Device layers are deprecated: layers are enabled on the instance only.

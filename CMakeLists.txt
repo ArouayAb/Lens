@@ -35,7 +35,7 @@ FetchContent_MakeAvailable(glfw glm vma)
 # --- Shaders: compile GLSL -> SPIR-V at build time ------------------
 set(LENS_SHADER_SRC_DIR ${CMAKE_SOURCE_DIR}/resources/shaders)
 set(LENS_SHADER_OUT_DIR ${CMAKE_BINARY_DIR}/shaders)
-set(LENS_SHADERS shader.vert shader.frag)
+set(LENS_SHADERS mesh.vert mesh.frag)
 set(LENS_SPIRV "")
 foreach(s ${LENS_SHADERS})
     add_custom_command(
@@ -49,7 +49,7 @@ endforeach()
 add_custom_target(lens_shaders DEPENDS ${LENS_SPIRV})
 
 # --- Libraries ------------------------------------------------------
-# Dependencies point downwards only:  engine -> rhi_vulkan -> platform
+# Dependencies point downwards only:  engine -> rhi_vulkan -> platform, common
 # Public headers live in include/lens/<module>/, implementation in src/<module>/.
 
 function(lens_add_library name)
@@ -60,6 +60,12 @@ function(lens_add_library name)
     lens_enable_warnings(lens_${name})
 endfunction()
 
+# Types shared by every layer: vertices, mesh and image data, the Immovable base class. No graphics API here.
+lens_add_library(common common)
+target_link_libraries(lens_common PUBLIC glm::glm)
+# Vulkan's depth range is 0..1 (OpenGL's is -1..1); tell GLM so its projection matrices match.
+target_compile_definitions(lens_common PUBLIC GLM_FORCE_DEPTH_ZERO_TO_ONE)
+
 # Window creation and (later) input and time. Knows nothing about graphics APIs.
 lens_add_library(platform platform)
 target_link_libraries(lens_platform PUBLIC glfw)
@@ -67,7 +73,7 @@ target_link_libraries(lens_platform PUBLIC glfw)
 # The Vulkan implementation of the rendering layer.
 lens_add_library(rhi_vulkan rhi/vulkan)
 target_link_libraries(lens_rhi_vulkan
-    PUBLIC Lens::platform Vulkan::Vulkan glm::glm
+    PUBLIC Lens::common Lens::platform Vulkan::Vulkan
     PRIVATE GPUOpen::VulkanMemoryAllocator)
 target_compile_definitions(lens_rhi_vulkan PRIVATE LENS_SHADER_DIR="${LENS_SHADER_OUT_DIR}")
 add_dependencies(lens_rhi_vulkan lens_shaders)

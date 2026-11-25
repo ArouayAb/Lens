@@ -21,6 +21,7 @@ namespace Lens::Rhi::Vulkan {
         [[nodiscard]] VkQueue graphicsQueue() const noexcept { return graphicsQueue_; }
         [[nodiscard]] VkQueue presentQueue() const noexcept { return presentQueue_; }
         [[nodiscard]] const QueueFamilyIndices& queueFamilies() const noexcept { return families_; }
+        [[nodiscard]] VkFormat depthFormat() const noexcept { return depthFormat_; }
 
         void waitIdle() const;
 
@@ -38,6 +39,7 @@ namespace Lens::Rhi::Vulkan {
         VkPhysicalDevice physical_{VK_NULL_HANDLE};
         VkDevice device_{VK_NULL_HANDLE};
         QueueFamilyIndices families_{};
+        VkFormat depthFormat_{VK_FORMAT_D32_SFLOAT};
         VkQueue graphicsQueue_{VK_NULL_HANDLE};
         VkQueue presentQueue_{VK_NULL_HANDLE};
         VkCommandPool transientPool_{VK_NULL_HANDLE};

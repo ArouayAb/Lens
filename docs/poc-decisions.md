@@ -56,3 +56,29 @@ Each entry says what was decided, why, and what the alternative was.
 - **Warnings are applied per target** through `cmake/Warnings.cmake`; GLFW, GLM and VMA are `SYSTEM` includes.
 - **Shaders are compiled by the top-level CMake file** into `build/shaders` and found through the compile definition
   `LENS_SHADER_DIR` (a deliberate stop-gap until the engine has an asset system).
+
+## 3D basics
+
+- **Dynamic rendering replaced render passes and framebuffers** (`RenderPass`, `Framebuffers` are gone). It is core in
+  Vulkan 1.3, supported by MoltenVK, and removes two classes. It also makes the later API-neutral layer simpler,
+  because Metal, D3D12 and WebGPU all say "begin rendering to these attachments". The device now *requires*
+  `dynamicRendering` and `synchronization2` and refuses GPUs without them.
+- **Explicit image barriers (`synchronization2`)** transition the swapchain and depth images every frame. Verbose but
+  it is the real Vulkan model, and there are no hidden layout changes any more.
+- **Depth: one `D32_SFLOAT` image per frame in flight** (2), recreated on resize. One image per swapchain image
+  would also work; per frame in flight is enough because frames are fenced.
+- **Two descriptor sets:** set 0 per frame (camera, light uniform buffer, one per frame in flight), set 1 per
+  material (texture). The model matrix is a push constant. This split is what a multi-object, multi-texture scene
+  needs, so it should not need redesigning when the engine layer loads real assets.
+- **One vertex format for every mesh** (`Lens::Vertex`: position, normal, uv) in `lens/common`, plus `MeshData`.
+  Alternative: flexible vertex layouts; unnecessary for now.
+- **Camera lives in the engine layer and is pure math.** The projection flips Y (Vulkan's clip space Y points down)
+  and the aspect ratio comes from the swapchain extent every frame; `GLM_FORCE_DEPTH_ZERO_TO_ONE` is set on the
+  common library so every user of GLM agrees on Vulkan's 0..1 depth. Front faces are counter-clockwise because of
+  the flip.
+- **Lighting is intentionally minimal:** one directional light, ambient 25%. Real materials come with the engine layer.
+- **Textures are RGBA8, sRGB, no mipmaps, no anisotropy yet.** Mipmaps and anisotropic filtering are quality features
+  that need a blit chain and an optional device feature; left out of the PoC.
+- **Test hook `LENS_FIXED_TIME`** freezes the animation so captured frames are reproducible.
+- **The shader is not shared with the pipeline via reflection;** the C++ structs (`FrameUniforms`,
+  `MeshPushConstants`) and the GLSL blocks are kept in sync by hand and by comments.

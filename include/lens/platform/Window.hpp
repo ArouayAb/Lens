@@ -22,6 +22,9 @@ namespace Lens::Platform {
         void requestClose() noexcept { glfwSetWindowShouldClose(window_.get(), GLFW_TRUE); }
         void resize(int width, int height) noexcept { glfwSetWindowSize(window_.get(), width, height); }
 
+        // Seconds since the window system was initialized.
+        [[nodiscard]] static double time() noexcept { return glfwGetTime(); }
+
         // Size of the drawable area in pixels (twice the window size on Retina displays).
         [[nodiscard]] std::pair<int, int> framebufferSize() const;
 

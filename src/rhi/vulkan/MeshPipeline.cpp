@@ -1,15 +1,16 @@
-#include <lens/rhi/vulkan/GraphicsPipeline.hpp>
+#include <lens/rhi/vulkan/MeshPipeline.hpp>
 
 #include <array>
+#include <cstddef>
+#include <lens/common/Geometry.hpp>
 #include <lens/rhi/vulkan/ShaderModule.hpp>
-#include <lens/rhi/vulkan/Vertex.hpp>
 
 namespace Lens::Rhi::Vulkan {
 
-    GraphicsPipeline::GraphicsPipeline(const Device& device, const RenderPass& renderPass) : device_(device.handle())
+    MeshPipeline::MeshPipeline(const Device& device, const MeshPipelineInfo& info) : device_(device.handle())
     {
-        const ShaderModule vertexShader(device, LENS_SHADER_DIR "/shader.vert.spv");
-        const ShaderModule fragmentShader(device, LENS_SHADER_DIR "/shader.frag.spv");
+        const ShaderModule vertexShader(device, LENS_SHADER_DIR "/mesh.vert.spv");
+        const ShaderModule fragmentShader(device, LENS_SHADER_DIR "/mesh.frag.spv");
 
         std::array<VkPipelineShaderStageCreateInfo, 2> stages{};
         stages[0].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
@@ -21,14 +22,23 @@ namespace Lens::Rhi::Vulkan {
         stages[1].module = fragmentShader.handle();
         stages[1].pName = "main";
 
-        const auto bindingDescription = Vertex::getBindingDescription();
-        const auto attributeDescription = Vertex::getAttributeDescription();
+        // How a Lens::Vertex is laid out in memory, matching the `in` variables of mesh.vert.
+        VkVertexInputBindingDescription binding{};
+        binding.binding = 0;
+        binding.stride = sizeof(Vertex);
+        binding.inputRate = VK_VERTEX_INPUT_RATE_VERTEX;
+
+        std::array<VkVertexInputAttributeDescription, 3> attributes{};
+        attributes[0] = {0, 0, VK_FORMAT_R32G32B32_SFLOAT, static_cast<uint32_t>(offsetof(Vertex, position))};
+        attributes[1] = {1, 0, VK_FORMAT_R32G32B32_SFLOAT, static_cast<uint32_t>(offsetof(Vertex, normal))};
+        attributes[2] = {2, 0, VK_FORMAT_R32G32_SFLOAT, static_cast<uint32_t>(offsetof(Vertex, uv))};
+
         VkPipelineVertexInputStateCreateInfo vertexInput{};
         vertexInput.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
         vertexInput.vertexBindingDescriptionCount = 1;
-        vertexInput.pVertexBindingDescriptions = &bindingDescription;
-        vertexInput.vertexAttributeDescriptionCount = static_cast<uint32_t>(attributeDescription.size());
-        vertexInput.pVertexAttributeDescriptions = attributeDescription.data();
+        vertexInput.pVertexBindingDescriptions = &binding;
+        vertexInput.vertexAttributeDescriptionCount = static_cast<uint32_t>(attributes.size());
+        vertexInput.pVertexAttributeDescriptions = attributes.data();
 
         VkPipelineInputAssemblyStateCreateInfo inputAssembly{};
         inputAssembly.sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO;
@@ -44,18 +54,24 @@ namespace Lens::Rhi::Vulkan {
         rasterizer.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
         rasterizer.polygonMode = VK_POLYGON_MODE_FILL;
         rasterizer.lineWidth = 1.0f;
-        rasterizer.cullMode = VK_CULL_MODE_BACK_BIT;
-        rasterizer.frontFace = VK_FRONT_FACE_CLOCKWISE;
+        rasterizer.cullMode = VK_CULL_MODE_BACK_BIT; // skip triangles that face away from the camera
+        // Our projection flips Y (see Camera), which also flips the winding seen on screen.
+        rasterizer.frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE;
 
         VkPipelineMultisampleStateCreateInfo multisampling{};
         multisampling.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
         multisampling.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
 
+        // Keep a fragment only if it is closer to the camera than what is already in the depth buffer.
+        VkPipelineDepthStencilStateCreateInfo depthStencil{};
+        depthStencil.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
+        depthStencil.depthTestEnable = VK_TRUE;
+        depthStencil.depthWriteEnable = VK_TRUE;
+        depthStencil.depthCompareOp = VK_COMPARE_OP_LESS;
+
         VkPipelineColorBlendAttachmentState blendAttachment{};
         blendAttachment.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT |
                                          VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
-        blendAttachment.blendEnable = VK_FALSE; // opaque geometry: the new colour simply replaces the old one
-
         VkPipelineColorBlendStateCreateInfo colorBlend{};
         colorBlend.sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;
         colorBlend.attachmentCount = 1;
@@ -67,12 +83,30 @@ namespace Lens::Rhi::Vulkan {
         dynamicState.dynamicStateCount = static_cast<uint32_t>(dynamicStates.size());
         dynamicState.pDynamicStates = dynamicStates.data();
 
+        // Resources the shaders can reach: two descriptor sets and the model matrix as a push constant.
+        const std::array<VkDescriptorSetLayout, 2> setLayouts{info.frameLayout, info.materialLayout};
+        VkPushConstantRange pushRange{};
+        pushRange.stageFlags = VK_SHADER_STAGE_VERTEX_BIT;
+        pushRange.size = sizeof(MeshPushConstants);
+
         VkPipelineLayoutCreateInfo layoutInfo{};
         layoutInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
+        layoutInfo.setLayoutCount = static_cast<uint32_t>(setLayouts.size());
+        layoutInfo.pSetLayouts = setLayouts.data();
+        layoutInfo.pushConstantRangeCount = 1;
+        layoutInfo.pPushConstantRanges = &pushRange;
         LENS_VK_CHECK(vkCreatePipelineLayout(device_, &layoutInfo, nullptr, &layout_));
+
+        // Dynamic rendering: describe the attachment formats here instead of referring to a render pass.
+        VkPipelineRenderingCreateInfo rendering{};
+        rendering.sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO;
+        rendering.colorAttachmentCount = 1;
+        rendering.pColorAttachmentFormats = &info.colorFormat;
+        rendering.depthAttachmentFormat = info.depthFormat;
 
         VkGraphicsPipelineCreateInfo pipelineInfo{};
         pipelineInfo.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
+        pipelineInfo.pNext = &rendering;
         pipelineInfo.stageCount = static_cast<uint32_t>(stages.size());
         pipelineInfo.pStages = stages.data();
         pipelineInfo.pVertexInputState = &vertexInput;
@@ -80,11 +114,10 @@ namespace Lens::Rhi::Vulkan {
         pipelineInfo.pViewportState = &viewport;
         pipelineInfo.pRasterizationState = &rasterizer;
         pipelineInfo.pMultisampleState = &multisampling;
+        pipelineInfo.pDepthStencilState = &depthStencil;
         pipelineInfo.pColorBlendState = &colorBlend;
         pipelineInfo.pDynamicState = &dynamicState;
         pipelineInfo.layout = layout_;
-        pipelineInfo.renderPass = renderPass.handle();
-        pipelineInfo.subpass = 0;
 
         const VkResult result = vkCreateGraphicsPipelines(device_, VK_NULL_HANDLE, 1, &pipelineInfo, nullptr, &pipeline_);
         if (result != VK_SUCCESS) {
@@ -93,7 +126,7 @@ namespace Lens::Rhi::Vulkan {
         }
     }
 
-    GraphicsPipeline::~GraphicsPipeline()
+    MeshPipeline::~MeshPipeline()
     {
         vkDestroyPipeline(device_, pipeline_, nullptr);
         vkDestroyPipelineLayout(device_, layout_, nullptr);
