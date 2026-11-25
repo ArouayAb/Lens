@@ -1,4 +1,4 @@
-#include <lens/common/Geometry.hpp>
+#include <lens/core/Geometry.hpp>
 
 #include <array>
 
@@ -10,9 +10,9 @@ namespace Lens {
 
         // Each face: a normal and two edge directions (u to the right, v up) as seen from outside.
         struct Face {
-            glm::vec3 normal;
-            glm::vec3 u;
-            glm::vec3 v;
+            Vec3 normal;
+            Vec3 u;
+            Vec3 v;
         };
         const std::array<Face, 6> faces{{
             {{0, 0, 1}, {1, 0, 0}, {0, 1, 0}},   // front  (+Z)
@@ -26,7 +26,7 @@ namespace Lens {
         MeshData mesh;
         for (const Face& face : faces) {
             const auto base = static_cast<uint32_t>(mesh.vertices.size());
-            const glm::vec3 centre = face.normal * h;
+            const Vec3 centre = face.normal * h;
             // Corners in counter-clockwise order seen from outside: bottom-left, bottom-right, top-right, top-left.
             mesh.vertices.push_back({centre - face.u * h - face.v * h, face.normal, {0.0f, 1.0f}});
             mesh.vertices.push_back({centre + face.u * h - face.v * h, face.normal, {1.0f, 1.0f}});

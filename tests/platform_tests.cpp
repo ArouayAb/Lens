@@ -1,6 +1,6 @@
 #include <doctest/doctest.h>
 
-#include <lens/common/ImageIO.hpp>
+#include <lens/platform/ImageIO.hpp>
 #include <lens/platform/Clock.hpp>
 #include <lens/platform/Input.hpp>
 

@@ -1,6 +1,6 @@
 #pragma once
 
-#include <glm/glm.hpp>
+#include <lens/core/Math.hpp>
 #include <cstdint>
 #include <vector>
 
@@ -8,9 +8,9 @@ namespace Lens {
 
     // One corner of a triangle. This is the vertex format every mesh in Lens uses.
     struct Vertex {
-        glm::vec3 position;
-        glm::vec3 normal; // direction the surface faces, used for lighting
-        glm::vec2 uv;     // position inside the texture, 0..1 on both axes
+        Vec3 position;
+        Vec3 normal; // direction the surface faces, used for lighting
+        Vec2 uv;     // position inside the texture, 0..1 on both axes
     };
 
     // A mesh in CPU memory: corners plus a list of triangles that index into them.

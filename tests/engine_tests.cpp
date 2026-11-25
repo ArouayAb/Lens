@@ -2,7 +2,7 @@
 #include <doctest/doctest.h>
 
 #include <cmath>
-#include <lens/common/Geometry.hpp>
+#include <lens/core/Geometry.hpp>
 #include <lens/engine/Camera.hpp>
 #include <lens/engine/Assets.hpp>
 #include <lens/engine/SceneLoader.hpp>
@@ -22,7 +22,7 @@ TEST_CASE("a cube has 24 vertices, 12 triangles and unit normals")
         CHECK(index < cube.vertices.size());
     }
     for (const Vertex& vertex : cube.vertices) {
-        CHECK(glm::length(vertex.normal) == doctest::Approx(1.0f));
+        CHECK(length(vertex.normal) == doctest::Approx(1.0f));
         // Every corner of a cube of size 2 lies at +-1 on all axes.
         CHECK(std::abs(vertex.position.x) == doctest::Approx(1.0f));
         CHECK(std::abs(vertex.position.y) == doctest::Approx(1.0f));
@@ -43,8 +43,8 @@ TEST_CASE("the checkerboard marks its top-left cell red")
 TEST_CASE("the camera's projection keeps proportions when the aspect ratio changes")
 {
     const Engine::Camera camera;
-    const glm::mat4 square = camera.projection(1.0f);
-    const glm::mat4 wide = camera.projection(2.0f);
+    const Mat4 square = camera.projection(1.0f);
+    const Mat4 wide = camera.projection(2.0f);
 
     // A wider image squeezes X by the aspect ratio and leaves Y alone.
     CHECK(wide[0][0] == doctest::Approx(square[0][0] / 2.0f));

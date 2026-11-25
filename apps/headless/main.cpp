@@ -1,14 +1,13 @@
 // Renders the scene without a window and writes it to a PNG.
 //
 //   lens_headless [--output scene.png|scene.ppm] [--width 1280] [--height 720] [--time 1.0]
-//                 [--scene file.json] [--model file.gltf] [--plugin library] [--backend vulkan|null]
+//                 [--scene file.json] [--model file.gltf] [--backend vulkan|null]
 #include <cstdlib>
 #include <iostream>
 #include <lens/backends/DeviceFactory.hpp>
-#include <lens/common/ImageIO.hpp>
+#include <lens/platform/ImageIO.hpp>
 #include <lens/engine/Assets.hpp>
 #include <lens/engine/Renderer.hpp>
-#include <lens/engine/PluginManager.hpp>
 #include <lens/engine/Scene.hpp>
 #include <lens/engine/SceneLoader.hpp>
 #include <lens/engine/ScriptRegistry.hpp>
@@ -21,7 +20,6 @@ namespace {
         std::string output{"scene.png"};
         std::string scene{LENS_RESOURCE_DIR "/scenes/demo.json"};
         std::string model; // optional glTF file to add to the scene
-        std::vector<std::string> plugins;
         uint32_t width{1280};
         uint32_t height{720};
         double time{1.0};
@@ -44,7 +42,6 @@ namespace {
             else if (name == "--time") options.time = std::stod(value());
             else if (name == "--scene") options.scene = value();
             else if (name == "--model") options.model = value();
-            else if (name == "--plugin") options.plugins.push_back(value());
             else if (name == "--backend") {
                 const std::string backend = value();
                 options.backend = backend == "null" ? Lens::Rhi::BackendKind::Null : Lens::Rhi::BackendKind::Vulkan;
@@ -69,20 +66,14 @@ int main(int argc, char** argv)
         {
             Lens::Engine::Assets assets(*device);
 
-            // Destruction runs in reverse declaration order, and plugin code must outlive everything that holds
-            // it: the scene (scripts) goes first, then the registry (script factories), then the plugin manager
-            // unloads the libraries. So the manager is declared first.
-            Lens::Engine::PluginManager plugins;
             Lens::Engine::ScriptRegistry scripts;
-            Lens::Engine::Scene scene;
             Lens::Engine::registerBuiltinScripts(scripts);
-            Lens::Engine::PluginContext pluginContext{scripts, assets, scene};
-            for (const std::string& plugin : options.plugins) plugins.load(plugin, pluginContext);
+            Lens::Engine::Scene scene;
 
             Lens::Engine::loadScene(options.scene, scene, assets, scripts);
             if (!options.model.empty()) {
                 const Lens::Engine::Model model = assets.loadModel(options.model);
-                scene.instantiate(model, Lens::Engine::Transform{{0.0f, -1.25f, -1.0f}, {1.0f, 0.0f, 0.0f, 0.0f}, glm::vec3(1.0f)});
+                scene.instantiate(model, Lens::Engine::Transform{Lens::Vec3{0.0f, -1.25f, -1.0f}, Lens::Quat{}, Lens::Vec3{1.0f}});
                 std::clog << "Loaded " << options.model << " (" << model.parts.size() << " parts)\n";
             }
 

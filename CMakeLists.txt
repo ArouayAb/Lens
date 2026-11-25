@@ -17,11 +17,6 @@ FetchContent_Declare(glfw
     GIT_TAG 3.4
     GIT_SHALLOW TRUE
     SYSTEM)
-FetchContent_Declare(glm
-    GIT_REPOSITORY https://github.com/g-truc/glm.git
-    GIT_TAG 1.0.3
-    GIT_SHALLOW TRUE
-    SYSTEM)
 FetchContent_Declare(vma
     GIT_REPOSITORY https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator.git
     GIT_TAG v3.3.0
@@ -52,7 +47,7 @@ FetchContent_Declare(json
 set(GLFW_BUILD_DOCS OFF CACHE BOOL "" FORCE)
 set(GLFW_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(GLFW_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
-FetchContent_MakeAvailable(glfw glm vma stb entt cgltf json)
+FetchContent_MakeAvailable(glfw vma stb entt cgltf json)
 
 # --- Shaders: compile GLSL -> SPIR-V at build time ------------------
 set(LENS_SHADER_SRC_DIR ${CMAKE_SOURCE_DIR}/resources/shaders)
@@ -71,7 +66,7 @@ endforeach()
 add_custom_target(lens_shaders DEPENDS ${LENS_SPIRV})
 
 # --- Libraries ------------------------------------------------------
-# Dependencies point downwards only:  engine -> rhi, platform, common    backends -> rhi_vulkan, rhi_null -> rhi, common
+# Dependencies point downwards only:  engine -> rhi, platform, core    backends -> rhi_vulkan, rhi_null -> rhi, core
 # Public headers live in include/lens/<module>/, implementation in src/<module>/.
 
 function(lens_add_library name)
@@ -82,29 +77,27 @@ function(lens_add_library name)
     lens_enable_warnings(lens_${name})
 endfunction()
 
-# Types shared by every layer: vertices, mesh and image data, the Immovable base class. No graphics API here.
-lens_add_library(common common)
-target_link_libraries(lens_common PUBLIC glm::glm)
-target_include_directories(lens_common SYSTEM PRIVATE ${stb_SOURCE_DIR}) # image loading and writing
-# Vulkan's depth range is 0..1 (OpenGL's is -1..1); tell GLM so its projection matrices match.
-target_compile_definitions(lens_common PUBLIC GLM_FORCE_DEPTH_ZERO_TO_ONE)
+# The bottom layer: math types (Vec2, Vec3, Vec4, Mat4, Quat, Angle, Rect, Color), plain data types (vertices,
+# meshes, images) and small utilities. Depends on nothing, not even GLM or a graphics API.
+lens_add_library(core core)
 
 # The API-neutral rendering interface: buffers, textures, pipelines, command lists, render targets.
 # Header-only, plain C++, no graphics API. Backends implement it; the engine only ever sees this.
 add_library(lens_rhi INTERFACE)
 add_library(Lens::rhi ALIAS lens_rhi)
 target_include_directories(lens_rhi INTERFACE ${CMAKE_SOURCE_DIR}/include)
-target_link_libraries(lens_rhi INTERFACE Lens::common)
+target_link_libraries(lens_rhi INTERFACE Lens::core)
 
-# Window creation and (later) input and time. Knows nothing about graphics APIs.
+# Window, keyboard and mouse input, clock, image files. Knows nothing about graphics APIs.
 lens_add_library(platform platform)
-target_link_libraries(lens_platform PUBLIC glfw)
+target_link_libraries(lens_platform PUBLIC Lens::core glfw)
+target_include_directories(lens_platform SYSTEM PRIVATE ${stb_SOURCE_DIR}) # reading and writing image files
 
 # The Vulkan implementation of the rendering interface. Does not know the platform library; it needs GLFW only
 # to create a surface from the window pointer it is given.
 lens_add_library(rhi_vulkan rhi/vulkan)
 target_link_libraries(lens_rhi_vulkan
-    PUBLIC Lens::rhi Lens::common Vulkan::Vulkan
+    PUBLIC Lens::rhi Lens::core Vulkan::Vulkan
     PRIVATE glfw GPUOpen::VulkanMemoryAllocator)
 target_compile_definitions(lens_rhi_vulkan PRIVATE LENS_SHADER_DIR="${LENS_SHADER_OUT_DIR}")
 add_dependencies(lens_rhi_vulkan lens_shaders)
@@ -121,8 +114,8 @@ target_link_libraries(lens_backends PUBLIC Lens::rhi PRIVATE Lens::rhi_vulkan Le
 # Vulkan headers (they are not on its include path).
 lens_add_library(engine engine)
 target_link_libraries(lens_engine
-    PUBLIC Lens::rhi Lens::platform Lens::common EnTT::EnTT
-    PRIVATE nlohmann_json::nlohmann_json ${CMAKE_DL_LIBS})
+    PUBLIC Lens::rhi Lens::platform Lens::core EnTT::EnTT
+    PRIVATE nlohmann_json::nlohmann_json)
 target_include_directories(lens_engine SYSTEM PRIVATE ${cgltf_SOURCE_DIR}) # glTF parsing
 # Where the sample models live; used by the applications and the tests.
 target_compile_definitions(lens_engine PUBLIC LENS_RESOURCE_DIR="${CMAKE_SOURCE_DIR}/resources")
@@ -140,13 +133,6 @@ lens_enable_warnings(lens)
 add_executable(lens_inspect apps/inspect/main.cpp)
 target_link_libraries(lens_inspect PRIVATE Lens::engine Lens::rhi_null)
 lens_enable_warnings(lens_inspect)
-
-# An example of a plugin: a shared library that adds a script to the engine without recompiling it.
-# It links the engine so it is built with the very same settings (see the notes in Plugin.hpp).
-add_library(lens_example_plugin MODULE plugins/example/ExamplePlugin.cpp)
-target_link_libraries(lens_example_plugin PRIVATE Lens::engine)
-set_target_properties(lens_example_plugin PROPERTIES PREFIX "" OUTPUT_NAME example_plugin)
-lens_enable_warnings(lens_example_plugin)
 
 # Renders the scene to a PNG without a window.
 add_executable(lens_headless apps/headless/main.cpp)

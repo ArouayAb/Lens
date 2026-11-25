@@ -1,8 +1,8 @@
 #pragma once
 
 #include <filesystem>
-#include <lens/common/Geometry.hpp>
-#include <lens/common/Immovable.hpp>
+#include <lens/core/Geometry.hpp>
+#include <lens/core/Immovable.hpp>
 #include <lens/engine/Handle.hpp>
 #include <lens/engine/Material.hpp>
 #include <lens/engine/Mesh.hpp>

@@ -17,13 +17,6 @@ namespace Lens::Engine {
         registerBuiltinScripts(scripts_);
     }
 
-    void Application::loadPlugin(const std::filesystem::path& library)
-    {
-        PluginContext context{scripts_, *assets_, scene_};
-        const Plugin& plugin = plugins_.load(library, context);
-        std::clog << "Loaded plugin " << plugin.name() << '\n';
-    }
-
     Application::~Application()
     {
         // The GPU may still be working on the last frames; wait before the renderer's resources are destroyed.
@@ -71,7 +64,6 @@ namespace Lens::Engine {
             const double time = fixedTime != nullptr ? std::strtod(fixedTime, nullptr) : clock.elapsed();
             updateScripts(scene_, *assets_, window_.input(), deltaTime, time);
             const UpdateContext context{deltaTime, time, scene_, *assets_, window_.input()};
-            plugins_.update(context);
             if (update_) {
                 update_(context);
             }

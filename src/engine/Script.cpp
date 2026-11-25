@@ -11,11 +11,11 @@ namespace Lens::Engine {
         return fallback;
     }
 
-    glm::vec3 ScriptParams::vec3(const std::string& name, const glm::vec3& fallback) const
+    Vec3 ScriptParams::vec3(const std::string& name, const Vec3& fallback) const
     {
         const auto found = values_.find(name);
         if (found != values_.end()) {
-            if (const glm::vec3* value = std::get_if<glm::vec3>(&found->second)) return *value;
+            if (const Vec3* value = std::get_if<Vec3>(&found->second)) return *value;
         }
         return fallback;
     }

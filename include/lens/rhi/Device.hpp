@@ -1,6 +1,6 @@
 #pragma once
 
-#include <lens/common/Immovable.hpp>
+#include <lens/core/Immovable.hpp>
 #include <lens/rhi/RenderTarget.hpp>
 #include <lens/rhi/Resources.hpp>
 #include <functional>

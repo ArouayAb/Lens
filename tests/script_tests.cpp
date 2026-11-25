@@ -1,11 +1,9 @@
 #include <doctest/doctest.h>
 
 #include <cmath>
-#include <glm/gtc/quaternion.hpp>
 #include <filesystem>
 #include <fstream>
 #include <lens/engine/Assets.hpp>
-#include <lens/engine/PluginManager.hpp>
 #include <lens/engine/Scene.hpp>
 #include <lens/engine/SceneLoader.hpp>
 #include <lens/engine/ScriptRegistry.hpp>
@@ -107,7 +105,7 @@ TEST_CASE("Spin turns an entity as a pure function of time")
     World world;
     ScriptParams params;
     params.set("speed", 90.0);                       // degrees per second
-    params.set("axis", glm::vec3(0.0f, 1.0f, 0.0f));
+    params.set("axis", Vec3::unitY());
     const Entity entity = world.scene.createEntity("Wheel");
     attachScript(world.scene, entity, "Spin", world.registry.create("Spin", params));
 
@@ -128,7 +126,7 @@ TEST_CASE("Orbit moves an entity on a circle around its centre")
 {
     World world;
     ScriptParams params;
-    params.set("center", glm::vec3(1.0f, 5.0f, 0.0f));
+    params.set("center", Vec3{1.0f, 5.0f, 0.0f});
     params.set("radius", 2.0);
     params.set("speed", 90.0);
     const Entity entity = world.scene.createEntity("Moon");
@@ -138,7 +136,7 @@ TEST_CASE("Orbit moves an entity on a circle around its centre")
     CHECK(world.scene.get<Transform>(entity).position.x == doctest::Approx(3.0f)); // centre + radius on X
 
     world.update(0.0, 1.0); // a quarter of a turn
-    const glm::vec3 position = world.scene.get<Transform>(entity).position;
+    const Vec3 position = world.scene.get<Transform>(entity).position;
     CHECK(position.x == doctest::Approx(1.0f).epsilon(0.001));
     CHECK(position.z == doctest::Approx(2.0f));
     CHECK(position.y == doctest::Approx(5.0f)); // stays in the horizontal plane
@@ -266,51 +264,4 @@ TEST_CASE("scene file errors name the file and the problem")
         CHECK_THROWS_WITH_AS(static_cast<void>(loadScene("/no/such/scene.json", world.scene, world.assets, world.registry)),
                              doctest::Contains("scene.json"), std::runtime_error);
     }
-}
-
-TEST_CASE("a plugin adds a script that scenes can use, and unloads cleanly")
-{
-    Rhi::Null::NullDevice device;
-    Assets assets(device);
-    Platform::Input input;
-
-    // Order matters. Things are destroyed in reverse order, and plugin code must still exist while anything it
-    // created is destroyed: the scene (scripts), then the registry (script factories), then the plugin manager.
-    PluginManager plugins;
-    ScriptRegistry registry;
-    Scene scene;
-    registerBuiltinScripts(registry);
-    PluginContext context{registry, assets, scene};
-
-    CHECK_FALSE(registry.has("Wobble"));
-    plugins.load(LENS_EXAMPLE_PLUGIN, context);
-    CHECK(plugins.count() == 1);
-    REQUIRE(registry.has("Wobble"));
-
-    const auto path = writeScene("lens_test_plugin_scene.json", R"({ "entities": [
-        { "name": "Jelly", "mesh": "cube", "transform": { "scale": 2 }, "scripts": [ { "type": "Wobble", "amount": 0.5, "speed": 1 } ] } ] })");
-    loadScene(path, scene, assets, registry);
-    std::filesystem::remove(path);
-
-    const Entity jelly = scene.find("Jelly");
-    updateScripts(scene, assets, input, 0.0, 0.0);
-    CHECK(scene.get<Transform>(jelly).scale.y == doctest::Approx(2.0f)); // sin(0) = 0: original size
-
-    updateScripts(scene, assets, input, 0.0, 1.5707963); // a quarter wave: sin = 1, stretched by 50 percent
-    CHECK(scene.get<Transform>(jelly).scale.y == doctest::Approx(3.0f));
-    CHECK(scene.get<Transform>(jelly).scale.x == doctest::Approx(1.5f)); // squashed sideways
-}
-
-TEST_CASE("loading something that is not a plugin fails with a clear message")
-{
-    Rhi::Null::NullDevice device;
-    Assets assets(device);
-    PluginManager plugins;
-    ScriptRegistry registry;
-    Scene scene;
-    PluginContext context{registry, assets, scene};
-
-    CHECK_THROWS_WITH_AS(static_cast<void>(plugins.load("/no/such/plugin.so", context)),
-                         doctest::Contains("Cannot load plugin"), std::runtime_error);
-    CHECK(plugins.count() == 0);
 }

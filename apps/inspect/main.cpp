@@ -4,7 +4,6 @@
 //   lens_inspect <scene.json | model.gltf | model.glb>
 #include <cmath>
 #include <cstdlib>
-#include <glm/gtc/quaternion.hpp>
 #include <iomanip>
 #include <iostream>
 #include <lens/engine/Assets.hpp>
@@ -17,11 +16,17 @@ namespace {
 
     using namespace Lens::Engine;
 
-    std::string vec(const glm::vec3& v)
+    std::string vec(const Lens::Vec3& v)
     {
         char text[64];
         std::snprintf(text, sizeof(text), "(%.2f, %.2f, %.2f)", static_cast<double>(v.x), static_cast<double>(v.y), static_cast<double>(v.z));
         return text;
+    }
+
+    Lens::Vec3 eulerDegrees(const Lens::Quat& rotation)
+    {
+        const Lens::EulerAngles angles = rotation.toEuler();
+        return {angles.x.degrees(), angles.y.degrees(), angles.z.degrees()};
     }
 
     void print(const Scene& scene, const Assets& assets)
@@ -32,7 +37,7 @@ namespace {
         for (const auto [entity, name, transform] : scene.registry().view<const Name, const Transform>().each()) {
             std::cout << "- " << (name.value.empty() ? "(unnamed)" : name.value) << '\n';
             std::cout << "    position " << vec(transform.position)
-                      << "  rotation " << vec(glm::degrees(glm::eulerAngles(transform.rotation)))
+                      << "  rotation " << vec(eulerDegrees(transform.rotation))
                       << "  scale " << vec(transform.scale) << '\n';
 
             if (const auto* renderer = scene.registry().try_get<MeshRenderer>(entity)) {
@@ -40,7 +45,7 @@ namespace {
                           << (renderer->material.valid() ? "#" + std::to_string(renderer->material.index) : "default") << '\n';
             }
             if (const auto* camera = scene.registry().try_get<CameraComponent>(entity)) {
-                std::cout << "    camera fov " << camera->fovYDegrees << (scene.activeCamera() == entity ? " (active)" : "") << '\n';
+                std::cout << "    camera fov " << camera->fovY.degrees() << (scene.activeCamera() == entity ? " (active)" : "") << '\n';
             }
             if (scene.registry().all_of<DirectionalLight>(entity)) {
                 std::cout << "    directional light " << vec(scene.get<DirectionalLight>(entity).direction) << '\n';

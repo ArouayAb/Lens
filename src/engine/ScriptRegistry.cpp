@@ -1,8 +1,6 @@
 #include <lens/engine/ScriptRegistry.hpp>
 
 #include <cmath>
-#include <glm/gtc/quaternion.hpp>
-#include <glm/gtc/constants.hpp>
 #include <stdexcept>
 
 namespace Lens::Engine {
@@ -44,8 +42,8 @@ namespace Lens::Engine {
         class Spin final : public Script {
         public:
             explicit Spin(const ScriptParams& params) :
-                axis_(glm::normalize(params.vec3("axis", {0.0f, 1.0f, 0.0f}))),
-                speed_(static_cast<float>(params.number("speed", 45.0)))
+                axis_(normalize(params.vec3("axis", {0.0f, 1.0f, 0.0f}))),
+                degreesPerSecond_(static_cast<float>(params.number("speed", 45.0)))
             {
             }
 
@@ -53,14 +51,14 @@ namespace Lens::Engine {
 
             void onUpdate(ScriptContext& context) override
             {
-                const float angle = glm::radians(speed_) * static_cast<float>(context.time);
-                context.transform().rotation = glm::angleAxis(angle, axis_) * start_;
+                const Angle turned = Angle::degrees(degreesPerSecond_ * static_cast<float>(context.time));
+                context.transform().rotation = Quat::angleAxis(turned, axis_) * start_;
             }
 
         private:
-            glm::vec3 axis_;
-            float speed_;
-            glm::quat start_{1.0f, 0.0f, 0.0f, 0.0f};
+            Vec3 axis_;
+            float degreesPerSecond_;
+            Quat start_;
         };
 
         // Moves the entity on a circle in the horizontal plane (XZ), and optionally turns it the other way.
@@ -69,33 +67,33 @@ namespace Lens::Engine {
         class Orbit final : public Script {
         public:
             explicit Orbit(const ScriptParams& params) :
-                center_(params.vec3("center", glm::vec3(0.0f))),
+                center_(params.vec3("center", Vec3{})),
                 radius_(static_cast<float>(params.number("radius", 2.0))),
-                speed_(static_cast<float>(params.number("speed", 45.0))),
-                phase_(static_cast<float>(params.number("phase", 0.0))),
+                degreesPerSecond_(static_cast<float>(params.number("speed", 45.0))),
+                phaseDegrees_(static_cast<float>(params.number("phase", 0.0))),
                 bob_(static_cast<float>(params.number("bob", 0.0))),
-                spin_(static_cast<float>(params.number("spin", 0.0)))
+                spinDegreesPerSecond_(static_cast<float>(params.number("spin", 0.0)))
             {
             }
 
             void onUpdate(ScriptContext& context) override
             {
                 const auto t = static_cast<float>(context.time);
-                const float angle = glm::radians(speed_) * t + glm::radians(phase_);
+                const Angle angle = Angle::degrees(degreesPerSecond_ * t + phaseDegrees_);
                 Transform& transform = context.transform();
-                transform.position = center_ + glm::vec3(radius_ * std::cos(angle), bob_ * std::sin(2.0f * angle), radius_ * std::sin(angle));
-                if (spin_ != 0.0f) {
-                    transform.rotation = glm::angleAxis(glm::radians(spin_) * t, glm::vec3(0.0f, 1.0f, 0.0f));
+                transform.position = center_ + Vec3{radius_ * cos(angle), bob_ * sin(angle * 2.0f), radius_ * sin(angle)};
+                if (spinDegreesPerSecond_ != 0.0f) {
+                    transform.rotation = Quat::angleAxis(Angle::degrees(spinDegreesPerSecond_ * t), Vec3::unitY());
                 }
             }
 
         private:
-            glm::vec3 center_;
+            Vec3 center_;
             float radius_;
-            float speed_;
-            float phase_;
+            float degreesPerSecond_;
+            float phaseDegrees_;
             float bob_;
-            float spin_;
+            float spinDegreesPerSecond_;
         };
 
         // Free-flying camera: W A S D move, Q goes down, E goes up, Shift is faster. Hold the right mouse button
@@ -105,16 +103,16 @@ namespace Lens::Engine {
         public:
             explicit FlyCamera(const ScriptParams& params) :
                 moveSpeed_(static_cast<float>(params.number("moveSpeed", 3.0))),
-                lookSensitivity_(static_cast<float>(params.number("lookSensitivity", 0.1)))
+                lookSensitivity_(Angle::degrees(static_cast<float>(params.number("lookSensitivity", 0.1))))
             {
             }
 
             void onStart(ScriptContext& context) override
             {
                 // Recover yaw and pitch from the direction the camera already faces.
-                const glm::vec3 forward = context.transform().forward();
-                yaw_ = std::atan2(-forward.x, -forward.z);
-                pitch_ = std::asin(glm::clamp(forward.y, -1.0f, 1.0f));
+                const Vec3 forward = context.transform().forward();
+                yaw_ = Angle::radians(std::atan2(-forward.x, -forward.z));
+                pitch_ = Angle::radians(std::asin(std::clamp(forward.y, -1.0f, 1.0f)));
             }
 
             void onUpdate(ScriptContext& context) override
@@ -123,32 +121,33 @@ namespace Lens::Engine {
                 Transform& transform = context.transform();
 
                 if (input.isDown(Platform::MouseButton::Right)) {
-                    yaw_ -= glm::radians(lookSensitivity_) * static_cast<float>(input.mouseDeltaX());
-                    pitch_ -= glm::radians(lookSensitivity_) * static_cast<float>(input.mouseDeltaY());
-                    pitch_ = glm::clamp(pitch_, -glm::half_pi<float>() * 0.99f, glm::half_pi<float>() * 0.99f);
+                    yaw_ -= lookSensitivity_ * static_cast<float>(input.mouseDeltaX());
+                    pitch_ -= lookSensitivity_ * static_cast<float>(input.mouseDeltaY());
+                    // Do not look further up or down than almost straight: the camera would flip over.
+                    const Angle limit = Angle::radians(pi * 0.5f * 0.99f);
+                    pitch_ = std::clamp(pitch_, -limit, limit);
                 }
-                transform.rotation = glm::angleAxis(yaw_, glm::vec3(0.0f, 1.0f, 0.0f)) *
-                                     glm::angleAxis(pitch_, glm::vec3(1.0f, 0.0f, 0.0f));
+                transform.rotation = Quat::angleAxis(yaw_, Vec3::unitY()) * Quat::angleAxis(pitch_, Vec3::unitX());
 
-                glm::vec3 direction(0.0f);
+                Vec3 direction;
                 if (input.isDown(Platform::Key::W)) direction += transform.forward();
                 if (input.isDown(Platform::Key::S)) direction -= transform.forward();
                 if (input.isDown(Platform::Key::D)) direction += transform.right();
                 if (input.isDown(Platform::Key::A)) direction -= transform.right();
-                if (input.isDown(Platform::Key::E)) direction += glm::vec3(0.0f, 1.0f, 0.0f);
-                if (input.isDown(Platform::Key::Q)) direction -= glm::vec3(0.0f, 1.0f, 0.0f);
+                if (input.isDown(Platform::Key::E)) direction += Vec3::unitY();
+                if (input.isDown(Platform::Key::Q)) direction -= Vec3::unitY();
 
-                if (glm::length(direction) > 0.0f) {
+                if (length(direction) > 0.0f) {
                     const float boost = input.isDown(Platform::Key::LeftShift) ? 3.0f : 1.0f;
-                    transform.position += glm::normalize(direction) * moveSpeed_ * boost * static_cast<float>(context.deltaTime);
+                    transform.position += normalize(direction) * (moveSpeed_ * boost * static_cast<float>(context.deltaTime));
                 }
             }
 
         private:
             float moveSpeed_;
-            float lookSensitivity_;
-            float yaw_{0.0f};
-            float pitch_{0.0f};
+            Angle lookSensitivity_; // turned per pixel of mouse movement
+            Angle yaw_;
+            Angle pitch_;
         };
 
     } // namespace

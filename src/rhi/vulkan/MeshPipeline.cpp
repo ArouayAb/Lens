@@ -2,7 +2,7 @@
 
 #include <array>
 #include <cstddef>
-#include <lens/common/Geometry.hpp>
+#include <lens/core/Geometry.hpp>
 #include <lens/rhi/vulkan/ShaderModule.hpp>
 
 namespace Lens::Rhi::Vulkan {

@@ -1,6 +1,6 @@
 #pragma once
 
-#include <lens/common/Geometry.hpp>
+#include <lens/core/Geometry.hpp>
 #include <cstdint>
 #include <filesystem>
 #include <span>

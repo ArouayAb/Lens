@@ -10,7 +10,7 @@
 namespace Lens::Engine {
 
     // Knows how to create scripts by name. Scene files say "Spin"; the registry turns that into a Spin object.
-    // Plugins add their own scripts here, so scenes can use them without the engine knowing about them.
+    // Add your own script types here and scene files can use them.
     class ScriptRegistry {
     public:
         using Factory = std::function<std::unique_ptr<Script>(const ScriptParams&)>;

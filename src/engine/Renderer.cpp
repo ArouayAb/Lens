@@ -1,6 +1,5 @@
 #include <lens/engine/Renderer.hpp>
 
-#include <glm/gtc/matrix_transform.hpp>
 #include <lens/engine/Camera.hpp>
 
 namespace Lens::Engine {
@@ -51,13 +50,13 @@ namespace Lens::Engine {
             camera.position = transform.position;
             camera.target = transform.position + transform.forward();
             camera.up = transform.up();
-            camera.fovYDegrees = settings.fovYDegrees;
+            camera.fovY = settings.fovY;
             camera.nearPlane = settings.nearPlane;
             camera.farPlane = settings.farPlane;
         }
 
         // The light: the first directional light in the scene, or a default direction.
-        glm::vec3 lightDirection(-0.5f, -1.0f, -0.3f);
+        Vec3 lightDirection{-0.5f, -1.0f, -0.3f};
         for (const auto [entity, light] : scene.registry().view<const DirectionalLight>().each()) {
             lightDirection = light.direction;
             break;
@@ -66,7 +65,7 @@ namespace Lens::Engine {
         FrameUniforms uniforms{};
         uniforms.view = camera.view();
         uniforms.projection = camera.projection(aspect);
-        uniforms.lightDirection = glm::vec4(glm::normalize(lightDirection), 0.0f);
+        uniforms.lightDirection = Vec4{normalize(lightDirection), 0.0f};
         frames_[frame].uniforms->write(&uniforms, sizeof(uniforms));
     }
 

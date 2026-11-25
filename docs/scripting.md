@@ -1,12 +1,11 @@
-# Making things move: scripts, scenes and plugins
+# Making things move: scripts and scenes
 
-Lens has three layers for adding your own logic. Use the simplest one that does the job.
+Lens has two layers for adding your own logic. Use the simplest one that does the job.
 
 | You want to... | Use |
 |---|---|
 | place objects and attach existing behaviors | a **scene file** (JSON), no C++ |
 | write a new behavior for objects | a **script** (a C++ class) |
-| ship new behaviors without rebuilding the engine | a **plugin** (a shared library that registers scripts) |
 
 ## Scene files
 
@@ -50,7 +49,7 @@ A script is a class with two optional functions. `onStart` runs once, `onUpdate`
 
 using namespace Lens::Engine;
 
-// Makes the entity slide up when W is held.
+// Makes the entity slide up when W is held. Vec3, Angle, Quat... are Lens' own math types, see docs/conventions.md.
 class Climber final : public Script {
 public:
     explicit Climber(const ScriptParams& params) : speed_(static_cast<float>(params.number("speed", 1.0))) {}
@@ -93,40 +92,10 @@ Good habits:
 Scripts that come with the engine: `Spin` (axis, speed), `Orbit` (center, radius, speed, phase, bob, spin),
 `FlyCamera` (moveSpeed, lookSensitivity; W A S D, Q/E, Shift, hold the right mouse button to look).
 
-## Plugins
-
-A plugin is a shared library the program loads at start-up. `plugins/example/ExamplePlugin.cpp` is a complete
-example (a `Wobble` script plus a once-a-second report). The important parts:
-
-```cpp
-class MyPlugin final : public Lens::Engine::Plugin {
-public:
-    const char* name() const override { return "MyPlugin"; }
-    void onLoad(Lens::Engine::PluginContext& context) override { context.scripts.add<MyScript>("MyScript"); }
-    void onUpdate(const Lens::Engine::UpdateContext& context) override { /* every frame, optional */ }
-};
-LENS_PLUGIN(MyPlugin)
-```
-
-Build it like the example in the top-level `CMakeLists.txt` (`add_library(... MODULE ...)` linked against
-`Lens::engine`), then:
-
-```
-./build/lens my_scene.json --plugin build/my_plugin.so
-```
-
-Rules to know:
-
-* The plugin must be built with the **same compiler and engine version** as the program: C++ objects cross the library
-  boundary. Building it in the same CMake project guarantees that.
-* Plugins are loaded **before** the scene, so the scene can use their scripts.
-* Only macOS and Linux for now.
-
 ## Where things live
 
 ```
 include/lens/engine/Script.hpp          Script, ScriptContext, ScriptParams
 include/lens/engine/ScriptRegistry.hpp  registry, built-in scripts, updateScripts
 include/lens/engine/SceneLoader.hpp     the scene file loader
-include/lens/engine/Plugin.hpp          Plugin, LENS_PLUGIN
 ```

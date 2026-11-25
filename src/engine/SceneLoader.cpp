@@ -1,8 +1,7 @@
 #include <lens/engine/SceneLoader.hpp>
 
 #include <fstream>
-#include <glm/gtc/quaternion.hpp>
-#include <lens/common/ImageIO.hpp>
+#include <lens/platform/ImageIO.hpp>
 #include <nlohmann/json.hpp>
 #include <stdexcept>
 
@@ -21,7 +20,7 @@ namespace Lens::Engine {
                 throw std::runtime_error("Scene file " + path.string() + ": " + message);
             }
 
-            glm::vec3 vec3(const Json& value, const std::string& what) const
+            Vec3 vec3(const Json& value, const std::string& what) const
             {
                 if (value.is_number()) { // a single number means "the same on all three axes" (handy for scale)
                     const float v = value.get<float>();
@@ -39,7 +38,8 @@ namespace Lens::Engine {
                 if (json.contains("position")) result.position = vec3(json["position"], "position");
                 if (json.contains("rotation")) {
                     // Euler angles in degrees, applied as X, then Y, then Z.
-                    result.rotation = glm::quat(glm::radians(vec3(json["rotation"], "rotation")));
+                    const Vec3 degrees = vec3(json["rotation"], "rotation");
+                    result.rotation = Quat::fromEuler(Angle::degrees(degrees.x), Angle::degrees(degrees.y), Angle::degrees(degrees.z));
                 }
                 if (json.contains("scale")) result.scale = vec3(json["scale"], "scale");
                 return result;
@@ -109,7 +109,7 @@ namespace Lens::Engine {
                 if (json.contains("camera")) {
                     CameraComponent camera;
                     const Json& settings = json["camera"];
-                    camera.fovYDegrees = settings.value("fov", camera.fovYDegrees);
+                    camera.fovY = Angle::degrees(settings.value("fov", camera.fovY.degrees())); // written in degrees in the file
                     camera.nearPlane = settings.value("near", camera.nearPlane);
                     camera.farPlane = settings.value("far", camera.farPlane);
                     scene.add<CameraComponent>(entity, camera);

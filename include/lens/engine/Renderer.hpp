@@ -1,7 +1,7 @@
 #pragma once
 
-#include <glm/glm.hpp>
-#include <lens/common/Immovable.hpp>
+#include <lens/core/Math.hpp>
+#include <lens/core/Immovable.hpp>
 #include <lens/engine/Assets.hpp>
 #include <lens/engine/Scene.hpp>
 #include <lens/rhi/Device.hpp>
@@ -12,14 +12,14 @@ namespace Lens::Engine {
 
     // Data that is the same for every object in a frame. Must match `FrameData` in mesh.vert / mesh.frag.
     struct FrameUniforms {
-        glm::mat4 view;
-        glm::mat4 projection;
-        glm::vec4 lightDirection; // direction the light travels; w is unused
+        Mat4 view;
+        Mat4 projection;
+        Vec4 lightDirection; // direction the light travels; w is unused
     };
 
     // Data that changes per object, sent with the draw call. Must match `Push` in mesh.vert.
     struct MeshPushConstants {
-        glm::mat4 model;
+        Mat4 model;
     };
 
     // Draws a scene into a render target: every entity with a Transform and a MeshRenderer, seen through the

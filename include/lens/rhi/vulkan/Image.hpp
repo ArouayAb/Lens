@@ -1,7 +1,7 @@
 #pragma once
 
 #include <vulkan/vulkan_core.h>
-#include <lens/common/Immovable.hpp>
+#include <lens/core/Immovable.hpp>
 #include <lens/rhi/vulkan/Allocator.hpp>
 #include <lens/rhi/vulkan/Device.hpp>
 

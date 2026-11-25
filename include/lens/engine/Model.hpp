@@ -1,6 +1,6 @@
 #pragma once
 
-#include <glm/glm.hpp>
+#include <lens/core/Math.hpp>
 #include <lens/engine/Handle.hpp>
 #include <string>
 #include <vector>
@@ -12,7 +12,7 @@ namespace Lens::Engine {
         std::string name;
         MeshHandle mesh;
         MaterialHandle material;
-        glm::mat4 transform{1.0f}; // placement inside the model (the node's world matrix in the file)
+        Mat4 transform; // placement inside the model (the node's world matrix in the file)
     };
 
     // The result of importing a file. It only refers to meshes and materials owned by Assets; the same model

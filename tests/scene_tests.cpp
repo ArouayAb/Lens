@@ -1,7 +1,6 @@
 #include <doctest/doctest.h>
 
 #include <cmath>
-#include <glm/gtc/quaternion.hpp>
 #include <lens/engine/Assets.hpp>
 #include <lens/engine/SceneLoader.hpp>
 #include <lens/engine/ScriptRegistry.hpp>
@@ -25,7 +24,7 @@ TEST_CASE("entities carry components and can be found by name")
     CHECK(scene.entityCount() == 2);
     CHECK(scene.find("Player") == player);
     CHECK(scene.find("Nobody") == NullEntity);
-    CHECK(scene.get<Transform>(player).position == glm::vec3(1.0f, 2.0f, 3.0f));
+    CHECK(scene.get<Transform>(player).position == Vec3{1.0f, 2.0f, 3.0f});
 
     CHECK_FALSE(scene.has<MeshRenderer>(tree));
     scene.add<MeshRenderer>(tree, MeshRenderer{MeshHandle{0}, MaterialHandle{}});
@@ -39,7 +38,7 @@ TEST_CASE("entities carry components and can be found by name")
 
 TEST_CASE("a transform converts to a matrix and back")
 {
-    const Transform original{{1.0f, -2.0f, 3.0f}, glm::angleAxis(0.7f, glm::normalize(glm::vec3(1.0f, 1.0f, 0.0f))), {2.0f, 3.0f, 4.0f}};
+    const Transform original{{1.0f, -2.0f, 3.0f}, Quat::angleAxis(Angle::radians(0.7f), Vec3{1.0f, 1.0f, 0.0f}), {2.0f, 3.0f, 4.0f}};
     const Transform back = Transform::fromMatrix(original.matrix());
 
     CHECK(back.position.x == doctest::Approx(1.0f));
@@ -49,7 +48,7 @@ TEST_CASE("a transform converts to a matrix and back")
     CHECK(back.scale.y == doctest::Approx(3.0f));
     CHECK(back.scale.z == doctest::Approx(4.0f));
     // A rotation and its negation are the same rotation, so compare through the dot product.
-    CHECK(std::abs(glm::dot(back.rotation, original.rotation)) == doctest::Approx(1.0f));
+    CHECK(std::abs(dot(back.rotation, original.rotation)) == doctest::Approx(1.0f));
 }
 
 TEST_CASE("a transform's forward direction follows its rotation")
@@ -57,7 +56,7 @@ TEST_CASE("a transform's forward direction follows its rotation")
     Transform transform;
     CHECK(transform.forward().z == doctest::Approx(-1.0f)); // cameras look down -Z by default
 
-    transform.rotation = glm::angleAxis(glm::radians(90.0f), glm::vec3(0.0f, 1.0f, 0.0f)); // turn left
+    transform.rotation = Quat::angleAxis(Angle::degrees(90.0f), Vec3::unitY()); // turn left
     CHECK(transform.forward().x == doctest::Approx(-1.0f));
     CHECK(transform.forward().z == doctest::Approx(0.0f).epsilon(0.0001));
 }
@@ -94,7 +93,7 @@ TEST_CASE("the sample glTF model imports with its meshes, materials and node tra
     CHECK(model.parts[0].transform[3].x == doctest::Approx(-1.5f));
     CHECK(model.parts[0].transform[3].y == doctest::Approx(0.5f));
     CHECK(model.parts[1].transform[3].x == doctest::Approx(1.5f));
-    CHECK(model.parts[1].transform[0][0] == doctest::Approx(std::cos(glm::radians(30.0f))));
+    CHECK(model.parts[1].transform[0][0] == doctest::Approx(cos(Angle::degrees(30.0f))));
 
     // Two new textures: the 64x64 crate image from checker.png, and a 1x1 orange.
     CHECK(device.stats().textures == before.textures + 2);
@@ -109,7 +108,7 @@ TEST_CASE("instantiating a model places its parts relative to the root transform
     Scene scene;
     const Model model = assets.loadModel(sampleModel);
 
-    const Transform root{{10.0f, 0.0f, 0.0f}, {1.0f, 0.0f, 0.0f, 0.0f}, glm::vec3(2.0f)};
+    const Transform root{{10.0f, 0.0f, 0.0f}, Quat{}, Vec3{2.0f}};
     const std::vector<Entity> entities = scene.instantiate(model, root);
 
     REQUIRE(entities.size() == 2);

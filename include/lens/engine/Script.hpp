@@ -1,6 +1,6 @@
 #pragma once
 
-#include <glm/glm.hpp>
+#include <lens/core/Math.hpp>
 #include <lens/engine/Assets.hpp>
 #include <lens/engine/Scene.hpp>
 #include <lens/platform/Input.hpp>
@@ -17,15 +17,15 @@ namespace Lens::Engine {
     class ScriptParams {
     public:
         void set(const std::string& name, double value) { values_[name] = value; }
-        void set(const std::string& name, const glm::vec3& value) { values_[name] = value; }
+        void set(const std::string& name, const Vec3& value) { values_[name] = value; }
         void set(const std::string& name, const std::string& value) { values_[name] = value; }
 
         [[nodiscard]] double number(const std::string& name, double fallback) const;
-        [[nodiscard]] glm::vec3 vec3(const std::string& name, const glm::vec3& fallback) const;
+        [[nodiscard]] Vec3 vec3(const std::string& name, const Vec3& fallback) const;
         [[nodiscard]] std::string text(const std::string& name, const std::string& fallback) const;
 
     private:
-        std::map<std::string, std::variant<double, glm::vec3, std::string>> values_;
+        std::map<std::string, std::variant<double, Vec3, std::string>> values_;
     };
 
     // What a script can see and change while it runs.

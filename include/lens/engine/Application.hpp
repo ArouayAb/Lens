@@ -3,7 +3,6 @@
 #include <functional>
 #include <lens/engine/Assets.hpp>
 #include <lens/engine/NativeWindow.hpp>
-#include <lens/engine/PluginManager.hpp>
 #include <lens/engine/Renderer.hpp>
 #include <lens/engine/Scene.hpp>
 #include <lens/engine/ScriptRegistry.hpp>
@@ -27,11 +26,7 @@ namespace Lens::Engine {
         [[nodiscard]] Assets& assets() noexcept { return *assets_; }
         [[nodiscard]] ScriptRegistry& scripts() noexcept { return scripts_; }
 
-        // Loads a plugin library (see Plugin.hpp). Its scripts become available to scenes loaded afterwards.
-        void loadPlugin(const std::filesystem::path& library);
-
-        // Called once per frame after the scripts and plugins, before drawing. For logic that does not belong
-        // to any one entity.
+        // Called once per frame after the scripts, before drawing. For logic that does not belong to any one entity.
         using UpdateCallback = std::function<void(const UpdateContext&)>;
         void onUpdate(UpdateCallback callback) { update_ = std::move(callback); }
 
@@ -40,10 +35,8 @@ namespace Lens::Engine {
     private:
         Platform::Window& window_;
         Rhi::Device& device_;
-        // Declaration order is destruction order backwards: the renderer goes first, then the scene (and the
-        // scripts in it), then the plugins whose code those scripts run, and the assets last.
+        // Declaration order is destruction order backwards: the renderer goes first, the assets last.
         std::unique_ptr<Assets> assets_;
-        PluginManager plugins_;
         ScriptRegistry scripts_;
         Scene scene_;
         std::unique_ptr<Rhi::RenderTarget> target_;

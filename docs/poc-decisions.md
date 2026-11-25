@@ -202,3 +202,24 @@ Each entry says what was decided, why, and what the alternative was.
   No in-window UI (no ImGui) yet: it would need a backend-specific renderer and is a big step by itself.
 - **Not done:** hot reloading of scripts and scenes, a scene *writer* (saving what was edited), an editor, Windows plugins,
   script-to-script communication beyond reading the scene, physics, audio, animation.
+
+
+## Own math types, plugins removed (design correction)
+
+The first poc used GLM and exposed GLM, EnTT and GLFW types in public headers. The goal turned out to be a *library with
+a code-only API*, so:
+
+- **`lens/common` became `lens/core`** and gained our own math: `Vec2/3/4` (+ integer versions), `Angle`, `Size`, `Rect`,
+  `Color`, `Quat`, `Mat4`. `Point` is an alias of `Vec2`; `Size` is separate on purpose. Header-only, `constexpr`
+  operators, `Rect` half-open. See `docs/conventions.md`.
+- **GLM is gone from the engine** and only remains in `tests/math_tests.cpp` as a reference implementation: 29 test cases
+  (1383 assertions) check our matrices, projections, quaternions, Euler angles and slerp against it. Rendering the same
+  scene with our math gives the same pixels as with GLM (the same 1084 slightly different values against the very first
+  reference image, all from rounded numbers in the scene file).
+- **`Angle` replaces bare degrees/radians floats** in the public types (`CameraComponent::fovY`, scripts, scene loading).
+- **Image file reading moved from `common` to `platform`**, so `core` has no stb dependency.
+- **The plugin system was removed.** C++ objects across a shared-library boundary need identical compilers and engine
+  versions, which does not suit a library that is shipped as a binary. If dynamic extension is wanted later it should go
+  through a small stable C interface.
+- **A header bug the tests did not catch at first:** `Angle.hpp` forgot `<compare>` and only compiled because the test
+  framework included it first. Every core header is now also compiled on its own.

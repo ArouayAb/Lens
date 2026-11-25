@@ -44,7 +44,7 @@ namespace Lens::Engine {
 
     std::vector<Entity> Scene::instantiate(const Model& model, const Transform& root)
     {
-        const glm::mat4 rootMatrix = root.matrix();
+        const Mat4 rootMatrix = root.matrix();
 
         std::vector<Entity> created;
         for (const ModelPart& part : model.parts) {

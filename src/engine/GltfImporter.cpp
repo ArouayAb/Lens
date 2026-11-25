@@ -4,10 +4,8 @@
 
 #include <lens/engine/GltfImporter.hpp>
 
-#include <cmath>
-#include <glm/gtc/type_ptr.hpp>
 #include <iostream>
-#include <lens/common/ImageIO.hpp>
+#include <lens/platform/ImageIO.hpp>
 #include <lens/engine/Assets.hpp>
 #include <map>
 #include <optional>
@@ -43,13 +41,6 @@ namespace Lens::Engine {
             return nullptr;
         }
 
-        uint8_t linearToSrgbByte(float linear)
-        {
-            const float clamped = std::fmin(std::fmax(linear, 0.0f), 1.0f);
-            const float srgb = clamped <= 0.0031308f ? clamped * 12.92f : 1.055f * std::pow(clamped, 1.0f / 2.4f) - 0.055f;
-            return static_cast<uint8_t>(srgb * 255.0f + 0.5f);
-        }
-
         // Reads one triangle primitive. Returns nothing for primitives we cannot draw.
         std::optional<MeshData> readPrimitive(const cgltf_primitive& primitive)
         {
@@ -68,11 +59,11 @@ namespace Lens::Engine {
             mesh.vertices.resize(positions->count);
             for (cgltf_size i = 0; i < positions->count; ++i) {
                 Vertex& vertex = mesh.vertices[i];
-                cgltf_accessor_read_float(positions, i, glm::value_ptr(vertex.position), 3);
+                cgltf_accessor_read_float(positions, i, &vertex.position.x, 3);
                 vertex.normal = {0.0f, 1.0f, 0.0f};
                 vertex.uv = {0.0f, 0.0f};
-                if (normals != nullptr) cgltf_accessor_read_float(normals, i, glm::value_ptr(vertex.normal), 3);
-                if (uvs != nullptr) cgltf_accessor_read_float(uvs, i, glm::value_ptr(vertex.uv), 2);
+                if (normals != nullptr) cgltf_accessor_read_float(normals, i, &vertex.normal.x, 3);
+                if (uvs != nullptr) cgltf_accessor_read_float(uvs, i, &vertex.uv.x, 2);
             }
 
             if (primitive.indices != nullptr) {
@@ -86,18 +77,18 @@ namespace Lens::Engine {
 
             // Files without normals get smooth normals averaged from the triangles around each vertex.
             if (normals == nullptr) {
-                for (Vertex& vertex : mesh.vertices) vertex.normal = glm::vec3(0.0f);
+                for (Vertex& vertex : mesh.vertices) vertex.normal = Vec3{};
                 for (size_t i = 0; i + 2 < mesh.indices.size(); i += 3) {
                     Vertex& a = mesh.vertices[mesh.indices[i]];
                     Vertex& b = mesh.vertices[mesh.indices[i + 1]];
                     Vertex& c = mesh.vertices[mesh.indices[i + 2]];
-                    const glm::vec3 faceNormal = glm::cross(b.position - a.position, c.position - a.position);
+                    const Vec3 faceNormal = cross(b.position - a.position, c.position - a.position);
                     a.normal += faceNormal;
                     b.normal += faceNormal;
                     c.normal += faceNormal;
                 }
                 for (Vertex& vertex : mesh.vertices) {
-                    vertex.normal = glm::length(vertex.normal) > 0.0f ? glm::normalize(vertex.normal) : glm::vec3(0.0f, 1.0f, 0.0f);
+                    vertex.normal = length(vertex.normal) > 0.0f ? normalize(vertex.normal) : Vec3{0.0f, 1.0f, 0.0f};
                 }
             }
             return mesh;
@@ -123,10 +114,11 @@ namespace Lens::Engine {
                     return loadImage(directory / decoded.c_str());
                 }
 
-                // No texture: a 1x1 image of the base colour factor (glTF stores it as linear values).
+                // No texture: a 1x1 image of the base colour factor (glTF stores it as linear values, the
+                // texture is read as sRGB, so convert).
                 const float* factor = pbr.base_color_factor;
-                return ImageData{1, 1, {linearToSrgbByte(factor[0]), linearToSrgbByte(factor[1]),
-                                        linearToSrgbByte(factor[2]), 255}};
+                const auto bytes = Color{factor[0], factor[1], factor[2], 1.0f}.toSrgb().toBytes();
+                return ImageData{1, 1, {bytes[0], bytes[1], bytes[2], 255}};
             }
             return ImageData{1, 1, {255, 255, 255, 255}};
         }
@@ -157,7 +149,7 @@ namespace Lens::Engine {
 
             float worldMatrix[16];
             cgltf_node_transform_world(&node, worldMatrix); // includes the parents' transforms
-            const glm::mat4 transform = glm::make_mat4(worldMatrix);
+            const Mat4 transform = Mat4::fromArray(worldMatrix);
 
             for (cgltf_size p = 0; p < node.mesh->primitives_count; ++p) {
                 const cgltf_primitive& primitive = node.mesh->primitives[p];
