@@ -44,10 +44,15 @@ FetchContent_Declare(cgltf
     GIT_SHALLOW TRUE
     SOURCE_SUBDIR lens_header_only
     SYSTEM)
+FetchContent_Declare(json
+    GIT_REPOSITORY https://github.com/nlohmann/json.git
+    GIT_TAG v3.11.3
+    GIT_SHALLOW TRUE
+    SYSTEM)
 set(GLFW_BUILD_DOCS OFF CACHE BOOL "" FORCE)
 set(GLFW_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(GLFW_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
-FetchContent_MakeAvailable(glfw glm vma stb entt cgltf)
+FetchContent_MakeAvailable(glfw glm vma stb entt cgltf json)
 
 # --- Shaders: compile GLSL -> SPIR-V at build time ------------------
 set(LENS_SHADER_SRC_DIR ${CMAKE_SOURCE_DIR}/resources/shaders)
@@ -115,7 +120,9 @@ target_link_libraries(lens_backends PUBLIC Lens::rhi PRIVATE Lens::rhi_vulkan Le
 # Application, renderer and scene. Talks to graphics only through Lens::rhi, so it cannot even include
 # Vulkan headers (they are not on its include path).
 lens_add_library(engine engine)
-target_link_libraries(lens_engine PUBLIC Lens::rhi Lens::platform Lens::common EnTT::EnTT)
+target_link_libraries(lens_engine
+    PUBLIC Lens::rhi Lens::platform Lens::common EnTT::EnTT
+    PRIVATE nlohmann_json::nlohmann_json ${CMAKE_DL_LIBS})
 target_include_directories(lens_engine SYSTEM PRIVATE ${cgltf_SOURCE_DIR}) # glTF parsing
 # Where the sample models live; used by the applications and the tests.
 target_compile_definitions(lens_engine PUBLIC LENS_RESOURCE_DIR="${CMAKE_SOURCE_DIR}/resources")
@@ -128,6 +135,18 @@ add_subdirectory(tests)
 add_executable(lens apps/sandbox/main.cpp)
 target_link_libraries(lens PRIVATE Lens::engine Lens::backends)
 lens_enable_warnings(lens)
+
+# Prints what a scene file or glTF model contains. Needs no GPU: it uses the null backend.
+add_executable(lens_inspect apps/inspect/main.cpp)
+target_link_libraries(lens_inspect PRIVATE Lens::engine Lens::rhi_null)
+lens_enable_warnings(lens_inspect)
+
+# An example of a plugin: a shared library that adds a script to the engine without recompiling it.
+# It links the engine so it is built with the very same settings (see the notes in Plugin.hpp).
+add_library(lens_example_plugin MODULE plugins/example/ExamplePlugin.cpp)
+target_link_libraries(lens_example_plugin PRIVATE Lens::engine)
+set_target_properties(lens_example_plugin PROPERTIES PREFIX "" OUTPUT_NAME example_plugin)
+lens_enable_warnings(lens_example_plugin)
 
 # Renders the scene to a PNG without a window.
 add_executable(lens_headless apps/headless/main.cpp)

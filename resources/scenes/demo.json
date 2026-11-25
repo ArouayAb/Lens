@@ -1,0 +1,36 @@
+{
+  // The demo scene, as data: entities, their components and the scripts that move them.
+  // Meshes "cube" and materials "white" and "checker" are built into the engine.
+  // The camera has the FlyCamera script: W A S D, Q/E and Shift to move, right mouse button to look around.
+  "entities": [
+    {
+      "name": "Spinning cube",
+      "mesh": "cube",
+      "material": "checker",
+      "scripts": [ { "type": "Spin", "axis": [0.3, 1.0, 0.2], "speed": 51.566 } ]
+    },
+    {
+      "name": "Circling cube",
+      "mesh": "cube",
+      "material": "checker",
+      "transform": { "scale": 0.4 },
+      "scripts": [ { "type": "Orbit", "radius": 2.2, "speed": 57.2958, "bob": 0.4, "spin": -114.5916 } ]
+    },
+    {
+      "name": "Floor",
+      "mesh": "cube",
+      "material": "checker",
+      "transform": { "position": [0, -1.3, 0], "scale": [7, 0.1, 7] }
+    },
+    {
+      "name": "Camera",
+      "transform": { "position": [0, 1.5, 4], "rotation": [-20.556, 0, 0] },
+      "camera": { "fov": 50, "near": 0.1, "far": 100 },
+      "scripts": [ { "type": "FlyCamera", "moveSpeed": 3 } ]
+    },
+    {
+      "name": "Sun",
+      "light": { "direction": [-0.5, -1.0, -0.3] }
+    }
+  ]
+}

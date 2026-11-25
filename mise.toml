@@ -39,3 +39,8 @@ run = "ctest --test-dir build --output-on-failure"
 description = "Render the scene to captures/headless.png without a window"
 depends = ["build"]
 run = "mkdir -p captures && ./build/lens_headless --output captures/headless.png"
+
+[tasks.inspect]
+description = "List what a scene file contains (default: the demo scene)"
+depends = ["build"]
+run = "./build/lens_inspect resources/scenes/demo.json"

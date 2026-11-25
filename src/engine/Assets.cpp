@@ -12,7 +12,35 @@ namespace Lens::Engine {
         }});
 
         const ImageData white{1, 1, {255, 255, 255, 255}};
-        defaultMaterial_ = addMaterial(white);
+        defaultMaterial_ = addMaterial("white", white);
+        addMesh("cube", makeCube());
+        addMaterial("checker", makeCheckerboard());
+    }
+
+    MeshHandle Assets::addMesh(const std::string& name, const MeshData& data)
+    {
+        const MeshHandle handle = addMesh(data);
+        meshNames_[name] = handle;
+        return handle;
+    }
+
+    MaterialHandle Assets::addMaterial(const std::string& name, const ImageData& baseColor)
+    {
+        const MaterialHandle handle = addMaterial(baseColor);
+        materialNames_[name] = handle;
+        return handle;
+    }
+
+    MeshHandle Assets::findMesh(const std::string& name) const
+    {
+        const auto found = meshNames_.find(name);
+        return found != meshNames_.end() ? found->second : MeshHandle{};
+    }
+
+    MaterialHandle Assets::findMaterial(const std::string& name) const
+    {
+        const auto found = materialNames_.find(name);
+        return found != materialNames_.end() ? found->second : MaterialHandle{};
     }
 
     MeshHandle Assets::addMesh(const MeshData& data)

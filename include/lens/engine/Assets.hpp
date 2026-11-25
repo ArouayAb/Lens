@@ -9,6 +9,8 @@
 #include <lens/engine/Model.hpp>
 #include <lens/rhi/Device.hpp>
 #include <memory>
+#include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace Lens::Engine {
@@ -22,6 +24,15 @@ namespace Lens::Engine {
         [[nodiscard]] MeshHandle addMesh(const MeshData& data);
         // Creates a material from a base colour image.
         [[nodiscard]] MaterialHandle addMaterial(const ImageData& baseColor);
+
+        // The same, but also registers a name so scene files can refer to the asset ("cube", "checker", ...).
+        // Registering a name twice replaces the earlier one.
+        MeshHandle addMesh(const std::string& name, const MeshData& data);
+        MaterialHandle addMaterial(const std::string& name, const ImageData& baseColor);
+        // Invalid handle if there is no asset with that name.
+        [[nodiscard]] MeshHandle findMesh(const std::string& name) const;
+        [[nodiscard]] MaterialHandle findMaterial(const std::string& name) const;
+        // Built in: mesh "cube"; materials "white" (the default) and "checker".
         // A plain white material, used when an entity has none.
         [[nodiscard]] MaterialHandle defaultMaterial() const noexcept { return defaultMaterial_; }
 
@@ -42,6 +53,8 @@ namespace Lens::Engine {
         std::unique_ptr<Rhi::BindGroupLayout> materialLayout_;
         std::vector<std::unique_ptr<Mesh>> meshes_;
         std::vector<std::unique_ptr<Material>> materials_;
+        std::unordered_map<std::string, MeshHandle> meshNames_;
+        std::unordered_map<std::string, MaterialHandle> materialNames_;
         MaterialHandle defaultMaterial_;
     };
 

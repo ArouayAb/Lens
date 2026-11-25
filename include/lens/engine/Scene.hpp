@@ -19,6 +19,10 @@ namespace Lens::Engine {
         // Creates an entity with a Name and a Transform.
         Entity createEntity(std::string name = {}, const Transform& transform = {});
         void destroyEntity(Entity entity);
+        // Scripts should use this to remove entities, their own included: the entity disappears when all scripts
+        // have run this frame, not while one of them is still executing.
+        void queueDestroy(Entity entity) { pendingDestroy_.push_back(entity); }
+        void flushDestroyed();
         [[nodiscard]] bool valid(Entity entity) const { return registry_.valid(entity); }
         [[nodiscard]] size_t entityCount() const { return registry_.view<Name>().size(); }
 
@@ -52,6 +56,7 @@ namespace Lens::Engine {
     private:
         entt::registry registry_;
         Entity activeCamera_{entt::null};
+        std::vector<Entity> pendingDestroy_;
     };
 
 } // Lens::Engine

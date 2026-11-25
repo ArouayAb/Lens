@@ -5,7 +5,8 @@
 #include <cmath>
 #include <lens/backends/DeviceFactory.hpp>
 #include <lens/engine/Assets.hpp>
-#include <lens/engine/DemoScene.hpp>
+#include <lens/engine/SceneLoader.hpp>
+#include <lens/engine/ScriptRegistry.hpp>
 #include <lens/engine/Renderer.hpp>
 #include <lens/engine/Scene.hpp>
 
@@ -31,8 +32,11 @@ namespace {
             auto target = device->createOffscreenTarget({width, height});
             Engine::Assets assets(*device);
             Engine::Scene scene;
-            const Engine::DemoScene demo = Engine::buildDemoScene(assets, scene);
-            Engine::animateDemoScene(scene, demo, time);
+            Engine::ScriptRegistry registry;
+            Engine::registerBuiltinScripts(registry);
+            Engine::loadScene(LENS_RESOURCE_DIR "/scenes/demo.json", scene, assets, registry);
+            const Platform::Input input;
+            Engine::updateScripts(scene, assets, input, 0.0, time);
             Engine::Renderer renderer(*device, *target, assets);
             renderer.drawFrame(scene);
             return target->readback();

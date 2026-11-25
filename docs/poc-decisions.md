@@ -171,3 +171,34 @@ Each entry says what was decided, why, and what the alternative was.
   picture as the earlier hard-coded scene (73 of 1.85 million channel values differ, by at most 3: float rounding).
 - **`LENS_FIXED_TIME` moved to the application's update time** (it used to live in the renderer).
 - **Not done yet:** scene file format, entity hierarchy, frustum culling, multiple lights, shadows, text.
+
+## Scripting and tooling
+
+- **Scripts are native C++ classes** (`Script::onStart`, `onUpdate`) attached to entities by name, not an embedded
+  language. They are fast, typed and need no extra runtime. The cost: changing one means recompiling, which plugins
+  soften. Alternative for later: Lua or another language behind the same `Script` interface (a `LuaScript` that
+  forwards to a file); nothing in the engine would change.
+- **Scripts are created from names plus parameters** (`ScriptRegistry`, `ScriptParams`) so scene files and plugins can
+  use them. `ScriptParams` is a small map of numbers, vectors and strings; the engine API does not expose the JSON library.
+- **The `Scripts` component is move-only** (it owns the script objects). Scripts may create entities, attach scripts and
+  destroy entities while running; removing an entity (including itself) goes through `Scene::queueDestroy`, applied after
+  all scripts ran, because deleting a script while its own function executes would be undefined behaviour.
+- **The built-in `Spin` and `Orbit` are pure functions of time** (not accumulated with delta time), so the demo is
+  reproducible in tests and headless renders. `FlyCamera` is input-driven and accumulates, as a camera should.
+- **Scenes are JSON** (nlohmann/json v3.11.3, comments allowed), loaded by `loadScene`. Error messages always include the file
+  name. Meshes and materials are looked up by name; the engine provides `cube`, `white`, `checker`. The hard-coded C++
+  demo scene was deleted: the demo is now `resources/scenes/demo.json`, and its render matches the old one (max
+  difference 7 of 255 on a few pixels, from rounded numbers in the file).
+- **Plugins are shared libraries** loaded with `dlopen` (macOS and Linux; a Windows `LoadLibrary` branch is the obvious
+  next step). They export `lens_create_plugin` / `lens_destroy_plugin` through the `LENS_PLUGIN` macro, so the plugin's own
+  code allocates and frees its object. C++ objects cross the boundary, so a plugin must be built with the same compiler
+  and engine version; the example is built in the same CMake project, which guarantees that. A stable C ABI would remove
+  this limit at the price of a much larger API surface; not worth it for a PoC.
+- **Unload order is a real trap and a test caught it:** the script registry holds factory functions whose code lives in
+  the plugin, so it must be destroyed *before* the library is unloaded. `Application` declares the plugin manager first
+  (so it is destroyed last) and the tests and the headless tool do the same; `Plugin.hpp` documents the rule.
+- **Tools built on the engine:** `lens_inspect` lists a scene file or glTF model using the null backend, so it needs no GPU
+  or window; `lens_headless` renders to an image. Both are examples of how a tool uses the same libraries as the game.
+  No in-window UI (no ImGui) yet: it would need a backend-specific renderer and is a big step by itself.
+- **Not done:** hot reloading of scripts and scenes, a scene *writer* (saving what was edited), an editor, Windows plugins,
+  script-to-script communication beyond reading the scene, physics, audio, animation.

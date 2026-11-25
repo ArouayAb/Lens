@@ -3,7 +3,8 @@
 #include <cmath>
 #include <glm/gtc/quaternion.hpp>
 #include <lens/engine/Assets.hpp>
-#include <lens/engine/DemoScene.hpp>
+#include <lens/engine/SceneLoader.hpp>
+#include <lens/engine/ScriptRegistry.hpp>
 #include <lens/engine/Renderer.hpp>
 #include <lens/engine/Scene.hpp>
 #include <lens/rhi/null/NullDevice.hpp>
@@ -79,6 +80,7 @@ TEST_CASE("the sample glTF model imports with its meshes, materials and node tra
     Assets assets(device);
     const size_t meshesBefore = assets.meshCount();
     const size_t materialsBefore = assets.materialCount();
+    const Rhi::Null::NullStats before = device.stats();
 
     const Model model = assets.loadModel(sampleModel);
 
@@ -94,10 +96,10 @@ TEST_CASE("the sample glTF model imports with its meshes, materials and node tra
     CHECK(model.parts[1].transform[3].x == doctest::Approx(1.5f));
     CHECK(model.parts[1].transform[0][0] == doctest::Approx(std::cos(glm::radians(30.0f))));
 
-    // The textures: the default white pixel, the 64x64 crate image from checker.png, and a 1x1 orange.
-    CHECK(device.stats().textures == 3);
-    // Cube (24 vertices) and pyramid (18 vertices, 3 per triangle) each uploaded once, as vertex and index buffers.
-    CHECK(device.stats().buffers == 4);
+    // Two new textures: the 64x64 crate image from checker.png, and a 1x1 orange.
+    CHECK(device.stats().textures == before.textures + 2);
+    // The cube and the pyramid are each uploaded once, as a vertex buffer and an index buffer.
+    CHECK(device.stats().buffers == before.buffers + 4);
 }
 
 TEST_CASE("instantiating a model places its parts relative to the root transform")
@@ -159,7 +161,9 @@ TEST_CASE("the renderer draws an imported model together with the demo scene")
     auto target = device.createOffscreenTarget({640, 360});
     Assets assets(device);
     Scene scene;
-    Engine::buildDemoScene(assets, scene);
+    ScriptRegistry registry;
+    registerBuiltinScripts(registry);
+    loadScene(LENS_RESOURCE_DIR "/scenes/demo.json", scene, assets, registry);
     scene.instantiate(assets.loadModel(sampleModel));
     Renderer renderer(device, *target, assets);
 

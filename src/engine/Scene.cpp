@@ -18,6 +18,20 @@ namespace Lens::Engine {
         registry_.destroy(entity);
     }
 
+    void Scene::flushDestroyed()
+    {
+        // Destroying an entity can queue more destruction (a script's destructor, for instance): loop until empty.
+        while (!pendingDestroy_.empty()) {
+            const std::vector<Entity> batch = std::move(pendingDestroy_);
+            pendingDestroy_.clear();
+            for (const Entity entity : batch) {
+                if (registry_.valid(entity)) {
+                    destroyEntity(entity);
+                }
+            }
+        }
+    }
+
     Entity Scene::find(const std::string& name) const
     {
         for (const auto [entity, entityName] : registry_.view<const Name>().each()) {

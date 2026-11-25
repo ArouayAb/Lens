@@ -2,6 +2,7 @@
 
 #include <cstdlib>
 #include <format>
+#include <iostream>
 #include <lens/platform/Clock.hpp>
 
 namespace Lens::Engine {
@@ -13,6 +14,14 @@ namespace Lens::Engine {
         target_(device.createWindowTarget(makeNativeWindow(window))),
         renderer_(std::make_unique<Renderer>(device, *target_, *assets_))
     {
+        registerBuiltinScripts(scripts_);
+    }
+
+    void Application::loadPlugin(const std::filesystem::path& library)
+    {
+        PluginContext context{scripts_, *assets_, scene_};
+        const Plugin& plugin = plugins_.load(library, context);
+        std::clog << "Loaded plugin " << plugin.name() << '\n';
     }
 
     Application::~Application()
@@ -59,9 +68,12 @@ namespace Lens::Engine {
                 secondTimer = 0.0;
             }
 
+            const double time = fixedTime != nullptr ? std::strtod(fixedTime, nullptr) : clock.elapsed();
+            updateScripts(scene_, *assets_, window_.input(), deltaTime, time);
+            const UpdateContext context{deltaTime, time, scene_, *assets_, window_.input()};
+            plugins_.update(context);
             if (update_) {
-                const double time = fixedTime != nullptr ? std::strtod(fixedTime, nullptr) : clock.elapsed();
-                update_({deltaTime, time, scene_, *assets_, window_.input()});
+                update_(context);
             }
             renderer_->drawFrame(scene_);
 

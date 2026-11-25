@@ -5,7 +5,8 @@
 #include <lens/common/Geometry.hpp>
 #include <lens/engine/Camera.hpp>
 #include <lens/engine/Assets.hpp>
-#include <lens/engine/DemoScene.hpp>
+#include <lens/engine/SceneLoader.hpp>
+#include <lens/engine/ScriptRegistry.hpp>
 #include <lens/engine/Renderer.hpp>
 #include <lens/engine/Scene.hpp>
 #include <lens/rhi/null/NullDevice.hpp>
@@ -54,6 +55,14 @@ TEST_CASE("the camera's projection keeps proportions when the aspect ratio chang
 
 namespace {
 
+    // Loads the demo scene file into a scene.
+    void loadDemo(Engine::Scene& scene, Engine::Assets& assets)
+    {
+        Engine::ScriptRegistry registry;
+        Engine::registerBuiltinScripts(registry);
+        Engine::loadScene(LENS_RESOURCE_DIR "/scenes/demo.json", scene, assets, registry);
+    }
+
     // Everything a renderer test needs: a null device, an offscreen target, assets, the demo scene and a renderer.
     // Members are destroyed in reverse order, so the renderer goes first and the device last.
     struct NullWorld {
@@ -61,8 +70,9 @@ namespace {
         std::unique_ptr<Rhi::OffscreenTarget> target = device.createOffscreenTarget({640, 360});
         Engine::Assets assets{device};
         Engine::Scene scene;
-        Engine::DemoScene demo = Engine::buildDemoScene(assets, scene);
         Engine::Renderer renderer{device, *target, assets};
+
+        NullWorld() { loadDemo(scene, assets); }
     };
 
 } // namespace
@@ -114,7 +124,7 @@ TEST_CASE("a minimized window skips the frame instead of drawing")
     auto target = device.createWindowTarget(window);
     Engine::Assets assets(device);
     Engine::Scene scene;
-    Engine::buildDemoScene(assets, scene);
+    loadDemo(scene, assets);
     Engine::Renderer renderer(device, *target, assets);
 
     windowSize = {0, 0}; // minimized
