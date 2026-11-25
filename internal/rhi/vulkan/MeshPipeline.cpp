@@ -3,15 +3,17 @@
 #include <array>
 #include <cstddef>
 #include <lens/core/Geometry.hpp>
+#include "rhi/vulkan/EmbeddedShaders.hpp"
 #include "rhi/vulkan/ShaderModule.hpp"
 
 namespace Lens::Rhi::Vulkan {
 
     MeshPipeline::MeshPipeline(const Device& device, const MeshPipelineInfo& info) : device_(device.handle())
     {
-        const std::string shaderBase = std::string(LENS_SHADER_DIR) + "/" + info.shader;
-        const ShaderModule vertexShader(device, shaderBase + ".vert.spv");
-        const ShaderModule fragmentShader(device, shaderBase + ".frag.spv");
+        // The shaders are compiled into the library; `info.shader` is their logical name ("mesh").
+        const std::string shaderName = info.shader;
+        const ShaderModule vertexShader(device, embeddedSpirv(shaderName + ".vert"));
+        const ShaderModule fragmentShader(device, embeddedSpirv(shaderName + ".frag"));
 
         std::array<VkPipelineShaderStageCreateInfo, 2> stages{};
         stages[0].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;

@@ -1,7 +1,7 @@
 #pragma once
 
 #include <vulkan/vulkan_core.h>
-#include <filesystem>
+#include <span>
 #include "rhi/vulkan/Device.hpp"
 #include "rhi/vulkan/VkUtils.hpp"
 
@@ -10,7 +10,8 @@ namespace Lens::Rhi::Vulkan {
     // A compiled shader (SPIR-V) loaded onto the GPU.
     class ShaderModule : Immovable {
     public:
-        ShaderModule(const Device& device, const std::filesystem::path& spirvPath);
+        // `code` is the SPIR-V (see embeddedSpirv); it is copied to the GPU, so it need not outlive the constructor.
+        ShaderModule(const Device& device, std::span<const uint32_t> code);
         ~ShaderModule();
 
         [[nodiscard]] VkShaderModule handle() const noexcept { return module_; }

@@ -253,3 +253,24 @@ The goal was refined again: users should drop **one library file** next to their
   machine. Loading it at run time (volk) removes that, and also lets `Backend::Auto` fall back to the null backend cleanly.
 
 - **`src/` was renamed `internal/`** (headers and sources side by side) so the public/private split is visible in the name: only `include/` ships.
+
+
+## Shippable: shaders inside the library, CI (phase 10)
+
+- **The shaders are embedded in the library.** Before, the compiled shaders lived in `build/shaders/` and the library found
+  them through a compile-time absolute path (`LENS_SHADER_DIR`), so it only worked on the machine that built it.
+  Now `cmake/EmbedShaders.cmake` turns each compiled `.spv` into a byte array in a generated source file
+  (`build/generated/EmbeddedShaderData.cpp`) that is linked into the library, and `embeddedSpirv("mesh.vert")` copies
+  it into an aligned `uint32_t` vector for Vulkan. The shader compiler (`glslc`) is needed to *build* Lens, never to
+  *run* it. The file-reading code (`Spirv.cpp`) is gone.
+- **Checked:** with `build/shaders/` moved away, rendering gives the identical picture and all tests pass, and the
+  library file contains no build path. Unit tests check that the embedded shaders are valid SPIR-V (magic number) and that an
+  unknown name lists the known ones.
+- **Rejected:** a runtime environment variable to load shaders from disk during development. A library should not read
+  the environment; a rebuild is quick enough.
+- **Install:** the installed library has an rpath of its own folder (`@loader_path` / `$ORIGIN`), so dependencies shipped
+  next to it are found first.
+- **CI** (`.github/workflows/ci.yml`): Linux (ubuntu 24.04, software Vulkan through lavapipe), macOS 14 and Windows 2022,
+  Release builds, tests, and an install. Linux and macOS build with `LENS_WARNINGS_AS_ERRORS=ON`. **Not verified:** nobody
+  has built Lens on Linux or Windows yet, so Windows is marked experimental (allowed to fail) and the Linux package list
+  is a best guess until the first run.

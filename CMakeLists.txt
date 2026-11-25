@@ -54,7 +54,8 @@ set(ENTT_INSTALL OFF CACHE BOOL "" FORCE)
 set(VMA_ENABLE_INSTALL OFF CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(glfw vma stb entt cgltf json)
 
-# --- Shaders: compile GLSL -> SPIR-V at build time ------------------
+# --- Shaders: compile GLSL -> SPIR-V at build time, then embed the bytes in the library ----------
+# The compiler (glslc) is needed to build Lens, never to run it: the library carries its shaders inside.
 set(LENS_SHADER_SRC_DIR ${CMAKE_SOURCE_DIR}/resources/shaders)
 set(LENS_SHADER_OUT_DIR ${CMAKE_BINARY_DIR}/shaders)
 set(LENS_SHADERS mesh.vert mesh.frag)
@@ -68,7 +69,16 @@ foreach(s ${LENS_SHADERS})
         COMMENT "Compiling ${s}")
     list(APPEND LENS_SPIRV ${LENS_SHADER_OUT_DIR}/${s}.spv)
 endforeach()
-add_custom_target(lens_shaders DEPENDS ${LENS_SPIRV})
+
+set(LENS_EMBEDDED_SHADERS_CPP ${CMAKE_BINARY_DIR}/generated/EmbeddedShaderData.cpp)
+string(REPLACE ";" "," LENS_SHADERS_ARGUMENT "${LENS_SHADERS}")
+add_custom_command(
+    OUTPUT ${LENS_EMBEDDED_SHADERS_CPP}
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/generated
+    COMMAND ${CMAKE_COMMAND} -DOUTPUT=${LENS_EMBEDDED_SHADERS_CPP} -DSHADER_DIR=${LENS_SHADER_OUT_DIR}
+            -DSHADERS=${LENS_SHADERS_ARGUMENT} -P ${CMAKE_SOURCE_DIR}/cmake/EmbedShaders.cmake
+    DEPENDS ${LENS_SPIRV} ${CMAKE_SOURCE_DIR}/cmake/EmbedShaders.cmake
+    COMMENT "Embedding shaders into the library")
 
 # --- The library ----------------------------------------------------
 # Lens ships as ONE shared library (lens.dll, liblens.dylib, liblens.so) plus the headers in include/lens/.
@@ -79,20 +89,17 @@ add_custom_target(lens_shaders DEPENDS ${LENS_SPIRV})
 # one (lens_internal) that the white-box tests use to reach the private classes.
 
 file(GLOB_RECURSE LENS_SOURCES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/internal/*.cpp")
-add_library(lens_objects OBJECT ${LENS_SOURCES})
+add_library(lens_objects OBJECT ${LENS_SOURCES} ${LENS_EMBEDDED_SHADERS_CPP})
 target_include_directories(lens_objects
     PUBLIC ${CMAKE_SOURCE_DIR}/include
     PRIVATE ${CMAKE_SOURCE_DIR}/internal)
 target_include_directories(lens_objects SYSTEM PRIVATE ${stb_SOURCE_DIR} ${cgltf_SOURCE_DIR})
 target_link_libraries(lens_objects PUBLIC glfw Vulkan::Vulkan EnTT::EnTT nlohmann_json::nlohmann_json GPUOpen::VulkanMemoryAllocator)
-target_compile_definitions(lens_objects
-    PUBLIC LENS_BUILDING_LIBRARY
-    PRIVATE LENS_SHADER_DIR="${LENS_SHADER_OUT_DIR}")
+target_compile_definitions(lens_objects PUBLIC LENS_BUILDING_LIBRARY)
 set_target_properties(lens_objects PROPERTIES
     POSITION_INDEPENDENT_CODE ON
     CXX_VISIBILITY_PRESET hidden
     VISIBILITY_INLINES_HIDDEN ON)
-add_dependencies(lens_objects lens_shaders)
 lens_enable_warnings(lens_objects)
 
 add_library(lens SHARED $<TARGET_OBJECTS:lens_objects>)
@@ -106,6 +113,13 @@ set_target_properties(lens PROPERTIES
     VISIBILITY_INLINES_HIDDEN ON
     VERSION 0.1.0
     SOVERSION 0)
+# Once installed, the library looks for the libraries it depends on in its own folder first, so a program can ship
+# them next to it.
+if(APPLE)
+    set_target_properties(lens PROPERTIES INSTALL_RPATH "@loader_path")
+elseif(UNIX)
+    set_target_properties(lens PROPERTIES INSTALL_RPATH "$ORIGIN")
+endif()
 
 # Third-party code is linked in statically; keep its symbols out of the public surface.
 if(APPLE)

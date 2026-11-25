@@ -20,8 +20,10 @@ reached through abstract interfaces. See "The public API" below.
 
 ## Build and run
 
-Requirements: CMake 3.25+, Ninja, the [LunarG Vulkan SDK](https://vulkan.lunarg.com/sdk/home), a C++20 compiler and
-[mise](https://mise.jdx.dev). GLFW, the Vulkan Memory Allocator and a few header-only libraries are downloaded by CMake.
+Requirements: CMake 3.25+, Ninja, the [LunarG Vulkan SDK](https://vulkan.lunarg.com/sdk/home) (headers, loader and the
+`glslc` shader compiler), a C++20 compiler and [mise](https://mise.jdx.dev). GLFW, the Vulkan Memory Allocator and a few
+header-only libraries are downloaded by CMake. `glslc` is only needed to build: the compiled shaders are embedded in the
+library. CI (`.github/workflows/ci.yml`) builds Linux, macOS and Windows; only macOS has been verified so far.
 
 ```
 mise run run        # build and start the demo scene (or: ./build/lens_demo my_scene.json | model.gltf)

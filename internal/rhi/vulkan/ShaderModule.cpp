@@ -1,13 +1,9 @@
 #include "rhi/vulkan/ShaderModule.hpp"
 
-#include "rhi/vulkan/Spirv.hpp"
-
 namespace Lens::Rhi::Vulkan {
 
-    ShaderModule::ShaderModule(const Device& device, const std::filesystem::path& spirvPath) : device_(device.handle())
+    ShaderModule::ShaderModule(const Device& device, std::span<const uint32_t> code) : device_(device.handle())
     {
-        const std::vector<uint32_t> code = utils::readSpirv(spirvPath);
-
         VkShaderModuleCreateInfo createInfo{};
         createInfo.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
         createInfo.codeSize = code.size() * sizeof(uint32_t);
