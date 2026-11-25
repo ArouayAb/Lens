@@ -27,6 +27,7 @@ namespace Lens::Internal {
         pipeline.bindGroupLayouts = {layout_.get()};
         pipeline.pushConstantSize = sizeof(float) * 2; // the size of the picture in pixels
         pipeline.pushConstantStages = Rhi::ShaderStage::Vertex;
+        pipeline.samples = target.samples();
         pipeline_ = device.createPipeline(pipeline);
 
         std::vector<uint32_t> indices;

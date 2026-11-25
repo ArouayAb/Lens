@@ -201,6 +201,7 @@ namespace Lens::Rhi::Vulkan {
             info.depthTest = desc.depthTest;
             info.cullMode = desc.cull == CullMode::Back ? VK_CULL_MODE_BACK_BIT : VK_CULL_MODE_NONE;
             info.alphaBlend = desc.blend == BlendMode::Alpha;
+            info.samples = desc.samples;
             info.vertexStride = desc.vertexLayout.stride;
             for (const VertexAttribute& attribute : desc.vertexLayout.attributes) {
                 info.vertexAttributes.push_back({attribute.location, 0, toVk(attribute.format), attribute.offset});

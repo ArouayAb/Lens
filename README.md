@@ -29,7 +29,7 @@ library. CI (`.github/workflows/ci.yml`) builds Linux, macOS and Windows; only m
 mise run run        # build and start the demo scene (or: ./build/lens_demo my_scene.json | model.gltf)
 mise run game       # play Collector, the sample game
 mise run game-dev   # Collector with the developer tools on (overlay, controls in the title bar, settings keys)
-mise run textures   # the graphics options testbed: keys 1-6 (textures, vsync, window mode, overlay size), F3 overlay, F5/F9 save/load settings
+mise run textures   # the graphics options testbed: keys 1-7 (textures, vsync, window mode, overlay size, anti-aliasing), F3 overlay, F5/F9 save/load settings
 mise run inspect    # list what a scene file contains
 mise run headless   # (the lens_offscreen example) render the scene to captures/headless.png without a window
 mise run test       # API tests, internal tests and math tests (the picture tests skip without a GPU)

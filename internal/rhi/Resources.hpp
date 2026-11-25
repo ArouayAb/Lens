@@ -120,6 +120,7 @@ namespace Lens::Rhi {
         CullMode cull{CullMode::Back};
         VertexLayout vertexLayout{};  // empty = the mesh layout
         BlendMode blend{BlendMode::None};
+        uint32_t samples{1};          // must equal the sample count of the target it draws into
         std::vector<const BindGroupLayout*> bindGroupLayouts; // index in this list = set index in the shader
         uint32_t pushConstantSize{0};                         // small per-draw data sent with the command
         ShaderStage pushConstantStages{ShaderStage::Vertex};

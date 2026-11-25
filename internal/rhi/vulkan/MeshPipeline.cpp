@@ -68,7 +68,7 @@ namespace Lens::Rhi::Vulkan {
 
         VkPipelineMultisampleStateCreateInfo multisampling{};
         multisampling.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
-        multisampling.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
+        multisampling.rasterizationSamples = static_cast<VkSampleCountFlagBits>(info.samples); // the flag values are the counts
 
         // Keep a fragment only if it is closer to the camera than what is already in the depth buffer.
         VkPipelineDepthStencilStateCreateInfo depthStencil{};

@@ -22,6 +22,12 @@ namespace Lens::Rhi {
         [[nodiscard]] virtual uint32_t framesInFlight() const = 0;
         [[nodiscard]] virtual uint32_t frameIndex() const = 0;
 
+        // Anti-aliasing: how many samples are taken inside every pixel (1 = none; 2, 4 or 8). Pipelines must be created for the
+        // same count as the target they draw into. A window target changes at the start of the next frame; asking for a count the
+        // device does not support (Device::sampleCounts) is an error. Targets that cannot change keep the count they were created with.
+        [[nodiscard]] virtual uint32_t samples() const { return 1; }
+        virtual void setSamples(uint32_t /*samples*/) {}
+
         // Pacing of a window target. A set of VsyncMode bits says which modes it can do; asking for another one gives
         // On (which every window target supports). Targets that are not windows only know On.
         [[nodiscard]] virtual uint32_t supportedVsyncModes() const { return vsyncBit(VsyncMode::On); }

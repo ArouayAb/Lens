@@ -1,7 +1,7 @@
 // Shows what the texture options do, using only the public Lens API.
 //
 //   lens_textures [--headless --screenshot FILE] [--mipmaps on|off] [--anisotropy N]
-//                 [--settings FILE] [--no-devtools] [--selftest]
+//                 [--msaa N] [--settings FILE] [--no-devtools] [--selftest]
 //
 // The settings file (F5 saves, F9 loads, and it is read at start) lives in your user settings folder by default:
 // ~/Library/Application Support/Lens on macOS, $XDG_CONFIG_HOME/lens (or ~/.config/lens) on Linux, %APPDATA%/Lens on Windows.
@@ -25,6 +25,7 @@
 //   4  window mode: windowed, borderless, fullscreen (macOS offers no exclusive fullscreen: borderless is native resolution)
 //   5  anisotropy ceiling for every texture: 1, 4, 16 (a setting of the engine, not of a material)
 //   6  size of the engine's overlay text: 0.75x, 1x, 1.5x, 2x
+//   7  anti-aliasing (MSAA): cycles through the sample counts this GPU supports (1, 2, 4, 8)
 //   F3 the engine's developer overlay (frame times, memory, counters)        Tab  print the statistics
 //   F5 save the settings to the settings file                                  F9   load them again
 //   W A S D Q E, Shift and the right mouse button fly the camera (the FlyCamera script). Escape quits.
@@ -46,6 +47,7 @@ namespace {
         std::string screenshot;
         bool mipmaps = true;
         float anisotropy = 16.0f;
+        int msaa = 0; // 0: from the settings
         std::string settingsFile; // empty: the per-user settings folder (see defaultSettingsFile)
         bool devtools = true;
         bool selftest = false;
@@ -85,6 +87,7 @@ namespace {
             else if (name == "--screenshot") options.screenshot = value();
             else if (name == "--mipmaps") options.mipmaps = value() != "off";
             else if (name == "--anisotropy") options.anisotropy = std::stof(value());
+            else if (name == "--msaa") options.msaa = std::stoi(value());
             else if (name == "--settings") options.settingsFile = value();
             else if (name == "--no-devtools") options.devtools = false;
             else if (name == "--selftest") options.selftest = true;
@@ -166,7 +169,7 @@ namespace {
 
             // The engine lists these (and its own overlay key) in the title bar and the overlay while the developer tools are on.
             const Lens::ControlHint hints[] = {
-                {"1", "mipmaps"}, {"2", "floor aniso"}, {"3", "vsync"}, {"4", "window mode"}, {"5", "aniso ceiling"}, {"6", "overlay size"},
+                {"1", "mipmaps"}, {"2", "floor aniso"}, {"3", "vsync"}, {"4", "window mode"}, {"5", "aniso ceiling"}, {"6", "overlay size"}, {"7", "msaa"},
                 {"Tab", "print stats"}, {"F5", "save"}, {"F9", "load"}, {"W A S D Q E", "fly"}, {"Esc", "quit"},
             };
             engine.setControlHints(hints);
@@ -206,6 +209,10 @@ namespace {
                 settings.developer.overlayScale = nextOverlayScale(settings.developer.overlayScale);
                 settingsChanged = true;
             }
+            if (input.wasPressed(Lens::Key::Num7)) {
+                settings.graphics.msaa = Lens::nextMsaaSamples(engine_.capabilities(), settings.graphics.msaa);
+                settingsChanged = true;
+            }
             if (input.wasPressed(Lens::Key::F9)) {
                 if (Lens::loadSettings(settingsFile_.c_str(), &settings)) {
                     std::cout << "Loaded " << settingsFile_ << '\n';
@@ -236,8 +243,8 @@ namespace {
             const char* window = graphics.windowMode == Lens::WindowMode::Windowed ? "windowed"
                                  : (graphics.windowMode == Lens::WindowMode::Borderless ? "borderless" : "fullscreen");
             // The engine adds the list of controls after this while the developer tools are on.
-            return std::format("Textures | mipmaps {} | floor aniso {} | ceiling {} | vsync {} | {}", mipmaps_ ? "on" : "off",
-                               anisotropic_ ? "on" : "off", graphics.anisotropy, vsync, window);
+            return std::format("Textures | mipmaps {} | floor aniso {} | ceiling {} | msaa {}x | vsync {} | {}", mipmaps_ ? "on" : "off",
+                               anisotropic_ ? "on" : "off", graphics.anisotropy, graphics.msaa, vsync, window);
         }
 
         void printStats() const
@@ -305,6 +312,7 @@ int main(int argc, char** argv)
             if (Lens::loadSettings(options.settingsFile.c_str(), &config.settings)) std::cout << "Loaded " << options.settingsFile << '\n';
             config.settings.developer.enabled = options.devtools; // the command line has the last word
         }
+        if (options.msaa > 0) config.settings.graphics.msaa = options.msaa;
         auto engine = Lens::Engine::create(config);
 
         Demo demo(*engine, options);
@@ -332,6 +340,7 @@ int main(int argc, char** argv)
             {20, Lens::Key::Num3}, {40, Lens::Key::Num3},   // vsync through the modes
             {60, Lens::Key::Num5}, {80, Lens::Key::Num5},   // anisotropy ceiling 16 -> 1 -> 4
             {90, Lens::Key::Num6}, {100, Lens::Key::Num6},  // overlay text size
+            {105, Lens::Key::Num7}, {112, Lens::Key::Num7}, {119, Lens::Key::Num7}, // anti-aliasing through the counts
             {100, Lens::Key::Num1}, {110, Lens::Key::Num2}, // the floor's own options
             {120, Lens::Key::F3}, {135, Lens::Key::F3},     // the engine's overlay off and on
             {150, Lens::Key::Num4}, {200, Lens::Key::Num4}, {250, Lens::Key::Num4}, // borderless, fullscreen, windowed

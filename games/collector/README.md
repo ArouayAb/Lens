@@ -17,6 +17,7 @@ shows the overlay, adds the list of the game's controls to the end of the window
 | `4` | window mode: windowed, borderless (and fullscreen where offered: not on macOS, where borderless is the full-screen mode at native resolution) |
 | `5` | anisotropy ceiling for every texture: 1, 4, 16 |
 | `6` | size of the overlay text: 0.75x, 1x, 1.5x, 2x |
+| `7` | anti-aliasing (MSAA): cycles through the sample counts the GPU supports (1, 2, 4, 8) |
 | `F5` / `F9` | save / load the settings (`collector_settings.json` in your user settings folder, read at start) |
 | `F3` | shows or hides the overlay (the one key the engine handles itself; only while developer tools are on) |
 
@@ -24,6 +25,7 @@ What a key did is printed in the terminal ("Vsync: off"). The window must have t
 
 ```
 mise run game                       # build and play
+./build/games/collector/lens_collector --msaa 4        # anti-aliasing from the start
 ./build/games/collector/lens_collector --devtools      # overlay, controls in the title bar, settings keys
 ./build/games/collector/lens_collector --seed 7
 ./build/games/collector/lens_collector --selftest         # presses the settings keys by itself and exits

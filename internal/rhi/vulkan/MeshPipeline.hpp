@@ -18,6 +18,7 @@ namespace Lens::Rhi::Vulkan {
         uint32_t vertexStride{0};
         std::vector<VkVertexInputAttributeDescription> vertexAttributes;
         bool alphaBlend{false};
+        uint32_t samples{1};      // anti-aliasing: must equal the target's
         std::vector<VkDescriptorSetLayout> setLayouts;   // index = set number in the shader
         uint32_t pushConstantSize{0};
         VkShaderStageFlags pushConstantStages{VK_SHADER_STAGE_VERTEX_BIT};

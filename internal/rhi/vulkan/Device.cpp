@@ -23,6 +23,15 @@ namespace Lens::Rhi::Vulkan {
         vkDestroyDevice(device_, nullptr);
     }
 
+    uint32_t Device::sampleCounts() const
+    {
+        VkPhysicalDeviceProperties properties;
+        vkGetPhysicalDeviceProperties(physical_, &properties);
+        // The values of the Vulkan flags are the counts themselves. 16 and more is not worth the memory here.
+        const VkSampleCountFlags both = properties.limits.framebufferColorSampleCounts & properties.limits.framebufferDepthSampleCounts;
+        return (both & (VK_SAMPLE_COUNT_2_BIT | VK_SAMPLE_COUNT_4_BIT | VK_SAMPLE_COUNT_8_BIT)) | 1u;
+    }
+
     bool Device::canGenerateMipmaps(VkFormat format) const
     {
         VkFormatProperties properties;

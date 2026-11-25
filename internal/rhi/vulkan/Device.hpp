@@ -29,6 +29,8 @@ namespace Lens::Rhi::Vulkan {
         // and this ceiling; VulkanDevice rebuilds the existing ones when it changes.
         [[nodiscard]] float anisotropyCeiling() const noexcept { return anisotropyCeiling_; }
         void setAnisotropyCeiling(float ceiling) noexcept { anisotropyCeiling_ = ceiling; }
+        // The anti-aliasing levels both colour and depth images support, as bits: bit n is set if a count of n works (1, 2, 4, 8).
+        [[nodiscard]] uint32_t sampleCounts() const;
         // Whether images of this format can be shrunk with a linear blit, which is how mip levels are generated.
         [[nodiscard]] bool canGenerateMipmaps(VkFormat format) const;
 

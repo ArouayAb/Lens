@@ -6,10 +6,11 @@
 
 namespace Lens::Rhi::Vulkan {
 
-    VulkanOffscreenTarget::VulkanOffscreenTarget(const Device& device, const Allocator& allocator, Rhi::Extent extent) :
+    VulkanOffscreenTarget::VulkanOffscreenTarget(const Device& device, const Allocator& allocator, Rhi::Extent extent, uint32_t samples) :
         device_(device),
         allocator_(allocator),
         extent_(extent),
+        samples_(samples),
         commandBuffers_(device, framesInFlight_)
     {
         if (extent.width == 0 || extent.height == 0) {
@@ -20,9 +21,14 @@ namespace Lens::Rhi::Vulkan {
         color_ = std::make_unique<Image>(allocator, device, ImageInfo{
             size, VK_FORMAT_R8G8B8A8_SRGB, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
             VK_IMAGE_ASPECT_COLOR_BIT});
+        const auto sampleFlag = static_cast<VkSampleCountFlagBits>(samples_); // the flag values are the counts
         for (uint32_t i = 0; i < framesInFlight_; ++i) {
             depthImages_.push_back(std::make_unique<Image>(allocator, device, ImageInfo{
-                size, device.depthFormat(), VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT, VK_IMAGE_ASPECT_DEPTH_BIT}));
+                size, device.depthFormat(), VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT, VK_IMAGE_ASPECT_DEPTH_BIT, 1, sampleFlag}));
+            if (samples_ > 1) {
+                multisampledColor_.push_back(std::make_unique<Image>(allocator, device, ImageInfo{
+                    size, VK_FORMAT_R8G8B8A8_SRGB, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT, VK_IMAGE_ASPECT_COLOR_BIT, 1, sampleFlag}));
+            }
         }
         sync_ = std::make_unique<Synchronization>(device, 1, framesInFlight_);
     }
@@ -60,7 +66,18 @@ namespace Lens::Rhi::Vulkan {
             VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
             VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT});
 
-        commandList_.bind(commandBuffer, color_->view(), depth.view(), {extent_.width, extent_.height});
+        if (samples_ > 1) {
+            // Draw into the multisampled image; the single-sample image above receives the averaged result.
+            const Image& multisampled = *multisampledColor_[currentFrame_];
+            transitionImage(commandBuffer, {
+                multisampled.handle(), VK_IMAGE_ASPECT_COLOR_BIT,
+                VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
+                VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT});
+            commandList_.bind(commandBuffer, multisampled.view(), depth.view(), {extent_.width, extent_.height}, color_->view());
+        } else {
+            commandList_.bind(commandBuffer, color_->view(), depth.view(), {extent_.width, extent_.height});
+        }
         frameOpen_ = true;
         return &commandList_;
     }

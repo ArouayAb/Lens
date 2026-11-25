@@ -61,12 +61,16 @@ namespace Lens::Internal {
         };
 
         void updateUniforms(uint32_t frame, const SceneImpl& scene);
+        // Pipelines are made for one sample count (the anti-aliasing of the target). When the target's count changes they are made again.
+        void createPipeline();
+        void adaptToTargetSamples();
 
         Rhi::Device& device_;
         Rhi::RenderTarget& target_;
         const AssetsImpl& assets_;
         std::unique_ptr<Rhi::BindGroupLayout> frameLayout_; // set 0: per-frame uniforms
         std::unique_ptr<Rhi::Pipeline> pipeline_;
+        uint32_t pipelineSamples_{1}; // the sample count the pipelines were made for
         std::vector<FrameResources> frames_;
         std::unique_ptr<OverlayRenderer> overlay_; // made the first time an overlay is drawn
         OverlayBuilder overlayBuilder_;

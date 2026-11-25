@@ -20,7 +20,7 @@ namespace Lens::Rhi::Vulkan {
         imageInfo.extent = {info.extent.width, info.extent.height, 1};
         imageInfo.mipLevels = info.mipLevels;
         imageInfo.arrayLayers = 1;
-        imageInfo.samples = VK_SAMPLE_COUNT_1_BIT;
+        imageInfo.samples = info.samples;
         imageInfo.tiling = VK_IMAGE_TILING_OPTIMAL; // the GPU picks the memory layout that is fastest for it
         imageInfo.usage = info.usage;
         imageInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;

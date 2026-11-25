@@ -406,3 +406,28 @@ The goal was refined again: users should drop **one library file** next to their
   tools are off by default, that the overlay key does nothing then, that it toggles while on, and that declaring controls is safe (null, empty, a headless engine); Collector
   tests that the dev shortcuts do nothing while the tools are off; scripted runs of both programs in real windows with the validation layer on, printing the final titles:
   `Collector | Coins 0/8 | Lives 3 | Time 42.1s  |  [F3] overlay  [W A S D] move ...`.
+
+
+## Anti-aliasing: MSAA (step 11.3)
+
+- **What it does:** with `graphics.msaa` of 2, 4 or 8 every pixel is sampled several times at its edges and the samples are averaged, which smooths jagged edges.
+  Measured on Collector at 4 samples: 7,674 distinct colours instead of 6,032 (the in-between colours at the edges), while the sky and the other pixels away from
+  an edge stay exactly the same.
+- **Rendering interface:** targets and pipelines have a sample count. `RenderTarget::samples()/setSamples()`, `Device::sampleCounts()` (bits: bit n set if n samples work),
+  `PipelineDesc::samples` and `createOffscreenTarget(extent, samples)`. A pipeline must match the target it draws into; the null backend throws a clear error
+  ("the pipeline was made for 1 samples but the target has 4") and counts the sample count of the last frame. Asking for a count the device does not support is an error;
+  the engine limits settings before they get there.
+- **Vulkan:** with more than one sample the scene is drawn into a multisampled colour image and a multisampled depth image (one of each per frame in flight) and resolved into the
+  swapchain image (or the offscreen image) with a dynamic-rendering resolve attachment (`VK_RESOLVE_MODE_AVERAGE_BIT`); the multisampled contents are not kept (`DONT_CARE`).
+  Counts come from `framebufferColorSampleCounts & framebufferDepthSampleCounts`, limited to 2, 4 and 8. A window target changes at the start of the next frame,
+  when it makes those images again (the same path as a resize); an offscreen target is fixed when created, and `renderToImage` creates it with the current setting, so a
+  screenshot looks like the window.
+- **Renderer:** pipelines are made for one count, so `Renderer` compares the target's count with the one its pipelines were made for at the start of every frame, and when
+  they differ waits for the GPU and makes the mesh pipeline again and drops the overlay (made again with the new count when next drawn).
+- **Settings:** `graphics.msaa` (default 1 = off), `Capabilities::msaaSamples` and `supportsMsaa`, the helper `nextMsaaSamples` for an option button, JSON `"msaa"`. A wish is limited to
+  the highest supported count that is not more than wanted (3 becomes 2, 100 the highest there is, 0 or less 1). Key 7 in the testbed and in Collector; `--msaa N` on both.
+- **This Mac:** MoltenVK offers 1, 2 and 4 samples (8 is not offered), so the cycle is off, 2x, 4x, and a request for 8 is limited to 4.
+- **Checked:** unit tests for the null backend's validation of sample counts, the mismatch error, the renderer rebuilding after a change (including the overlay),
+  the clamping, the cycling helper and the file; API tests for capabilities and applying; a test on a real GPU for the extra edge colours with the rest of the picture unchanged;
+  scripted runs of both programs in real windows through the sample counts and then through window modes at 4x, with the validation layer on and no messages.
+- **Not done:** per-pixel (sample-rate) shading and alpha-to-coverage, memory-saving transient multisampled images, a resolve that is tone-mapping aware (that comes with HDR in 11.7).

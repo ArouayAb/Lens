@@ -6,6 +6,7 @@
 //
 // Options (mostly for tests and screenshots):
 //   --seed N            the level to play (default 1)
+//   --msaa N            anti-aliasing: 1, 2, 4 or 8 samples per pixel (limited to what the GPU supports; default: the saved setting)
 //   --devtools          turn the developer tools on: the overlay, the list of controls in the title bar, and the settings keys
 //                       (the same as "developer": {"enabled": true} in the settings file)
 //   --settings FILE     the engine settings file (default: Collector's file in your user settings folder)
@@ -34,6 +35,7 @@ namespace {
         std::string screenshot;
         bool selftest{false};
         bool devtools{false};
+        int msaa{0}; // 0: from the settings
     };
 
     Options parseOptions(int argc, char** argv)
@@ -54,6 +56,7 @@ namespace {
             else if (name == "--screenshot") options.screenshot = value();
             else if (name == "--selftest") options.selftest = true;
             else if (name == "--devtools") options.devtools = true;
+            else if (name == "--msaa") options.msaa = std::stoi(value());
             else throw std::invalid_argument("Unknown option " + name);
         }
         return options;
@@ -79,6 +82,7 @@ int main(int argc, char** argv)
         }
 
         if (options.devtools || options.selftest) engineConfig.settings.developer.enabled = true;
+        if (options.msaa > 0) engineConfig.settings.graphics.msaa = options.msaa;
 
         // The engine must outlive the game: the game's destructor removes its entities from the engine's scene.
         auto engine = Lens::Engine::create(engineConfig);
@@ -92,7 +96,7 @@ int main(int argc, char** argv)
         std::cout << "Collector: collect all " << game.rules().coinsToCollect() << " coins and keep away from the red cubes.\n"
                   << "  W A S D or arrows: move   R: new round   Escape: quit\n"
                   << (engine->settings().developer.enabled
-                              ? "  Developer tools are on: F3 overlay, 3 vsync, 4 window mode, 5 anisotropy, 6 overlay size, F5 save settings, F9 load settings\n"
+                              ? "  Developer tools are on: F3 overlay, 3 vsync, 4 window mode, 5 anisotropy, 6 overlay size, 7 msaa, F5 save settings, F9 load settings\n"
                               : "  Developer tools are off. Start with --devtools to get the overlay, the controls in the title bar and the settings keys.\n");
 
         // The self test feeds key presses to the engine's input at fixed frames, exactly as the window would.
@@ -104,6 +108,7 @@ int main(int argc, char** argv)
             {20, Lens::Key::Num3}, {40, Lens::Key::Num3},                           // vsync through the modes
             {60, Lens::Key::Num5}, {80, Lens::Key::Num5},                           // anisotropy ceiling
             {90, Lens::Key::Num6}, {100, Lens::Key::Num6},                          // overlay size
+            {105, Lens::Key::Num7}, {112, Lens::Key::Num7}, {119, Lens::Key::Num7}, // anti-aliasing through the counts
             {120, Lens::Key::F3}, {150, Lens::Key::F3},                             // the engine's overlay on and off
             {170, Lens::Key::Num4}, {220, Lens::Key::Num4}, {270, Lens::Key::Num4}, // borderless, fullscreen, windowed
             {300, Lens::Key::F5}, {310, Lens::Key::Num3}, {320, Lens::Key::F9},     // save, change, load

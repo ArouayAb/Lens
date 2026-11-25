@@ -76,13 +76,21 @@ namespace Lens::Rhi::Null {
         };
 
         class NullBindGroup final : public Rhi::BindGroup {};
-        class NullPipeline final : public Rhi::Pipeline {};
+        class NullPipeline final : public Rhi::Pipeline {
+        public:
+            explicit NullPipeline(uint32_t samples) : samples_(samples) {}
+            [[nodiscard]] uint32_t samples() const noexcept { return samples_; }
+
+        private:
+            uint32_t samples_;
+        };
 
         class NullCommandList final : public Rhi::CommandList {
         public:
             explicit NullCommandList(NullStats& stats) : stats_(stats) {}
 
-            void begin() { rendering_ = false; pipelineSet_ = false; vertexBuffer_ = false; indexBuffer_ = false; }
+            // `samples` is the sample count of the target being drawn into; pipelines must match it.
+            void begin(uint32_t samples) { targetSamples_ = samples; rendering_ = false; pipelineSet_ = false; vertexBuffer_ = false; indexBuffer_ = false; }
             [[nodiscard]] bool isRendering() const noexcept { return rendering_; }
 
             void beginRendering(const RenderingDesc& desc) override
@@ -99,9 +107,15 @@ namespace Lens::Rhi::Null {
                 rendering_ = false;
             }
 
-            void setPipeline(const Rhi::Pipeline&) override
+            void setPipeline(const Rhi::Pipeline& pipeline) override
             {
                 requireRendering("setPipeline");
+                const auto* nullPipeline = dynamic_cast<const NullPipeline*>(&pipeline);
+                if (nullPipeline == nullptr) throw std::invalid_argument("Pipeline from a different backend");
+                if (nullPipeline->samples() != targetSamples_) {
+                    throw std::logic_error("The pipeline was made for " + std::to_string(nullPipeline->samples()) +
+                                           " samples but the target has " + std::to_string(targetSamples_));
+                }
                 pipelineSet_ = true;
                 ++stats_.pipelineBinds;
             }
@@ -139,6 +153,7 @@ namespace Lens::Rhi::Null {
             }
 
             NullStats& stats_;
+            uint32_t targetSamples_{1};
             bool rendering_{false};
             bool pipelineSet_{false};
             bool vertexBuffer_{false};
@@ -146,12 +161,26 @@ namespace Lens::Rhi::Null {
         };
 
         // Serves as window target and as offscreen target.
+        void requireSupportedSamples(uint32_t samples)
+        {
+            if (samples != 1 && samples != 2 && samples != 4 && samples != 8) {
+                throw std::invalid_argument("The sample count must be 1, 2, 4 or 8 (got " + std::to_string(samples) + ")");
+            }
+        }
+
         class NullTarget final : public Rhi::OffscreenTarget {
         public:
-            NullTarget(NullStats& stats, Extent extent, std::function<Extent()> sizeSource) :
-                stats_(stats), extent_(extent), sizeSource_(std::move(sizeSource)), commandList_(stats)
+            NullTarget(NullStats& stats, Extent extent, std::function<Extent()> sizeSource, uint32_t samples) :
+                stats_(stats), extent_(extent), sizeSource_(std::move(sizeSource)), commandList_(stats), samples_(samples)
             {
                 ++stats_.targets;
+            }
+
+            [[nodiscard]] uint32_t samples() const override { return samples_; }
+            void setSamples(uint32_t samples) override
+            {
+                requireSupportedSamples(samples);
+                samples_ = samples;
             }
 
             [[nodiscard]] Extent extent() const override { return extent_; }
@@ -175,7 +204,8 @@ namespace Lens::Rhi::Null {
                     extent_ = size;
                 }
                 frameOpen_ = true;
-                commandList_.begin();
+                stats_.lastTargetSamples = samples_;
+                commandList_.begin(samples_);
                 return &commandList_;
             }
 
@@ -210,6 +240,7 @@ namespace Lens::Rhi::Null {
             NullCommandList commandList_;
             uint32_t frameIndex_{0};
             VsyncMode vsync_{VsyncMode::On};
+            uint32_t samples_{1};
             bool frameOpen_{false};
         };
 
@@ -288,20 +319,22 @@ namespace Lens::Rhi::Null {
                 }
             }
         }
+        requireSupportedSamples(desc.samples);
         ++stats_.pipelines;
         if (desc.blend == BlendMode::Alpha) ++stats_.blendedPipelines;
-        return std::make_unique<NullPipeline>();
+        return std::make_unique<NullPipeline>(desc.samples);
     }
 
     std::unique_ptr<Rhi::RenderTarget> NullDevice::createWindowTarget(const Rhi::NativeWindow& window)
     {
         const Extent initial = window.framebufferSize ? window.framebufferSize() : Extent{1280, 720};
-        return std::make_unique<NullTarget>(stats_, initial, window.framebufferSize);
+        return std::make_unique<NullTarget>(stats_, initial, window.framebufferSize, 1);
     }
 
-    std::unique_ptr<OffscreenTarget> NullDevice::createOffscreenTarget(Extent extent)
+    std::unique_ptr<OffscreenTarget> NullDevice::createOffscreenTarget(Extent extent, uint32_t samples)
     {
-        return std::make_unique<NullTarget>(stats_, extent, nullptr);
+        requireSupportedSamples(samples);
+        return std::make_unique<NullTarget>(stats_, extent, nullptr, samples);
     }
 
     std::unique_ptr<Rhi::Device> createNullDevice(const Rhi::DeviceDesc&)

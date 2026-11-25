@@ -19,11 +19,13 @@ namespace Lens::Rhi::Vulkan {
 
     } // namespace
 
-    void VulkanCommandList::bind(VkCommandBuffer commandBuffer, VkImageView colorView, VkImageView depthView, VkExtent2D extent)
+    void VulkanCommandList::bind(VkCommandBuffer commandBuffer, VkImageView colorView, VkImageView depthView, VkExtent2D extent,
+                                 VkImageView resolveView)
     {
         commandBuffer_ = commandBuffer;
         colorView_ = colorView;
         depthView_ = depthView;
+        resolveView_ = resolveView;
         extent_ = extent;
         pipelineLayout_ = VK_NULL_HANDLE;
     }
@@ -36,6 +38,13 @@ namespace Lens::Rhi::Vulkan {
         colorAttachment.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
         colorAttachment.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
         colorAttachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+        if (resolveView_ != VK_NULL_HANDLE) {
+            // Multisampled: average the samples of every pixel into the image that is shown, and do not keep the samples.
+            colorAttachment.resolveMode = VK_RESOLVE_MODE_AVERAGE_BIT;
+            colorAttachment.resolveImageView = resolveView_;
+            colorAttachment.resolveImageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+            colorAttachment.storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+        }
         colorAttachment.clearValue.color = {{desc.clearColor[0], desc.clearColor[1], desc.clearColor[2], desc.clearColor[3]}};
 
         VkRenderingAttachmentInfo depthAttachment{};

@@ -46,7 +46,12 @@ namespace Lens::Rhi {
         [[nodiscard]] virtual std::unique_ptr<Pipeline> createPipeline(const PipelineDesc& desc) = 0;
 
         [[nodiscard]] virtual std::unique_ptr<RenderTarget> createWindowTarget(const NativeWindow& window) = 0;
-        [[nodiscard]] virtual std::unique_ptr<OffscreenTarget> createOffscreenTarget(Extent extent) = 0;
+        // `samples` is the anti-aliasing of the image (see RenderTarget::samples); the picture read back is the resolved one.
+        [[nodiscard]] virtual std::unique_ptr<OffscreenTarget> createOffscreenTarget(Extent extent, uint32_t samples = 1) = 0;
+
+        // The sample counts the device can anti-alias with, as bits: bit n is set if a count of n is supported (so 1 | 2 | 4 | 8).
+        // Always includes 1.
+        [[nodiscard]] virtual uint32_t sampleCounts() const = 0;
 
         // Anisotropic filtering: the highest level the GPU supports (1 if none), and a ceiling that limits every texture
         // (a texture asks for its own level, and gets the lowest of that, the GPU's limit and this ceiling). Changing

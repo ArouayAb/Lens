@@ -18,6 +18,7 @@ namespace Lens::Rhi::Null {
         size_t bindGroups{0};
         size_t pipelines{0};
         size_t blendedPipelines{0};    // pipelines that mix with what is already on screen
+        uint32_t lastTargetSamples{1}; // the sample count of the target of the last frame
         size_t targets{0};
         size_t bytesInUse{0};          // buffers and textures that exist right now
         float anisotropyCeiling{16.0f};
@@ -50,7 +51,9 @@ namespace Lens::Rhi::Null {
                 const Rhi::BindGroupLayout& layout, std::span<const BindGroupEntry> entries) override;
         [[nodiscard]] std::unique_ptr<Rhi::Pipeline> createPipeline(const PipelineDesc& desc) override;
         [[nodiscard]] std::unique_ptr<Rhi::RenderTarget> createWindowTarget(const Rhi::NativeWindow& window) override;
-        [[nodiscard]] std::unique_ptr<OffscreenTarget> createOffscreenTarget(Extent extent) override;
+        [[nodiscard]] std::unique_ptr<OffscreenTarget> createOffscreenTarget(Extent extent, uint32_t samples = 1) override;
+        // The null backend supports every count, so tests can exercise them all.
+        [[nodiscard]] uint32_t sampleCounts() const override { return 1u | 2u | 4u | 8u; }
 
         [[nodiscard]] float maxAnisotropy() const override { return 16.0f; }
         void setAnisotropyCeiling(float ceiling) override;

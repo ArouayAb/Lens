@@ -125,9 +125,12 @@ namespace Lens::Rhi::Vulkan {
         return std::make_unique<VulkanWindowTarget>(*surface_, device_, allocator_, window);
     }
 
-    std::unique_ptr<OffscreenTarget> VulkanDevice::createOffscreenTarget(Extent extent)
+    std::unique_ptr<OffscreenTarget> VulkanDevice::createOffscreenTarget(Extent extent, uint32_t samples)
     {
-        return std::make_unique<VulkanOffscreenTarget>(device_, allocator_, extent);
+        if ((sampleCounts() & samples) == 0 || (samples & (samples - 1)) != 0) {
+            throw std::invalid_argument("This GPU cannot anti-alias with " + std::to_string(samples) + " samples");
+        }
+        return std::make_unique<VulkanOffscreenTarget>(device_, allocator_, extent, samples);
     }
 
     void VulkanDevice::waitIdle()

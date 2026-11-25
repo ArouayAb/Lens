@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <chrono>
 #include <fstream>
+#include <set>
 #include <lens/lens.hpp>
 #include <string>
 #include <thread>
@@ -897,4 +898,87 @@ TEST_CASE("a game can declare its controls, also with nothing to show them in")
     EngineSettings settings = engine->settings();
     settings.developer.enabled = true;
     CHECK(engine->applySettings(settings).applied); // a headless engine has no title bar, and nothing breaks
+}
+
+// --- Anti-aliasing (MSAA) ---------------------------------------------------------------------------------------------
+
+TEST_CASE("the engine reports and applies anti-aliasing")
+{
+    auto engine = makeNullEngine();
+    CHECK(engine->settings().graphics.msaa == 1);                      // off by default
+    CHECK(engine->capabilities().supportsMsaa(1));
+    CHECK(engine->capabilities().supportsMsaa(4));                     // the null backend supports every count
+
+    EngineSettings settings = engine->settings();
+    settings.graphics.msaa = 4;
+    ApplyResult result = engine->applySettings(settings);
+    CHECK(result.applied);
+    CHECK_FALSE(result.adjusted);
+    CHECK(engine->settings().graphics.msaa == 4);
+
+    settings.graphics.msaa = 3;                                        // not a count: the one below
+    result = engine->applySettings(settings);
+    CHECK(result.adjusted);
+    CHECK(engine->settings().graphics.msaa == 2);
+
+    settings.graphics.msaa = 64;                                       // more than any GPU does
+    engine->applySettings(settings);
+    CHECK(engine->settings().graphics.msaa == 8);
+}
+
+TEST_CASE("an engine can start with anti-aliasing and renders pictures with it")
+{
+    EngineConfig config;
+    config.headless = true;
+    config.backend = Backend::Null;
+    config.settings.graphics.msaa = 4;
+    auto engine = Engine::create(config);
+    CHECK(engine->settings().graphics.msaa == 4);
+    REQUIRE(engine->scene().loadFile(demoScene) == 5);
+    CHECK(engine->renderToImage({64, 36}).size() == 64u * 36u * 4u);   // works with every count
+}
+
+TEST_CASE("anti-aliasing smooths the edges and leaves the rest of the picture alone")
+{
+    const auto render = [](int msaa) -> std::vector<uint8_t> {
+        EngineConfig config;
+        config.headless = true;
+        config.backend = Backend::Vulkan;
+        config.useFixedTime = true;
+        config.settings.graphics.msaa = msaa;
+        Engine* raw = createEngine(config);
+        if (raw == nullptr) {
+            MESSAGE("No usable Vulkan GPU, test skipped: ", lastError());
+            return {};
+        }
+        Ptr<Engine> engine(raw);
+        if (!engine->capabilities().supportsMsaa(4)) {
+            MESSAGE("This GPU cannot anti-alias with 4 samples, test skipped");
+            return {};
+        }
+        REQUIRE(engine->settings().graphics.msaa == msaa);
+        REQUIRE(engine->scene().loadFile(demoScene) == 5);
+        REQUIRE(engine->beginFrame());
+        return engine->renderToImage({320, 180});
+    };
+
+    const auto plain = render(1);
+    if (plain.empty()) return;
+    const auto smooth = render(4);
+    if (smooth.empty()) return;
+
+    // Edges get in-between colours that the aliased picture does not have.
+    const auto colours = [](const std::vector<uint8_t>& image) {
+        std::set<uint32_t> distinct;
+        for (size_t i = 0; i + 3 < image.size(); i += 4) distinct.insert(static_cast<uint32_t>(image[i]) << 16 | static_cast<uint32_t>(image[i + 1]) << 8 | image[i + 2]);
+        return distinct.size();
+    };
+    MESSAGE("distinct colours: ", colours(plain), " without, ", colours(smooth), " with 4 samples");
+    CHECK(colours(smooth) > colours(plain) + 20);
+    CHECK(plain != smooth);
+
+    // The sky in the corner is far from any edge: the same with and without.
+    for (const size_t pixel : {size_t{0}, size_t{5 * 320 + 5}, size_t{10 * 320 + 300}}) {
+        for (size_t channel = 0; channel < 3; ++channel) CHECK(plain[pixel * 4 + channel] == smooth[pixel * 4 + channel]);
+    }
 }

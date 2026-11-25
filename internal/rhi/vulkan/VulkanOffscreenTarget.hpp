@@ -16,7 +16,7 @@ namespace Lens::Rhi::Vulkan {
     // no surface and no swapchain. Must be destroyed before the device it was created from.
     class VulkanOffscreenTarget final : public Rhi::OffscreenTarget {
     public:
-        VulkanOffscreenTarget(const Device& device, const Allocator& allocator, Rhi::Extent extent);
+        VulkanOffscreenTarget(const Device& device, const Allocator& allocator, Rhi::Extent extent, uint32_t samples = 1);
         ~VulkanOffscreenTarget() override;
 
         [[nodiscard]] Rhi::Extent extent() const override { return extent_; }
@@ -25,6 +25,8 @@ namespace Lens::Rhi::Vulkan {
         [[nodiscard]] Rhi::Format depthFormat() const override { return Rhi::Format::Depth32Float; }
         [[nodiscard]] uint32_t framesInFlight() const override { return framesInFlight_; }
         [[nodiscard]] uint32_t frameIndex() const override { return currentFrame_; }
+        // Fixed when the target is made: the colour and depth images were created for it.
+        [[nodiscard]] uint32_t samples() const override { return samples_; }
 
         [[nodiscard]] Rhi::CommandList* beginFrame() override;
         void endFrame() override;
@@ -36,10 +38,12 @@ namespace Lens::Rhi::Vulkan {
         const Device& device_;
         const Allocator& allocator_;
         Rhi::Extent extent_;
+        uint32_t samples_;
 
         CommandBuffers commandBuffers_;
         VulkanCommandList commandList_;
-        std::unique_ptr<Image> color_;
+        std::unique_ptr<Image> color_; // the picture that is read back (one sample, the resolved one when anti-aliasing)
+        std::vector<std::unique_ptr<Image>> multisampledColor_; // with anti-aliasing: what is drawn into, one per frame in flight
         std::vector<std::unique_ptr<Image>> depthImages_; // one per frame in flight
         std::unique_ptr<Synchronization> sync_;           // only its fences are used
 

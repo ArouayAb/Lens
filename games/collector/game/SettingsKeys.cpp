@@ -83,6 +83,12 @@ namespace Collector {
             const Lens::ApplyResult result = engine_.applySettings(settings);
             return std::format("Overlay size: {}x{}", engine_.settings().developer.overlayScale, adjustedNote(result));
         }
+        if (input.wasPressed(Lens::Key::Num7)) {
+            settings.graphics.msaa = Lens::nextMsaaSamples(capabilities, settings.graphics.msaa);
+            const Lens::ApplyResult result = engine_.applySettings(settings);
+            return std::format("Anti-aliasing: {}", engine_.settings().graphics.msaa == 1 ? std::string("off") : std::format("{}x", engine_.settings().graphics.msaa)) +
+                   adjustedNote(result);
+        }
         if (input.wasPressed(Lens::Key::F5)) {
             if (settingsFile_.empty()) return "Settings: there is no settings file";
             if (!Lens::saveSettings(engine_.settings(), settingsFile_.c_str())) return std::format("Settings not saved: {}", Lens::lastError());

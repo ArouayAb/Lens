@@ -1288,3 +1288,145 @@ TEST_CASE("the overlay panel grows to hold the controls, in their own colour")
     }
     CHECK(controlsLetters > 4 * 20); // four corners for each of the letters
 }
+
+// --- Anti-aliasing (MSAA) ---------------------------------------------------------------------------------------------
+
+TEST_CASE("targets are made with a sample count, and only real ones are accepted")
+{
+    Rhi::Null::NullDevice device;
+    CHECK(device.sampleCounts() == (1u | 2u | 4u | 8u));
+    CHECK(device.createOffscreenTarget({16, 16})->samples() == 1);
+    CHECK(device.createOffscreenTarget({16, 16}, 4)->samples() == 4);
+    CHECK_THROWS_AS(static_cast<void>(device.createOffscreenTarget({16, 16}, 3)), std::invalid_argument);
+    CHECK_THROWS_AS(static_cast<void>(device.createOffscreenTarget({16, 16}, 16)), std::invalid_argument);
+    CHECK_THROWS_AS(static_cast<void>(device.createOffscreenTarget({16, 16}, 0)), std::invalid_argument);
+
+    const Rhi::NativeWindow window{nullptr, []() { return Rhi::Extent{640, 360}; }};
+    auto target = device.createWindowTarget(window);
+    CHECK(target->samples() == 1);
+    target->setSamples(8);
+    CHECK(target->samples() == 8);
+    CHECK_THROWS_AS(target->setSamples(5), std::invalid_argument);
+    CHECK(target->samples() == 8); // a refused change leaves it as it was
+}
+
+TEST_CASE("a pipeline must have the sample count of the target it draws into")
+{
+    Rhi::Null::NullDevice nullDevice;
+    Rhi::Device& device = nullDevice;
+    auto target = device.createOffscreenTarget({16, 16}, 4);
+
+    Rhi::PipelineDesc matching;
+    matching.shader = "mesh";
+    matching.samples = 4;
+    const auto fourSamples = device.createPipeline(matching);
+    Rhi::PipelineDesc other = matching;
+    other.samples = 1;
+    const auto oneSample = device.createPipeline(other);
+    CHECK_THROWS_AS(static_cast<void>(device.createPipeline([&] { Rhi::PipelineDesc bad = matching; bad.samples = 3; return bad; }())),
+                    std::invalid_argument);
+
+    Rhi::CommandList* commands = target->beginFrame();
+    REQUIRE(commands != nullptr);
+    commands->beginRendering({});
+    CHECK_NOTHROW(commands->setPipeline(*fourSamples));
+    CHECK_THROWS_WITH_AS(commands->setPipeline(*oneSample), doctest::Contains("the target has 4"), std::logic_error);
+    commands->endRendering();
+    target->endFrame();
+    CHECK(nullDevice.stats().lastTargetSamples == 4);
+}
+
+TEST_CASE("the renderer makes its pipelines again when the target's anti-aliasing changes")
+{
+    Rhi::Null::NullDevice device;
+    const Rhi::NativeWindow window{nullptr, []() { return Rhi::Extent{640, 360}; }};
+    auto target = device.createWindowTarget(window);
+    AssetsImpl assets(device);
+    ScriptRegistryImpl registry;
+    SceneImpl scene(assets, registry);
+    scene.setMesh(scene.createEntity("Box"), assets.cube());
+    Renderer renderer(device, *target, assets);
+
+    CHECK_NOTHROW(renderer.drawFrame(scene));
+    const size_t pipelines = device.stats().pipelines;
+    renderer.drawFrame(scene);
+    CHECK(device.stats().pipelines == pipelines); // nothing is made again while nothing changes
+
+    target->setSamples(4);
+    CHECK_NOTHROW(renderer.drawFrame(scene));     // would throw if the pipeline still had one sample
+    CHECK(device.stats().pipelines == pipelines + 1);
+    CHECK(device.stats().lastTargetSamples == 4);
+
+    // The overlay's pipeline follows too.
+    StatsCollector collector;
+    collector.addFrameTime(10.0);
+    const OverlayInfo info{"0.1.0", "Null", "NULL", "ON", {}};
+    const OverlayFrame frame{&collector, &info};
+    CHECK_NOTHROW(renderer.drawFrame(scene, &frame));
+    target->setSamples(2);
+    CHECK_NOTHROW(renderer.drawFrame(scene, &frame)); // both pipelines are made for 2 samples
+}
+
+TEST_CASE("anti-aliasing is limited to a count the machine supports")
+{
+    Capabilities capabilities = windowCapabilities();
+    capabilities.msaaSamples = 1 | 2 | 4;           // no 8
+
+    EngineSettings wanted;
+    wanted.graphics.anisotropy = 8.0f;              // keep the other limits out of this test
+    const auto clamped = [&](int msaa, bool* adjusted) {
+        wanted.graphics.msaa = msaa;
+        return clampSettings(wanted, capabilities, adjusted).graphics.msaa;
+    };
+    bool adjusted = true;
+    CHECK(clamped(4, &adjusted) == 4);
+    CHECK_FALSE(adjusted);
+    CHECK(clamped(8, &adjusted) == 4);              // the highest there is
+    CHECK(adjusted);
+    CHECK(clamped(3, &adjusted) == 2);              // not a power of two: the count below
+    CHECK(clamped(100, &adjusted) == 4);
+    CHECK(clamped(0, &adjusted) == 1);
+    CHECK(clamped(-5, &adjusted) == 1);
+    capabilities.msaaSamples = 1;                   // a machine that cannot anti-alias
+    CHECK(clamped(4, &adjusted) == 1);
+}
+
+TEST_CASE("nextMsaaSamples cycles through the supported counts")
+{
+    Capabilities capabilities;
+    capabilities.msaaSamples = 1 | 2 | 4 | 8;
+    CHECK(nextMsaaSamples(capabilities, 1) == 2);
+    CHECK(nextMsaaSamples(capabilities, 2) == 4);
+    CHECK(nextMsaaSamples(capabilities, 4) == 8);
+    CHECK(nextMsaaSamples(capabilities, 8) == 1);
+
+    capabilities.msaaSamples = 1 | 4;               // 2 and 8 are not offered
+    CHECK(nextMsaaSamples(capabilities, 1) == 4);
+    CHECK(nextMsaaSamples(capabilities, 4) == 1);
+
+    capabilities.msaaSamples = 1;
+    CHECK(nextMsaaSamples(capabilities, 1) == 1);
+
+    CHECK(capabilities.supportsMsaa(1));
+    CHECK_FALSE(capabilities.supportsMsaa(4));
+    CHECK_FALSE(capabilities.supportsMsaa(3));      // not a count at all
+    CHECK_FALSE(capabilities.supportsMsaa(0));
+}
+
+TEST_CASE("the anti-aliasing setting survives a file, and a wrong type keeps the old value")
+{
+    EngineSettings original;
+    original.graphics.msaa = 4;
+    const auto path = settingsPath("lens_settings_msaa.json");
+    saveSettingsFile(path, original);
+    EngineSettings loaded;
+    loadSettingsFile(path, loaded);
+    CHECK(loaded.graphics.msaa == 4);
+
+    std::ofstream(path) << R"({ "graphics": { "msaa": "lots" } })";
+    EngineSettings keeps;
+    keeps.graphics.msaa = 2;
+    loadSettingsFile(path, keeps);
+    std::filesystem::remove(path);
+    CHECK(keeps.graphics.msaa == 2);
+}

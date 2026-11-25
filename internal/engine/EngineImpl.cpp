@@ -106,6 +106,7 @@ namespace Lens::Internal {
 
         // The anisotropy ceiling goes in before any texture exists, so the first materials are made with it.
         capabilities_.maxAnisotropy = std::max(device_->maxAnisotropy(), 1.0f);
+        capabilities_.msaaSamples = device_->sampleCounts();
         settings_.graphics.anisotropy = std::isnan(settings_.graphics.anisotropy)
                                                 ? 1.0f
                                                 : std::clamp(settings_.graphics.anisotropy, 1.0f, capabilities_.maxAnisotropy);
@@ -194,6 +195,7 @@ namespace Lens::Internal {
     {
         if (target_) {
             target_->setVsync(toRhi(settings.graphics.vsync));
+            target_->setSamples(static_cast<uint32_t>(settings.graphics.msaa));
         }
         if (window_) {
             window_->setMode(settings.graphics.windowMode);
@@ -213,6 +215,9 @@ namespace Lens::Internal {
 
             if (after.vsync != before.vsync && target_) {
                 target_->setVsync(toRhi(after.vsync));
+            }
+            if (after.msaa != before.msaa && target_) {
+                target_->setSamples(static_cast<uint32_t>(after.msaa)); // the images are made again at the start of the next frame
             }
             if (window_) {
                 if (after.windowMode != before.windowMode) window_->setMode(after.windowMode);
@@ -333,7 +338,9 @@ namespace Lens::Internal {
             const size_t bytes = static_cast<size_t>(size.width) * static_cast<size_t>(size.height) * 4;
             if (rgba == nullptr || capacity < bytes) throw std::invalid_argument("renderToImage: the buffer is too small");
 
-            auto target = device_->createOffscreenTarget({static_cast<uint32_t>(size.width), static_cast<uint32_t>(size.height)});
+            // Pictures made without a window use the anti-aliasing setting too, so a screenshot looks like the window.
+            auto target = device_->createOffscreenTarget({static_cast<uint32_t>(size.width), static_cast<uint32_t>(size.height)},
+                                                         static_cast<uint32_t>(settings_.graphics.msaa));
             ImageData image;
             {
                 Renderer renderer(*device_, *target, *assets_);

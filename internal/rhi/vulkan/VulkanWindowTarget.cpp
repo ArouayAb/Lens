@@ -23,6 +23,17 @@ namespace Lens::Rhi::Vulkan {
         createSwapchainResources();
     }
 
+    void VulkanWindowTarget::setSamples(uint32_t samples)
+    {
+        if ((device_.sampleCounts() & samples) == 0 || (samples & (samples - 1)) != 0) {
+            throw std::invalid_argument("This GPU cannot anti-alias with " + std::to_string(samples) + " samples");
+        }
+        if (samples != samples_) {
+            samples_ = samples;
+            samplesChanged_ = true;
+        }
+    }
+
     void VulkanWindowTarget::setVsync(Rhi::VsyncMode mode)
     {
         // A mode this surface does not offer is replaced by On, which every surface has.
@@ -57,10 +68,17 @@ namespace Lens::Rhi::Vulkan {
         imageViews_ = std::make_unique<SwapchainImageViews>(device_, *swapchain_);
 
         depthImages_.clear();
+        multisampledColor_.clear();
+        const auto sampleFlag = static_cast<VkSampleCountFlagBits>(samples_); // the flag values are the counts
         for (uint32_t i = 0; i < framesInFlight_; ++i) {
             depthImages_.push_back(std::make_unique<Image>(allocator_, device_, ImageInfo{
                 swapchain_->extent(), device_.depthFormat(), VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT,
-                VK_IMAGE_ASPECT_DEPTH_BIT}));
+                VK_IMAGE_ASPECT_DEPTH_BIT, 1, sampleFlag}));
+            if (samples_ > 1) {
+                // The swapchain images have one sample; with anti-aliasing the scene is drawn into this and averaged into them.
+                multisampledColor_.push_back(std::make_unique<Image>(allocator_, device_, ImageInfo{
+                    swapchain_->extent(), swapchain_->format(), VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT, VK_IMAGE_ASPECT_COLOR_BIT, 1, sampleFlag}));
+            }
         }
 
         sync_ = std::make_unique<Synchronization>(device_, swapchain_->imageCount(), framesInFlight_);
@@ -81,6 +99,7 @@ namespace Lens::Rhi::Vulkan {
         createSwapchainResources();
         lastWindowSize_ = windowSize;
         vsyncChanged_ = false;
+        samplesChanged_ = false;
 
         const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::high_resolution_clock::now() - begin);
         std::cout << "Swapchain recreated - time taken: " << elapsed.count() << " milliseconds\n";
@@ -93,7 +112,7 @@ namespace Lens::Rhi::Vulkan {
         if (windowSize.width == 0 || windowSize.height == 0) {
             return nullptr;
         }
-        if (windowSize != lastWindowSize_ || vsyncChanged_) {
+        if (windowSize != lastWindowSize_ || vsyncChanged_ || samplesChanged_) {
             recreate(windowSize);
         }
 
@@ -143,7 +162,18 @@ namespace Lens::Rhi::Vulkan {
             VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
             VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT});
 
-        commandList_.bind(commandBuffer, imageViews_->views()[imageIndex_], depth.view(), swapchain_->extent());
+        if (samples_ > 1) {
+            const Image& multisampled = *multisampledColor_[currentFrame_];
+            transitionImage(commandBuffer, {
+                multisampled.handle(), VK_IMAGE_ASPECT_COLOR_BIT,
+                VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
+                VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT});
+            // Draw into the multisampled image; the swapchain image receives the averaged result.
+            commandList_.bind(commandBuffer, multisampled.view(), depth.view(), swapchain_->extent(), imageViews_->views()[imageIndex_]);
+        } else {
+            commandList_.bind(commandBuffer, imageViews_->views()[imageIndex_], depth.view(), swapchain_->extent());
+        }
         frameOpen_ = true;
         return &commandList_;
     }

@@ -30,6 +30,9 @@ namespace Lens {
         // A ceiling for anisotropic filtering of every texture (see TextureOptions). 1 turns it off; the graphics card
         // limits the value (usually 16).
         float anisotropy = 16.0f;
+        // Anti-aliasing: samples taken inside every pixel, which smooths jagged edges. 1 = off; 2, 4 or 8, as far as the graphics card
+        // supports (see Capabilities). Costs memory and speed in proportion.
+        int msaa = 1;
     };
 
     // Developer tools. One master switch turns the visible ones on: the overlay, and the list of the game's controls
@@ -60,7 +63,13 @@ namespace Lens {
         uint32_t vsyncModes = 0;   // bits: 1 << VsyncMode
         uint32_t windowModes = 0;  // bits: 1 << WindowMode (0 without a window)
         float maxAnisotropy = 1.0f;
+        uint32_t msaaSamples = 1;  // bits: bit n is set if anti-aliasing with n samples works (1 | 2 | 4 | 8)
 
+        // The flag of a sample count is the count itself, so a machine that does 1, 2 and 4 has the mask 1 | 2 | 4.
+        [[nodiscard]] constexpr bool supportsMsaa(int samples) const
+        {
+            return (samples == 1 || samples == 2 || samples == 4 || samples == 8) && (msaaSamples & static_cast<uint32_t>(samples)) != 0;
+        }
         [[nodiscard]] constexpr bool supports(VsyncMode mode) const { return (vsyncModes & (1u << static_cast<uint32_t>(mode))) != 0; }
         [[nodiscard]] constexpr bool supports(WindowMode mode) const { return (windowModes & (1u << static_cast<uint32_t>(mode))) != 0; }
     };
@@ -74,6 +83,15 @@ namespace Lens {
             if (capabilities.supports(candidate)) return candidate;
         }
         return current;
+    }
+
+    // The next anti-aliasing level after `current` that the machine supports, going 1, 2, 4, 8 and around.
+    [[nodiscard]] constexpr int nextMsaaSamples(const Capabilities& capabilities, int current)
+    {
+        for (const int candidate : {2, 4, 8, 1}) {
+            if (candidate > current && capabilities.supportsMsaa(candidate)) return candidate;
+        }
+        return capabilities.supportsMsaa(1) ? 1 : current; // past the highest: back to the start
     }
 
     [[nodiscard]] constexpr WindowMode nextWindowMode(const Capabilities& capabilities, WindowMode current)

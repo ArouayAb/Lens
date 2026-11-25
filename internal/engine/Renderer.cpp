@@ -15,16 +15,7 @@ namespace Lens::Internal {
             {0, Rhi::BindingType::UniformBuffer, Rhi::ShaderStage::Vertex | Rhi::ShaderStage::Fragment},
         }});
 
-        pipeline_ = device.createPipeline({
-            .shader = "mesh",
-            .colorFormat = target.colorFormat(),
-            .depthFormat = target.depthFormat(),
-            .depthTest = true,
-            .cull = Rhi::CullMode::Back,
-            .bindGroupLayouts = {frameLayout_.get(), &assets.materialLayout()},
-            .pushConstantSize = sizeof(MeshPushConstants),
-            .pushConstantStages = Rhi::ShaderStage::Vertex,
-        });
+        createPipeline();
 
         // One uniform buffer per frame in flight, so the CPU can write the next frame's data while the GPU
         // still reads the previous one.
@@ -36,6 +27,34 @@ namespace Lens::Internal {
             frame.bindGroup = device.createBindGroup(*frameLayout_, {&entry, 1});
             frames_.push_back(std::move(frame));
         }
+    }
+
+    void Renderer::createPipeline()
+    {
+        pipelineSamples_ = target_.samples();
+        pipeline_ = device_.createPipeline({
+            .shader = "mesh",
+            .colorFormat = target_.colorFormat(),
+            .depthFormat = target_.depthFormat(),
+            .depthTest = true,
+            .cull = Rhi::CullMode::Back,
+            .samples = pipelineSamples_,
+            .bindGroupLayouts = {frameLayout_.get(), &assets_.materialLayout()},
+            .pushConstantSize = sizeof(MeshPushConstants),
+            .pushConstantStages = Rhi::ShaderStage::Vertex,
+        });
+    }
+
+    void Renderer::adaptToTargetSamples()
+    {
+        if (target_.samples() == pipelineSamples_) {
+            return;
+        }
+        // The anti-aliasing changed: frames still in flight use the old pipelines, so wait before replacing them. The overlay is made again
+        // (with a pipeline for the new count) the next time it is drawn.
+        device_.waitIdle();
+        createPipeline();
+        overlay_.reset();
     }
 
     void Renderer::updateUniforms(uint32_t frame, const SceneImpl& scene)
@@ -77,6 +96,8 @@ namespace Lens::Internal {
         const auto milliseconds = [](Clock::time_point from, Clock::time_point to) {
             return std::chrono::duration<double, std::milli>(to - from).count();
         };
+
+        adaptToTargetSamples();
 
         RenderStats stats;
         const auto start = Clock::now();

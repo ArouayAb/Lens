@@ -29,6 +29,11 @@ namespace Lens::Rhi::Vulkan {
         [[nodiscard]] uint32_t framesInFlight() const override { return framesInFlight_; }
         [[nodiscard]] uint32_t frameIndex() const override { return currentFrame_; }
 
+        [[nodiscard]] uint32_t samples() const override { return samples_; }
+        // Takes effect at the start of the next frame, when the depth and multisampled colour images are made again. A count the GPU
+        // does not support is an error.
+        void setSamples(uint32_t samples) override;
+
         [[nodiscard]] uint32_t supportedVsyncModes() const override { return supportedVsync_; }
         [[nodiscard]] Rhi::VsyncMode vsync() const override { return vsync_; }
         // Takes effect at the start of the next frame, when the swapchain is rebuilt with the new present mode.
@@ -54,11 +59,14 @@ namespace Lens::Rhi::Vulkan {
         std::unique_ptr<Swapchain> swapchain_;
         std::unique_ptr<SwapchainImageViews> imageViews_;
         std::vector<std::unique_ptr<Image>> depthImages_; // one per frame in flight
+        std::vector<std::unique_ptr<Image>> multisampledColor_; // with anti-aliasing: what is drawn into, one per frame in flight
         std::unique_ptr<Synchronization> sync_;
 
         Rhi::VsyncMode vsync_{Rhi::VsyncMode::On};
         uint32_t supportedVsync_{0};
         bool vsyncChanged_{false};
+        uint32_t samples_{1};
+        bool samplesChanged_{false};
 
         uint32_t currentFrame_{0};
         uint32_t imageIndex_{0};

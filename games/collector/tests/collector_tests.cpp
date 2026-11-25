@@ -621,6 +621,18 @@ TEST_CASE("key 6 changes the size of the overlay text")
     CHECK(engine->settings().developer.overlayScale == doctest::Approx(1.5f));
 }
 
+TEST_CASE("key 7 cycles the anti-aliasing through the supported counts")
+{
+    auto engine = makeEngine();
+    SettingsKeys keys(*engine, "");
+    REQUIRE(engine->settings().graphics.msaa == 1);
+    CHECK(pressSettingsKey(*engine, keys, Lens::Key::Num7) == "Anti-aliasing: 2x");
+    CHECK(pressSettingsKey(*engine, keys, Lens::Key::Num7) == "Anti-aliasing: 4x");
+    CHECK(pressSettingsKey(*engine, keys, Lens::Key::Num7) == "Anti-aliasing: 8x");
+    CHECK(pressSettingsKey(*engine, keys, Lens::Key::Num7) == "Anti-aliasing: off"); // around again
+    CHECK(engine->settings().graphics.msaa == 1);
+}
+
 TEST_CASE("key 5 changes the anisotropy ceiling of the engine")
 {
     auto engine = makeEngine();

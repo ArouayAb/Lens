@@ -64,6 +64,11 @@ namespace Lens::Internal {
             if (object.contains(key) && object[key].is_number()) value = object[key].get<float>();
         }
 
+        void readInt(const Json& object, const char* key, int& value)
+        {
+            if (object.contains(key) && object[key].is_number_integer()) value = object[key].get<int>();
+        }
+
         void readSize(const Json& object, const char* key, SizeI& value)
         {
             if (!object.contains(key)) return;
@@ -103,6 +108,13 @@ namespace Lens::Internal {
         }
         fix(graphics.windowSize.width, std::clamp(graphics.windowSize.width, minimumWindowSide, maximumWindowSide));
         fix(graphics.windowSize.height, std::clamp(graphics.windowSize.height, minimumWindowSide, maximumWindowSide));
+
+        // Anti-aliasing: the highest supported count that is not more than wanted (3 becomes 2, 100 becomes the highest there is, 0 becomes 1).
+        int msaa = 1;
+        for (const int candidate : {2, 4, 8}) {
+            if (candidate <= graphics.msaa && capabilities.supportsMsaa(candidate)) msaa = candidate;
+        }
+        fix(graphics.msaa, msaa);
 
         const float highest = std::max(capabilities.maxAnisotropy, 1.0f);
         const float anisotropy = std::isnan(graphics.anisotropy) ? 1.0f : std::clamp(graphics.anisotropy, 1.0f, highest);
@@ -147,6 +159,7 @@ namespace Lens::Internal {
             readWindowMode(graphics, "windowMode", settings.graphics.windowMode);
             readSize(graphics, "windowSize", settings.graphics.windowSize);
             readFloat(graphics, "anisotropy", settings.graphics.anisotropy);
+            readInt(graphics, "msaa", settings.graphics.msaa);
         }
         if (root.contains("developer") && root["developer"].is_object()) {
             const Json& developer = root["developer"];
@@ -167,6 +180,7 @@ namespace Lens::Internal {
             {"windowMode", windowModeName(settings.graphics.windowMode)},
             {"windowSize", {settings.graphics.windowSize.width, settings.graphics.windowSize.height}},
             {"anisotropy", settings.graphics.anisotropy},
+            {"msaa", settings.graphics.msaa},
         };
         root["developer"] = {
             {"enabled", settings.developer.enabled},
