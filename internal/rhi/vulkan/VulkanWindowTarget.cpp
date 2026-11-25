@@ -16,8 +16,10 @@ namespace Lens::Rhi::Vulkan {
         allocator_(allocator),
         window_(std::move(window)),
         commandBuffers_(device, framesInFlight_),
+        gpuTimer_(device, framesInFlight_),
         lastWindowSize_(window_.framebufferSize())
     {
+        commandList_.setTools(&device_, &gpuTimer_);
         supportedVsync_ = Swapchain::supportedVsyncModes(SwapchainSupportDetails::query(device_.physical(), surface_.handle()).presentModes);
         swapchain_ = std::make_unique<Swapchain>(surface_, device_, lastWindowSize_, vsync_);
         createSwapchainResources();
@@ -144,6 +146,7 @@ namespace Lens::Rhi::Vulkan {
 
         // 3. Start recording and put both images into the layout needed for drawing.
         const VkCommandBuffer commandBuffer = commandBuffers_.begin(currentFrame_);
+        gpuTimer_.beginFrame(commandBuffer, currentFrame_); // this slot's last frame has finished (its fence was waited for): read it back
         const Image& depth = *depthImages_[currentFrame_];
 
         // The swapchain image comes back in an unknown state. The source stage matches the stage the

@@ -96,7 +96,7 @@ int main(int argc, char** argv)
         std::cout << "Collector: collect all " << game.rules().coinsToCollect() << " coins and keep away from the red cubes.\n"
                   << "  W A S D or arrows: move   R: new round   Escape: quit\n"
                   << (engine->settings().developer.enabled
-                              ? "  Developer tools are on: F3 overlay, 3 vsync, 4 window mode, 5 anisotropy, 6 overlay size, 7 msaa, F5 save settings, F9 load settings\n"
+                              ? "  Developer tools are on: F3 overlay, 3 vsync, 4 window mode, 5 anisotropy, 6 overlay size, 7 msaa, 9 debug shapes, F5 save settings, F9 load settings\n"
                               : "  Developer tools are off. Start with --devtools to get the overlay, the controls in the title bar and the settings keys.\n");
 
         // The self test feeds key presses to the engine's input at fixed frames, exactly as the window would.
@@ -109,6 +109,7 @@ int main(int argc, char** argv)
             {60, Lens::Key::Num5}, {80, Lens::Key::Num5},                           // anisotropy ceiling
             {90, Lens::Key::Num6}, {100, Lens::Key::Num6},                          // overlay size
             {105, Lens::Key::Num7}, {112, Lens::Key::Num7}, {119, Lens::Key::Num7}, // anti-aliasing through the counts
+            {123, Lens::Key::Num9}, {130, Lens::Key::Num9},                         // the debug shapes off and on
             {120, Lens::Key::F3}, {150, Lens::Key::F3},                             // the engine's overlay on and off
             {170, Lens::Key::Num4}, {220, Lens::Key::Num4}, {270, Lens::Key::Num4}, // borderless, fullscreen, windowed
             {300, Lens::Key::F5}, {310, Lens::Key::Num3}, {320, Lens::Key::F9},     // save, change, load

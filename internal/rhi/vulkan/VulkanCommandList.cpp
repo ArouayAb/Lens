@@ -30,6 +30,18 @@ namespace Lens::Rhi::Vulkan {
         pipelineLayout_ = VK_NULL_HANDLE;
     }
 
+    void VulkanCommandList::beginRegion(const char* name)
+    {
+        if (device_ != nullptr) device_->beginLabel(commandBuffer_, name);
+        if (timer_ != nullptr) timer_->begin(commandBuffer_, name);
+    }
+
+    void VulkanCommandList::endRegion()
+    {
+        if (timer_ != nullptr) timer_->end(commandBuffer_);
+        if (device_ != nullptr) device_->endLabel(commandBuffer_);
+    }
+
     void VulkanCommandList::beginRendering(const RenderingDesc& desc)
     {
         VkRenderingAttachmentInfo colorAttachment{};
@@ -109,6 +121,11 @@ namespace Lens::Rhi::Vulkan {
     void VulkanCommandList::setIndexBuffer(const Rhi::Buffer& buffer)
     {
         vkCmdBindIndexBuffer(commandBuffer_, expect<VulkanBuffer>(buffer).native().handle(), 0, VK_INDEX_TYPE_UINT32);
+    }
+
+    void VulkanCommandList::draw(uint32_t vertexCount)
+    {
+        vkCmdDraw(commandBuffer_, vertexCount, 1, 0, 0);
     }
 
     void VulkanCommandList::drawIndexed(uint32_t indexCount)

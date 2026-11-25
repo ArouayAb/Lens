@@ -13,9 +13,13 @@ namespace Lens::Rhi::Vulkan {
         ~Instance();
 
         [[nodiscard]] VkInstance handle() const noexcept { return instance_; }
+        // Whether VK_EXT_debug_utils is on. It is when validation is, and otherwise whenever the driver offers it: it lets capture tools
+        // (RenderDoc, Xcode) show the names of the regions of a frame.
+        [[nodiscard]] bool debugUtilsEnabled() const noexcept { return debugUtils_; }
 
     private:
         VkInstance instance_{VK_NULL_HANDLE};
+        bool debugUtils_{false};
     };
 
 } // Lens::Rhi::Vulkan

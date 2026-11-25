@@ -199,6 +199,8 @@ namespace Lens::Rhi::Vulkan {
             info.colorFormat = Vulkan::toVk(desc.colorFormat); // qualified: the local overloads would hide it
             info.depthFormat = Vulkan::toVk(desc.depthFormat);
             info.depthTest = desc.depthTest;
+            info.depthWrite = desc.depthWrite;
+            info.topology = desc.topology == Topology::Lines ? VK_PRIMITIVE_TOPOLOGY_LINE_LIST : VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
             info.cullMode = desc.cull == CullMode::Back ? VK_CULL_MODE_BACK_BIT : VK_CULL_MODE_NONE;
             info.alphaBlend = desc.blend == BlendMode::Alpha;
             info.samples = desc.samples;
@@ -206,8 +208,18 @@ namespace Lens::Rhi::Vulkan {
             for (const VertexAttribute& attribute : desc.vertexLayout.attributes) {
                 info.vertexAttributes.push_back({attribute.location, 0, toVk(attribute.format), attribute.offset});
             }
+            uint32_t setIndex = 0;
             for (const BindGroupLayout* layout : desc.bindGroupLayouts) {
-                info.setLayouts.push_back(expect<VulkanBindGroupLayout>(*layout).native().handle());
+                const VulkanBindGroupLayout& vulkanLayout = expect<VulkanBindGroupLayout>(*layout);
+                info.setLayouts.push_back(vulkanLayout.native().handle());
+                for (const BindingDesc& binding : vulkanLayout.bindings()) {
+                    uint32_t blockSize = 0;
+                    for (const UniformBlockSize& block : desc.uniformBlockSizes) {
+                        if (block.set == setIndex && block.binding == binding.binding) blockSize = block.size;
+                    }
+                    info.expectedBindings.push_back({setIndex, binding.binding, binding.type, binding.stages, blockSize});
+                }
+                ++setIndex;
             }
             info.pushConstantSize = desc.pushConstantSize;
             info.pushConstantStages = toVk(desc.pushConstantStages);

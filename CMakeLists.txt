@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(Lens LANGUAGES CXX)
+project(Lens LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -44,6 +44,14 @@ FetchContent_Declare(json
     GIT_TAG v3.11.3
     GIT_SHALLOW TRUE
     SYSTEM)
+# SPIRV-Reflect reads compiled shaders, so the engine can check that the C++ side (vertex layout, uniform block sizes, bind groups) matches what a
+# shader really expects. It is two C files; its own CMake file is not used.
+FetchContent_Declare(spirv_reflect
+    GIT_REPOSITORY https://github.com/KhronosGroup/SPIRV-Reflect.git
+    GIT_TAG vulkan-sdk-1.4.363.0
+    GIT_SHALLOW TRUE
+    SOURCE_SUBDIR lens_header_only
+    SYSTEM)
 set(GLFW_BUILD_DOCS OFF CACHE BOOL "" FORCE)
 set(GLFW_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(GLFW_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
@@ -52,13 +60,13 @@ set(GLFW_INSTALL OFF CACHE BOOL "" FORCE)
 set(JSON_Install OFF CACHE BOOL "" FORCE)
 set(ENTT_INSTALL OFF CACHE BOOL "" FORCE)
 set(VMA_ENABLE_INSTALL OFF CACHE BOOL "" FORCE)
-FetchContent_MakeAvailable(glfw vma stb entt cgltf json)
+FetchContent_MakeAvailable(glfw vma stb entt cgltf json spirv_reflect)
 
 # --- Shaders: compile GLSL -> SPIR-V at build time, then embed the bytes in the library ----------
 # The compiler (glslc) is needed to build Lens, never to run it: the library carries its shaders inside.
 set(LENS_SHADER_SRC_DIR ${CMAKE_SOURCE_DIR}/resources/shaders)
 set(LENS_SHADER_OUT_DIR ${CMAKE_BINARY_DIR}/shaders)
-set(LENS_SHADERS mesh.vert mesh.frag overlay.vert overlay.frag)
+set(LENS_SHADERS mesh.vert mesh.frag overlay.vert overlay.frag debug.vert debug.frag)
 # Shaders may #include files from resources/shaders/include (data shared by several shaders); editing one rebuilds the shaders.
 file(GLOB LENS_SHADER_INCLUDES CONFIGURE_DEPENDS ${LENS_SHADER_SRC_DIR}/include/*.glsl)
 set(LENS_SPIRV "")
@@ -101,13 +109,19 @@ add_custom_command(
 # The internals are compiled once as an object library, then linked twice: into the shared library, and into a static
 # one (lens_internal) that the white-box tests use to reach the private classes.
 
+# SPIRV-Reflect is C code from outside: it gets its own small library, without our warning flags (some of which are C++ only).
+add_library(lens_spirv_reflect STATIC ${spirv_reflect_SOURCE_DIR}/spirv_reflect.c)
+target_include_directories(lens_spirv_reflect SYSTEM PUBLIC ${spirv_reflect_SOURCE_DIR})
+set_target_properties(lens_spirv_reflect PROPERTIES POSITION_INDEPENDENT_CODE ON C_VISIBILITY_PRESET hidden)
+target_compile_options(lens_spirv_reflect PRIVATE -w)
+
 file(GLOB_RECURSE LENS_SOURCES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/internal/*.cpp")
 add_library(lens_objects OBJECT ${LENS_SOURCES} ${LENS_EMBEDDED_SHADERS_CPP} ${LENS_EMBEDDED_FONT_CPP})
 target_include_directories(lens_objects
     PUBLIC ${CMAKE_SOURCE_DIR}/include
     PRIVATE ${CMAKE_SOURCE_DIR}/internal)
 target_include_directories(lens_objects SYSTEM PRIVATE ${stb_SOURCE_DIR} ${cgltf_SOURCE_DIR})
-target_link_libraries(lens_objects PUBLIC glfw Vulkan::Vulkan EnTT::EnTT nlohmann_json::nlohmann_json GPUOpen::VulkanMemoryAllocator)
+target_link_libraries(lens_objects PUBLIC glfw Vulkan::Vulkan EnTT::EnTT nlohmann_json::nlohmann_json GPUOpen::VulkanMemoryAllocator lens_spirv_reflect)
 target_compile_definitions(lens_objects PUBLIC LENS_BUILDING_LIBRARY)
 if(WIN32)
     target_link_libraries(lens_objects PUBLIC psapi) # process memory (GetProcessMemoryInfo)

@@ -156,6 +156,9 @@ namespace Lens::Internal {
 
     void EngineImpl::refreshControlTexts()
     {
+        // Debug drawing is a developer tool too: it follows the master switch (and its own setting), and is dropped quickly when off.
+        debug_.setEnabled(settings_.developer.enabled && settings_.developer.debugDraw);
+
         // Nothing of the developer tools is visible while they are off.
         std::vector<ControlHintEntry> entries;
         if (settings_.developer.enabled) {
@@ -280,9 +283,10 @@ namespace Lens::Internal {
     {
         RenderStats drawn;
         guardedVoid([&] {
-            if (renderer_) drawn = renderer_->drawFrame(*scene_, overlayFrame());
+            if (renderer_) drawn = renderer_->drawFrame(*scene_, overlayFrame(), debug_.enabled() ? &debug_.vertices() : nullptr);
         });
         input_.newFrame();
+        debug_.clear(); // debug shapes last for one frame
         ++frameCount_;
         stats_.frameFinished();
 
@@ -292,6 +296,7 @@ namespace Lens::Internal {
             stages_.present = drawn.presentMs;
             stats_.setStages(stages_);
             stats_.setDrawn(drawn.drawCalls, drawn.triangles);
+            if (target_) stats_.setGpuPasses(target_->gpuTimings());
             stats_.setCounts(static_cast<uint32_t>(scene_->entityCount()), static_cast<uint32_t>(assets_->meshCount()),
                              static_cast<uint32_t>(assets_->materialCount()));
             sampleSlowStats();
@@ -344,7 +349,7 @@ namespace Lens::Internal {
             ImageData image;
             {
                 Renderer renderer(*device_, *target, *assets_);
-                renderer.drawFrame(*scene_, overlayFrame());
+                renderer.drawFrame(*scene_, overlayFrame(), debug_.enabled() ? &debug_.vertices() : nullptr);
                 // readback() waits for the GPU, so the renderer's resources are not destroyed while still in use.
                 image = target->readback();
             }

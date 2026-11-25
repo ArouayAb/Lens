@@ -5,6 +5,7 @@
 #include "rhi/vulkan/Allocator.hpp"
 #include "rhi/vulkan/CommandBuffers.hpp"
 #include "rhi/vulkan/Device.hpp"
+#include "rhi/vulkan/GpuTimer.hpp"
 #include "rhi/vulkan/Image.hpp"
 #include "rhi/vulkan/Surface.hpp"
 #include "rhi/vulkan/Swapchain.hpp"
@@ -28,6 +29,8 @@ namespace Lens::Rhi::Vulkan {
         [[nodiscard]] Rhi::Format depthFormat() const override { return Rhi::Format::Depth32Float; }
         [[nodiscard]] uint32_t framesInFlight() const override { return framesInFlight_; }
         [[nodiscard]] uint32_t frameIndex() const override { return currentFrame_; }
+
+        [[nodiscard]] const std::vector<Rhi::GpuTiming>& gpuTimings() const override { return gpuTimer_.results(); }
 
         [[nodiscard]] uint32_t samples() const override { return samples_; }
         // Takes effect at the start of the next frame, when the depth and multisampled colour images are made again. A count the GPU
@@ -54,6 +57,7 @@ namespace Lens::Rhi::Vulkan {
         Rhi::NativeWindow window_;
 
         CommandBuffers commandBuffers_;
+        GpuTimer gpuTimer_;
         Rhi::Extent lastWindowSize_{}; // window size when the swapchain was last (re)built
         VulkanCommandList commandList_;
         std::unique_ptr<Swapchain> swapchain_;

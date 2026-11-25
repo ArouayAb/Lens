@@ -27,6 +27,7 @@
 //   6  size of the engine's overlay text: 0.75x, 1x, 1.5x, 2x
 //   7  anti-aliasing (MSAA): cycles through the sample counts this GPU supports (1, 2, 4, 8)
 //   8  the two coloured lights that circle in front of the hearts: on/off
+//   9  debug shapes (the engine's debug drawing): the axes, a box around the hearts and a sphere around each light
 //   F3 the engine's developer overlay (frame times, memory, counters)        Tab  print the statistics
 //   F5 save the settings to the settings file                                  F9   load them again
 //   W A S D Q E, Shift and the right mouse button fly the camera (the FlyCamera script). Escape quits.
@@ -198,11 +199,26 @@ namespace {
 
             // The engine lists these (and its own overlay key) in the title bar and the overlay while the developer tools are on.
             const Lens::ControlHint hints[] = {
-                {"1", "mipmaps"}, {"2", "floor aniso"}, {"3", "vsync"}, {"4", "window mode"}, {"5", "aniso ceiling"}, {"6", "overlay size"}, {"7", "msaa"}, {"8", "lights"},
+                {"1", "mipmaps"}, {"2", "floor aniso"}, {"3", "vsync"}, {"4", "window mode"}, {"5", "aniso ceiling"}, {"6", "overlay size"}, {"7", "msaa"}, {"8", "lights"}, {"9", "debug shapes"},
                 {"Tab", "print stats"}, {"F5", "save"}, {"F9", "load"}, {"W A S D Q E", "fly"}, {"Esc", "quit"},
             };
             engine.setControlHints(hints);
             showState();
+        }
+
+        // The engine's debug drawing, for one frame at a time: call it every frame. Shown only while the developer tools and the
+        // debugDraw setting are on (key 9).
+        void drawDebugShapes()
+        {
+            Lens::DebugDraw& debug = engine_.debug();
+            if (!debug.enabled()) return;
+            Lens::Transform origin;
+            debug.axes(origin, 2.0f);
+            debug.boxBetween({-2.9f, 0.0f, 5.9f}, {2.9f, 2.5f, 6.1f}, Lens::Color::fromHex(0x66CCFF)); // around the hearts
+            for (const Lens::Entity light : {red_, blue_}) {
+                const Lens::PointLight lamp = engine_.scene().pointLight(light);
+                debug.sphere(engine_.scene().transform(light).position, 0.25f, lamp.intensity > 0.0f ? lamp.color : Lens::Color::fromHex(0x555555));
+            }
         }
 
         // Call once per frame. The engine only provides the mechanism (apply, limit, save, load); which key does what is
@@ -212,6 +228,7 @@ namespace {
             const Lens::Input& input = engine_.input();
             if (input.wasPressed(Lens::Key::Escape)) engine_.requestQuit();
             if (!engine_.settings().developer.enabled) return; // the rest are developer shortcuts
+            drawDebugShapes();
 
             bool changed = false;
             if (input.wasPressed(Lens::Key::Num1)) { mipmaps_ = !mipmaps_; changed = true; }
@@ -246,6 +263,10 @@ namespace {
                     engine_.scene().setPointLight(light, lamp);
                 }
                 changed = true;
+            }
+            if (input.wasPressed(Lens::Key::Num9)) {
+                settings.developer.debugDraw = !settings.developer.debugDraw;
+                settingsChanged = true;
             }
             if (input.wasPressed(Lens::Key::Num7)) {
                 settings.graphics.msaa = Lens::nextMsaaSamples(engine_.capabilities(), settings.graphics.msaa);
@@ -383,6 +404,7 @@ int main(int argc, char** argv)
             {90, Lens::Key::Num6}, {100, Lens::Key::Num6},  // overlay text size
             {105, Lens::Key::Num7}, {112, Lens::Key::Num7}, {119, Lens::Key::Num7}, // anti-aliasing through the counts
             {123, Lens::Key::Num8}, {130, Lens::Key::Num8},                         // the lights off and on
+            {133, Lens::Key::Num9}, {140, Lens::Key::Num9},                         // the debug shapes off and on
             {100, Lens::Key::Num1}, {110, Lens::Key::Num2}, // the floor's own options
             {120, Lens::Key::F3}, {135, Lens::Key::F3},     // the engine's overlay off and on
             {150, Lens::Key::Num4}, {200, Lens::Key::Num4}, {250, Lens::Key::Num4}, // borderless, fullscreen, windowed

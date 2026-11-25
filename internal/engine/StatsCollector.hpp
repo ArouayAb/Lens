@@ -2,6 +2,8 @@
 
 #include <array>
 #include <lens/Stats.hpp>
+#include <vector>
+#include "rhi/RenderTarget.hpp"
 
 namespace Lens::Internal {
 
@@ -28,6 +30,8 @@ namespace Lens::Internal {
             stats_.meshes = meshes;
             stats_.materials = materials;
         }
+        // The GPU's timings of the last finished frame (the first maxGpuPasses are kept; names are cut to fit).
+        void setGpuPasses(const std::vector<Rhi::GpuTiming>& timings);
         void setMemory(const MemoryStats& memory) { stats_.memory = memory; }
         void setCpuLoad(double cores) { stats_.cpuLoad = cores; }
 

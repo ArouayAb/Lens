@@ -25,6 +25,13 @@ namespace Lens {
         double present = 0.0;  // submitting and showing the frame (this is where vsync waits)
     };
 
+    // How long the GPU spent on one named part of the last finished frame ("Frame" is all of it, the others are parts of it).
+    struct GpuPassTime {
+        char name[24] = {};
+        double milliseconds = 0.0;
+    };
+    inline constexpr int maxGpuPasses = 8;
+
     struct MemoryStats {
         uint64_t gpuUsed = 0;      // memory allocated by the engine's buffers and textures
         uint64_t gpuBudget = 0;    // what the driver gives the game (0 if unknown)
@@ -38,6 +45,11 @@ namespace Lens {
         double fps = 0.0;            // 1000 / average frame time
         FrameTimeStats frameTime;
         StageTimes stages;
+        // GPU time per part of a frame, in the order the parts began (the first is "Frame": all of it). It is measured by the GPU and read
+        // back a couple of frames later, so it describes a frame a little older than the CPU numbers. gpuPassCount is 0 when this
+        // GPU cannot take timestamps.
+        uint32_t gpuPassCount = 0;
+        GpuPassTime gpuPasses[maxGpuPasses];
         uint32_t drawCalls = 0;      // in the last frame
         uint64_t triangles = 0;      // in the last frame
         uint32_t entities = 0;

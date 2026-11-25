@@ -35,9 +35,9 @@ need it.
 | 11.2 | **(done)** **Engine settings, version 1** (see below): graphics section with vsync modes, anisotropy ceiling, window mode and size; apply at run time; save and load. **Stats v1.** **The engine's optional dev overlay** (built-in bitmap font, minimal 2D pipeline with vertex layouts and alpha blending, toggled by a developer setting and an optional key) | vsync is hard-coded today (MAILBOX, else FIFO). The overlay pulls the first part of 11.5 (vertex layouts, blending) forward, and 12.2's text canvas reuses it |
 | 11.3 | **(done)** **MSAA** (anti-aliasing), a setting | Multisampled targets that resolve at the end |
 | 11.4 | **(done)** **Lights:** colour and intensity, several lights, point lights | Per-frame light array in the uniform buffer, shader loop |
-| 11.5 | **Multi-pass renderer and pipeline generalisation:** ordered passes with their own targets, other vertex layouts, shader includes for shared structs, shader reflection (C++ structs checked against the shader) | Needed by everything below, and by text in phase 12 |
+| 11.5 | **(done)** **Shader tooling, GPU timing, debug drawing:** shader reflection checks, shader includes, debug labels and GPU timestamps, `engine->debug()` | Render textures, layout tracking and an ordered pass list moved to 11.7, their first real user |
 | 11.6 | **PBR materials:** base colour, metallic-roughness, normal map, emissive, occlusion, with factors; the glTF importer keeps that data | |
-| 11.7 | **HDR and tone mapping** | Floating-point scene target and a final pass |
+| 11.7 | **HDR and tone mapping** | Floating-point scene target and a final pass; brings render textures, automatic layout tracking and the ordered pass list |
 | 11.8 | **Shadow maps**, quality as a setting | First feature that needs a depth-only pass |
 | later | Image-based lighting, bloom, SSAO, optional game-supplied shaders / custom materials | |
 

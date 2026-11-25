@@ -17,6 +17,12 @@ namespace Lens::Rhi {
     public:
         virtual ~CommandList() = default;
 
+        // Names a stretch of commands. Capture tools (RenderDoc, Xcode) show the names, and the GPU time of every region is measured and
+        // reported by RenderTarget::gpuTimings. Regions may nest and may be used inside or outside of beginRendering; every
+        // beginRegion needs its endRegion before the frame ends.
+        virtual void beginRegion(const char* name) = 0;
+        virtual void endRegion() = 0;
+
         // Starts drawing into the target's colour and depth images (both cleared). The viewport covers the target.
         virtual void beginRendering(const RenderingDesc& desc) = 0;
         virtual void endRendering() = 0;
@@ -28,6 +34,8 @@ namespace Lens::Rhi {
         virtual void setVertexBuffer(const Buffer& buffer) = 0;
         virtual void setIndexBuffer(const Buffer& buffer) = 0; // 32-bit indices
         virtual void drawIndexed(uint32_t indexCount) = 0;
+        // Draws `vertexCount` vertices of the vertex buffer in order, without an index buffer (what lines are drawn with).
+        virtual void draw(uint32_t vertexCount) = 0;
     };
 
 } // Lens::Rhi

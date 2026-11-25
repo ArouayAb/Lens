@@ -8,6 +8,7 @@
 #include <lens/Api.hpp>
 #include <lens/Assets.hpp>
 #include <lens/Components.hpp>
+#include <lens/DebugDraw.hpp>
 #include <lens/Engine.hpp>
 #include <lens/Error.hpp>
 #include <lens/Handles.hpp>

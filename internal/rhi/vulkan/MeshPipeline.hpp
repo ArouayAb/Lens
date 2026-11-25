@@ -3,6 +3,7 @@
 #include <vulkan/vulkan_core.h>
 #include <lens/core/Immovable.hpp>
 #include "rhi/vulkan/Device.hpp"
+#include "rhi/vulkan/ShaderReflection.hpp"
 #include <string>
 #include <vector>
 
@@ -13,6 +14,8 @@ namespace Lens::Rhi::Vulkan {
         VkFormat colorFormat{VK_FORMAT_UNDEFINED};
         VkFormat depthFormat{VK_FORMAT_UNDEFINED};
         bool depthTest{true};
+        bool depthWrite{true};
+        VkPrimitiveTopology topology{VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST};
         VkCullModeFlags cullMode{VK_CULL_MODE_BACK_BIT};
         // The layout of one vertex. Empty `attributes` means Lens::Vertex (position, normal, uv).
         uint32_t vertexStride{0};
@@ -20,6 +23,7 @@ namespace Lens::Rhi::Vulkan {
         bool alphaBlend{false};
         uint32_t samples{1};      // anti-aliasing: must equal the target's
         std::vector<VkDescriptorSetLayout> setLayouts;   // index = set number in the shader
+        std::vector<ExpectedBinding> expectedBindings;   // what the pipeline binds, for checking the shaders
         uint32_t pushConstantSize{0};
         VkShaderStageFlags pushConstantStages{VK_SHADER_STAGE_VERTEX_BIT};
     };

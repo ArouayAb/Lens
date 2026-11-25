@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <lens/Api.hpp>
 #include <lens/Assets.hpp>
+#include <lens/DebugDraw.hpp>
 #include <lens/Error.hpp>
 #include <lens/Input.hpp>
 #include <lens/Ptr.hpp>
@@ -114,6 +115,10 @@ namespace Lens {
 
         // Numbers about the last frame and about memory. The reference stays valid, and is updated, until the engine is released.
         [[nodiscard]] virtual const EngineStats& stats() const = 0;
+
+        // Lines and shapes drawn for one frame, for seeing what the game is doing (see DebugDraw). Does nothing unless the developer
+        // tools are enabled.
+        [[nodiscard]] virtual DebugDraw& debug() = 0;
 
         // --- Controls shown by the developer tools ----------------------------------------------------------------
         // Tells the engine what the game's controls are. While the developer tools are enabled (settings().developer.enabled) the engine

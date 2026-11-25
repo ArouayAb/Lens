@@ -7,6 +7,7 @@
 #include <string>
 #include "engine/AssetsImpl.hpp"
 #include "engine/ControlHints.hpp"
+#include "engine/DebugDrawImpl.hpp"
 #include "engine/OverlayContent.hpp"
 #include "engine/Renderer.hpp"
 #include "engine/SceneImpl.hpp"
@@ -50,6 +51,7 @@ namespace Lens::Internal {
         const EngineStats& stats() const override { return stats_.stats(); }
 
         void setControlHints(const ControlHint* hints, size_t count) override;
+        DebugDraw& debug() override { return debug_; }
 
         Backend backend() const override { return backend_; }
         const char* gpuName() const override { return gpuName_.c_str(); }
@@ -89,6 +91,7 @@ namespace Lens::Internal {
         std::unique_ptr<Renderer> renderer_;
 
         std::vector<ControlHintEntry> controlHints_; // the game's; the engine's own (the overlay key) is added when shown
+        DebugDrawImpl debug_;
         StatsCollector stats_;
         OverlayInfo overlayInfo_;
         OverlayFrame overlayFrame_;

@@ -11,8 +11,10 @@ namespace Lens::Rhi::Vulkan {
         allocator_(allocator),
         extent_(extent),
         samples_(samples),
-        commandBuffers_(device, framesInFlight_)
+        commandBuffers_(device, framesInFlight_),
+        gpuTimer_(device, framesInFlight_)
     {
+        commandList_.setTools(&device_, &gpuTimer_);
         if (extent.width == 0 || extent.height == 0) {
             throw std::invalid_argument("An offscreen target needs a size");
         }
@@ -50,6 +52,7 @@ namespace Lens::Rhi::Vulkan {
         LENS_VK_CHECK(vkResetFences(device, 1, &fence));
 
         const VkCommandBuffer commandBuffer = commandBuffers_.begin(currentFrame_);
+        gpuTimer_.beginFrame(commandBuffer, currentFrame_);
         const Image& depth = *depthImages_[currentFrame_];
 
         // The single colour image is reused by every frame: wait for the previous frame's work on it first.

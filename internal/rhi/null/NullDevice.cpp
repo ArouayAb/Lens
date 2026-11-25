@@ -90,8 +90,34 @@ namespace Lens::Rhi::Null {
             explicit NullCommandList(NullStats& stats) : stats_(stats) {}
 
             // `samples` is the sample count of the target being drawn into; pipelines must match it.
-            void begin(uint32_t samples) { targetSamples_ = samples; rendering_ = false; pipelineSet_ = false; vertexBuffer_ = false; indexBuffer_ = false; }
+            void begin(uint32_t samples)
+            {
+                targetSamples_ = samples;
+                rendering_ = false;
+                pipelineSet_ = false;
+                vertexBuffer_ = false;
+                indexBuffer_ = false;
+                openRegions_ = 0;
+                regions_.clear();
+            }
             [[nodiscard]] bool isRendering() const noexcept { return rendering_; }
+            [[nodiscard]] int openRegions() const noexcept { return openRegions_; }
+            // The names of the regions of this frame, in the order they began.
+            [[nodiscard]] const std::vector<std::string>& regions() const noexcept { return regions_; }
+
+            void beginRegion(const char* name) override
+            {
+                if (name == nullptr || *name == '\0') throw std::invalid_argument("A region needs a name");
+                ++openRegions_;
+                regions_.emplace_back(name);
+                ++stats_.regions;
+            }
+
+            void endRegion() override
+            {
+                if (openRegions_ == 0) throw std::logic_error("endRegion without beginRegion");
+                --openRegions_;
+            }
 
             void beginRendering(const RenderingDesc& desc) override
             {
@@ -137,6 +163,16 @@ namespace Lens::Rhi::Null {
             void setVertexBuffer(const Rhi::Buffer&) override { requireRendering("setVertexBuffer"); vertexBuffer_ = true; }
             void setIndexBuffer(const Rhi::Buffer&) override { requireRendering("setIndexBuffer"); indexBuffer_ = true; }
 
+            void draw(uint32_t vertexCount) override
+            {
+                requireRendering("draw");
+                if (!pipelineSet_) throw std::logic_error("draw before setPipeline");
+                if (!vertexBuffer_) throw std::logic_error("draw without a vertex buffer");
+                ++stats_.draws;
+                ++stats_.unindexedDraws;
+                stats_.vertices += vertexCount;
+            }
+
             void drawIndexed(uint32_t indexCount) override
             {
                 requireRendering("drawIndexed");
@@ -154,6 +190,8 @@ namespace Lens::Rhi::Null {
 
             NullStats& stats_;
             uint32_t targetSamples_{1};
+            int openRegions_{0};
+            std::vector<std::string> regions_;
             bool rendering_{false};
             bool pipelineSet_{false};
             bool vertexBuffer_{false};
@@ -176,6 +214,7 @@ namespace Lens::Rhi::Null {
                 ++stats_.targets;
             }
 
+            [[nodiscard]] const std::vector<GpuTiming>& gpuTimings() const override { return timings_; }
             [[nodiscard]] uint32_t samples() const override { return samples_; }
             void setSamples(uint32_t samples) override
             {
@@ -213,7 +252,11 @@ namespace Lens::Rhi::Null {
             {
                 if (!frameOpen_) return;
                 if (commandList_.isRendering()) throw std::logic_error("endFrame while still rendering");
+                if (commandList_.openRegions() != 0) throw std::logic_error("endFrame with a region that was not ended");
                 frameOpen_ = false;
+                // The null backend does no GPU work, so every region took no time; the names are what tests look at.
+                timings_.clear();
+                for (const std::string& name : commandList_.regions()) timings_.push_back({name, 0.0});
                 ++stats_.frames;
                 frameIndex_ = (frameIndex_ + 1) % framesInFlight_;
             }
@@ -241,6 +284,7 @@ namespace Lens::Rhi::Null {
             uint32_t frameIndex_{0};
             VsyncMode vsync_{VsyncMode::On};
             uint32_t samples_{1};
+            std::vector<GpuTiming> timings_;
             bool frameOpen_{false};
         };
 
@@ -320,6 +364,21 @@ namespace Lens::Rhi::Null {
             }
         }
         requireSupportedSamples(desc.samples);
+        for (const UniformBlockSize& block : desc.uniformBlockSizes) {
+            // A size for a binding that is not a uniform buffer of the pipeline's layouts is a mistake.
+            bool found = false;
+            if (block.set < desc.bindGroupLayouts.size()) {
+                if (const auto* layout = dynamic_cast<const NullBindGroupLayout*>(desc.bindGroupLayouts[block.set])) {
+                    for (const BindingDesc& binding : layout->desc().bindings) {
+                        if (binding.binding == block.binding && binding.type == BindingType::UniformBuffer) found = true;
+                    }
+                }
+            }
+            if (!found) {
+                throw std::invalid_argument("A uniform block size was given for set " + std::to_string(block.set) + " binding " +
+                                            std::to_string(block.binding) + ", which is not a uniform buffer of the pipeline");
+            }
+        }
         ++stats_.pipelines;
         if (desc.blend == BlendMode::Alpha) ++stats_.blendedPipelines;
         return std::make_unique<NullPipeline>(desc.samples);

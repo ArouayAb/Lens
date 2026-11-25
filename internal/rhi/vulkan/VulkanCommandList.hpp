@@ -3,6 +3,7 @@
 #include <vulkan/vulkan_core.h>
 #include "rhi/CommandList.hpp"
 #include "rhi/vulkan/Device.hpp"
+#include "rhi/vulkan/GpuTimer.hpp"
 
 namespace Lens::Rhi::Vulkan {
 
@@ -15,6 +16,11 @@ namespace Lens::Rhi::Vulkan {
         void bind(VkCommandBuffer commandBuffer, VkImageView colorView, VkImageView depthView, VkExtent2D extent,
                   VkImageView resolveView = VK_NULL_HANDLE);
 
+        // The device names regions for capture tools and the timer measures them; both are optional (null: regions do nothing).
+        void setTools(const Device* device, GpuTimer* timer) { device_ = device; timer_ = timer; }
+
+        void beginRegion(const char* name) override;
+        void endRegion() override;
         void beginRendering(const RenderingDesc& desc) override;
         void endRendering() override;
         void setPipeline(const Rhi::Pipeline& pipeline) override;
@@ -23,8 +29,11 @@ namespace Lens::Rhi::Vulkan {
         void setVertexBuffer(const Rhi::Buffer& buffer) override;
         void setIndexBuffer(const Rhi::Buffer& buffer) override;
         void drawIndexed(uint32_t indexCount) override;
+        void draw(uint32_t vertexCount) override;
 
     private:
+        const Device* device_{nullptr};
+        GpuTimer* timer_{nullptr};
         VkCommandBuffer commandBuffer_{VK_NULL_HANDLE};
         VkImageView colorView_{VK_NULL_HANDLE};
         VkImageView depthView_{VK_NULL_HANDLE};

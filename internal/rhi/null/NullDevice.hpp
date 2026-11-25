@@ -29,8 +29,11 @@ namespace Lens::Rhi::Null {
         size_t pipelineBinds{0};
         size_t bindGroupBinds{0};
         size_t pushConstantBytes{0};
+        size_t regions{0};         // beginRegion calls
         size_t draws{0};           // drawIndexed calls
         size_t indices{0};         // total indices drawn
+        size_t unindexedDraws{0};  // draw calls without an index buffer (lines)
+        size_t vertices{0};        // total vertices drawn by those
         std::array<float, 4> lastClearColor{0.0f, 0.0f, 0.0f, 1.0f};
     };
 

@@ -166,6 +166,7 @@ namespace Lens::Internal {
             readBool(developer, "enabled", settings.developer.enabled);
             readBool(developer, "collectStats", settings.developer.collectStats);
             readBool(developer, "overlay", settings.developer.overlay);
+            readBool(developer, "debugDraw", settings.developer.debugDraw);
             readKey(developer, "overlayKey", settings.developer.overlayKey);
             readFloat(developer, "overlayScale", settings.developer.overlayScale);
         }
@@ -186,6 +187,7 @@ namespace Lens::Internal {
             {"enabled", settings.developer.enabled},
             {"collectStats", settings.developer.collectStats},
             {"overlay", settings.developer.overlay},
+            {"debugDraw", settings.developer.debugDraw},
             {"overlayKey", keyName(settings.developer.overlayKey)},
             {"overlayScale", settings.developer.overlayScale},
         };

@@ -457,3 +457,27 @@ The goal was refined again: users should drop **one library file** next to their
   brightness, ambient only, black, a green lamp 1 unit above giving 187 as sRGB, fall-off with distance, a short reach, two lights adding, a light with no brightness);
   Collector tests for the glows, the removal of a coin's light with the coin, and the sun and ambient colours.
 - **Not done:** specular highlights, shadows (11.8), light colours in sRGB for convenience, spot lights, lights that depend on the object's material (PBR, 11.6).
+
+## Shader checks, GPU timing, debug drawing (step 11.5)
+
+**What was built.** Three things that make later graphics work measurable and safe, plus the pieces they needed.
+
+- **Shader reflection** (SPIRV-Reflect, fetched like the other dependencies, built as its own C library). At every pipeline creation the compiled
+  shaders are compared with what the C++ side says it provides: vertex inputs against the vertex layout, vertex outputs against fragment inputs, bindings
+  (set, binding, kind, stage, size of a uniform block) against the bind group layouts, push-constant size. A mismatch throws with a precise message
+  instead of showing garbage on screen. `FrameUniforms` (704 bytes, std140) is `static_assert`ed and its size is checked against the shader's block.
+- **Debug labels and GPU timing.** `VK_EXT_debug_utils` is enabled whenever it is available (not only with validation), so captures show the regions
+  "Frame", "Scene", "Debug lines", "Overlay". A timestamp query pool per frame in flight is read back when its slot comes round, and the numbers reach
+  `EngineStats::gpuPasses` and the overlay. **Honest limit:** Apple GPUs timestamp per render pass, so regions inside one pass read about 0 and "Frame" is
+  the meaningful number. Real per-region times need separate passes, which arrive with 11.7 (HDR) and 11.8 (shadows).
+- **Debug drawing.** `Engine::debug()` returns a `DebugDraw` with `line`, `box`, `boxBetween`, `sphere`, `circle`, `axes`, `point`. Shapes live for one frame
+  (cleared in `endFrame`), are depth-tested against the scene without writing depth, and are capped at 65536 vertices (extra ones are dropped and counted).
+  It is on only when developer mode is on and `developer.debugDraw` is true (default), so a shipped game pays nothing: callers can check `enabled()` first.
+- **Small additions needed:** `CommandList::draw(vertexCount)`, pipeline `topology` and `depthWrite`, `debug.vert/.frag`, the shared `include/frame.glsl`
+  (the frame's uniform block, so no shader repeats it).
+
+**Used in the examples.** Collector draws the circles that decide touching (player, coins, hazards) and the arena bounds; the testbed draws axes, a box
+around the hearts and a sphere around each light. Key `9` toggles `developer.debugDraw` in both.
+
+**Deferred on purpose.** Render textures, automatic image-layout tracking and an ordered pass list were planned here but nothing needs them yet; they move
+to 11.7, where the HDR target is the first real user. Building them now would be guessing at the requirements.

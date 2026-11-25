@@ -29,7 +29,7 @@ namespace Collector {
         // are enabled (the game does not have to check).
         const Lens::ControlHint hints[] = {
             {"W A S D", "move"}, {"R", "new round"}, {"Esc", "quit"},
-            {"3", "vsync"}, {"4", "window mode"}, {"5", "anisotropy"}, {"6", "overlay size"}, {"7", "msaa"}, {"F5", "save settings"}, {"F9", "load settings"},
+            {"3", "vsync"}, {"4", "window mode"}, {"5", "anisotropy"}, {"6", "overlay size"}, {"7", "msaa"}, {"9", "debug shapes"}, {"F5", "save settings"}, {"F9", "load settings"},
         };
         engine_.setControlHints(hints);
 
@@ -50,6 +50,7 @@ namespace Collector {
         handleKeys();
         if (!rules_.isPlaying()) {
             showState();
+            drawDebugShapes();
             return;
         }
 
@@ -57,6 +58,7 @@ namespace Collector {
         collectCoins();
         checkHazards();
         showState();
+        drawDebugShapes();
     }
 
     void Game::handleKeys()
@@ -71,6 +73,27 @@ namespace Collector {
         if (std::string notice = settingsKeys_.update(); !notice.empty()) {
             notice_ = std::move(notice);
         }
+    }
+
+    // What the game thinks is solid, drawn over the world while the developer tools are on (key 9 shows and hides it): the circles that
+    // decide whether the player touches a coin or a hazard, and the bounds of the arena. This is what Engine::debug() is for.
+    void Game::drawDebugShapes()
+    {
+        Lens::DebugDraw& debug = engine_.debug();
+        if (!debug.enabled()) {
+            return;
+        }
+        constexpr float height = 0.03f; // just above the floor
+        const auto ring = [&](Lens::Entity entity, float radius, const Lens::Color& color) {
+            const Lens::Vec2 at = world_.groundPositionOf(entity);
+            debug.circle({at.x, height, at.y}, radius, {0.0f, 1.0f, 0.0f}, color);
+        };
+        ring(world_.player(), World::playerRadius, Lens::Color::fromHex(0x2EC4B6));
+        for (const Lens::Entity coin : world_.coins()) ring(coin, World::coinRadius, Lens::Color::fromHex(0xFFC93C));
+        for (const Lens::Entity hazard : world_.hazards()) ring(hazard, World::hazardRadius, Lens::Color::fromHex(0xE63946));
+
+        const float limit = config_.level.halfExtent;
+        debug.boxBetween({-limit, 0.0f, -limit}, {limit, 0.02f, limit}, Lens::Color::fromHex(0x8899AA));
     }
 
     void Game::collectCoins()

@@ -45,6 +45,9 @@ namespace Lens::Rhi {
     // How a pixel that is drawn mixes with what is already there. Alpha: by the pixel's own alpha (text, panels).
     enum class BlendMode { None, Alpha };
 
+    // What the vertices of a draw make: every three a triangle, or every two a line.
+    enum class Topology { Triangles, Lines };
+
     // How a texture is read between its pixels (filter) and outside of 0..1 (wrap).
     enum class FilterMode { Nearest, Linear };
     enum class WrapMode { Repeat, ClampToEdge, MirroredRepeat };

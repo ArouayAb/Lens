@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <string>
 #include <vector>
 
 namespace Lens::Internal {
@@ -27,6 +28,20 @@ namespace Lens::Internal {
         const auto rank = static_cast<size_t>(std::ceil(0.99 * static_cast<double>(count_)));
         frameTime.onePercentLow = sorted[std::min(std::max<size_t>(rank, 1), count_) - 1];
         stats_.fps = frameTime.average > 0.0 ? 1000.0 / frameTime.average : 0.0;
+    }
+
+    void StatsCollector::setGpuPasses(const std::vector<Rhi::GpuTiming>& timings)
+    {
+        const size_t count = std::min(timings.size(), static_cast<size_t>(maxGpuPasses));
+        stats_.gpuPassCount = static_cast<uint32_t>(count);
+        for (size_t i = 0; i < count; ++i) {
+            GpuPassTime& pass = stats_.gpuPasses[i];
+            const std::string& name = timings[i].name;
+            const size_t length = std::min(name.size(), sizeof(pass.name) - 1);
+            std::copy_n(name.begin(), length, pass.name);
+            pass.name[length] = '\0';
+            pass.milliseconds = timings[i].milliseconds;
+        }
     }
 
     double StatsCollector::historyAt(size_t index) const

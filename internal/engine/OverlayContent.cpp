@@ -88,6 +88,14 @@ namespace Lens::Internal {
         // -- the graph goes here --
         lines.push_back(std::format("events {:.2f} | scripts {:.2f} ms", stages.events, stages.scripts));
         lines.push_back(std::format("acquire {:.2f} | record {:.2f} | present {:.2f} ms", stages.acquire, stages.record, stages.present));
+        if (stats.gpuPassCount > 0) {
+            // "gpu Frame 0.52 | Scene 0.31 | Overlay 0.04 ms": the first is all of the frame, the others are parts of it.
+            std::string gpu = "gpu";
+            for (uint32_t i = 0; i < stats.gpuPassCount; ++i) {
+                gpu += std::format("{}{} {:.2f}", i == 0 ? " " : " | ", stats.gpuPasses[i].name, stats.gpuPasses[i].milliseconds);
+            }
+            lines.push_back(gpu + " ms");
+        }
         lines.push_back(std::format("draws {} | triangles {}", stats.drawCalls, formatCount(stats.triangles)));
         lines.push_back(std::format("entities {} | meshes {} | materials {}", stats.entities, stats.meshes, stats.materials));
         if (memory.gpuBudget > 0) {

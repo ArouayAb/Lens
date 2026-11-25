@@ -5,7 +5,16 @@
 #include "rhi/CommandList.hpp"
 #include "rhi/Types.hpp"
 
+#include <string>
+#include <vector>
+
 namespace Lens::Rhi {
+
+    // How long the GPU spent on a named region of one frame (see CommandList::beginRegion), in milliseconds.
+    struct GpuTiming {
+        std::string name;
+        double milliseconds{0.0};
+    };
 
     // Something that can be drawn to, frame after frame: a window or an offscreen image.
     // The target owns the images, the synchronization and (for windows) resizing; users only see frames.
@@ -27,6 +36,15 @@ namespace Lens::Rhi {
         // device does not support (Device::sampleCounts) is an error. Targets that cannot change keep the count they were created with.
         [[nodiscard]] virtual uint32_t samples() const { return 1; }
         virtual void setSamples(uint32_t /*samples*/) {}
+
+        // The regions of the last frame whose GPU work has finished, in the order they began, with how long each took. A frame is read back
+        // when the same frame slot comes round again, so this lags the newest frame by the frames in flight. Empty when the device cannot
+        // take timestamps, or before the first frame has finished.
+        [[nodiscard]] virtual const std::vector<GpuTiming>& gpuTimings() const
+        {
+            static const std::vector<GpuTiming> none;
+            return none;
+        }
 
         // Pacing of a window target. A set of VsyncMode bits says which modes it can do; asking for another one gives
         // On (which every window target supports). Targets that are not windows only know On.

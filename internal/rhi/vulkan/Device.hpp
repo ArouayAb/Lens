@@ -34,6 +34,15 @@ namespace Lens::Rhi::Vulkan {
         // Whether images of this format can be shrunk with a linear blit, which is how mip levels are generated.
         [[nodiscard]] bool canGenerateMipmaps(VkFormat format) const;
 
+        // Names a region of commands, for capture tools such as RenderDoc and Xcode. Does nothing if VK_EXT_debug_utils is not on.
+        void beginLabel(VkCommandBuffer commandBuffer, const char* name) const;
+        void endLabel(VkCommandBuffer commandBuffer) const;
+
+        // GPU timestamps: how long one tick is, in nanoseconds, and how many bits of a timestamp mean something. Zero valid bits
+        // means the graphics queue cannot write timestamps (timing is then not available).
+        [[nodiscard]] float timestampPeriod() const noexcept { return timestampPeriod_; }
+        [[nodiscard]] uint32_t timestampValidBits() const noexcept { return timestampValidBits_; }
+
         void waitIdle() const;
 
         // Records commands with the callback, submits them and blocks until the GPU finished.
@@ -53,6 +62,10 @@ namespace Lens::Rhi::Vulkan {
         VkFormat depthFormat_{VK_FORMAT_D32_SFLOAT};
         float maxSamplerAnisotropy_{1.0f};
         float anisotropyCeiling_{16.0f};
+        PFN_vkCmdBeginDebugUtilsLabelEXT beginLabel_{nullptr};
+        PFN_vkCmdEndDebugUtilsLabelEXT endLabel_{nullptr};
+        float timestampPeriod_{0.0f};
+        uint32_t timestampValidBits_{0};
         VkQueue graphicsQueue_{VK_NULL_HANDLE};
         VkQueue presentQueue_{VK_NULL_HANDLE};
         VkCommandPool transientPool_{VK_NULL_HANDLE};

@@ -8,3 +8,4 @@ captures
 
 # Settings files written by examples when given a path inside the repository
 *_settings.json
+build-rel/

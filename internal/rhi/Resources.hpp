@@ -110,6 +110,15 @@ namespace Lens::Rhi {
         std::vector<VertexAttribute> attributes;
     };
 
+    // The size in bytes of the C++ struct that is written into a uniform buffer bound at a set and binding. A backend that can read
+    // its shaders checks it against the shader's own idea of the block, so a struct that drifts from the shader is caught when the
+    // pipeline is made.
+    struct UniformBlockSize {
+        uint32_t set{0};
+        uint32_t binding{0};
+        uint32_t size{0};
+    };
+
     struct PipelineDesc {
         // Logical name of the shader program, for example "mesh". Each backend finds its own compiled form
         // (SPIR-V, Metal library, DXIL, ...). A real shader pipeline is a later decision.
@@ -117,11 +126,14 @@ namespace Lens::Rhi {
         Format colorFormat{Format::Undefined};
         Format depthFormat{Format::Undefined};
         bool depthTest{true};
+        bool depthWrite{true};        // with a depth test: whether what is drawn also hides what comes after (false for lines and overlays)
+        Topology topology{Topology::Triangles};
         CullMode cull{CullMode::Back};
         VertexLayout vertexLayout{};  // empty = the mesh layout
         BlendMode blend{BlendMode::None};
         uint32_t samples{1};          // must equal the sample count of the target it draws into
         std::vector<const BindGroupLayout*> bindGroupLayouts; // index in this list = set index in the shader
+        std::vector<UniformBlockSize> uniformBlockSizes;      // optional: what to check the shader's uniform blocks against
         uint32_t pushConstantSize{0};                         // small per-draw data sent with the command
         ShaderStage pushConstantStages{ShaderStage::Vertex};
     };

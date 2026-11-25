@@ -8,21 +8,36 @@
 
 namespace Lens::Rhi::Vulkan {
 
+    namespace {
+
+        // How many numbers a vertex attribute of this format has.
+        uint32_t componentsOf(VkFormat format)
+        {
+            switch (format) {
+                case VK_FORMAT_R32_SFLOAT: return 1;
+                case VK_FORMAT_R32G32_SFLOAT: return 2;
+                case VK_FORMAT_R32G32B32_SFLOAT: return 3;
+                case VK_FORMAT_R32G32B32A32_SFLOAT:
+                case VK_FORMAT_R8G8B8A8_UNORM: return 4;
+                default: return 0;
+            }
+        }
+
+    } // namespace
+
     MeshPipeline::MeshPipeline(const Device& device, const MeshPipelineInfo& info) : device_(device.handle())
     {
         // The shaders are compiled into the library; `info.shader` is their logical name ("mesh").
         const std::string shaderName = info.shader;
-        const ShaderModule vertexShader(device, embeddedSpirv(shaderName + ".vert"));
-        const ShaderModule fragmentShader(device, embeddedSpirv(shaderName + ".frag"));
+        const std::vector<uint32_t> vertexCode = embeddedSpirv(shaderName + ".vert");
+        const std::vector<uint32_t> fragmentCode = embeddedSpirv(shaderName + ".frag");
 
         std::array<VkPipelineShaderStageCreateInfo, 2> stages{};
         stages[0].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
         stages[0].stage = VK_SHADER_STAGE_VERTEX_BIT;
-        stages[0].module = vertexShader.handle();
         stages[0].pName = "main";
         stages[1].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
         stages[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
-        stages[1].module = fragmentShader.handle();
         stages[1].pName = "main";
 
         // How one vertex is laid out in memory. By default that is Lens::Vertex, matching the `in` variables of mesh.vert.
@@ -41,6 +56,20 @@ namespace Lens::Rhi::Vulkan {
             binding.stride = info.vertexStride;
         }
 
+        // Before anything is made on the GPU: do the shaders fit what we are about to give them?
+        ShaderInterface expected;
+        for (const VkVertexInputAttributeDescription& attribute : attributes) {
+            expected.vertexInputs.push_back({attribute.location, componentsOf(attribute.format)});
+        }
+        expected.bindings = info.expectedBindings;
+        expected.pushConstantSize = info.pushConstantSize;
+        validateShaderInterface(shaderName, vertexCode, fragmentCode, expected);
+
+        const ShaderModule vertexShader(device, vertexCode);
+        const ShaderModule fragmentShader(device, fragmentCode);
+        stages[0].module = vertexShader.handle();
+        stages[1].module = fragmentShader.handle();
+
         VkPipelineVertexInputStateCreateInfo vertexInput{};
         vertexInput.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
         vertexInput.vertexBindingDescriptionCount = 1;
@@ -50,7 +79,7 @@ namespace Lens::Rhi::Vulkan {
 
         VkPipelineInputAssemblyStateCreateInfo inputAssembly{};
         inputAssembly.sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO;
-        inputAssembly.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
+        inputAssembly.topology = info.topology;
 
         // Viewport and scissor are dynamic state: they are set every frame in the command buffer.
         VkPipelineViewportStateCreateInfo viewport{};
@@ -74,7 +103,7 @@ namespace Lens::Rhi::Vulkan {
         VkPipelineDepthStencilStateCreateInfo depthStencil{};
         depthStencil.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
         depthStencil.depthTestEnable = info.depthTest ? VK_TRUE : VK_FALSE;
-        depthStencil.depthWriteEnable = info.depthTest ? VK_TRUE : VK_FALSE;
+        depthStencil.depthWriteEnable = (info.depthTest && info.depthWrite) ? VK_TRUE : VK_FALSE;
         depthStencil.depthCompareOp = VK_COMPARE_OP_LESS;
 
         VkPipelineColorBlendAttachmentState blendAttachment{};

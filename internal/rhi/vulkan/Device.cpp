@@ -15,12 +15,46 @@ namespace Lens::Rhi::Vulkan {
     {
         pickPhysicalDevice();
         createLogicalDevice();
+
+        if (instance.debugUtilsEnabled()) {
+            beginLabel_ = reinterpret_cast<PFN_vkCmdBeginDebugUtilsLabelEXT>(vkGetInstanceProcAddr(instance_, "vkCmdBeginDebugUtilsLabelEXT"));
+            endLabel_ = reinterpret_cast<PFN_vkCmdEndDebugUtilsLabelEXT>(vkGetInstanceProcAddr(instance_, "vkCmdEndDebugUtilsLabelEXT"));
+        }
+
+        // Can the graphics queue write timestamps, and how long is a tick?
+        VkPhysicalDeviceProperties properties;
+        vkGetPhysicalDeviceProperties(physical_, &properties);
+        uint32_t familyCount = 0;
+        vkGetPhysicalDeviceQueueFamilyProperties(physical_, &familyCount, nullptr);
+        std::vector<VkQueueFamilyProperties> families(familyCount);
+        vkGetPhysicalDeviceQueueFamilyProperties(physical_, &familyCount, families.data());
+        if (families_.graphics < familyCount) {
+            timestampValidBits_ = families[families_.graphics].timestampValidBits;
+        }
+        timestampPeriod_ = properties.limits.timestampPeriod;
     }
 
     Device::~Device()
     {
         vkDestroyCommandPool(device_, transientPool_, nullptr);
         vkDestroyDevice(device_, nullptr);
+    }
+
+    void Device::beginLabel(VkCommandBuffer commandBuffer, const char* name) const
+    {
+        if (beginLabel_ != nullptr) {
+            VkDebugUtilsLabelEXT label{};
+            label.sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_LABEL_EXT;
+            label.pLabelName = name;
+            beginLabel_(commandBuffer, &label);
+        }
+    }
+
+    void Device::endLabel(VkCommandBuffer commandBuffer) const
+    {
+        if (endLabel_ != nullptr) {
+            endLabel_(commandBuffer);
+        }
     }
 
     uint32_t Device::sampleCounts() const

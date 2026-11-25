@@ -39,6 +39,15 @@ namespace Lens::Rhi::Vulkan::utils {
         return extensions;
     }
 
+    bool instanceExtensionAvailable(const char* name)
+    {
+        uint32_t count = 0;
+        vkEnumerateInstanceExtensionProperties(nullptr, &count, nullptr);
+        std::vector<VkExtensionProperties> available(count);
+        vkEnumerateInstanceExtensionProperties(nullptr, &count, available.data());
+        return std::any_of(available.begin(), available.end(), [name](const VkExtensionProperties& e) { return std::strcmp(e.extensionName, name) == 0; });
+    }
+
     void checkInstanceExtensions(const std::vector<const char*>& required)
     {
         uint32_t count = 0;

@@ -5,6 +5,8 @@
 #include <memory>
 #include <vector>
 #include "engine/AssetsImpl.hpp"
+#include "engine/DebugRenderer.hpp"
+#include "engine/FrameUniforms.hpp"
 #include "engine/Lights.hpp"
 #include "engine/OverlayContent.hpp"
 #include "engine/OverlayRenderer.hpp"
@@ -12,24 +14,6 @@
 #include "rhi/Device.hpp"
 
 namespace Lens::Internal {
-
-    // Data that is the same for every object in a frame. Must match `FrameData` in resources/shaders/include/frame.glsl
-    // (std140: every member starts on a multiple of 16 bytes, which these types do).
-    struct FrameUniforms {
-        Mat4 view;
-        Mat4 projection;
-        Vec4 lightDirection;                          // direction the directional light travels; w is unused
-        Vec4 lightColor;                              // its colour times intensity
-        Vec4 ambient;
-        uint32_t pointLightCount;
-        uint32_t padding[3];                          // a uvec4 in the shader
-        GpuPointLight pointLights[maxPointLights];
-    };
-    static_assert(offsetof(FrameUniforms, lightDirection) == 128 && offsetof(FrameUniforms, lightColor) == 144 &&
-                          offsetof(FrameUniforms, ambient) == 160 && offsetof(FrameUniforms, pointLightCount) == 176 &&
-                          offsetof(FrameUniforms, pointLights) == 192,
-                  "FrameUniforms must have the layout of FrameData in frame.glsl");
-    static_assert(sizeof(FrameUniforms) == 192 + 32 * maxPointLights, "FrameUniforms must have the size of FrameData in frame.glsl");
 
     // Data that changes per object, sent with the draw call. Must match `Push` in mesh.vert.
     struct MeshPushConstants {
@@ -62,8 +46,9 @@ namespace Lens::Internal {
 
         // Draws and presents one frame. Does nothing (and returns only the waiting time) if the target cannot be drawn to
         // right now.
-        // With an overlay frame, the developer overlay is drawn over the scene (and is not counted in the statistics).
-        RenderStats drawFrame(const SceneImpl& scene, const OverlayFrame* overlay = nullptr);
+        // With an overlay frame, the developer overlay is drawn over the scene; with debug lines, those are drawn into the scene (before the
+        // overlay). Neither is counted in the statistics.
+        RenderStats drawFrame(const SceneImpl& scene, const OverlayFrame* overlay = nullptr, const std::vector<DebugVertex>* debugLines = nullptr);
 
     private:
         // What each frame in flight owns: its uniform buffer and the bind group that points to it.
@@ -84,6 +69,7 @@ namespace Lens::Internal {
         std::unique_ptr<Rhi::Pipeline> pipeline_;
         uint32_t pipelineSamples_{1}; // the sample count the pipelines were made for
         std::vector<FrameResources> frames_;
+        std::unique_ptr<DebugRenderer> debug_;     // made the first time debug lines are drawn
         std::unique_ptr<OverlayRenderer> overlay_; // made the first time an overlay is drawn
         OverlayBuilder overlayBuilder_;
     };

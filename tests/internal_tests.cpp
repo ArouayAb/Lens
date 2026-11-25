@@ -13,6 +13,7 @@
 #include "engine/AssetsImpl.hpp"
 #include "engine/CameraMath.hpp"
 #include "engine/ControlHints.hpp"
+#include "engine/DebugDrawImpl.hpp"
 #include "engine/Lights.hpp"
 #include "engine/OverlayContent.hpp"
 #include "engine/OverlayFont.hpp"
@@ -28,7 +29,9 @@
 #include "platform/KeyNames.hpp"
 #include "platform/ProcessInfo.hpp"
 #include "rhi/null/NullDevice.hpp"
+#include "backends/DeviceFactory.hpp"
 #include "rhi/vulkan/EmbeddedShaders.hpp"
+#include "rhi/vulkan/ShaderReflection.hpp"
 
 using namespace Lens;
 using namespace Lens::Internal;
@@ -1610,4 +1613,491 @@ TEST_CASE("scene files can set the sun's colour and intensity, point lights and 
         check(R"({ "pointLight": { "radius": 0 } })", "pointLight radius must be more than 0");
         check(R"({ "light": { "intensity": -0.5 } })", "light intensity must not be negative");
     }
+}
+
+// --- Shader reflection: do the shaders fit what the C++ side gives them? ------------------------------------------------------
+
+namespace {
+
+    using namespace Lens::Rhi::Vulkan;
+
+    // What the renderer promises the mesh shaders.
+    ShaderInterface meshInterface()
+    {
+        ShaderInterface expected;
+        expected.vertexInputs = {{0, 3}, {1, 3}, {2, 2}};                 // position, normal, uv
+        expected.bindings = {
+            {0, 0, Rhi::BindingType::UniformBuffer, Rhi::ShaderStage::Vertex | Rhi::ShaderStage::Fragment, sizeof(FrameUniforms)},
+            {1, 0, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment, 0},
+        };
+        expected.pushConstantSize = sizeof(MeshPushConstants);
+        return expected;
+    }
+
+    // What the overlay renderer promises the overlay shaders.
+    ShaderInterface overlayInterface()
+    {
+        ShaderInterface expected;
+        expected.vertexInputs = {{0, 2}, {1, 2}, {2, 4}};                 // position, uv, colour
+        expected.bindings = {{0, 0, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment, 0}};
+        expected.pushConstantSize = 2 * sizeof(float);
+        return expected;
+    }
+
+    void checkMesh(const ShaderInterface& expected)
+    {
+        validateShaderInterface("mesh", embeddedSpirv("mesh.vert"), embeddedSpirv("mesh.frag"), expected);
+    }
+
+} // namespace
+
+TEST_CASE("the real shaders fit what the renderer gives them")
+{
+    CHECK_NOTHROW(checkMesh(meshInterface()));
+    CHECK_NOTHROW(validateShaderInterface("overlay", embeddedSpirv("overlay.vert"), embeddedSpirv("overlay.frag"), overlayInterface()));
+}
+
+TEST_CASE("a uniform struct that drifts from the shader's block is caught with both sizes")
+{
+    ShaderInterface expected = meshInterface();
+    expected.bindings[0].blockSize = sizeof(FrameUniforms) - 32; // as if a light was removed from the C++ struct only
+    CHECK_THROWS_WITH_AS(checkMesh(expected), doctest::Contains("704 bytes"), std::runtime_error);
+    CHECK_THROWS_WITH_AS(checkMesh(expected), doctest::Contains("672 bytes"), std::runtime_error);
+    CHECK_THROWS_WITH_AS(checkMesh(expected), doctest::Contains("'mesh'"), std::runtime_error);
+
+    expected.bindings[0].blockSize = 0; // not checked
+    CHECK_NOTHROW(checkMesh(expected));
+}
+
+TEST_CASE("the vertex layout must give every input of the vertex shader")
+{
+    SUBCASE("an input the layout does not have") {
+        ShaderInterface expected = meshInterface();
+        expected.vertexInputs.pop_back(); // no uv
+        CHECK_THROWS_WITH_AS(checkMesh(expected), doctest::Contains("location 2"), std::runtime_error);
+        CHECK_THROWS_WITH_AS(checkMesh(expected), doctest::Contains("no attribute"), std::runtime_error);
+    }
+    SUBCASE("an input with the wrong number of components") {
+        ShaderInterface expected = meshInterface();
+        expected.vertexInputs[1].components = 2; // the normal as a vec2
+        CHECK_THROWS_WITH_AS(checkMesh(expected), doctest::Contains("vec3"), std::runtime_error);
+        CHECK_THROWS_WITH_AS(checkMesh(expected), doctest::Contains("gives 2"), std::runtime_error);
+    }
+    SUBCASE("an attribute the shader does not read is harmless") {
+        ShaderInterface expected = meshInterface();
+        expected.vertexInputs.push_back({7, 4});
+        CHECK_NOTHROW(checkMesh(expected));
+    }
+}
+
+TEST_CASE("every resource the shaders use must be bound, as the right kind, and visible to the stage that uses it")
+{
+    SUBCASE("a missing binding") {
+        ShaderInterface expected = meshInterface();
+        expected.bindings.pop_back(); // no material texture
+        CHECK_THROWS_WITH_AS(checkMesh(expected), doctest::Contains("set 1 binding 0"), std::runtime_error);
+        CHECK_THROWS_WITH_AS(checkMesh(expected), doctest::Contains("no resource bound"), std::runtime_error);
+    }
+    SUBCASE("the wrong kind of resource") {
+        ShaderInterface expected = meshInterface();
+        expected.bindings[1].type = Rhi::BindingType::UniformBuffer; // the texture bound as a buffer
+        CHECK_THROWS_WITH_AS(checkMesh(expected), doctest::Contains("declares something else"), std::runtime_error);
+    }
+    SUBCASE("a resource hidden from the stage that uses it") {
+        ShaderInterface expected = meshInterface();
+        expected.bindings[0].stages = Rhi::ShaderStage::Vertex; // the fragment shader reads the lights
+        CHECK_THROWS_WITH_AS(checkMesh(expected), doctest::Contains("fragment shader"), std::runtime_error);
+        CHECK_THROWS_WITH_AS(checkMesh(expected), doctest::Contains("visible"), std::runtime_error);
+    }
+}
+
+TEST_CASE("the push constants must have the size of the struct that is sent")
+{
+    ShaderInterface expected = meshInterface();
+    SUBCASE("the wrong size") {
+        expected.pushConstantSize = 16;
+        CHECK_THROWS_WITH_AS(checkMesh(expected), doctest::Contains("64 bytes"), std::runtime_error);
+        CHECK_THROWS_WITH_AS(checkMesh(expected), doctest::Contains("16 bytes"), std::runtime_error);
+    }
+    SUBCASE("none at all") {
+        expected.pushConstantSize = 0;
+        CHECK_THROWS_WITH_AS(checkMesh(expected), doctest::Contains("without any"), std::runtime_error);
+    }
+}
+
+TEST_CASE("the two stages of a pair must agree about what passes between them")
+{
+    // The mesh vertex shader writes a normal, a uv and a world position; the overlay fragment shader reads a uv and a colour.
+    ShaderInterface expected = meshInterface();
+    CHECK_THROWS_AS(validateShaderInterface("mixed", embeddedSpirv("mesh.vert"), embeddedSpirv("overlay.frag"), expected), std::runtime_error);
+    // Reversed: location 0 is a vec2 (a uv) in the overlay vertex shader and a vec3 (a normal) in the mesh fragment shader.
+    CHECK_THROWS_WITH_AS(validateShaderInterface("mixed", embeddedSpirv("overlay.vert"), embeddedSpirv("mesh.frag"), overlayInterface()),
+                         doctest::Contains("vec2 in the vertex shader but a vec3 in the fragment shader"), std::runtime_error);
+}
+
+TEST_CASE("something that is not a shader is reported, not crashed on")
+{
+    CHECK_THROWS_WITH_AS(validateShaderInterface("broken", {}, embeddedSpirv("mesh.frag"), meshInterface()),
+                         doctest::Contains("could not be read"), std::runtime_error);
+    CHECK_THROWS_AS(validateShaderInterface("broken", std::vector<uint32_t>{1, 2, 3, 4}, embeddedSpirv("mesh.frag"), meshInterface()), std::runtime_error);
+}
+
+// --- Named regions and GPU timing -----------------------------------------------------------------------------------------
+
+TEST_CASE("regions must begin with a name and be balanced, and the null backend checks it")
+{
+    Rhi::Null::NullDevice nullDevice;
+    Rhi::Device& device = nullDevice;
+    auto target = device.createOffscreenTarget({16, 16});
+
+    SUBCASE("an unbalanced frame") {
+        Rhi::CommandList* commands = target->beginFrame();
+        REQUIRE(commands != nullptr);
+        commands->beginRegion("Frame");
+        CHECK_THROWS_WITH_AS(target->endFrame(), doctest::Contains("not ended"), std::logic_error);
+    }
+    SUBCASE("an end without a begin") {
+        Rhi::CommandList* commands = target->beginFrame();
+        REQUIRE(commands != nullptr);
+        CHECK_THROWS_AS(commands->endRegion(), std::logic_error);
+        target->endFrame();
+    }
+    SUBCASE("a region without a name") {
+        Rhi::CommandList* commands = target->beginFrame();
+        REQUIRE(commands != nullptr);
+        CHECK_THROWS_AS(commands->beginRegion(""), std::invalid_argument);
+        CHECK_THROWS_AS(commands->beginRegion(nullptr), std::invalid_argument);
+        target->endFrame();
+    }
+    SUBCASE("nested regions are reported in the order they began") {
+        Rhi::CommandList* commands = target->beginFrame();
+        REQUIRE(commands != nullptr);
+        commands->beginRegion("Outer");
+        commands->beginRegion("Inner");
+        commands->endRegion();
+        commands->beginRegion("Second");
+        commands->endRegion();
+        commands->endRegion();
+        target->endFrame();
+        REQUIRE(target->gpuTimings().size() == 3);
+        CHECK(target->gpuTimings()[0].name == "Outer");
+        CHECK(target->gpuTimings()[1].name == "Inner");
+        CHECK(target->gpuTimings()[2].name == "Second");
+        CHECK(nullDevice.stats().regions == 3);
+    }
+}
+
+TEST_CASE("the renderer names the parts of its frame")
+{
+    NullWorld world;
+    world.renderer.drawFrame(world.scene);
+    const auto& timings = world.target->gpuTimings();
+    REQUIRE(timings.size() == 2);
+    CHECK(timings[0].name == "Frame"); // all of it comes first
+    CHECK(timings[1].name == "Scene");
+
+    StatsCollector collector;
+    collector.addFrameTime(10.0);
+    const OverlayInfo info{"0.1.0", "Null", "NULL", "ON", {}};
+    const OverlayFrame frame{&collector, &info};
+    world.renderer.drawFrame(world.scene, &frame);
+    REQUIRE(world.target->gpuTimings().size() == 3);
+    CHECK(world.target->gpuTimings()[2].name == "Overlay");
+}
+
+TEST_CASE("the statistics keep the GPU times, cut to fit")
+{
+    StatsCollector collector;
+    std::vector<Rhi::GpuTiming> timings;
+    for (int i = 0; i < 12; ++i) timings.push_back({"Pass number " + std::to_string(i), 0.5 * i});
+    timings[3].name = "A name that is much longer than the room that is kept for it";
+    collector.setGpuPasses(timings);
+
+    const EngineStats& stats = collector.stats();
+    CHECK(stats.gpuPassCount == static_cast<uint32_t>(maxGpuPasses)); // 8 of the 12
+    CHECK(std::string(stats.gpuPasses[0].name) == "Pass number 0");
+    CHECK(stats.gpuPasses[2].milliseconds == doctest::Approx(1.0));
+    CHECK(std::string(stats.gpuPasses[3].name).size() == sizeof(stats.gpuPasses[3].name) - 1); // cut, and still a proper string
+    CHECK(std::string(stats.gpuPasses[3].name) == "A name that is much lon"); // 23 letters and the terminator
+
+    collector.setGpuPasses({});
+    CHECK(collector.stats().gpuPassCount == 0);
+}
+
+TEST_CASE("the overlay shows the GPU times when there are some")
+{
+    EngineStats stats;
+    const OverlayInfo info{"0.1.0", "GPU", "VULKAN", "ON", {}};
+    const auto hasGpuLine = [&] {
+        for (const std::string& line : overlayLines(stats, info)) {
+            if (line.rfind("gpu ", 0) == 0 && line.find("memory") == std::string::npos) return line; // not the "gpu memory" line
+        }
+        return std::string{};
+    };
+    CHECK(hasGpuLine().empty()); // nothing to show: no line (a GPU without timestamps)
+
+    stats.gpuPassCount = 2;
+    std::snprintf(stats.gpuPasses[0].name, sizeof(stats.gpuPasses[0].name), "Frame");
+    stats.gpuPasses[0].milliseconds = 0.97;
+    std::snprintf(stats.gpuPasses[1].name, sizeof(stats.gpuPasses[1].name), "Scene");
+    stats.gpuPasses[1].milliseconds = 0.31;
+    CHECK(hasGpuLine() == "gpu Frame 0.97 | Scene 0.31 ms");
+}
+
+TEST_CASE("a real GPU measures regions in milliseconds, and nothing is measured where it cannot")
+{
+    std::unique_ptr<Rhi::Device> device;
+    try {
+        device = Backends::createDevice(Rhi::BackendKind::Vulkan, {nullptr, true});
+    } catch (const std::runtime_error& error) {
+        MESSAGE("No usable Vulkan GPU, test skipped: ", error.what());
+        return;
+    }
+    auto target = device->createOffscreenTarget({128, 72});
+    AssetsImpl assets(*device);
+    ScriptRegistryImpl registry;
+    registerBuiltinScripts(registry);
+    SceneImpl scene(assets, registry);
+    loadSceneFile(LENS_RESOURCE_DIR "/scenes/demo.json", scene, assets, registry);
+    Renderer renderer(*device, *target, assets);
+
+    CHECK(target->gpuTimings().empty()); // nothing has finished yet
+    for (int frame = 0; frame < 6; ++frame) renderer.drawFrame(scene);
+    device->waitIdle();
+    for (int frame = 0; frame < 3; ++frame) renderer.drawFrame(scene); // the slots are read back when they come round again
+
+    const auto& timings = target->gpuTimings();
+    if (timings.empty()) {
+        MESSAGE("This GPU cannot take timestamps: nothing measured, which is allowed");
+        return;
+    }
+    REQUIRE(timings.size() == 2);
+    CHECK(timings[0].name == "Frame");
+    CHECK(timings[1].name == "Scene");
+    for (const Rhi::GpuTiming& timing : timings) {
+        CHECK(timing.milliseconds >= 0.0);
+        CHECK(timing.milliseconds < 1000.0); // a frame of this size does not take a second
+    }
+    CHECK(timings[0].milliseconds >= timings[1].milliseconds); // all of the frame is at least as long as a part of it
+    MESSAGE("GPU: Frame ", timings[0].milliseconds, " ms, Scene ", timings[1].milliseconds, " ms");
+}
+
+// --- Debug drawing ---------------------------------------------------------------------------------------------------------
+
+TEST_CASE("debug drawing does nothing while it is off")
+{
+    DebugDrawImpl debug;
+    CHECK_FALSE(debug.enabled());
+    debug.line({0, 0, 0}, {1, 1, 1});
+    debug.sphere({0, 0, 0}, 1.0f);
+    debug.axes(Transform{});
+    CHECK(debug.vertices().empty());
+
+    debug.setEnabled(true);
+    debug.line({0, 0, 0}, {1, 1, 1});
+    CHECK(debug.vertices().size() == 2);
+    debug.setEnabled(false);
+    debug.line({0, 0, 0}, {1, 1, 1});
+    CHECK(debug.vertices().size() == 2); // unchanged
+}
+
+TEST_CASE("a line is two vertices with the colour of the line")
+{
+    DebugDrawImpl debug;
+    debug.setEnabled(true);
+    debug.line({1.0f, 2.0f, 3.0f}, {4.0f, 5.0f, 6.0f}, Color::fromBytes(10, 20, 30, 40));
+    REQUIRE(debug.vertices().size() == 2);
+    CHECK(debug.vertices()[0].x == 1.0f);
+    CHECK(debug.vertices()[1].z == 6.0f);
+    for (const DebugVertex& vertex : debug.vertices()) {
+        CHECK(vertex.r == 10);
+        CHECK(vertex.g == 20);
+        CHECK(vertex.b == 30);
+        CHECK(vertex.a == 40);
+    }
+    debug.clear();
+    CHECK(debug.vertices().empty());
+}
+
+TEST_CASE("a box has 12 edges between its 8 corners")
+{
+    DebugDrawImpl debug;
+    debug.setEnabled(true);
+    Transform at;
+    at.position = {10.0f, 0.0f, 0.0f};
+    debug.box(at, {1.0f, 2.0f, 3.0f});
+    REQUIRE(debug.vertices().size() == 24);
+
+    // Every corner is 1, 2 and 3 from the centre along the axes, and every edge is as long as one side (2, 4 or 6).
+    int sides[3] = {0, 0, 0};
+    for (size_t i = 0; i < 24; i += 2) {
+        const DebugVertex& a = debug.vertices()[i];
+        const DebugVertex& b = debug.vertices()[i + 1];
+        CHECK(std::abs(a.x - 10.0f) == doctest::Approx(1.0f));
+        CHECK(std::abs(a.y) == doctest::Approx(2.0f));
+        CHECK(std::abs(a.z) == doctest::Approx(3.0f));
+        const float length = std::sqrt((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y) + (a.z - b.z) * (a.z - b.z));
+        if (length == doctest::Approx(2.0f)) ++sides[0];
+        else if (length == doctest::Approx(4.0f)) ++sides[1];
+        else if (length == doctest::Approx(6.0f)) ++sides[2];
+    }
+    CHECK(sides[0] == 4); // four edges along each axis
+    CHECK(sides[1] == 4);
+    CHECK(sides[2] == 4);
+}
+
+TEST_CASE("a box can be turned and scaled with its transform, and boxBetween takes two corners")
+{
+    DebugDrawImpl debug;
+    debug.setEnabled(true);
+    Transform turned;
+    turned.rotation = Quat::angleAxis(Angle::degrees(90.0f), Vec3::unitY()); // a quarter turn about Y: x becomes -z
+    turned.scale = {2.0f, 1.0f, 1.0f};
+    debug.box(turned, {1.0f, 1.0f, 1.0f});
+    // The box was 2 wide in x after scaling (half extent 2); turned, it is 2 along z (half extent 2).
+    float largestZ = 0.0f;
+    float largestX = 0.0f;
+    for (const DebugVertex& vertex : debug.vertices()) {
+        largestZ = std::max(largestZ, std::abs(vertex.z));
+        largestX = std::max(largestX, std::abs(vertex.x));
+    }
+    CHECK(largestZ == doctest::Approx(2.0f));
+    CHECK(largestX == doctest::Approx(1.0f));
+
+    debug.clear();
+    debug.boxBetween({0.0f, 0.0f, 0.0f}, {2.0f, 4.0f, 6.0f});
+    REQUIRE(debug.vertices().size() == 24);
+    float highest = 0.0f;
+    for (const DebugVertex& vertex : debug.vertices()) highest = std::max(highest, vertex.z);
+    CHECK(highest == doctest::Approx(6.0f));
+}
+
+TEST_CASE("a circle lies in the plane of its normal at the radius from its centre")
+{
+    DebugDrawImpl debug;
+    debug.setEnabled(true);
+    const Vec3 centre{1.0f, 2.0f, 3.0f};
+    const Vec3 normal = normalize(Vec3{1.0f, 1.0f, 0.0f});
+    debug.circle(centre, 2.5f, normal, Color::white());
+    REQUIRE(debug.vertices().size() == 2u * DebugDrawImpl::circleSegments);
+    for (const DebugVertex& vertex : debug.vertices()) {
+        const Vec3 offset = Vec3{vertex.x, vertex.y, vertex.z} - centre;
+        CHECK(length(offset) == doctest::Approx(2.5f));        // on the circle
+        CHECK(dot(offset, normal) == doctest::Approx(0.0f).epsilon(0.001)); // in the plane
+    }
+    // It closes: the last point is the first one.
+    const auto& v = debug.vertices();
+    CHECK(v.back().x == doctest::Approx(v.front().x).epsilon(0.001));
+    CHECK(v.back().y == doctest::Approx(v.front().y).epsilon(0.001));
+
+    // A normal pointing straight up (the case where the helper axis must change) and a zero normal.
+    debug.clear();
+    debug.circle(centre, 1.0f, {0.0f, 1.0f, 0.0f}, Color::white());
+    CHECK(debug.vertices().size() == 2u * DebugDrawImpl::circleSegments);
+    for (const DebugVertex& vertex : debug.vertices()) CHECK(vertex.y == doctest::Approx(2.0f));
+    debug.clear();
+    debug.circle(centre, 1.0f, {0.0f, 0.0f, 0.0f}, Color::white()); // no plane: nothing
+    CHECK(debug.vertices().empty());
+}
+
+TEST_CASE("a sphere is three circles, axes are red green and blue, and a point is a cross")
+{
+    DebugDrawImpl debug;
+    debug.setEnabled(true);
+    debug.sphere({0, 0, 0}, 1.0f);
+    CHECK(debug.vertices().size() == 3u * 2u * DebugDrawImpl::circleSegments);
+
+    debug.clear();
+    debug.axes(Transform{}, 2.0f);
+    REQUIRE(debug.vertices().size() == 6);
+    CHECK(debug.vertices()[0].r == 255);  // x: red, towards +x
+    CHECK(debug.vertices()[1].x == doctest::Approx(2.0f));
+    CHECK(debug.vertices()[2].g == 255);  // y: green, up
+    CHECK(debug.vertices()[3].y == doctest::Approx(2.0f));
+    CHECK(debug.vertices()[4].b == 255);  // z: blue, towards +z
+    CHECK(debug.vertices()[5].z == doctest::Approx(2.0f));
+
+    debug.clear();
+    debug.point({1, 1, 1}, 0.5f);
+    CHECK(debug.vertices().size() == 6);
+}
+
+TEST_CASE("lines beyond the room in a frame are dropped and counted")
+{
+    DebugDrawImpl debug;
+    debug.setEnabled(true);
+    for (size_t i = 0; i < DebugDrawImpl::maxVertices / 2 + 10; ++i) debug.line({0, 0, 0}, {1, 0, 0});
+    CHECK(debug.vertices().size() == DebugDrawImpl::maxVertices);
+    CHECK(debug.droppedLines() == 10);
+    debug.clear();
+    CHECK(debug.droppedLines() == 0);
+}
+
+TEST_CASE("the renderer draws debug lines as one extra draw of lines, in their own region, and not among the scene's draws")
+{
+    NullWorld world;
+    DebugDrawImpl debug;
+    debug.setEnabled(true);
+    debug.sphere({0, 0, 0}, 1.0f);
+    debug.axes(Transform{});
+
+    const RenderStats none = world.renderer.drawFrame(world.scene);
+    CHECK(world.device.stats().unindexedDraws == 0);
+    CHECK(none.drawCalls == 3);
+
+    const size_t pipelines = world.device.stats().pipelines;
+    const RenderStats stats = world.renderer.drawFrame(world.scene, nullptr, &debug.vertices());
+    CHECK(stats.drawCalls == 3);                                          // the scene's own draws are unchanged
+    CHECK(world.device.stats().unindexedDraws == 1);
+    CHECK(world.device.stats().vertices == debug.vertices().size());
+    CHECK(world.device.stats().pipelines == pipelines + 1);               // the debug pipeline
+    const auto& timings = world.target->gpuTimings();
+    REQUIRE(timings.size() == 3);
+    CHECK(timings[2].name == "Debug lines");
+
+    world.renderer.drawFrame(world.scene, nullptr, &debug.vertices());    // made once
+    CHECK(world.device.stats().pipelines == pipelines + 1);
+
+    std::vector<DebugVertex> nothing;
+    world.renderer.drawFrame(world.scene, nullptr, &nothing);              // an empty list draws nothing
+    CHECK(world.device.stats().unindexedDraws == 2);                      // (the two before)
+}
+
+TEST_CASE("the debug shaders fit what the debug renderer gives them")
+{
+    using namespace Lens::Rhi::Vulkan;
+    ShaderInterface expected;
+    expected.vertexInputs = {{0, 3}, {1, 4}}; // position, colour
+    expected.bindings = {{0, 0, Rhi::BindingType::UniformBuffer, Rhi::ShaderStage::Vertex | Rhi::ShaderStage::Fragment, sizeof(FrameUniforms)}};
+    expected.pushConstantSize = 0;
+    CHECK_NOTHROW(validateShaderInterface("debug", embeddedSpirv("debug.vert"), embeddedSpirv("debug.frag"), expected));
+
+    expected.bindings[0].blockSize = 64; // a struct that drifted
+    CHECK_THROWS_WITH_AS(validateShaderInterface("debug", embeddedSpirv("debug.vert"), embeddedSpirv("debug.frag"), expected),
+                         doctest::Contains("704 bytes"), std::runtime_error);
+}
+
+TEST_CASE("lines and unindexed draws are checked by the null backend")
+{
+    Rhi::Null::NullDevice nullDevice;
+    Rhi::Device& device = nullDevice;
+    auto target = device.createOffscreenTarget({16, 16});
+    Rhi::PipelineDesc desc;
+    desc.shader = "debug";
+    desc.topology = Rhi::Topology::Lines;
+    desc.depthWrite = false;
+    const auto pipeline = device.createPipeline(desc);
+    const auto vertices = device.createBuffer({1024, Rhi::BufferUsage::Vertex, Rhi::MemoryKind::CpuWritable});
+
+    Rhi::CommandList* commands = target->beginFrame();
+    REQUIRE(commands != nullptr);
+    CHECK_THROWS_AS(commands->draw(2), std::logic_error);        // outside beginRendering
+    commands->beginRendering({});
+    CHECK_THROWS_AS(commands->draw(2), std::logic_error);        // no pipeline yet
+    commands->setPipeline(*pipeline);
+    CHECK_THROWS_WITH_AS(commands->draw(2), doctest::Contains("vertex buffer"), std::logic_error);
+    commands->setVertexBuffer(*vertices);
+    CHECK_NOTHROW(commands->draw(2));
+    commands->endRendering();
+    target->endFrame();
 }

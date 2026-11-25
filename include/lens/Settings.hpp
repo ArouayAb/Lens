@@ -44,6 +44,8 @@ namespace Lens {
         // The overlay is a panel the engine draws over the game with frame times, a graph, memory and counters, and the
         // controls. It is shown while `enabled` and `overlay` are both true.
         bool overlay = true;
+        // Whether what a game draws with Engine::debug() is shown while `enabled` is true.
+        bool debugDraw = true;
         // A key that shows and hides the overlay while `enabled` is true. The engine reads it for this one purpose; a game that
         // wants the key for itself sets Key::Count here and changes `overlay` from its own code.
         Key overlayKey = Key::F3;

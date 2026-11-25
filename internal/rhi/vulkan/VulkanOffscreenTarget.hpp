@@ -4,6 +4,7 @@
 #include "rhi/vulkan/Allocator.hpp"
 #include "rhi/vulkan/CommandBuffers.hpp"
 #include "rhi/vulkan/Device.hpp"
+#include "rhi/vulkan/GpuTimer.hpp"
 #include "rhi/vulkan/Image.hpp"
 #include "rhi/vulkan/Synchronization.hpp"
 #include "rhi/vulkan/VulkanCommandList.hpp"
@@ -25,6 +26,7 @@ namespace Lens::Rhi::Vulkan {
         [[nodiscard]] Rhi::Format depthFormat() const override { return Rhi::Format::Depth32Float; }
         [[nodiscard]] uint32_t framesInFlight() const override { return framesInFlight_; }
         [[nodiscard]] uint32_t frameIndex() const override { return currentFrame_; }
+        [[nodiscard]] const std::vector<Rhi::GpuTiming>& gpuTimings() const override { return gpuTimer_.results(); }
         // Fixed when the target is made: the colour and depth images were created for it.
         [[nodiscard]] uint32_t samples() const override { return samples_; }
 
@@ -41,6 +43,7 @@ namespace Lens::Rhi::Vulkan {
         uint32_t samples_;
 
         CommandBuffers commandBuffers_;
+        GpuTimer gpuTimer_;
         VulkanCommandList commandList_;
         std::unique_ptr<Image> color_; // the picture that is read back (one sample, the resolved one when anti-aliasing)
         std::vector<std::unique_ptr<Image>> multisampledColor_; // with anti-aliasing: what is drawn into, one per frame in flight

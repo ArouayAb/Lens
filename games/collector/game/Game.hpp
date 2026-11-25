@@ -48,6 +48,7 @@ namespace Collector {
         void collectCoins();
         void checkHazards();
         void showState();
+        void drawDebugShapes();
 
         Lens::Engine& engine_;
         GameConfig config_;

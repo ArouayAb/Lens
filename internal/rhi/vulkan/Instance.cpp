@@ -1,5 +1,7 @@
 #include "rhi/vulkan/Instance.hpp"
 
+#include <algorithm>
+#include <cstring>
 #include <stdexcept>
 #include "rhi/vulkan/Constants.hpp"
 #include "rhi/vulkan/Debug.hpp"
@@ -25,8 +27,17 @@ namespace Lens::Rhi::Vulkan {
 #pragma GCC diagnostic pop
 #endif
 
-        const std::vector<const char*> extensions = utils::getRequiredInstanceExtensions(withSurface);
+        std::vector<const char*> extensions = utils::getRequiredInstanceExtensions(withSurface);
         utils::checkInstanceExtensions(extensions);
+
+        // Names for the regions of a frame, for capture tools: not required, so only if it is there (validation turns it on anyway).
+        const auto hasDebugUtils = [&] {
+            return std::any_of(extensions.begin(), extensions.end(), [](const char* name) { return std::strcmp(name, VK_EXT_DEBUG_UTILS_EXTENSION_NAME) == 0; });
+        };
+        if (!hasDebugUtils() && utils::instanceExtensionAvailable(VK_EXT_DEBUG_UTILS_EXTENSION_NAME)) {
+            extensions.push_back(VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
+        }
+        debugUtils_ = hasDebugUtils();
 
         VkInstanceCreateInfo createInfo{};
         createInfo.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;

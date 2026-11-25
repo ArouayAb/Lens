@@ -40,6 +40,7 @@ namespace Lens::Internal {
             .cull = Rhi::CullMode::Back,
             .samples = pipelineSamples_,
             .bindGroupLayouts = {frameLayout_.get(), &assets_.materialLayout()},
+            .uniformBlockSizes = {{0, 0, sizeof(FrameUniforms)}}, // checked against FrameData in the shaders when the pipeline is made
             .pushConstantSize = sizeof(MeshPushConstants),
             .pushConstantStages = Rhi::ShaderStage::Vertex,
         });
@@ -55,6 +56,7 @@ namespace Lens::Internal {
         device_.waitIdle();
         createPipeline();
         overlay_.reset();
+        debug_.reset();
     }
 
     void Renderer::updateUniforms(uint32_t frame, const SceneImpl& scene)
@@ -92,7 +94,7 @@ namespace Lens::Internal {
         frames_[frame].uniforms->write(&uniforms, sizeof(uniforms));
     }
 
-    RenderStats Renderer::drawFrame(const SceneImpl& scene, const OverlayFrame* overlay)
+    RenderStats Renderer::drawFrame(const SceneImpl& scene, const OverlayFrame* overlay, const std::vector<DebugVertex>* debugLines)
     {
         using Clock = std::chrono::steady_clock;
         const auto milliseconds = [](Clock::time_point from, Clock::time_point to) {
@@ -113,7 +115,10 @@ namespace Lens::Internal {
         const uint32_t frame = target_.frameIndex();
         updateUniforms(frame, scene);
 
+        // Named regions: capture tools show them, and the GPU time of each is measured. "Frame" is all of it.
+        commandList->beginRegion("Frame");
         commandList->beginRendering({{0.02f, 0.02f, 0.05f, 1.0f}, 1.0f});
+        commandList->beginRegion("Scene");
         commandList->setPipeline(*pipeline_);
         commandList->setBindGroup(0, *frames_[frame].bindGroup);
 
@@ -137,6 +142,15 @@ namespace Lens::Internal {
             ++stats.drawCalls;
             stats.triangles += mesh.indexCount() / 3;
         }
+        commandList->endRegion(); // Scene
+
+        // Debug lines, in the world: after the scene, so they are tested against its depth.
+        if (debugLines != nullptr && debugLines->size() >= 2) {
+            if (!debug_) debug_ = std::make_unique<DebugRenderer>(device_, target_, *frameLayout_);
+            commandList->beginRegion("Debug lines");
+            debug_->draw(*commandList, frame, *debugLines, *frames_[frame].bindGroup);
+            commandList->endRegion();
+        }
 
         // The overlay goes last, so it is on top of everything.
         if (overlay != nullptr && overlay->collector != nullptr && overlay->info != nullptr) {
@@ -144,10 +158,13 @@ namespace Lens::Internal {
             overlayBuilder_.clear();
             buildOverlay(overlayBuilder_, *overlay->collector, *overlay->info,
                          overlay_->font(overlayFontHeight(overlay->contentScale, overlay->overlayScale)));
+            commandList->beginRegion("Overlay");
             overlay_->draw(*commandList, frame, target_.extent(), overlayBuilder_);
+            commandList->endRegion();
         }
 
         commandList->endRendering();
+        commandList->endRegion(); // Frame
         const auto recorded = Clock::now();
         stats.recordMs = milliseconds(acquired, recorded);
         target_.endFrame();

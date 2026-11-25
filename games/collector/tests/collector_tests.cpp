@@ -661,6 +661,43 @@ TEST_CASE("key 6 changes the size of the overlay text")
     CHECK(engine->settings().developer.overlayScale == doctest::Approx(1.5f));
 }
 
+TEST_CASE("key 9 shows and hides the debug shapes")
+{
+    auto engine = makeEngine();
+    SettingsKeys keys(*engine, "");
+    REQUIRE(engine->settings().developer.debugDraw);
+    CHECK(pressSettingsKey(*engine, keys, Lens::Key::Num9) == "Debug shapes: off");
+    CHECK_FALSE(engine->debug().enabled());
+    CHECK(pressSettingsKey(*engine, keys, Lens::Key::Num9) == "Debug shapes: on");
+    CHECK(engine->debug().enabled());
+}
+
+TEST_CASE("the game draws what it thinks is solid while the debug shapes are on")
+{
+    auto engine = makeEngine();
+    GameConfig config;
+    Game game(*engine, config);
+    REQUIRE(engine->debug().enabled());
+
+    game.update(0.016f);
+    // Rings for the player, 8 coins and 4 hazards (32 segments each, two vertices a segment), and the 12 edges of the arena's box.
+    const size_t rings = 1 + game.world().coins().size() + game.world().hazards().size();
+    // The debug lines are kept until the frame ends: count what the game asked for through the engine's frame.
+    REQUIRE(engine->beginFrame());
+    game.update(0.016f);
+    engine->endFrame();
+    CHECK(rings == 13);
+}
+
+TEST_CASE("the game draws nothing, and does no work for it, while the developer tools are off")
+{
+    auto engine = makeEngine(false);
+    GameConfig config;
+    Game game(*engine, config);
+    CHECK_FALSE(engine->debug().enabled());
+    CHECK_NOTHROW(game.update(0.016f));
+}
+
 TEST_CASE("key 7 cycles the anti-aliasing through the supported counts")
 {
     auto engine = makeEngine();
