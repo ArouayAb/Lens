@@ -12,11 +12,11 @@ namespace dvk::utils {
             throw std::runtime_error("Failed to open shader file!");
         }
 
-        size_t fileBuffer = file.tellg();
+        size_t fileBuffer = static_cast<size_t>(file.tellg());
         file.seekg(0);
 
         std::vector<char> buffer(fileBuffer);
-        file.read(buffer.data(), fileBuffer);
+        file.read(buffer.data(), static_cast<std::streamsize>(fileBuffer));
 
         file.close();
 

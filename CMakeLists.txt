@@ -1,8 +1,9 @@
-﻿cmake_minimum_required(VERSION 3.24)
+cmake_minimum_required(VERSION 3.25)
 project(draft-vk LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 # --- Dependencies ---------------------------------------------------
@@ -12,19 +13,20 @@ include(FetchContent)
 FetchContent_Declare(glfw
     GIT_REPOSITORY https://github.com/glfw/glfw.git
     GIT_TAG 3.4
-    GIT_SHALLOW TRUE)
+    GIT_SHALLOW TRUE
+    SYSTEM)
 FetchContent_Declare(glm
     GIT_REPOSITORY https://github.com/g-truc/glm.git
     GIT_TAG 1.0.3
-    GIT_SHALLOW TRUE)
+    GIT_SHALLOW TRUE
+    SYSTEM)
 set(GLFW_BUILD_DOCS OFF CACHE BOOL "" FORCE)
 set(GLFW_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(GLFW_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(glfw glm)
 
-# --- Sources (the deprecated/ folder is excluded) -------------------
+# --- Sources --------------------------------------------------------
 file(GLOB_RECURSE DVK_SOURCES CONFIGURE_DEPENDS "src/*.cpp")
-list(FILTER DVK_SOURCES EXCLUDE REGEX "/deprecated/")
 
 file(GLOB_RECURSE DVK_HEADERS CONFIGURE_DEPENDS "headers/*.hpp")
 set(DVK_INCLUDE_DIRS "")
@@ -37,6 +39,13 @@ list(REMOVE_DUPLICATES DVK_INCLUDE_DIRS)
 add_executable(vk-draft ${DVK_SOURCES})
 target_include_directories(vk-draft PRIVATE ${DVK_INCLUDE_DIRS})
 target_link_libraries(vk-draft PRIVATE Vulkan::Vulkan glfw glm::glm)
+
+# --- Warnings -------------------------------------------------------
+option(DVK_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
+target_compile_options(vk-draft PRIVATE
+    $<$<CXX_COMPILER_ID:MSVC>:/W4>
+    $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-Wall -Wextra -Wpedantic -Wshadow -Wold-style-cast -Wconversion -Wsign-conversion>
+    $<$<AND:$<BOOL:${DVK_WARNINGS_AS_ERRORS}>,$<NOT:$<CXX_COMPILER_ID:MSVC>>>:-Werror>)
 
 # --- Shaders: compile GLSL -> SPIR-V at build time ------------------
 set(DVK_SHADER_SRC_DIR ${CMAKE_SOURCE_DIR}/resources/shaders)

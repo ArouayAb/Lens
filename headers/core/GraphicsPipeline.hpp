@@ -2,8 +2,7 @@
 // Created by Arouay on 02/04/2023.
 //
 
-#ifndef DRAFT_VK_GRAPHICSPIPELINE_HPP
-#define DRAFT_VK_GRAPHICSPIPELINE_HPP
+#pragma once
 
 #include <vulkan/vulkan_core.h>
 #include <vector>
@@ -18,17 +17,14 @@ namespace dvk {
         VkShaderModule fragShaderModule{};
         VkDevice* device;
         VkRenderPass* renderPass;
-        VkExtent2D* swapChainExtent;
 
         VkShaderModule createShaderModule(const std::vector<char>& code);
         void createGraphicsPipeline();
     public:
-        GraphicsPipeline(VkDevice *device, VkRenderPass *renderPass, VkExtent2D *swapChainExtent);
+        GraphicsPipeline(VkDevice *device, VkRenderPass *renderPass);
         ~GraphicsPipeline();
 
         VkPipeline* getGraphicsPipeline();
     };
 
 } // dvk
-
-#endif //DRAFT_VK_GRAPHICSPIPELINE_HPP

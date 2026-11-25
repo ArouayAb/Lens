@@ -1,9 +1,6 @@
-#ifndef SWAPCHAINSUPPORTDETAILS
-#define SWAPCHAINSUPPORTDETAILS
+#pragma once
 
-#define GLFW_INCLUDE_VULKAN
-
-#include <GLFW/glfw3.h>
+#include <vulkan/vulkan_core.h>
 #include <vector>
 
 namespace dvk {
@@ -18,5 +15,3 @@ namespace dvk {
         void querySwapChainSupportDetails(VkPhysicalDevice device, VkSurfaceKHR surface);
     };
 }
-
-#endif

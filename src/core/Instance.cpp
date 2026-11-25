@@ -20,10 +20,18 @@ namespace dvk {
 
         appInfo.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
         appInfo.pApplicationName = "First Triangle!";
-        appInfo.applicationVersion = VK_MAKE_VERSION(1, 0, 0);
+        // Khronos's version macros contain C-style casts that we cannot change.
+#if defined(__clang__) || defined(__GNUC__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wold-style-cast"
+#endif
+        appInfo.applicationVersion = VK_MAKE_API_VERSION(0, 1, 0, 0);
         appInfo.pEngineName = "No Engine";
-        appInfo.engineVersion = VK_MAKE_VERSION(1, 0, 0);
+        appInfo.engineVersion = VK_MAKE_API_VERSION(0, 1, 0, 0);
         appInfo.apiVersion = VK_API_VERSION_1_3;
+#if defined(__clang__) || defined(__GNUC__)
+#pragma GCC diagnostic pop
+#endif
 
         VkInstanceCreateInfo createInfo{};
         createInfo.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
@@ -59,7 +67,10 @@ namespace dvk {
         std::vector<VkExtensionProperties> extensions(extensionCount);
         vkEnumerateInstanceExtensionProperties(nullptr, &extensionCount, extensions.data());
 
-        Debug::checkValidationLayerSupport();
+        if (constants::enable_Validation_Layers && !Debug::checkValidationLayerSupport())
+        {
+            throw std::runtime_error("Validation layers requested but not available.");
+        }
         utils::checkExtensionsCompatibility(glfwExtensions, extensions);
 
         if (vkCreateInstance(&createInfo, nullptr, &instance) != VK_SUCCESS)

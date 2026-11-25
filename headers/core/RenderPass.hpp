@@ -2,8 +2,7 @@
 // Created by Arouay on 02/04/2023.
 //
 
-#ifndef DRAFT_VK_RENDERPASS_HPP
-#define DRAFT_VK_RENDERPASS_HPP
+#pragma once
 
 #include <vulkan/vulkan_core.h>
 
@@ -24,5 +23,3 @@ namespace dvk {
     };
 
 } // dvk
-
-#endif //DRAFT_VK_RENDERPASS_HPP

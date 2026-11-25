@@ -2,8 +2,7 @@
 // Created by Arouay on 31/03/2023.
 //
 
-#ifndef DRAFT_VK_DEVICE_HPP
-#define DRAFT_VK_DEVICE_HPP
+#pragma once
 
 #include <vulkan/vulkan_core.h>
 #include <vector>
@@ -25,7 +24,7 @@ namespace dvk {
         VkQueue graphicsQueue{};
         VkQueue presentationQueue{};
 
-        bool isDeviceSuitable(VkPhysicalDevice device);
+        bool isDeviceSuitable(VkPhysicalDevice candidate);
         void pickPhysicalDevice();
         void createLogicalDevice();
     public:
@@ -39,5 +38,3 @@ namespace dvk {
     };
 
 } // dvk
-
-#endif //DRAFT_VK_DEVICE_HPP

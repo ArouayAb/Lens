@@ -2,8 +2,7 @@
 // Created by Arouay on 30/03/2023.
 //
 
-#ifndef DRAFT_VK_WINDOW_HPP
-#define DRAFT_VK_WINDOW_HPP
+#pragma once
 
 #include <memory>
 #include <GLFW/glfw3.h>
@@ -26,7 +25,7 @@ namespace dvk {
         const uint32_t HEIGHT;
         const uint32_t WIDTH;
         uint32_t nbFrames{};
-        double lastTime;
+        double lastTime{0.0};
         bool framebufferResized;
         std::unique_ptr<GLFWwindow, DestroyGLFWwindow> window;
 
@@ -40,7 +39,7 @@ namespace dvk {
         GLFWwindow* getRawWindow();
         [[nodiscard]]
         bool isFramebufferResized() const;
-        void setFramebufferResized(bool framebufferResized);
+        void setFramebufferResized(bool resized);
         static void framebufferResizeCallback(GLFWwindow* window, int width, int height);
 
         template<typename Lambda>
@@ -56,5 +55,3 @@ namespace dvk {
     };
 
 } // dvk
-
-#endif //DRAFT_VK_WINDOW_HPP

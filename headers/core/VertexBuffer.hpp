@@ -2,8 +2,7 @@
 // Created by Arouay on 04/04/2023.
 //
 
-#ifndef DRAFT_VK_VERTEXBUFFER_HPP
-#define DRAFT_VK_VERTEXBUFFER_HPP
+#pragma once
 
 #include <vulkan/vulkan.h>
 #include "Vertex.hpp"
@@ -20,12 +19,10 @@ namespace dvk {
         VkDeviceMemory stagingBufferMemory{};
         VkBuffer vertexBuffer{};
         VkDeviceMemory vertexBufferMemory{};
-        VkBufferCreateInfo bufferInfo{};
         std::vector<Vertex> vertices{};
 
         void createVertexBuffer();
         uint32_t findMemoryType(uint32_t typeFilter, VkMemoryPropertyFlags properties);
-        void allocateMemory();
         void fillMemory(VkDeviceSize size);
         void createBuffer(
                 VkDeviceSize bufferSize,
@@ -45,5 +42,3 @@ namespace dvk {
     };
 
 } // dvk
-
-#endif //DRAFT_VK_VERTEXBUFFER_HPP

@@ -30,9 +30,6 @@ namespace dvk {
     {
         createCommandPool();
         createCommandBuffers();
-//        for (int i = 0; i < commandBuffers.size(); i++) {
-//            recordCommandBuffer(i, i);
-//        }
     }
 
     CommandBuffers::~CommandBuffers() {
@@ -72,7 +69,7 @@ namespace dvk {
         return &commandBuffers;
     }
 
-    void CommandBuffers::recordCommandBuffer(int currentFrame, uint32_t imageIndex) {
+    void CommandBuffers::recordCommandBuffer(uint32_t currentFrame, uint32_t imageIndex) {
         vkResetCommandBuffer(commandBuffers[currentFrame], 0);
 
         VkCommandBufferBeginInfo cmdBufferBeginInfo{};
@@ -84,7 +81,7 @@ namespace dvk {
             throw std::runtime_error("Failed to begin recording command buffer!");
         }
 
-        VkClearValue clearColor = {0.0f, 0.0f, 0.0f, 1.0f};
+        VkClearValue clearColor{{{0.0f, 0.0f, 0.0f, 1.0f}}};
         VkRenderPassBeginInfo renderPassBeginInfo{};
         renderPassBeginInfo.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
         renderPassBeginInfo.clearValueCount = 1;

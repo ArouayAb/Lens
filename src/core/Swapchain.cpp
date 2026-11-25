@@ -2,6 +2,7 @@
 // Created by Arouay on 02/04/2023.
 //
 
+#include <algorithm>
 #include "Swapchain.hpp"
 #include "SwapchainSupportDetails.hpp"
 #include "QueueFamilyIndices.hpp"
@@ -35,11 +36,15 @@ namespace dvk {
     }
     VkPresentModeKHR Swapchain::chooseSwapPresentMode(const std::vector<VkPresentModeKHR> availablePresentModes)
     {
-        for (const auto& availablePresentMode : availablePresentModes)
+        // Vsync off for framerate monitoring: IMMEDIATE is uncapped. Fall back to MAILBOX, then FIFO (vsync, always available).
+        for (const auto preferred : {VK_PRESENT_MODE_IMMEDIATE_KHR, VK_PRESENT_MODE_MAILBOX_KHR})
         {
-            if (availablePresentMode == VK_PRESENT_MODE_MAILBOX_KHR)
+            for (const auto& availablePresentMode : availablePresentModes)
             {
-                return availablePresentMode;
+                if (availablePresentMode == preferred)
+                {
+                    return availablePresentMode;
+                }
             }
         }
 

@@ -17,16 +17,16 @@ namespace dvk {
         vkDestroyDevice(device, nullptr);
     }
 
-    bool Device::isDeviceSuitable(VkPhysicalDevice device)
+    bool Device::isDeviceSuitable(VkPhysicalDevice candidate)
     {
-        QueueFamilyIndices indices(&device, surface);
-        bool deviceExtensionsSupported = utils::checkDeviceExensionsSupport(device);
+        QueueFamilyIndices indices(&candidate, surface);
+        bool deviceExtensionsSupported = utils::checkDeviceExensionsSupport(candidate);
 
         bool swapChainAdequate = false;
         if (deviceExtensionsSupported)
         {
             SwapchainSupportDetails	swapChainSupport;
-            swapChainSupport.querySwapChainSupportDetails(device, *surface);
+            swapChainSupport.querySwapChainSupportDetails(candidate, *surface);
             swapChainAdequate = !swapChainSupport.formats.empty() && !swapChainSupport.presentModes.empty();
         }
 
@@ -46,12 +46,19 @@ namespace dvk {
         std::vector<VkPhysicalDevice> devices(deviceCount);
         vkEnumeratePhysicalDevices(*instance, &deviceCount, devices.data());
 
-        for (const auto& device : devices)
+        // Take the first suitable GPU, but prefer a discrete one (e.g. laptops with two GPUs).
+        for (const auto& candidate : devices)
         {
-            if (isDeviceSuitable(device))
+            if (!isDeviceSuitable(candidate)) continue;
+
+            VkPhysicalDeviceProperties properties;
+            vkGetPhysicalDeviceProperties(candidate, &properties);
+
+            if (physicalDevice == VK_NULL_HANDLE) physicalDevice = candidate;
+            if (properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU)
             {
-                physicalDevice = device;
-//			break;
+                physicalDevice = candidate;
+                break;
             }
         }
 

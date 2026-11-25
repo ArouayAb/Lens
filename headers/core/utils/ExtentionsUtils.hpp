@@ -2,8 +2,7 @@
 // Created by Arouay on 30/03/2023.
 //
 
-#ifndef DRAFT_VK_EXTENTIONSUTILS_HPP
-#define DRAFT_VK_EXTENTIONSUTILS_HPP
+#pragma once
 
 
 #include <vulkan/vulkan_core.h>
@@ -25,6 +24,3 @@ namespace dvk::utils {
 
     bool checkDeviceExensionsSupport(VkPhysicalDevice device);
 }
-
-
-#endif //DRAFT_VK_EXTENTIONSUTILS_HPP

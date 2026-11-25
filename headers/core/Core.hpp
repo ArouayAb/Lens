@@ -2,8 +2,7 @@
 // Created by Arouay on 03/04/2023.
 //
 
-#ifndef DRAFT_VK_CORE_HPP
-#define DRAFT_VK_CORE_HPP
+#pragma once
 
 #include "Window.hpp"
 #include "Instance.hpp"
@@ -22,8 +21,8 @@ namespace dvk::Core {
 
     class Core {
     private:
-        int currentFrame = 0;
-        const int MAX_FRAMES_IN_FLIGHT = 2;
+        uint32_t currentFrame = 0;
+        static constexpr uint32_t MAX_FRAMES_IN_FLIGHT = 2;
         std::unique_ptr<Window> window;
         std::unique_ptr<Instance> instance;
         std::unique_ptr<Surface> surface;
@@ -39,7 +38,6 @@ namespace dvk::Core {
         std::unique_ptr<Synchronization> synchronization;
 
         void recreateSwapchain();
-        void init();
     public:
         Core();
 
@@ -48,5 +46,3 @@ namespace dvk::Core {
     };
 
 } // dvk
-
-#endif //DRAFT_VK_CORE_HPP

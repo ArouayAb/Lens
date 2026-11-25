@@ -2,6 +2,7 @@
 // Created by Arouay on 30/03/2023.
 //
 
+#include <iostream>
 #include "Debug.hpp"
 #include "Constants.hpp"
 
@@ -49,13 +50,13 @@ namespace dvk {
 
     VkBool32 VKAPI_CALL Debug::debugCallback(
             VkDebugUtilsMessageSeverityFlagBitsEXT messageSeverity,
-            VkDebugUtilsMessageTypeFlagsEXT messageType,
+            VkDebugUtilsMessageTypeFlagsEXT /*messageType*/,
             const VkDebugUtilsMessengerCallbackDataEXT* pCallbackData,
-            void* pUserData)
+            void* /*pUserData*/)
     {
         if (messageSeverity >= VK_DEBUG_UTILS_MESSAGE_SEVERITY_INFO_BIT_EXT)
         {
-            std::cerr << "\nValidation Layer: " << pCallbackData->pMessage << std::endl;
+            std::cerr << "\nValidation Layer: " << pCallbackData->pMessage << '\n';
         }
         return VK_FALSE;
     }
@@ -74,12 +75,12 @@ namespace dvk {
         createInfo.pUserData = nullptr;
     }
 
-    VkResult Debug::createDebugUtilsMessengerEXT(VkInstance* instance)
+    VkResult Debug::createDebugUtilsMessengerEXT(VkInstance* instanceHandle)
     {
-        auto func = (PFN_vkCreateDebugUtilsMessengerEXT) vkGetInstanceProcAddr(*instance, "vkCreateDebugUtilsMessengerEXT");
+        auto func = reinterpret_cast<PFN_vkCreateDebugUtilsMessengerEXT>(vkGetInstanceProcAddr(*instanceHandle, "vkCreateDebugUtilsMessengerEXT"));
         if (func != nullptr)
         {
-            return func(*instance, &createInfo, nullptr, &debugMessenger);
+            return func(*instanceHandle, &createInfo, nullptr, &debugMessenger);
         }
         else
         {
@@ -87,12 +88,12 @@ namespace dvk {
         }
     }
 
-    void Debug::destroyDebugUtilsMessengerEXT(VkInstance* instance)
+    void Debug::destroyDebugUtilsMessengerEXT(VkInstance* instanceHandle)
     {
-        auto func = (PFN_vkDestroyDebugUtilsMessengerEXT) vkGetInstanceProcAddr(*instance, "vkDestroyDebugUtilsMessengerEXT");
+        auto func = reinterpret_cast<PFN_vkDestroyDebugUtilsMessengerEXT>(vkGetInstanceProcAddr(*instanceHandle, "vkDestroyDebugUtilsMessengerEXT"));
         if (func != nullptr)
         {
-            func(*instance, debugMessenger, nullptr);
+            func(*instanceHandle, debugMessenger, nullptr);
         }
     }
 
@@ -107,8 +108,9 @@ namespace dvk {
     }
 
     Debug::Debug(VkInstance* instance) : instance(instance){
+        if (!constants::enable_Validation_Layers) return; // nothing to set up in Release
 
-        if (constants::enable_Validation_Layers && !checkValidationLayerSupport())
+        if (!checkValidationLayerSupport())
         {
             throw std::runtime_error("\nValidation layer requested but not available.");
         }
@@ -117,7 +119,7 @@ namespace dvk {
     }
 
     Debug::~Debug() {
-        destroyDebugUtilsMessengerEXT(instance);
+        if (debugMessenger != VK_NULL_HANDLE) destroyDebugUtilsMessengerEXT(instance);
     }
 
     const std::vector<const char *> &Debug::getValidationLayers() {

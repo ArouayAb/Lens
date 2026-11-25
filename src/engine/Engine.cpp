@@ -6,15 +6,6 @@
 
 namespace dvk {
 
-    void Engine::init() {
-
-    }
-
-    Engine::Engine()
-    {
-        init();
-    }
-
     void Engine::run() {
         core.start();
     }

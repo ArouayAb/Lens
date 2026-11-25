@@ -1,4 +1,5 @@
-﻿#include <iostream>
+#include <cstdlib>
+#include <iostream>
 #include "Engine.hpp"
 
 int main()
@@ -6,7 +7,9 @@ int main()
     try {
         dvk::Engine engine;
         engine.run();
-    } catch (std::exception& e) {
-        std::cerr << e.what() << std::endl;
+    } catch (const std::exception& e) {
+        std::cerr << e.what() << '\n';
+        return EXIT_FAILURE;
     }
+    return EXIT_SUCCESS;
 }

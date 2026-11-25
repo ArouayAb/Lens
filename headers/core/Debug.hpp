@@ -2,13 +2,11 @@
 // Created by Arouay on 30/03/2023.
 //
 
-#ifndef DRAFT_VK_DEBUG_HPP
-#define DRAFT_VK_DEBUG_HPP
+#pragma once
 
 #include <vector>
 #include <vulkan/vulkan_core.h>
 #include <cstring>
-#include <iostream>
 
 namespace dvk {
 
@@ -25,8 +23,8 @@ namespace dvk {
                 const VkDebugUtilsMessengerCallbackDataEXT* pCallbackData,
                 void* pUserData
                 );
-        VkResult createDebugUtilsMessengerEXT(VkInstance* instance);
-        void destroyDebugUtilsMessengerEXT(VkInstance* instance);
+        VkResult createDebugUtilsMessengerEXT(VkInstance* instanceHandle);
+        void destroyDebugUtilsMessengerEXT(VkInstance* instanceHandle);
     public:
         explicit Debug(VkInstance* instance);
         ~Debug();
@@ -38,5 +36,3 @@ namespace dvk {
     };
 
 } // dvk
-
-#endif //DRAFT_VK_DEBUG_HPP

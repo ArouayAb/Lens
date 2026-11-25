@@ -15,7 +15,7 @@ namespace dvk {
         vkGetPhysicalDeviceQueueFamilyProperties(device, &queueFamilyCount, queueFamilies.data());
 
         VkBool32 presentationSupport = false;
-        int index = 0;
+        uint32_t index = 0;
         for (const auto& queueFamily : queueFamilies)
         {
             if (queueFamily.queueFlags & VK_QUEUE_GRAPHICS_BIT)

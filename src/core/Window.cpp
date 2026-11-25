@@ -27,7 +27,7 @@ namespace dvk {
         }
 
         std::unique_ptr<GLFWwindow, DestroyGLFWwindow> adaptedWindowHandle(
-                glfwCreateWindow(WIDTH, HEIGHT, "Vulkan", nullptr, nullptr)
+                glfwCreateWindow(static_cast<int>(WIDTH), static_cast<int>(HEIGHT), "Vulkan", nullptr, nullptr)
         );
         window = std::move(adaptedWindowHandle);
 
@@ -36,7 +36,7 @@ namespace dvk {
     }
 
     Window::~Window() {
-        glfwDestroyWindow(getRawWindow());
+        window.reset(); // destroy the window while GLFW is still initialized
         glfwTerminate();
     }
 
@@ -44,11 +44,11 @@ namespace dvk {
         return framebufferResized;
     }
 
-    void Window::setFramebufferResized(bool framebufferResized) {
-        Window::framebufferResized = framebufferResized;
+    void Window::setFramebufferResized(bool resized) {
+        framebufferResized = resized;
     }
 
-    void Window::framebufferResizeCallback(GLFWwindow *window, int width, int height) {
+    void Window::framebufferResizeCallback(GLFWwindow *window, int /*width*/, int /*height*/) {
         auto windowInstance = reinterpret_cast<Window*>(glfwGetWindowUserPointer(window));
         windowInstance->framebufferResized = true;
     }
@@ -59,7 +59,6 @@ namespace dvk {
         double delta = currentTime - lastTime;
         nbFrames++;
         if ( delta >= 1.0 ){ // If last cout was more than 1 sec ago
-//            cout << 1000.0/double(nbFrames) << endl;
 
             double fps = double(nbFrames) / delta;
 

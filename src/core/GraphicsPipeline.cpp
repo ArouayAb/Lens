@@ -9,10 +9,9 @@
 #include "Vertex.hpp"
 
 namespace dvk {
-    GraphicsPipeline::GraphicsPipeline(VkDevice *device, VkRenderPass *renderPass, VkExtent2D *swapChainExtent) :
+    GraphicsPipeline::GraphicsPipeline(VkDevice *device, VkRenderPass *renderPass) :
         device(device),
-        renderPass(renderPass),
-        swapChainExtent(swapChainExtent)
+        renderPass(renderPass)
     {
         createGraphicsPipeline();
     }
@@ -78,24 +77,13 @@ namespace dvk {
         inputAssemblyState.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
         inputAssemblyState.primitiveRestartEnable = VK_FALSE;
 
-        VkViewport viewport{};
-        viewport.x = 0.0f;
-        viewport.y = 0.0f;
-        viewport.width = static_cast<float>(swapChainExtent->width);
-        viewport.height = static_cast<float>(swapChainExtent->height);
-        viewport.minDepth = 0.0f;
-        viewport.maxDepth = 1.0f;
-
-        VkRect2D scissor{};
-        scissor.offset = {0, 0};
-        scissor.extent = *swapChainExtent;
-
+        // Viewport and scissor are dynamic state: they are set every frame in the command buffer.
         VkPipelineViewportStateCreateInfo viewportState{};
         viewportState.sType = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO;
         viewportState.viewportCount = 1;
-        viewportState.pViewports = &viewport;
+        viewportState.pViewports = nullptr;
         viewportState.scissorCount = 1;
-        viewportState.pScissors = &scissor;
+        viewportState.pScissors = nullptr;
 
         VkPipelineRasterizationStateCreateInfo rasterizerState{};
         rasterizerState.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;

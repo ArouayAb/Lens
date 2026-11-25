@@ -2,11 +2,9 @@
 // Created by Arouay on 30/03/2023.
 //
 
-#ifndef DRAFT_VK_INSTANCE_HPP
-#define DRAFT_VK_INSTANCE_HPP
+#pragma once
 
 #include <vulkan/vulkan_core.h>
-#include <iostream>
 #include <vector>
 #include "Debug.hpp"
 
@@ -27,5 +25,3 @@ namespace dvk {
     };
 
 } // dvk
-
-#endif //DRAFT_VK_INSTANCE_HPP

@@ -4,15 +4,15 @@
 
 #include "Core.hpp"
 #include <chrono>
+#include <iostream>
 #include <memory>
-#include <iomanip>
 
 namespace dvk::Core {
     Core::Core() :
             window(std::make_unique<Window>()),
             instance(std::make_unique<Instance>()),
-            debug(std::make_unique<Debug>(instance->getInstance())),
             surface(std::make_unique<Surface>(window->getRawWindow(), instance->getInstance())),
+            debug(std::make_unique<Debug>(instance->getInstance())),
             device(std::make_unique<Device>(instance->getInstance(), surface->getSurface())),
             swapchain(
                     std::make_unique<Swapchain>(
@@ -33,8 +33,7 @@ namespace dvk::Core {
             graphicsPipeline(
                     std::make_unique<GraphicsPipeline>(
                             device->getDevice(),
-                            renderPass->getRenderPass(),
-                            swapchain->getSwapchainExtent()
+                            renderPass->getRenderPass()
                             )
             ),
             framebuffers(
@@ -80,8 +79,6 @@ namespace dvk::Core {
 
     void Core::drawFrame()
     {
-//        auto start = std::chrono::high_resolution_clock::now();
-
         vkWaitForFences(*(device->getDevice()), 1, &(*(synchronization->getInFlightFences()))[currentFrame], VK_TRUE, UINT64_MAX);
 
         uint32_t imageIndex;
@@ -93,6 +90,14 @@ namespace dvk::Core {
         } else if (result != VK_SUCCESS && result != VK_SUBOPTIMAL_KHR) {
             throw std::runtime_error("failed to acquire swap chain image!");
         }
+
+        // An image can be handed back while an older frame is still rendering into it.
+        // Wait for whichever frame last used this image before reusing it.
+        auto& imagesInFlight = *synchronization->getImagesInFlight();
+        if (imagesInFlight[imageIndex] != VK_NULL_HANDLE) {
+            vkWaitForFences(*(device->getDevice()), 1, &imagesInFlight[imageIndex], VK_TRUE, UINT64_MAX);
+        }
+        imagesInFlight[imageIndex] = (*(synchronization->getInFlightFences()))[currentFrame];
 
         vkResetFences(*(device->getDevice()), 1, &(*(synchronization->getInFlightFences()))[currentFrame]);
 
@@ -132,23 +137,14 @@ namespace dvk::Core {
             window->setFramebufferResized(false);
             this->recreateSwapchain();
         } else if (result != VK_SUCCESS) {
-            throw std::runtime_error("failed to acquire swap chain image!");
+            throw std::runtime_error("failed to present swap chain image!");
         }
 
         currentFrame = (currentFrame + 1) % MAX_FRAMES_IN_FLIGHT;
-
-//        auto end = std::chrono::high_resolution_clock::now();
-//        auto time_taken = std::chrono::duration_cast<std::chrono::microseconds>(end - start).count();
-//        std::cout << "Frame drawn - time taken: " << time_taken << " " << "microseconds" << std::endl;
-    }
-
-    void Core::init() {
-
     }
 
     void Core::start() {
         this->window->startLoop([this](){
-//            std::cout << "frame draw" << std::endl;
             this->drawFrame();
         }, true);
     }
@@ -209,7 +205,7 @@ namespace dvk::Core {
 
         auto end =std::chrono::high_resolution_clock::now();
         auto time_taken = std::chrono::duration_cast<std::chrono::milliseconds>(end - start).count();
-        std::cout << "Swapchain recreated - time taken: " << time_taken << " " << "milliseconds" << std::endl;
+        std::cout << "Swapchain recreated - time taken: " << time_taken << " " << "milliseconds" << '\n';
     }
 
 } // dvk

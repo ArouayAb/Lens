@@ -5,6 +5,7 @@
 #include "VertexBuffer.hpp"
 #include "QueueFamilyIndices.hpp"
 
+#include <cstring>
 #include <utility>
 
 namespace dvk {
@@ -28,9 +29,9 @@ namespace dvk {
     VertexBuffer::VertexBuffer(VkDevice* device, VkPhysicalDevice* physicalDevice, std::vector<Vertex> vertices, VkQueue* graphicsQueue, VkSurfaceKHR* surface) :
         device(device),
         physicalDevice(physicalDevice),
-        vertices(std::move(vertices)),
         graphicsQueue(graphicsQueue),
-        surface(surface)
+        surface(surface),
+        vertices(std::move(vertices))
     {
         createVertexBuffer();
     }
@@ -160,29 +161,10 @@ namespace dvk {
         throw std::runtime_error("failed to find suitable memory type!");
     }
 
-    void VertexBuffer::allocateMemory() {
-        VkMemoryRequirements memRequirements;
-        vkGetBufferMemoryRequirements(*device, vertexBuffer, &memRequirements);
-
-        VkMemoryAllocateInfo allocInfo{};
-        allocInfo.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
-        allocInfo.allocationSize = memRequirements.size;
-        allocInfo.memoryTypeIndex = findMemoryType(
-                memRequirements.memoryTypeBits,
-                VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT
-                );
-
-        if (vkAllocateMemory(*device, &allocInfo, nullptr, &vertexBufferMemory) != VK_SUCCESS) {
-            throw std::runtime_error("failed to allocate vertex buffer memory!");
-        }
-
-        vkBindBufferMemory(*device, vertexBuffer, vertexBufferMemory, 0);
-    }
-
     void VertexBuffer::fillMemory(VkDeviceSize size) {
         void* data;
         vkMapMemory(*device, stagingBufferMemory, 0, size, 0, &data);
-        memcpy(data, vertices.data(), (size_t) size);
+        std::memcpy(data, vertices.data(), static_cast<size_t>(size));
         vkUnmapMemory(*device, stagingBufferMemory);
     }
 

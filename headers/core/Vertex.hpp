@@ -2,11 +2,12 @@
 // Created by Arouay on 04/04/2023.
 //
 
-#ifndef DRAFT_VK_VERTEX_HPP
-#define DRAFT_VK_VERTEX_HPP
+#pragma once
 
 #include <glm/glm.hpp>
-#include "vulkan/vulkan.hpp"
+#include <vulkan/vulkan_core.h>
+#include <array>
+#include <cstddef>
 
 namespace dvk {
 
@@ -17,7 +18,7 @@ namespace dvk {
         static VkVertexInputBindingDescription getBindingDescription() {
             VkVertexInputBindingDescription bindingDescription{};
             bindingDescription.binding = 0;
-            bindingDescription.stride = sizeof(Vertex),
+            bindingDescription.stride = sizeof(Vertex);
             bindingDescription.inputRate = VK_VERTEX_INPUT_RATE_VERTEX;
 
             return bindingDescription;
@@ -40,5 +41,3 @@ namespace dvk {
     };
 
 } // dvk
-
-#endif //DRAFT_VK_VERTEX_HPP

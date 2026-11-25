@@ -2,8 +2,7 @@
 // Created by Arouay on 02/04/2023.
 //
 
-#ifndef DRAFT_VK_SWAPCHAIN_HPP
-#define DRAFT_VK_SWAPCHAIN_HPP
+#pragma once
 
 #include <vulkan/vulkan_core.h>
 #include <vector>
@@ -38,5 +37,3 @@ namespace dvk {
     };
 
 }
-
-#endif //DRAFT_VK_SWAPCHAIN_HPP

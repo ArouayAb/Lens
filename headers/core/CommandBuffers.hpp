@@ -2,8 +2,7 @@
 // Created by Arouay on 02/04/2023.
 //
 
-#ifndef DRAFT_VK_COMMANDBUFFERS_HPP
-#define DRAFT_VK_COMMANDBUFFERS_HPP
+#pragma once
 
 #include <vulkan/vulkan_core.h>
 #include <vector>
@@ -43,9 +42,7 @@ namespace dvk {
         ~CommandBuffers();
         std::vector<VkCommandBuffer>* getCommandBuffer();
 
-        void recordCommandBuffer(int currentFrame, uint32_t imageIndex);
+        void recordCommandBuffer(uint32_t currentFrame, uint32_t imageIndex);
     };
 
 } // dvk
-
-#endif //DRAFT_VK_COMMANDBUFFERS_HPP

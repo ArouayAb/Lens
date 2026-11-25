@@ -1,5 +1,4 @@
-#ifndef QUEUE_FAMILY_INDICES
-#define QUEUE_FAMILY_INDICES
+#pragma once
 
 #include <optional>
 #include <cstdint>
@@ -26,5 +25,3 @@ namespace dvk {
         uint32_t getPresentationFamilyValue();
     };
 }
-
-#endif
