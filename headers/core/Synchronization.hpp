@@ -1,34 +1,36 @@
-//
-// Created by Arouay on 02/04/2023.
-//
-
 #pragma once
 
-#include <vector>
 #include <vulkan/vulkan_core.h>
+#include <vector>
+#include "Device.hpp"
+#include "VkUtils.hpp"
 
 namespace Lens {
 
-    class Synchronization {
-    private:
-        const uint32_t MAX_FRAMES_IN_FLIGHT;
-        std::vector<VkSemaphore> imageAvailableSemaphores;
-        std::vector<VkSemaphore> renderFinishedSemaphores;
-        std::vector<VkFence> inFlightFences;
-        std::vector<VkFence> imagesInFlight;
-        VkDevice* device;
-        std::vector<VkImage>* swapchainImages;
-        VkQueue* graphicsQueue;
-
-        void createSyncObjects();
+    // Semaphores order GPU work against other GPU work; fences let the CPU wait for the GPU.
+    //  - imageAvailable[frame]:  signaled when the swapchain hands us an image (per frame in flight)
+    //  - renderFinished[image]:  signaled when drawing is done; presentation waits for it (per swapchain image,
+    //                            because the presentation engine holds it until that image is acquired again)
+    //  - inFlightFence[frame]:   signaled when the GPU finished the frame that used this slot
+    //  - imageInFlight[image]:   which frame's fence last used this image (null if none)
+    class Synchronization : Immovable {
     public:
-        Synchronization(VkDevice* device, std::vector<VkImage>* swapchainImages, VkQueue* graphicsQueue, uint32_t MAX_FRAMES_IN_FLIGHT);
+        Synchronization(const Device& device, uint32_t swapchainImageCount, uint32_t framesInFlight);
         ~Synchronization();
 
-        std::vector<VkSemaphore>* getImageAvailableSemaphores();
-        std::vector<VkSemaphore>* getRenderFinishedSemaphores();
-        std::vector<VkFence>* getInFlightFences();
-        std::vector<VkFence>* getImagesInFlight();
+        [[nodiscard]] VkSemaphore imageAvailable(uint32_t frame) const { return imageAvailable_.at(frame); }
+        [[nodiscard]] VkSemaphore renderFinished(uint32_t image) const { return renderFinished_.at(image); }
+        [[nodiscard]] VkFence inFlightFence(uint32_t frame) const { return inFlightFences_.at(frame); }
+        [[nodiscard]] VkFence& imageInFlight(uint32_t image) { return imagesInFlight_.at(image); }
+
+    private:
+        void destroy() noexcept;
+
+        VkDevice device_;
+        std::vector<VkSemaphore> imageAvailable_;
+        std::vector<VkSemaphore> renderFinished_;
+        std::vector<VkFence> inFlightFences_;
+        std::vector<VkFence> imagesInFlight_;
     };
 
 } // Lens

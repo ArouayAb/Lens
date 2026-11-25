@@ -1,143 +1,171 @@
-//
-// Created by Arouay on 31/03/2023.
-//
-
 #include "Device.hpp"
 
+#include <cstring>
+#include <iostream>
+#include <set>
+#include <stdexcept>
+#include <vector>
+#include "ExtentionsUtils.hpp"
+#include "SwapchainSupportDetails.hpp"
+
 namespace Lens {
-    Device::Device(VkInstance* instance, VkSurfaceKHR* surface) :
-        instance(instance),
-        surface(surface)
+
+    Device::Device(const Instance& instance, const Surface& surface) :
+        instance_(instance.handle()),
+        surface_(surface.handle())
     {
         pickPhysicalDevice();
         createLogicalDevice();
     }
 
-    Device::~Device() {
-        vkDestroyDevice(device, nullptr);
+    Device::~Device()
+    {
+        vkDestroyCommandPool(device_, transientPool_, nullptr);
+        vkDestroyDevice(device_, nullptr);
     }
 
-    bool Device::isDeviceSuitable(VkPhysicalDevice candidate)
+    void Device::waitIdle() const
     {
-        QueueFamilyIndices indices(&candidate, surface);
-        bool deviceExtensionsSupported = utils::checkDeviceExensionsSupport(candidate);
+        LENS_VK_CHECK(vkDeviceWaitIdle(device_));
+    }
 
-        bool swapChainAdequate = false;
-        if (deviceExtensionsSupported)
-        {
-            SwapchainSupportDetails	swapChainSupport;
-            swapChainSupport.querySwapChainSupportDetails(candidate, *surface);
-            swapChainAdequate = !swapChainSupport.formats.empty() && !swapChainSupport.presentModes.empty();
+    bool Device::isSuitable(VkPhysicalDevice candidate) const
+    {
+        if (!findQueueFamilies(candidate, surface_) || !utils::supportsDeviceExtensions(candidate)) {
+            return false;
         }
-
-        return indices.isComplete() && deviceExtensionsSupported && swapChainAdequate;
+        return SwapchainSupportDetails::query(candidate, surface_).adequate();
     }
 
     void Device::pickPhysicalDevice()
     {
-        uint32_t deviceCount = 0;
-        vkEnumeratePhysicalDevices(*instance, &deviceCount, nullptr);
-
-        if (deviceCount == 0)
-        {
-            throw std::runtime_error("No vulkan compatible GPU found!");
+        uint32_t count = 0;
+        LENS_VK_CHECK(vkEnumeratePhysicalDevices(instance_, &count, nullptr));
+        if (count == 0) {
+            throw std::runtime_error("No Vulkan compatible GPU found!");
         }
-
-        std::vector<VkPhysicalDevice> devices(deviceCount);
-        vkEnumeratePhysicalDevices(*instance, &deviceCount, devices.data());
+        std::vector<VkPhysicalDevice> devices(count);
+        LENS_VK_CHECK(vkEnumeratePhysicalDevices(instance_, &count, devices.data()));
 
         // Take the first suitable GPU, but prefer a discrete one (e.g. laptops with two GPUs).
-        for (const auto& candidate : devices)
-        {
-            if (!isDeviceSuitable(candidate)) continue;
-
+        for (const auto& candidate : devices) {
+            if (!isSuitable(candidate)) {
+                continue;
+            }
             VkPhysicalDeviceProperties properties;
             vkGetPhysicalDeviceProperties(candidate, &properties);
 
-            if (physicalDevice == VK_NULL_HANDLE) physicalDevice = candidate;
-            if (properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU)
-            {
-                physicalDevice = candidate;
+            if (physical_ == VK_NULL_HANDLE) {
+                physical_ = candidate;
+            }
+            if (properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU) {
+                physical_ = candidate;
                 break;
             }
         }
 
-        if (physicalDevice == VK_NULL_HANDLE)
-        {
+        if (physical_ == VK_NULL_HANDLE) {
             throw std::runtime_error("Unable to find suitable GPU!");
         }
+
+        VkPhysicalDeviceProperties chosen;
+        vkGetPhysicalDeviceProperties(physical_, &chosen);
+        std::clog << "GPU: " << chosen.deviceName << '\n';
+
+        families_ = *findQueueFamilies(physical_, surface_);
     }
 
     void Device::createLogicalDevice()
     {
-        QueueFamilyIndices indices(&physicalDevice, surface);
+        const std::set<uint32_t> uniqueFamilies{families_.graphics, families_.present};
+        const float priority = 1.0f;
 
-        std::vector<VkDeviceQueueCreateInfo> queueCreateInfos;
-        std::set<uint32_t> uniqueQueueFamilies = { indices.getGraphicsFamilyValue(), indices.getPresentationFamilyValue() };
-
-        float queuePriority = 1.0f;
-        for (uint32_t familyQueue : uniqueQueueFamilies)
-        {
-            VkDeviceQueueCreateInfo queueCreateInfo{};
-            queueCreateInfo.sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO;
-            queueCreateInfo.queueFamilyIndex = familyQueue;
-            queueCreateInfo.queueCount = 1;
-            queueCreateInfo.pQueuePriorities = &queuePriority;
-            queueCreateInfos.push_back(queueCreateInfo);
+        std::vector<VkDeviceQueueCreateInfo> queueInfos;
+        for (uint32_t family : uniqueFamilies) {
+            VkDeviceQueueCreateInfo info{};
+            info.sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO;
+            info.queueFamilyIndex = family;
+            info.queueCount = 1;
+            info.pQueuePriorities = &priority;
+            queueInfos.push_back(info);
         }
 
-        VkPhysicalDeviceFeatures deviceFeatures{};
-
-        VkDeviceCreateInfo createInfo{};
-        createInfo.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;
-        createInfo.queueCreateInfoCount = static_cast<uint32_t>(queueCreateInfos.size());
-        createInfo.pQueueCreateInfos = queueCreateInfos.data();
-        createInfo.pEnabledFeatures = &deviceFeatures;
-
-        // A device that only implements part of Vulkan (like MoltenVK) advertises "VK_KHR_portability_subset".
+        // A GPU that only implements part of Vulkan (like MoltenVK) advertises "VK_KHR_portability_subset".
         // The spec requires us to enable it whenever the device offers it.
-        std::vector<const char*> enabledDeviceExtensions = utils::deviceExtensions;
-        uint32_t deviceExtensionCount = 0;
-        vkEnumerateDeviceExtensionProperties(physicalDevice, nullptr, &deviceExtensionCount, nullptr);
-        std::vector<VkExtensionProperties> availableDeviceExtensions(deviceExtensionCount);
-        vkEnumerateDeviceExtensionProperties(physicalDevice, nullptr, &deviceExtensionCount, availableDeviceExtensions.data());
-        for (const auto& extension : availableDeviceExtensions)
-        {
-            if (std::strcmp(extension.extensionName, "VK_KHR_portability_subset") == 0)
-            {
-                enabledDeviceExtensions.push_back("VK_KHR_portability_subset");
+        std::vector<const char*> extensions(utils::deviceExtensions.begin(), utils::deviceExtensions.end());
+        uint32_t extensionCount = 0;
+        vkEnumerateDeviceExtensionProperties(physical_, nullptr, &extensionCount, nullptr);
+        std::vector<VkExtensionProperties> available(extensionCount);
+        vkEnumerateDeviceExtensionProperties(physical_, nullptr, &extensionCount, available.data());
+        for (const auto& extension : available) {
+            if (std::strcmp(extension.extensionName, "VK_KHR_portability_subset") == 0) {
+                extensions.push_back("VK_KHR_portability_subset");
                 break;
             }
         }
 
-        createInfo.enabledExtensionCount = static_cast<uint32_t>(enabledDeviceExtensions.size());
-        createInfo.ppEnabledExtensionNames = enabledDeviceExtensions.data();
+        VkPhysicalDeviceFeatures features{};
 
+        VkDeviceCreateInfo createInfo{};
+        createInfo.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;
+        createInfo.queueCreateInfoCount = static_cast<uint32_t>(queueInfos.size());
+        createInfo.pQueueCreateInfos = queueInfos.data();
+        createInfo.pEnabledFeatures = &features;
+        createInfo.enabledExtensionCount = static_cast<uint32_t>(extensions.size());
+        createInfo.ppEnabledExtensionNames = extensions.data();
         // Device layers are deprecated: layers are enabled on the instance only.
-        createInfo.enabledLayerCount = 0;
 
-        if (vkCreateDevice(physicalDevice, &createInfo, nullptr, &device) != VK_SUCCESS)
-        {
-            throw std::runtime_error("Failed to create logical device!");
-        }
+        LENS_VK_CHECK(vkCreateDevice(physical_, &createInfo, nullptr, &device_));
+        vkGetDeviceQueue(device_, families_.graphics, 0, &graphicsQueue_);
+        vkGetDeviceQueue(device_, families_.present, 0, &presentQueue_);
 
-        vkGetDeviceQueue(device, indices.getGraphicsFamilyValue(), 0, &graphicsQueue);
-        vkGetDeviceQueue(device, indices.getPresentationFamilyValue(), 0, &presentationQueue);
+        VkCommandPoolCreateInfo poolInfo{};
+        poolInfo.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;
+        poolInfo.queueFamilyIndex = families_.graphics;
+        poolInfo.flags = VK_COMMAND_POOL_CREATE_TRANSIENT_BIT; // short-lived command buffers
+        LENS_VK_CHECK(vkCreateCommandPool(device_, &poolInfo, nullptr, &transientPool_));
     }
 
-    VkPhysicalDevice *Device::getPhysicalDevice() {
-        return &physicalDevice;
+    void Device::immediateSubmit(const std::function<void(VkCommandBuffer)>& record) const
+    {
+        VkCommandBufferAllocateInfo allocInfo{};
+        allocInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
+        allocInfo.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
+        allocInfo.commandPool = transientPool_;
+        allocInfo.commandBufferCount = 1;
+        VkCommandBuffer commandBuffer = VK_NULL_HANDLE;
+        LENS_VK_CHECK(vkAllocateCommandBuffers(device_, &allocInfo, &commandBuffer));
+
+        VkFence fence = VK_NULL_HANDLE;
+        // Frees the temporary objects even if recording throws.
+        struct Cleanup {
+            const Device& device;
+            VkCommandBuffer& commandBuffer;
+            VkFence& fence;
+            ~Cleanup()
+            {
+                vkDestroyFence(device.device_, fence, nullptr);
+                vkFreeCommandBuffers(device.device_, device.transientPool_, 1, &commandBuffer);
+            }
+        } cleanup{*this, commandBuffer, fence};
+
+        VkCommandBufferBeginInfo beginInfo{};
+        beginInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
+        beginInfo.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+        LENS_VK_CHECK(vkBeginCommandBuffer(commandBuffer, &beginInfo));
+        record(commandBuffer);
+        LENS_VK_CHECK(vkEndCommandBuffer(commandBuffer));
+
+        VkFenceCreateInfo fenceInfo{};
+        fenceInfo.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
+        LENS_VK_CHECK(vkCreateFence(device_, &fenceInfo, nullptr, &fence));
+
+        VkSubmitInfo submitInfo{};
+        submitInfo.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+        submitInfo.commandBufferCount = 1;
+        submitInfo.pCommandBuffers = &commandBuffer;
+        LENS_VK_CHECK(vkQueueSubmit(graphicsQueue_, 1, &submitInfo, fence));
+        LENS_VK_CHECK(vkWaitForFences(device_, 1, &fence, VK_TRUE, UINT64_MAX));
     }
 
-    VkDevice *Device::getDevice() {
-        return &device;
-    }
-
-    VkQueue *Device::getGraphicsQueue() {
-        return &graphicsQueue;
-    }
-
-    VkQueue *Device::getPresentationQueue() {
-        return &presentationQueue;
-    }
 } // Lens

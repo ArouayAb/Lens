@@ -1,25 +1,27 @@
-//
-// Created by Arouay on 02/04/2023.
-//
 #include "ShadersUtils.hpp"
 
+#include <fstream>
+#include <stdexcept>
+#include <string>
+
 namespace Lens::utils {
-    std::vector<char> readFile(const std::string& fileName)
+
+    std::vector<uint32_t> readSpirv(const std::filesystem::path& path)
     {
-        std::ifstream file(fileName, std::ios::ate | std::ios::binary);
-        if (!file.is_open())
-        {
-            throw std::runtime_error("Failed to open shader file!");
+        std::ifstream file(path, std::ios::ate | std::ios::binary);
+        if (!file.is_open()) {
+            throw std::runtime_error("Failed to open shader file: " + path.string());
         }
 
-        size_t fileBuffer = static_cast<size_t>(file.tellg());
+        const auto byteSize = static_cast<size_t>(file.tellg());
+        if (byteSize == 0 || byteSize % sizeof(uint32_t) != 0) {
+            throw std::runtime_error("Not a valid SPIR-V file: " + path.string());
+        }
+
+        std::vector<uint32_t> words(byteSize / sizeof(uint32_t));
         file.seekg(0);
-
-        std::vector<char> buffer(fileBuffer);
-        file.read(buffer.data(), static_cast<std::streamsize>(fileBuffer));
-
-        file.close();
-
-        return buffer;
+        file.read(reinterpret_cast<char*>(words.data()), static_cast<std::streamsize>(byteSize));
+        return words;
     }
-} // Lens
+
+} // Lens::utils

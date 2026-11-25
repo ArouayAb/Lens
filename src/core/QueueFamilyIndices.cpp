@@ -1,52 +1,39 @@
 #include "QueueFamilyIndices.hpp"
 
+#include <vector>
+
 namespace Lens {
-    bool QueueFamilyIndices::isComplete() const
+
+    std::optional<QueueFamilyIndices> findQueueFamilies(VkPhysicalDevice device, VkSurfaceKHR surface)
     {
-        return graphicsFamily.has_value() && presentationFamily.has_value();
-    }
+        uint32_t count = 0;
+        vkGetPhysicalDeviceQueueFamilyProperties(device, &count, nullptr);
+        std::vector<VkQueueFamilyProperties> families(count);
+        vkGetPhysicalDeviceQueueFamilyProperties(device, &count, families.data());
 
-    void QueueFamilyIndices::findQueueFamilies(VkPhysicalDevice device, VkSurfaceKHR surface)
-    {
-        uint32_t queueFamilyCount = 0;
-        vkGetPhysicalDeviceQueueFamilyProperties(device, &queueFamilyCount, nullptr);
+        std::optional<uint32_t> graphics;
+        std::optional<uint32_t> present;
 
-        std::vector<VkQueueFamilyProperties> queueFamilies(queueFamilyCount);
-        vkGetPhysicalDeviceQueueFamilyProperties(device, &queueFamilyCount, queueFamilies.data());
+        for (uint32_t index = 0; index < count; ++index) {
+            const bool canGraphics = (families[index].queueFlags & VK_QUEUE_GRAPHICS_BIT) != 0;
+            VkBool32 canPresent = VK_FALSE;
+            vkGetPhysicalDeviceSurfaceSupportKHR(device, index, surface, &canPresent);
 
-        VkBool32 presentationSupport = false;
-        uint32_t index = 0;
-        for (const auto& queueFamily : queueFamilies)
-        {
-            if (queueFamily.queueFlags & VK_QUEUE_GRAPHICS_BIT)
-            {
-                graphicsFamily = index;
+            if (canGraphics && canPresent == VK_TRUE) {
+                return QueueFamilyIndices{index, index}; // one family does both: the simplest case
             }
-
-            vkGetPhysicalDeviceSurfaceSupportKHR(device, index, surface, &presentationSupport);
-            if (presentationSupport)
-            {
-                presentationFamily = index;
+            if (canGraphics && !graphics) {
+                graphics = index;
             }
-
-            if (isComplete())
-            {
-                break;
+            if (canPresent == VK_TRUE && !present) {
+                present = index;
             }
-
-            index++;
         }
+
+        if (graphics && present) {
+            return QueueFamilyIndices{*graphics, *present};
+        }
+        return std::nullopt;
     }
 
-    QueueFamilyIndices::QueueFamilyIndices(VkPhysicalDevice* device, VkSurfaceKHR* surface) {
-        findQueueFamilies(*device, *surface);
-    }
-
-    uint32_t QueueFamilyIndices::getGraphicsFamilyValue() {
-        return graphicsFamily.value();
-    }
-
-    uint32_t QueueFamilyIndices::getPresentationFamilyValue() {
-        return presentationFamily.value();
-    }
-}
+} // Lens

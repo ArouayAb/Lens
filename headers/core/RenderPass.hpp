@@ -1,25 +1,22 @@
-//
-// Created by Arouay on 02/04/2023.
-//
-
 #pragma once
 
 #include <vulkan/vulkan_core.h>
+#include "Device.hpp"
+#include "VkUtils.hpp"
 
 namespace Lens {
 
-    class RenderPass {
-    private:
-        VkRenderPass renderPass{};
-        VkDevice* device;
-        VkFormat* swapchainImageFormat;
-
-        void createRenderPass();
+    // Describes what a drawing pass does with its images: clear on start, keep the result, end ready to present.
+    class RenderPass : Immovable {
     public:
-        RenderPass(VkDevice* device, VkFormat* swapchainImageFormat);
+        RenderPass(const Device& device, VkFormat colorFormat);
         ~RenderPass();
 
-        VkRenderPass* getRenderPass();
+        [[nodiscard]] VkRenderPass handle() const noexcept { return renderPass_; }
+
+    private:
+        VkDevice device_;
+        VkRenderPass renderPass_{VK_NULL_HANDLE};
     };
 
 } // Lens

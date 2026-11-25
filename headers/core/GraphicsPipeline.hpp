@@ -1,30 +1,24 @@
-//
-// Created by Arouay on 02/04/2023.
-//
-
 #pragma once
 
 #include <vulkan/vulkan_core.h>
-#include <vector>
+#include "Device.hpp"
+#include "RenderPass.hpp"
+#include "VkUtils.hpp"
 
 namespace Lens {
 
-    class GraphicsPipeline {
-    private:
-        VkPipelineLayout pipelineLayout{};
-        VkPipeline graphicsPipeline{};
-        VkShaderModule vertShaderModule{};
-        VkShaderModule fragShaderModule{};
-        VkDevice* device;
-        VkRenderPass* renderPass;
-
-        VkShaderModule createShaderModule(const std::vector<char>& code);
-        void createGraphicsPipeline();
+    // All the fixed settings and shaders that turn vertices into pixels.
+    class GraphicsPipeline : Immovable {
     public:
-        GraphicsPipeline(VkDevice *device, VkRenderPass *renderPass);
+        GraphicsPipeline(const Device& device, const RenderPass& renderPass);
         ~GraphicsPipeline();
 
-        VkPipeline* getGraphicsPipeline();
+        [[nodiscard]] VkPipeline handle() const noexcept { return pipeline_; }
+
+    private:
+        VkDevice device_;
+        VkPipelineLayout layout_{VK_NULL_HANDLE};
+        VkPipeline pipeline_{VK_NULL_HANDLE};
     };
 
 } // Lens

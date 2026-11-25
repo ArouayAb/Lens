@@ -1,44 +1,27 @@
-//
-// Created by Arouay on 04/04/2023.
-//
-
 #pragma once
 
-#include <vulkan/vulkan.h>
+#include <vulkan/vulkan_core.h>
+#include <memory>
+#include <vector>
+#include "Allocator.hpp"
+#include "Buffer.hpp"
+#include "Device.hpp"
 #include "Vertex.hpp"
+#include "VkUtils.hpp"
 
 namespace Lens {
 
-    class VertexBuffer {
-    private:
-        VkDevice* device;
-        VkPhysicalDevice* physicalDevice;
-        VkQueue* graphicsQueue;
-        VkSurfaceKHR* surface;
-        VkBuffer stagingBuffer{};
-        VkDeviceMemory stagingBufferMemory{};
-        VkBuffer vertexBuffer{};
-        VkDeviceMemory vertexBufferMemory{};
-        std::vector<Vertex> vertices{};
-
-        void createVertexBuffer();
-        uint32_t findMemoryType(uint32_t typeFilter, VkMemoryPropertyFlags properties);
-        void fillMemory(VkDeviceSize size);
-        void createBuffer(
-                VkDeviceSize bufferSize,
-                VkBufferUsageFlags bufferUsageFlags,
-                VkBuffer& buffer,
-                VkMemoryPropertyFlags memoryProperties,
-                VkDeviceMemory& bufferMemory
-                );
-        void copyBuffer(VkBuffer srcBuffer, VkBuffer dstBuffer, VkDeviceSize size);
+    // The vertices of a shape, copied into GPU-only memory.
+    class VertexBuffer : Immovable {
     public:
-        VertexBuffer(VkDevice* device, VkPhysicalDevice* physicalDevice, VkQueue* graphicsQueue, VkSurfaceKHR* surface);
-        VertexBuffer(VkDevice* device, VkPhysicalDevice* physicalDevice, std::vector<Vertex> vertices, VkQueue* graphicsQueue, VkSurfaceKHR* surface);
-        ~VertexBuffer();
+        VertexBuffer(const Allocator& allocator, const Device& device, std::vector<Vertex> vertices);
 
-        VkBuffer* getVertexBuffer();
-        std::vector<Vertex>* getVertices();
+        [[nodiscard]] VkBuffer handle() const noexcept { return buffer_->handle(); }
+        [[nodiscard]] uint32_t vertexCount() const noexcept { return static_cast<uint32_t>(vertices_.size()); }
+
+    private:
+        std::vector<Vertex> vertices_;
+        std::unique_ptr<Buffer> buffer_;
     };
 
 } // Lens

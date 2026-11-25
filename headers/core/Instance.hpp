@@ -1,27 +1,20 @@
-//
-// Created by Arouay on 30/03/2023.
-//
-
 #pragma once
 
 #include <vulkan/vulkan_core.h>
-#include <vector>
-#include "Debug.hpp"
+#include "VkUtils.hpp"
 
 namespace Lens {
 
-    class Instance {
-    private:
-        VkApplicationInfo appInfo{};
-        VkInstance instance{};
-
-        void init();
+    // The connection between the application and the Vulkan library.
+    class Instance : Immovable {
     public:
         Instance();
         ~Instance();
 
-        [[nodiscard]]
-        VkInstance* getInstance();
+        [[nodiscard]] VkInstance handle() const noexcept { return instance_; }
+
+    private:
+        VkInstance instance_{VK_NULL_HANDLE};
     };
 
 } // Lens

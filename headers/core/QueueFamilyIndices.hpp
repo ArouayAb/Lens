@@ -1,27 +1,19 @@
 #pragma once
 
-#include <optional>
-#include <cstdint>
 #include <vulkan/vulkan_core.h>
-#include <vector>
-#include "Device.hpp"
+#include <cstdint>
+#include <optional>
 
 namespace Lens {
 
-    class QueueFamilyIndices
-    {
-    private:
-        std::optional<uint32_t> graphicsFamily;
-        std::optional<uint32_t> presentationFamily;
-
-        void findQueueFamilies(VkPhysicalDevice device, VkSurfaceKHR surface);
-    public:
-        explicit QueueFamilyIndices(VkPhysicalDevice* device, VkSurfaceKHR* surface);
-
-        [[nodiscard]]
-        bool isComplete() const;
-
-        uint32_t getGraphicsFamilyValue();
-        uint32_t getPresentationFamilyValue();
+    // A GPU exposes several "queue families" (groups of queues that accept different kinds of work).
+    // We need one that can run graphics commands and one that can present to the window surface.
+    struct QueueFamilyIndices {
+        uint32_t graphics{0};
+        uint32_t present{0};
     };
-}
+
+    // Returns nothing when the GPU cannot do both. Prefers a single family that can do both.
+    [[nodiscard]] std::optional<QueueFamilyIndices> findQueueFamilies(VkPhysicalDevice device, VkSurfaceKHR surface);
+
+} // Lens

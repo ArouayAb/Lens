@@ -1,74 +1,61 @@
-//
-// Created by Arouay on 30/03/2023.
-//
-
-#include <vector>
-#include <sstream>
 #include "Window.hpp"
+
+#include <format>
+#include <stdexcept>
 
 namespace Lens {
 
-    GLFWwindow* Window::getRawWindow() {
-        return this->window.get();
-    }
-
-    Window::Window() : HEIGHT(1080), WIDTH(1920), framebufferResized(false) {
-        glfwInit();
-        createWindow(
-                std::vector<WindowHint>{
-                        WindowHint{GLFW_CLIENT_API, GLFW_NO_API},
-                        WindowHint{GLFW_RESIZABLE, GLFW_TRUE}
-                });
-    }
-
-    void Window::createWindow(const std::vector<WindowHint>& windowHints) {
-        for (const auto &item: windowHints) {
-            glfwWindowHint(item.hint, item.value);
+    Window::Window()
+    {
+        if (glfwInit() != GLFW_TRUE) {
+            throw std::runtime_error("Failed to initialize GLFW");
         }
 
-        std::unique_ptr<GLFWwindow, DestroyGLFWwindow> adaptedWindowHandle(
-                glfwCreateWindow(static_cast<int>(WIDTH), static_cast<int>(HEIGHT), "Lens", nullptr, nullptr)
-        );
-        window = std::move(adaptedWindowHandle);
+        glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API); // Vulkan: do not create an OpenGL context
+        glfwWindowHint(GLFW_RESIZABLE, GLFW_TRUE);
 
-        glfwSetWindowUserPointer(window.get(), this);
-        glfwSetFramebufferSizeCallback(window.get(), framebufferResizeCallback);
+        window_.reset(glfwCreateWindow(static_cast<int>(width_), static_cast<int>(height_), "Lens", nullptr, nullptr));
+        if (!window_) {
+            glfwTerminate();
+            throw std::runtime_error("Failed to create the window");
+        }
+
+        glfwSetWindowUserPointer(window_.get(), this);
+        glfwSetFramebufferSizeCallback(window_.get(), framebufferResizeCallback);
     }
 
-    Window::~Window() {
-        window.reset(); // destroy the window while GLFW is still initialized
+    Window::~Window()
+    {
+        window_.reset(); // destroy the window while GLFW is still initialized
         glfwTerminate();
     }
 
-    bool Window::isFramebufferResized() const {
-        return framebufferResized;
+    std::pair<int, int> Window::framebufferSize() const
+    {
+        int width = 0;
+        int height = 0;
+        glfwGetFramebufferSize(window_.get(), &width, &height);
+        return {width, height};
     }
 
-    void Window::setFramebufferResized(bool resized) {
-        framebufferResized = resized;
+    void Window::framebufferResizeCallback(GLFWwindow* window, int /*width*/, int /*height*/)
+    {
+        auto* self = static_cast<Window*>(glfwGetWindowUserPointer(window));
+        self->framebufferResized_ = true;
     }
 
-    void Window::framebufferResizeCallback(GLFWwindow *window, int /*width*/, int /*height*/) {
-        auto windowInstance = reinterpret_cast<Window*>(glfwGetWindowUserPointer(window));
-        windowInstance->framebufferResized = true;
-    }
+    void Window::updateStatsInTitle()
+    {
+        const double now = glfwGetTime();
+        const double elapsed = now - lastTime_;
+        ++frameCount_;
 
-    void Window::showStats() {
-        // Measure speed
-        double currentTime = glfwGetTime();
-        double delta = currentTime - lastTime;
-        nbFrames++;
-        if ( delta >= 1.0 ){ // If last cout was more than 1 sec ago
-
-            double fps = double(nbFrames) / delta;
-
-            std::stringstream ss;
-            ss  << " [" << (1/fps) * 1000 << " ms" << " - " <<  fps << " FPS]";
-
-            glfwSetWindowTitle(window.get(), ss.str().c_str());
-
-            nbFrames = 0;
-            lastTime = currentTime;
+        if (elapsed >= 1.0) {
+            const double fps = static_cast<double>(frameCount_) / elapsed;
+            glfwSetWindowTitle(window_.get(), std::format("Lens [{:.2f} ms - {:.0f} FPS]", 1000.0 / fps, fps).c_str());
+            frameCount_ = 0;
+            lastTime_ = now;
         }
     }
+
 } // Lens

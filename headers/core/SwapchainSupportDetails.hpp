@@ -5,13 +5,14 @@
 
 namespace Lens {
 
-    struct SwapchainSupportDetails
-    {
-        VkSurfaceCapabilitiesKHR capabilities;
+    // What a surface supports: image count limits, pixel formats and presentation modes.
+    struct SwapchainSupportDetails {
+        VkSurfaceCapabilitiesKHR capabilities{};
         std::vector<VkSurfaceFormatKHR> formats;
         std::vector<VkPresentModeKHR> presentModes;
 
-    public:
-        void querySwapChainSupportDetails(VkPhysicalDevice device, VkSurfaceKHR surface);
+        [[nodiscard]] static SwapchainSupportDetails query(VkPhysicalDevice device, VkSurfaceKHR surface);
+        [[nodiscard]] bool adequate() const noexcept { return !formats.empty() && !presentModes.empty(); }
     };
-}
+
+} // Lens

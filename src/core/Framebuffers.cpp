@@ -1,53 +1,32 @@
-//
-// Created by Arouay on 02/04/2023.
-//
-
-#include <stdexcept>
 #include "Framebuffers.hpp"
 
 namespace Lens {
-    Framebuffers::Framebuffers(VkDevice *device, std::vector<VkImageView>* swapChainImageViews, VkRenderPass* renderPass, VkExtent2D* swapchainExtent) :
-        device(device),
-        swapChainImageViews(swapChainImageViews),
-        renderPass(renderPass),
-        swapchainExtent(swapchainExtent)
-    {
-        createFramebuffers();
-    }
 
-    Framebuffers::~Framebuffers() {
-        for(auto framebuffer : swapchainFramebuffers){
-            vkDestroyFramebuffer(*device, framebuffer, nullptr);
+    Framebuffers::Framebuffers(const Device& device, const SwapchainImageViews& views, const RenderPass& renderPass, VkExtent2D extent) :
+        device_(device.handle())
+    {
+        framebuffers_.reserve(views.views().size());
+        for (VkImageView view : views.views()) {
+            VkFramebufferCreateInfo createInfo{};
+            createInfo.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
+            createInfo.renderPass = renderPass.handle();
+            createInfo.attachmentCount = 1;
+            createInfo.pAttachments = &view;
+            createInfo.width = extent.width;
+            createInfo.height = extent.height;
+            createInfo.layers = 1;
+
+            VkFramebuffer framebuffer = VK_NULL_HANDLE;
+            LENS_VK_CHECK(vkCreateFramebuffer(device_, &createInfo, nullptr, &framebuffer));
+            framebuffers_.push_back(framebuffer);
         }
     }
 
-    void Framebuffers::createFramebuffers()
+    Framebuffers::~Framebuffers()
     {
-        swapchainFramebuffers.resize(swapChainImageViews->size());
-
-        for(size_t i = 0; i < swapchainFramebuffers.size(); i++)
-        {
-            VkImageView attachments[] = {
-                    (*swapChainImageViews)[i]
-            };
-
-            VkFramebufferCreateInfo framebufferInfo{};
-            framebufferInfo.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
-            framebufferInfo.renderPass = *renderPass;
-            framebufferInfo.attachmentCount = 1;
-            framebufferInfo.layers = 1;
-            framebufferInfo.pAttachments = attachments;
-            framebufferInfo.height = swapchainExtent->height;
-            framebufferInfo.width = swapchainExtent->width;
-
-            if (vkCreateFramebuffer(*device, &framebufferInfo, nullptr, &swapchainFramebuffers[i]) != VK_SUCCESS){
-                throw std::runtime_error("Failed to create framebuffer!");
-            }
+        for (VkFramebuffer framebuffer : framebuffers_) {
+            vkDestroyFramebuffer(device_, framebuffer, nullptr);
         }
-    }
-
-    std::vector<VkFramebuffer> *Framebuffers::getFramebuffers() {
-        return &swapchainFramebuffers;
     }
 
 } // Lens

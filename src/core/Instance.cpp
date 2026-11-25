@@ -1,85 +1,62 @@
-//
-// Created by Arouay on 30/03/2023.
-//
-
-#include <memory>
 #include "Instance.hpp"
+
+#include <stdexcept>
 #include "Constants.hpp"
+#include "Debug.hpp"
 #include "ExtentionsUtils.hpp"
 
 namespace Lens {
-    Instance::Instance() {
-        init();
-    }
 
-    Instance::~Instance() {
-        vkDestroyInstance(instance, nullptr);
-    }
-
-    void Instance::init() {
-
+    Instance::Instance()
+    {
+        VkApplicationInfo appInfo{};
         appInfo.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
         appInfo.pApplicationName = "Lens";
+        appInfo.pEngineName = "Lens";
         // Khronos's version macros contain C-style casts that we cannot change.
 #if defined(__clang__) || defined(__GNUC__)
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wold-style-cast"
 #endif
         appInfo.applicationVersion = VK_MAKE_API_VERSION(0, 1, 0, 0);
-        appInfo.pEngineName = "Lens";
         appInfo.engineVersion = VK_MAKE_API_VERSION(0, 1, 0, 0);
         appInfo.apiVersion = VK_API_VERSION_1_3;
 #if defined(__clang__) || defined(__GNUC__)
 #pragma GCC diagnostic pop
 #endif
 
+        const std::vector<const char*> extensions = utils::getRequiredInstanceExtensions();
+        utils::checkInstanceExtensions(extensions);
+
         VkInstanceCreateInfo createInfo{};
         createInfo.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
         createInfo.pApplicationInfo = &appInfo;
+        createInfo.enabledExtensionCount = static_cast<uint32_t>(extensions.size());
+        createInfo.ppEnabledExtensionNames = extensions.data();
 #ifdef __APPLE__
         // Tell the loader to also list portability drivers such as MoltenVK when enumerating GPUs.
         createInfo.flags |= VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR;
 #endif
 
-        std::vector<const char*> glfwExtensions = utils::getRequiredExtensions();
-        createInfo.enabledExtensionCount = static_cast<uint32_t>(glfwExtensions.size());
-        createInfo.ppEnabledExtensionNames = glfwExtensions.data();
-
+        // Chaining a messenger here lets validation report problems in vkCreateInstance itself.
         VkDebugUtilsMessengerCreateInfoEXT debugCreateInfo{};
-        if (constants::enable_Validation_Layers)
-        {
-            createInfo.enabledLayerCount = static_cast<uint32_t>(Debug::getValidationLayers().size());
-            createInfo.ppEnabledLayerNames = Debug::getValidationLayers().data();
-
-            Debug::fillDebugUtilsMessengerCreateInfo(debugCreateInfo);
+        if (constants::enable_Validation_Layers) {
+            if (!Debug::checkValidationLayerSupport()) {
+                throw std::runtime_error("Validation layers requested but not available.");
+            }
+            const auto& layers = Debug::validationLayers();
+            createInfo.enabledLayerCount = static_cast<uint32_t>(layers.size());
+            createInfo.ppEnabledLayerNames = layers.data();
+            Debug::fillMessengerCreateInfo(debugCreateInfo);
             createInfo.pNext = &debugCreateInfo;
         }
-        else
-        {
-            createInfo.enabledLayerCount = 0;
 
-            createInfo.pNext = nullptr;
-        }
-
-        uint32_t extensionCount = 0;
-        vkEnumerateInstanceExtensionProperties(nullptr, &extensionCount, nullptr);
-
-        std::vector<VkExtensionProperties> extensions(extensionCount);
-        vkEnumerateInstanceExtensionProperties(nullptr, &extensionCount, extensions.data());
-
-        if (constants::enable_Validation_Layers && !Debug::checkValidationLayerSupport())
-        {
-            throw std::runtime_error("Validation layers requested but not available.");
-        }
-        utils::checkExtensionsCompatibility(glfwExtensions, extensions);
-
-        if (vkCreateInstance(&createInfo, nullptr, &instance) != VK_SUCCESS)
-        {
-            throw std::runtime_error("Failed to create an instance!");
-        }
+        LENS_VK_CHECK(vkCreateInstance(&createInfo, nullptr, &instance_));
     }
 
-    VkInstance* Instance::getInstance() {
-        return &instance;
+    Instance::~Instance()
+    {
+        vkDestroyInstance(instance_, nullptr);
     }
+
 } // Lens

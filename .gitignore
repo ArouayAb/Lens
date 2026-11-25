@@ -4,3 +4,4 @@ build-release
 .vscode
 .DS_Store
 compile_commands.json
+captures

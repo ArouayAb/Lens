@@ -1,111 +1,95 @@
-//
-// Created by Arouay on 03/04/2023.
-//
-
 #include "Core.hpp"
+
 #include <chrono>
+#include <cstdlib>
 #include <iostream>
-#include <memory>
+#include <vector>
 
 namespace Lens::Core {
-    Core::Core() :
-            window(std::make_unique<Window>()),
-            instance(std::make_unique<Instance>()),
-            surface(std::make_unique<Surface>(window->getRawWindow(), instance->getInstance())),
-            debug(std::make_unique<Debug>(instance->getInstance())),
-            device(std::make_unique<Device>(instance->getInstance(), surface->getSurface())),
-            swapchain(
-                    std::make_unique<Swapchain>(
-                            window->getRawWindow(),
-                            surface->getSurface(),
-                            device->getPhysicalDevice(),
-                            device->getDevice()
-                            )
-            ),
-            swapchainImageViews(
-                    std::make_unique<SwapchainImageViews>(
-                            device->getDevice(),
-                            swapchain->getSwapchainImages(),
-                            swapchain->getSwapchainImageFormat()
-                            )
-            ),
-            renderPass(std::make_unique<RenderPass>(device->getDevice(), swapchain->getSwapchainImageFormat())),
-            graphicsPipeline(
-                    std::make_unique<GraphicsPipeline>(
-                            device->getDevice(),
-                            renderPass->getRenderPass()
-                            )
-            ),
-            framebuffers(
-                    std::make_unique<Framebuffers>(
-                            device->getDevice(),
-                            swapchainImageViews->getSwapchainImageViews(),
-                            renderPass->getRenderPass(),
-                            swapchain->getSwapchainExtent()
-                            )
-            ),
-            vertexBuffer(
-                    std::make_unique<VertexBuffer>(
-                            device->getDevice(),
-                            device->getPhysicalDevice(),
-                            device->getGraphicsQueue(),
-                            surface->getSurface()
-                            )
-            ),
-            commandBuffers(
-                    std::make_unique<CommandBuffers>(
-                            device->getPhysicalDevice(),
-                            device->getDevice(),
-                            surface->getSurface(),
-                            framebuffers->getFramebuffers(),
-                            renderPass->getRenderPass(),
-                            swapchain->getSwapchainExtent(),
-                            graphicsPipeline->getGraphicsPipeline(),
-                            vertexBuffer->getVertexBuffer(),
-                            vertexBuffer->getVertices()
-                            )
-            ),
-            synchronization(
-                    std::make_unique<Synchronization>(
-                            device->getDevice(),
-                            swapchain->getSwapchainImages(),
-                            device->getGraphicsQueue(),
-                            MAX_FRAMES_IN_FLIGHT
-                            )
-            )
-    {
 
+    namespace {
+
+        // A rectangle made of two triangles. Positions are in normalized device coordinates (-1..1 on both axes).
+        std::vector<Vertex> rectangle()
+        {
+            return {
+                {{-0.5f, -0.5f}, {1.0f, 0.0f, 0.0f}},
+                {{0.5f, -0.5f}, {1.0f, 1.0f, 1.0f}},
+                {{0.5f, 0.5f}, {0.0f, 1.0f, 0.0f}},
+                {{-0.5f, -0.5f}, {1.0f, 0.0f, 0.0f}},
+                {{0.5f, 0.5f}, {0.0f, 1.0f, 0.0f}},
+                {{-0.5f, 0.5f}, {0.0f, 0.0f, 1.0f}},
+            };
+        }
+
+    } // namespace
+
+    Core::Core() :
+        vertexBuffer_(std::make_unique<VertexBuffer>(allocator_, device_, rectangle())),
+        commandBuffers_(std::make_unique<CommandBuffers>(device_, framesInFlight_))
+    {
+        swapchain_ = std::make_unique<Swapchain>(window_, surface_, device_);
+        renderPass_ = std::make_unique<RenderPass>(device_, swapchain_->format());
+        pipeline_ = std::make_unique<GraphicsPipeline>(device_, *renderPass_);
+        createSwapchainResources();
+    }
+
+    Core::~Core()
+    {
+        // The GPU may still be working on the last frames; wait before anything is destroyed.
+        vkDeviceWaitIdle(device_.handle());
+    }
+
+    // Everything that has one entry per swapchain image.
+    void Core::createSwapchainResources()
+    {
+        imageViews_ = std::make_unique<SwapchainImageViews>(device_, *swapchain_);
+        framebuffers_ = std::make_unique<Framebuffers>(device_, *imageViews_, *renderPass_, swapchain_->extent());
+        sync_ = std::make_unique<Synchronization>(device_, swapchain_->imageCount(), framesInFlight_);
     }
 
     void Core::drawFrame()
     {
-        vkWaitForFences(*(device->getDevice()), 1, &(*(synchronization->getInFlightFences()))[currentFrame], VK_TRUE, UINT64_MAX);
+        const VkDevice device = device_.handle();
 
-        uint32_t imageIndex;
-        VkResult result = vkAcquireNextImageKHR(*(device->getDevice()), *(swapchain->getSwapChain()), UINT64_MAX, (*(synchronization->getImageAvailableSemaphores()))[currentFrame], VK_NULL_HANDLE, &imageIndex);
+        // 1. Wait until the GPU finished the frame that last used this slot.
+        const VkFence frameFence = sync_->inFlightFence(currentFrame_);
+        LENS_VK_CHECK(vkWaitForFences(device, 1, &frameFence, VK_TRUE, UINT64_MAX));
 
-        if (result == VK_ERROR_OUT_OF_DATE_KHR) {
-            this->recreateSwapchain();
+        // 2. Ask the swapchain which image we may draw into.
+        uint32_t imageIndex = 0;
+        const VkResult acquired = vkAcquireNextImageKHR(
+                device, swapchain_->handle(), UINT64_MAX, sync_->imageAvailable(currentFrame_), VK_NULL_HANDLE, &imageIndex);
+        if (acquired == VK_ERROR_OUT_OF_DATE_KHR) {
+            recreateSwapchain(); // the window changed size; nothing was submitted, so just try again next frame
             return;
-        } else if (result != VK_SUCCESS && result != VK_SUBOPTIMAL_KHR) {
-            throw std::runtime_error("failed to acquire swap chain image!");
+        }
+        if (acquired != VK_SUBOPTIMAL_KHR) {
+            check(acquired, "vkAcquireNextImageKHR");
         }
 
         // An image can be handed back while an older frame is still rendering into it.
         // Wait for whichever frame last used this image before reusing it.
-        auto& imagesInFlight = *synchronization->getImagesInFlight();
-        if (imagesInFlight[imageIndex] != VK_NULL_HANDLE) {
-            vkWaitForFences(*(device->getDevice()), 1, &imagesInFlight[imageIndex], VK_TRUE, UINT64_MAX);
+        VkFence& imageFence = sync_->imageInFlight(imageIndex);
+        if (imageFence != VK_NULL_HANDLE) {
+            LENS_VK_CHECK(vkWaitForFences(device, 1, &imageFence, VK_TRUE, UINT64_MAX));
         }
-        imagesInFlight[imageIndex] = (*(synchronization->getInFlightFences()))[currentFrame];
+        imageFence = frameFence;
 
-        vkResetFences(*(device->getDevice()), 1, &(*(synchronization->getInFlightFences()))[currentFrame]);
+        LENS_VK_CHECK(vkResetFences(device, 1, &frameFence));
 
-        commandBuffers->recordCommandBuffer(currentFrame, imageIndex);
+        // 3. Record the drawing commands.
+        commandBuffers_->record(
+                currentFrame_,
+                {renderPass_->handle(), framebuffers_->at(imageIndex), swapchain_->extent()},
+                pipeline_->handle(),
+                *vertexBuffer_);
 
-        VkSemaphore waitSemaphores[] = {(*(synchronization->getImageAvailableSemaphores()))[currentFrame]};
-        VkPipelineStageFlags waitStages[] = {VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT};
-        VkSemaphore signalSemaphore[] = {(*(synchronization->getRenderFinishedSemaphores()))[imageIndex]};
+        // 4. Submit: wait for the image, draw, then signal that drawing is finished.
+        const VkSemaphore waitSemaphores[] = {sync_->imageAvailable(currentFrame_)};
+        const VkPipelineStageFlags waitStages[] = {VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT};
+        const VkSemaphore signalSemaphores[] = {sync_->renderFinished(imageIndex)};
+        const VkCommandBuffer commandBuffer = commandBuffers_->at(currentFrame_);
 
         VkSubmitInfo submitInfo{};
         submitInfo.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
@@ -113,99 +97,77 @@ namespace Lens::Core {
         submitInfo.pWaitSemaphores = waitSemaphores;
         submitInfo.pWaitDstStageMask = waitStages;
         submitInfo.commandBufferCount = 1;
-        submitInfo.pCommandBuffers = &(*(commandBuffers->getCommandBuffer()))[currentFrame];
+        submitInfo.pCommandBuffers = &commandBuffer;
         submitInfo.signalSemaphoreCount = 1;
-        submitInfo.pSignalSemaphores = signalSemaphore;
+        submitInfo.pSignalSemaphores = signalSemaphores;
+        LENS_VK_CHECK(vkQueueSubmit(device_.graphicsQueue(), 1, &submitInfo, frameFence));
 
-        if (vkQueueSubmit(*(device->getGraphicsQueue()), 1, &submitInfo, (*(synchronization->getInFlightFences()))[currentFrame]) != VK_SUCCESS){
-            throw std::runtime_error("Failed to submit graphics queue!");
-        }
-
-        VkSwapchainKHR swapChains[] = {*(swapchain->getSwapChain())};
+        // 5. Present: show the image once drawing is finished.
+        const VkSwapchainKHR swapchains[] = {swapchain_->handle()};
         VkPresentInfoKHR presentInfo{};
         presentInfo.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR;
-        presentInfo.pWaitSemaphores = signalSemaphore;
-        presentInfo.swapchainCount = 1;
-        presentInfo.pSwapchains = swapChains;
-        presentInfo.pImageIndices = &imageIndex;
-        presentInfo.pResults = nullptr;
         presentInfo.waitSemaphoreCount = 1;
+        presentInfo.pWaitSemaphores = signalSemaphores;
+        presentInfo.swapchainCount = 1;
+        presentInfo.pSwapchains = swapchains;
+        presentInfo.pImageIndices = &imageIndex;
 
-        result = vkQueuePresentKHR(*(device->getPresentationQueue()), &presentInfo);
-
-        if (result == VK_ERROR_OUT_OF_DATE_KHR || result == VK_SUBOPTIMAL_KHR || window->isFramebufferResized()) {
-            window->setFramebufferResized(false);
-            this->recreateSwapchain();
-        } else if (result != VK_SUCCESS) {
-            throw std::runtime_error("failed to present swap chain image!");
+        const VkResult presented = vkQueuePresentKHR(device_.presentQueue(), &presentInfo);
+        if (presented == VK_ERROR_OUT_OF_DATE_KHR || presented == VK_SUBOPTIMAL_KHR || window_.isFramebufferResized()) {
+            window_.setFramebufferResized(false);
+            recreateSwapchain();
+        } else {
+            check(presented, "vkQueuePresentKHR");
         }
 
-        currentFrame = (currentFrame + 1) % MAX_FRAMES_IN_FLIGHT;
+        currentFrame_ = (currentFrame_ + 1) % framesInFlight_;
     }
 
-    void Core::start() {
-        this->window->startLoop([this](){
-            this->drawFrame();
+    void Core::start()
+    {
+        // Test hooks, used by scripts/ to exercise resizing and shutdown without a human:
+        //   LENS_EXIT_AFTER_FRAMES=N   closes the window after N frames
+        //   LENS_RESIZE_AT_FRAME=N     resizes the window at frame N and again at frame 2N
+        const auto readEnv = [](const char* name) -> uint64_t {
+            const char* value = std::getenv(name);
+            return value != nullptr ? std::strtoull(value, nullptr, 10) : 0;
+        };
+        const uint64_t exitAfter = readEnv("LENS_EXIT_AFTER_FRAMES");
+        const uint64_t resizeAt = readEnv("LENS_RESIZE_AT_FRAME");
+
+        uint64_t frame = 0;
+        window_.startLoop([&]() {
+            drawFrame();
+            ++frame;
+            if (resizeAt != 0 && frame == resizeAt) window_.resize(900, 500);
+            if (resizeAt != 0 && frame == 2 * resizeAt) window_.resize(1300, 700);
+            if (exitAfter != 0 && frame >= exitAfter) window_.requestClose();
         }, true);
     }
 
-    void Core::recreateSwapchain() {
-        auto start = std::chrono::high_resolution_clock::now();
+    void Core::recreateSwapchain()
+    {
+        const auto begin = std::chrono::high_resolution_clock::now();
 
-        int width = 0, height = 0;
-        glfwGetFramebufferSize(window->getRawWindow(), &width, &height);
+        // A minimized window has size 0x0: wait until it is visible again.
+        auto [width, height] = window_.framebufferSize();
         while (width == 0 || height == 0) {
-            glfwGetFramebufferSize(window->getRawWindow(), &width, &height);
             glfwWaitEvents();
+            std::tie(width, height) = window_.framebufferSize();
         }
 
-        vkDeviceWaitIdle(*(device->getDevice()));
+        device_.waitIdle();
 
-        synchronization.reset();
-        commandBuffers.reset();
-        framebuffers.reset();
-        swapchainImageViews.reset();
-        swapchain.reset();
+        // Destroy what depends on the old images, then build the new swapchain from the old one.
+        sync_.reset();
+        framebuffers_.reset();
+        imageViews_.reset();
+        auto fresh = std::make_unique<Swapchain>(window_, surface_, device_, swapchain_->handle());
+        swapchain_ = std::move(fresh); // the old swapchain is destroyed here
+        createSwapchainResources();
 
-        swapchain = std::make_unique<Swapchain>(
-                window->getRawWindow(),
-                surface->getSurface(),
-                device->getPhysicalDevice(),
-                device->getDevice()
-                );
-        swapchainImageViews = std::make_unique<SwapchainImageViews>(
-                device->getDevice(),
-                swapchain->getSwapchainImages(),
-                swapchain->getSwapchainImageFormat()
-                );
-        framebuffers = std::make_unique<Framebuffers>(
-                device->getDevice(),
-                swapchainImageViews->getSwapchainImageViews(),
-                renderPass->getRenderPass(),
-                swapchain->getSwapchainExtent()
-                );
-        commandBuffers = std::make_unique<CommandBuffers>(
-                device->getPhysicalDevice(),
-                device->getDevice(),
-                surface->getSurface(),
-                framebuffers->getFramebuffers(),
-                renderPass->getRenderPass(),
-                swapchain->getSwapchainExtent(),
-                graphicsPipeline->getGraphicsPipeline(),
-                vertexBuffer->getVertexBuffer(),
-                vertexBuffer->getVertices()
-                );
-        // The image count can change, so the per-image semaphores are rebuilt too.
-        synchronization = std::make_unique<Synchronization>(
-                device->getDevice(),
-                swapchain->getSwapchainImages(),
-                device->getGraphicsQueue(),
-                MAX_FRAMES_IN_FLIGHT
-                );
-
-        auto end =std::chrono::high_resolution_clock::now();
-        auto time_taken = std::chrono::duration_cast<std::chrono::milliseconds>(end - start).count();
-        std::cout << "Swapchain recreated - time taken: " << time_taken << " " << "milliseconds" << '\n';
+        const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::high_resolution_clock::now() - begin);
+        std::cout << "Swapchain recreated - time taken: " << elapsed.count() << " milliseconds\n";
     }
 
-} // Lens
+} // Lens::Core

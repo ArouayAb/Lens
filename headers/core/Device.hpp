@@ -1,40 +1,46 @@
-//
-// Created by Arouay on 31/03/2023.
-//
-
 #pragma once
 
 #include <vulkan/vulkan_core.h>
-#include <vector>
-#include <stdexcept>
-#include "Debug.hpp"
+#include <functional>
+#include "Instance.hpp"
 #include "QueueFamilyIndices.hpp"
-#include "SwapchainSupportDetails.hpp"
-#include "ExtentionsUtils.hpp"
-#include "Constants.hpp"
+#include "Surface.hpp"
+#include "VkUtils.hpp"
 
 namespace Lens {
 
-    class Device {
-    private:
-        VkInstance* instance;
-        VkSurfaceKHR* surface;
-        VkPhysicalDevice physicalDevice{};
-        VkDevice device{};
-        VkQueue graphicsQueue{};
-        VkQueue presentationQueue{};
-
-        bool isDeviceSuitable(VkPhysicalDevice candidate);
-        void pickPhysicalDevice();
-        void createLogicalDevice();
+    // The GPU we picked (physical device) and our connection to it (logical device and its queues).
+    class Device : Immovable {
     public:
-        explicit Device(VkInstance* instance, VkSurfaceKHR* surface);
+        Device(const Instance& instance, const Surface& surface);
         ~Device();
 
-        VkPhysicalDevice* getPhysicalDevice();
-        VkDevice* getDevice();
-        VkQueue* getGraphicsQueue();
-        VkQueue* getPresentationQueue();
+        [[nodiscard]] VkInstance instance() const noexcept { return instance_; }
+        [[nodiscard]] VkPhysicalDevice physical() const noexcept { return physical_; }
+        [[nodiscard]] VkDevice handle() const noexcept { return device_; }
+        [[nodiscard]] VkQueue graphicsQueue() const noexcept { return graphicsQueue_; }
+        [[nodiscard]] VkQueue presentQueue() const noexcept { return presentQueue_; }
+        [[nodiscard]] const QueueFamilyIndices& queueFamilies() const noexcept { return families_; }
+
+        void waitIdle() const;
+
+        // Records commands with the callback, submits them and blocks until the GPU finished.
+        // Meant for one-off work such as copying data into GPU-only memory.
+        void immediateSubmit(const std::function<void(VkCommandBuffer)>& record) const;
+
+    private:
+        [[nodiscard]] bool isSuitable(VkPhysicalDevice candidate) const;
+        void pickPhysicalDevice();
+        void createLogicalDevice();
+
+        VkInstance instance_;
+        VkSurfaceKHR surface_;
+        VkPhysicalDevice physical_{VK_NULL_HANDLE};
+        VkDevice device_{VK_NULL_HANDLE};
+        QueueFamilyIndices families_{};
+        VkQueue graphicsQueue_{VK_NULL_HANDLE};
+        VkQueue presentQueue_{VK_NULL_HANDLE};
+        VkCommandPool transientPool_{VK_NULL_HANDLE};
     };
 
 } // Lens

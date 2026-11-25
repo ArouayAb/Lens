@@ -1,48 +1,34 @@
-//
-// Created by Arouay on 02/04/2023.
-//
-
 #pragma once
 
 #include <vulkan/vulkan_core.h>
 #include <vector>
-#include "Vertex.hpp"
+#include "Device.hpp"
+#include "VertexBuffer.hpp"
+#include "VkUtils.hpp"
 
 namespace Lens {
 
-    class CommandBuffers {
-    private:
-        VkCommandPool commandPool{};
-        std::vector<VkCommandBuffer> commandBuffers;
-        VkPhysicalDevice* physicalDevice;
-        VkDevice* device;
-        VkSurfaceKHR* surface;
-        std::vector<VkFramebuffer>* swapchainFramebuffers;
-        VkRenderPass* renderPass;
-        VkExtent2D* swapChainExtent;
-        VkPipeline* graphicsPipeline;
-        VkBuffer* vertexBuffer;
-        std::vector<Vertex>* vertices;
+    // What a frame draws into.
+    struct FrameTarget {
+        VkRenderPass renderPass;
+        VkFramebuffer framebuffer;
+        VkExtent2D extent;
+    };
 
-        void createCommandBuffers();
-        void createCommandPool();
+    // One command buffer per frame in flight. Command buffers hold the list of GPU commands for a frame.
+    class CommandBuffers : Immovable {
     public:
-        CommandBuffers(
-                VkPhysicalDevice* physicalDevice,
-                VkDevice* device,
-                VkSurfaceKHR* surface,
-                std::vector<VkFramebuffer>* swapchainFramebuffers,
-                VkRenderPass* renderPass,
-                VkExtent2D* swapChainExtent,
-                VkPipeline* graphicsPipeline,
-                VkBuffer* vertexBuffer,
-                std::vector<Vertex>* vertices
-                );
-
+        CommandBuffers(const Device& device, uint32_t count);
         ~CommandBuffers();
-        std::vector<VkCommandBuffer>* getCommandBuffer();
 
-        void recordCommandBuffer(uint32_t currentFrame, uint32_t imageIndex);
+        [[nodiscard]] VkCommandBuffer at(uint32_t frame) const { return commandBuffers_.at(frame); }
+
+        void record(uint32_t frame, const FrameTarget& target, VkPipeline pipeline, const VertexBuffer& vertexBuffer) const;
+
+    private:
+        VkDevice device_;
+        VkCommandPool pool_{VK_NULL_HANDLE};
+        std::vector<VkCommandBuffer> commandBuffers_;
     };
 
 } // Lens

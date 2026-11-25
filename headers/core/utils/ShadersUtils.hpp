@@ -1,17 +1,13 @@
-//
-// Created by Arouay on 02/04/2023.
-//
-
 #pragma once
 
-#include <string>
+#include <cstdint>
+#include <filesystem>
 #include <vector>
-#include <stdexcept>
-#include <fstream>
-#include <vulkan/vulkan_core.h>
 
 namespace Lens::utils {
 
-    std::vector<char> readFile(const std::string& fileName);
+    // Reads a compiled SPIR-V shader. SPIR-V is a stream of 32-bit words, so the result is uint32_t,
+    // which also guarantees the alignment Vulkan requires.
+    [[nodiscard]] std::vector<uint32_t> readSpirv(const std::filesystem::path& path);
 
-} // Lens
+} // Lens::utils

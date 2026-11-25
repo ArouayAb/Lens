@@ -1,57 +1,32 @@
-//
-// Created by Arouay on 02/04/2023.
-//
-
-#include <stdexcept>
 #include "SwapchainImageViews.hpp"
 
 namespace Lens {
 
-    SwapchainImageViews::SwapchainImageViews(VkDevice* device, std::vector<VkImage>* swapChainImages, VkFormat* swapChainImageFormat) :
-        device(device),
-        swapChainImages(swapChainImages),
-        swapChainImageFormat(swapChainImageFormat)
+    SwapchainImageViews::SwapchainImageViews(const Device& device, const Swapchain& swapchain) :
+        device_(device.handle())
     {
-        createImageViews();
-    }
-
-    SwapchainImageViews::~SwapchainImageViews() {
-        for (auto imageView : swapChainImageViews)
-        {
-            vkDestroyImageView(*device, imageView, nullptr);
-        }
-    }
-
-    void SwapchainImageViews::createImageViews()
-    {
-        swapChainImageViews.resize(swapChainImages->size());
-        for (size_t i = 0; i < swapChainImages->size(); i++)
-        {
+        views_.reserve(swapchain.images().size());
+        for (VkImage image : swapchain.images()) {
             VkImageViewCreateInfo createInfo{};
             createInfo.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
-            createInfo.image = (*swapChainImages)[i];
-            createInfo.format = *swapChainImageFormat;
+            createInfo.image = image;
             createInfo.viewType = VK_IMAGE_VIEW_TYPE_2D;
-
-            createInfo.components.r = VK_COMPONENT_SWIZZLE_IDENTITY;
-            createInfo.components.g = VK_COMPONENT_SWIZZLE_IDENTITY;
-            createInfo.components.b = VK_COMPONENT_SWIZZLE_IDENTITY;
-            createInfo.components.a = VK_COMPONENT_SWIZZLE_IDENTITY;
-
+            createInfo.format = swapchain.format();
             createInfo.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-            createInfo.subresourceRange.baseMipLevel = 0;
             createInfo.subresourceRange.levelCount = 1;
             createInfo.subresourceRange.layerCount = 1;
-            createInfo.subresourceRange.baseArrayLayer = 0;
 
-            if (vkCreateImageView(*device, &createInfo, nullptr, &swapChainImageViews[i]) != VK_SUCCESS)
-            {
-                throw std::runtime_error("Failed to create image views");
-            }
+            VkImageView view = VK_NULL_HANDLE;
+            LENS_VK_CHECK(vkCreateImageView(device_, &createInfo, nullptr, &view));
+            views_.push_back(view); // pushed one by one so the destructor frees the ones created so far on failure
         }
     }
 
-    std::vector<VkImageView> *SwapchainImageViews::getSwapchainImageViews() {
-        return &swapChainImageViews;
+    SwapchainImageViews::~SwapchainImageViews()
+    {
+        for (VkImageView view : views_) {
+            vkDestroyImageView(device_, view, nullptr);
+        }
     }
+
 } // Lens

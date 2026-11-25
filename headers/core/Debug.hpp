@@ -1,38 +1,31 @@
-//
-// Created by Arouay on 30/03/2023.
-//
-
 #pragma once
 
-#include <vector>
 #include <vulkan/vulkan_core.h>
-#include <cstring>
+#include <vector>
+#include "Instance.hpp"
+#include "VkUtils.hpp"
 
 namespace Lens {
 
-    class Debug {
-    private:
-        VkDebugUtilsMessengerCreateInfoEXT createInfo{};
-        static std::vector<const char*> validationLayers;
-        VkDebugUtilsMessengerEXT debugMessenger{};
-        VkInstance* instance;
-
-        static VkBool32 VKAPI_CALL debugCallback(
-                VkDebugUtilsMessageSeverityFlagBitsEXT messageSeverity,
-                VkDebugUtilsMessageTypeFlagsEXT messageType,
-                const VkDebugUtilsMessengerCallbackDataEXT* pCallbackData,
-                void* pUserData
-                );
-        VkResult createDebugUtilsMessengerEXT(VkInstance* instanceHandle);
-        void destroyDebugUtilsMessengerEXT(VkInstance* instanceHandle);
+    // Routes the validation layer's messages to stderr. Does nothing in Release builds.
+    class Debug : Immovable {
     public:
-        explicit Debug(VkInstance* instance);
+        explicit Debug(const Instance& instance);
         ~Debug();
 
-        static bool checkValidationLayerSupport();
-        void setupDebugMessenger();
-        static void fillDebugUtilsMessengerCreateInfo(VkDebugUtilsMessengerCreateInfoEXT& createInfo);
-        static const std::vector<const char *> &getValidationLayers();
+        [[nodiscard]] static bool checkValidationLayerSupport();
+        static void fillMessengerCreateInfo(VkDebugUtilsMessengerCreateInfoEXT& createInfo);
+        [[nodiscard]] static const std::vector<const char*>& validationLayers();
+
+    private:
+        static VKAPI_ATTR VkBool32 VKAPI_CALL callback(
+                VkDebugUtilsMessageSeverityFlagBitsEXT severity,
+                VkDebugUtilsMessageTypeFlagsEXT type,
+                const VkDebugUtilsMessengerCallbackDataEXT* data,
+                void* userData);
+
+        VkInstance instance_;
+        VkDebugUtilsMessengerEXT messenger_{VK_NULL_HANDLE};
     };
 
 } // Lens

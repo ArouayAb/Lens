@@ -1,39 +1,34 @@
-//
-// Created by Arouay on 02/04/2023.
-//
-
 #pragma once
 
 #include <vulkan/vulkan_core.h>
 #include <vector>
-#include <GLFW/glfw3.h>
+#include "Device.hpp"
+#include "Surface.hpp"
+#include "VkUtils.hpp"
+#include "Window.hpp"
 
 namespace Lens {
 
-    class Swapchain {
-    private:
-        VkSwapchainKHR swapChain{};
-        std::vector<VkImage> swapChainImages;
-        VkFormat swapChainImageFormat{};
-        VkExtent2D swapChainExtent{};
-        GLFWwindow* window;
-        VkSurfaceKHR* surface;
-        VkPhysicalDevice* physicalDevice;
-        VkDevice* device;
-
-        VkSurfaceFormatKHR chooseSwapSurfaceFormat(const std::vector<VkSurfaceFormatKHR>& availableFormats);
-        VkPresentModeKHR chooseSwapPresentMode(std::vector<VkPresentModeKHR> availablePresentModes);
-        VkExtent2D chooseSwapExtent(const VkSurfaceCapabilitiesKHR& capabilities);
-        void createSwapChain();
+    // The queue of images that are shown on the window one after another.
+    class Swapchain : Immovable {
     public:
-        Swapchain(GLFWwindow* window, VkSurfaceKHR* surface, VkPhysicalDevice* physicalDevice, VkDevice* device);
+        // Pass the previous swapchain when recreating (after a resize): the driver can reuse its resources.
+        Swapchain(const Window& window, const Surface& surface, const Device& device,
+                  VkSwapchainKHR oldSwapchain = VK_NULL_HANDLE);
         ~Swapchain();
 
-        std::vector<VkImage>* getSwapchainImages();
-        VkFormat* getSwapchainImageFormat();
-        VkExtent2D* getSwapchainExtent();
+        [[nodiscard]] VkSwapchainKHR handle() const noexcept { return swapchain_; }
+        [[nodiscard]] const std::vector<VkImage>& images() const noexcept { return images_; }
+        [[nodiscard]] VkFormat format() const noexcept { return format_; }
+        [[nodiscard]] VkExtent2D extent() const noexcept { return extent_; }
+        [[nodiscard]] uint32_t imageCount() const noexcept { return static_cast<uint32_t>(images_.size()); }
 
-        VkSwapchainKHR* getSwapChain();
+    private:
+        VkDevice device_;
+        VkSwapchainKHR swapchain_{VK_NULL_HANDLE};
+        std::vector<VkImage> images_;
+        VkFormat format_{VK_FORMAT_UNDEFINED};
+        VkExtent2D extent_{};
     };
 
-}
+} // Lens

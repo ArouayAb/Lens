@@ -1,28 +1,25 @@
-//
-// Created by Arouay on 02/04/2023.
-//
-
 #pragma once
 
 #include <vulkan/vulkan_core.h>
 #include <vector>
+#include "Device.hpp"
+#include "RenderPass.hpp"
+#include "SwapchainImageViews.hpp"
+#include "VkUtils.hpp"
 
 namespace Lens {
 
-    class Framebuffers {
-    private:
-        std::vector<VkFramebuffer> swapchainFramebuffers;
-        VkDevice* device;
-        std::vector<VkImageView>* swapChainImageViews;
-        VkRenderPass* renderPass;
-        VkExtent2D* swapchainExtent;
-
-        void createFramebuffers();
+    // Connects each swapchain image view to the render pass, at the swapchain's size.
+    class Framebuffers : Immovable {
     public:
-        Framebuffers(VkDevice *device, std::vector<VkImageView>* swapChainImageViews, VkRenderPass* renderPass, VkExtent2D* swapchainExtent);
+        Framebuffers(const Device& device, const SwapchainImageViews& views, const RenderPass& renderPass, VkExtent2D extent);
         ~Framebuffers();
 
-        std::vector<VkFramebuffer>* getFramebuffers();
+        [[nodiscard]] VkFramebuffer at(uint32_t imageIndex) const { return framebuffers_.at(imageIndex); }
+
+    private:
+        VkDevice device_;
+        std::vector<VkFramebuffer> framebuffers_;
     };
 
 } // Lens

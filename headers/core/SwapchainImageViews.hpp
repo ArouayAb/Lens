@@ -1,27 +1,24 @@
-//
-// Created by Arouay on 02/04/2023.
-//
-
 #pragma once
 
 #include <vulkan/vulkan_core.h>
 #include <vector>
+#include "Device.hpp"
+#include "Swapchain.hpp"
+#include "VkUtils.hpp"
 
 namespace Lens {
 
-    class SwapchainImageViews {
-    private:
-        std::vector<VkImageView> swapChainImageViews;
-        VkDevice* device;
-        std::vector<VkImage>* swapChainImages;
-        VkFormat* swapChainImageFormat;
-
-        void createImageViews();
+    // An image view tells Vulkan how to interpret a swapchain image (2D, which pixel format).
+    class SwapchainImageViews : Immovable {
     public:
-        SwapchainImageViews(VkDevice* device, std::vector<VkImage>* swapChainImages, VkFormat* swapChainImageFormat);
+        SwapchainImageViews(const Device& device, const Swapchain& swapchain);
         ~SwapchainImageViews();
 
-        std::vector<VkImageView>* getSwapchainImageViews();
+        [[nodiscard]] const std::vector<VkImageView>& views() const noexcept { return views_; }
+
+    private:
+        VkDevice device_;
+        std::vector<VkImageView> views_;
     };
 
 } // Lens

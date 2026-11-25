@@ -19,3 +19,13 @@ run = "rm -rf build build-release"
 [tasks.release]
 description = "Optimised build, validation layers off"
 run = ["cmake -B build-release -G Ninja -DCMAKE_BUILD_TYPE=Release", "cmake --build build-release"]
+
+[tasks.capture]
+description = "Run the app for a few seconds and save one frame to captures/frame.png"
+depends = ["build"]
+run = "scripts/capture.sh"
+
+[tasks.selftest]
+description = "Resize and close the app by itself and fail on any validation message"
+depends = ["build"]
+run = "scripts/selftest.sh"

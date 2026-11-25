@@ -1,123 +1,72 @@
-//
-// Created by Arouay on 02/04/2023.
-//
-
 #include "CommandBuffers.hpp"
-#include "QueueFamilyIndices.hpp"
 
 namespace Lens {
 
-    CommandBuffers::CommandBuffers(
-                VkPhysicalDevice* physicalDevice,
-                VkDevice* device,
-                VkSurfaceKHR* surface,
-                std::vector<VkFramebuffer>* swapchainFramebuffers,
-                VkRenderPass* renderPass,
-                VkExtent2D* swapChainExtent,
-                VkPipeline* graphicsPipeline,
-                VkBuffer* vertexBuffer,
-                std::vector<Vertex>* vertices
-            ) :
-            physicalDevice(physicalDevice),
-            device(device),
-            surface(surface),
-            swapchainFramebuffers(swapchainFramebuffers),
-            renderPass(renderPass),
-            swapChainExtent(swapChainExtent),
-            graphicsPipeline(graphicsPipeline),
-            vertexBuffer(vertexBuffer),
-            vertices(vertices)
+    CommandBuffers::CommandBuffers(const Device& device, uint32_t count) : device_(device.handle())
     {
-        createCommandPool();
-        createCommandBuffers();
-    }
+        VkCommandPoolCreateInfo poolInfo{};
+        poolInfo.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;
+        poolInfo.queueFamilyIndex = device.queueFamilies().graphics;
+        poolInfo.flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT; // each buffer is re-recorded every frame
+        LENS_VK_CHECK(vkCreateCommandPool(device_, &poolInfo, nullptr, &pool_));
 
-    CommandBuffers::~CommandBuffers() {
-        vkDestroyCommandPool(*device, commandPool, nullptr);
-    }
-
-    void CommandBuffers::createCommandPool()
-{
-        QueueFamilyIndices queueFamilyIndices(physicalDevice, surface);
-
-        VkCommandPoolCreateInfo commandPoolInfos{};
-        commandPoolInfos.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;
-        commandPoolInfos.queueFamilyIndex = queueFamilyIndices.getGraphicsFamilyValue();
-        commandPoolInfos.flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
-
-        if (vkCreateCommandPool(*device, &commandPoolInfos, nullptr, &commandPool) != VK_SUCCESS){
-            throw std::runtime_error("Failed to create command pool!");
+        commandBuffers_.resize(count);
+        VkCommandBufferAllocateInfo allocInfo{};
+        allocInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
+        allocInfo.commandPool = pool_;
+        allocInfo.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
+        allocInfo.commandBufferCount = count;
+        const VkResult result = vkAllocateCommandBuffers(device_, &allocInfo, commandBuffers_.data());
+        if (result != VK_SUCCESS) {
+            vkDestroyCommandPool(device_, pool_, nullptr);
+            check(result, "vkAllocateCommandBuffers");
         }
     }
 
-    void CommandBuffers::createCommandBuffers()
+    CommandBuffers::~CommandBuffers()
     {
-        commandBuffers.resize(swapchainFramebuffers->size());
-
-        VkCommandBufferAllocateInfo commandBufferAllocInfo{};
-        commandBufferAllocInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
-        commandBufferAllocInfo.commandPool = commandPool;
-        commandBufferAllocInfo.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
-        commandBufferAllocInfo.commandBufferCount = static_cast<uint32_t>(commandBuffers.size());
-
-        if (vkAllocateCommandBuffers(*device, &commandBufferAllocInfo, commandBuffers.data()) != VK_SUCCESS){
-            throw std::runtime_error("Failed to allocate command buffers!");
-        }
+        vkDestroyCommandPool(device_, pool_, nullptr); // also frees the command buffers allocated from it
     }
 
-    std::vector<VkCommandBuffer> *CommandBuffers::getCommandBuffer() {
-        return &commandBuffers;
-    }
+    void CommandBuffers::record(uint32_t frame, const FrameTarget& target, VkPipeline pipeline, const VertexBuffer& vertexBuffer) const
+    {
+        const VkCommandBuffer commandBuffer = commandBuffers_.at(frame);
+        LENS_VK_CHECK(vkResetCommandBuffer(commandBuffer, 0));
 
-    void CommandBuffers::recordCommandBuffer(uint32_t currentFrame, uint32_t imageIndex) {
-        vkResetCommandBuffer(commandBuffers[currentFrame], 0);
+        VkCommandBufferBeginInfo beginInfo{};
+        beginInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
+        beginInfo.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+        LENS_VK_CHECK(vkBeginCommandBuffer(commandBuffer, &beginInfo));
 
-        VkCommandBufferBeginInfo cmdBufferBeginInfo{};
-        cmdBufferBeginInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
-        cmdBufferBeginInfo.flags = VK_COMMAND_BUFFER_USAGE_SIMULTANEOUS_USE_BIT;
-        cmdBufferBeginInfo.pInheritanceInfo = nullptr;
+        const VkClearValue clearColor{{{0.0f, 0.0f, 0.0f, 1.0f}}};
+        VkRenderPassBeginInfo passInfo{};
+        passInfo.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
+        passInfo.renderPass = target.renderPass;
+        passInfo.framebuffer = target.framebuffer;
+        passInfo.renderArea.extent = target.extent;
+        passInfo.clearValueCount = 1;
+        passInfo.pClearValues = &clearColor;
+        vkCmdBeginRenderPass(commandBuffer, &passInfo, VK_SUBPASS_CONTENTS_INLINE);
 
-        if (vkBeginCommandBuffer(commandBuffers[currentFrame], &cmdBufferBeginInfo) != VK_SUCCESS){
-            throw std::runtime_error("Failed to begin recording command buffer!");
-        }
-
-        VkClearValue clearColor{{{0.0f, 0.0f, 0.0f, 1.0f}}};
-        VkRenderPassBeginInfo renderPassBeginInfo{};
-        renderPassBeginInfo.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
-        renderPassBeginInfo.clearValueCount = 1;
-        renderPassBeginInfo.framebuffer = (*swapchainFramebuffers)[imageIndex];
-        renderPassBeginInfo.renderPass = *renderPass;
-        renderPassBeginInfo.pClearValues = &clearColor;
-        renderPassBeginInfo.renderArea.offset = {0, 0};
-        renderPassBeginInfo.renderArea.extent = *swapChainExtent;
-        vkCmdBeginRenderPass(commandBuffers[currentFrame], &renderPassBeginInfo, VK_SUBPASS_CONTENTS_INLINE);
-
-        vkCmdBindPipeline(commandBuffers[currentFrame], VK_PIPELINE_BIND_POINT_GRAPHICS, *graphicsPipeline);
+        vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
 
         VkViewport viewport{};
-        viewport.x = 0.0f;
-        viewport.y = 0.0f;
-        viewport.width = static_cast<float>(swapChainExtent->width);
-        viewport.height = static_cast<float>(swapChainExtent->height);
-        viewport.minDepth = 0.0f;
+        viewport.width = static_cast<float>(target.extent.width);
+        viewport.height = static_cast<float>(target.extent.height);
         viewport.maxDepth = 1.0f;
-        vkCmdSetViewport(commandBuffers[currentFrame], 0, 1, &viewport);
+        vkCmdSetViewport(commandBuffer, 0, 1, &viewport);
 
         VkRect2D scissor{};
-        scissor.offset = {0, 0};
-        scissor.extent = *swapChainExtent;
-        vkCmdSetScissor(commandBuffers[currentFrame], 0, 1, &scissor);
+        scissor.extent = target.extent;
+        vkCmdSetScissor(commandBuffer, 0, 1, &scissor);
 
-        VkBuffer vertexBuffers[] = {*vertexBuffer};
-        VkDeviceSize offsets[] = {0};
-        vkCmdBindVertexBuffers(commandBuffers[currentFrame], 0, 1, vertexBuffers, offsets);
+        const VkBuffer vertexBuffers[] = {vertexBuffer.handle()};
+        const VkDeviceSize offsets[] = {0};
+        vkCmdBindVertexBuffers(commandBuffer, 0, 1, vertexBuffers, offsets);
+        vkCmdDraw(commandBuffer, vertexBuffer.vertexCount(), 1, 0, 0);
 
-        vkCmdDraw(commandBuffers[currentFrame], static_cast<uint32_t>(vertices->size()), 1, 0, 0);
-
-        vkCmdEndRenderPass(commandBuffers[currentFrame]);
-
-        if (vkEndCommandBuffer(commandBuffers[currentFrame]) != VK_SUCCESS){
-            throw std::runtime_error("Failed to record command buffer!");
-        }
+        vkCmdEndRenderPass(commandBuffer);
+        LENS_VK_CHECK(vkEndCommandBuffer(commandBuffer));
     }
+
 } // Lens

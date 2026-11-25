@@ -1,30 +1,25 @@
 #include "SwapchainSupportDetails.hpp"
 
+#include "VkUtils.hpp"
+
 namespace Lens {
 
-    void SwapchainSupportDetails::querySwapChainSupportDetails(VkPhysicalDevice device, VkSurfaceKHR surface)
+    SwapchainSupportDetails SwapchainSupportDetails::query(VkPhysicalDevice device, VkSurfaceKHR surface)
     {
-        //SurfaceCapabilities
-        vkGetPhysicalDeviceSurfaceCapabilitiesKHR(device, surface, &this->capabilities);
+        SwapchainSupportDetails details;
+        LENS_VK_CHECK(vkGetPhysicalDeviceSurfaceCapabilitiesKHR(device, surface, &details.capabilities));
 
-        //SurfaceFormats
         uint32_t formatCount = 0;
-        vkGetPhysicalDeviceSurfaceFormatsKHR(device, surface, &formatCount, nullptr);
+        LENS_VK_CHECK(vkGetPhysicalDeviceSurfaceFormatsKHR(device, surface, &formatCount, nullptr));
+        details.formats.resize(formatCount);
+        LENS_VK_CHECK(vkGetPhysicalDeviceSurfaceFormatsKHR(device, surface, &formatCount, details.formats.data()));
 
-        if (formatCount != 0)
-        {
-            this->formats.resize(formatCount);
-            vkGetPhysicalDeviceSurfaceFormatsKHR(device, surface, &formatCount, this->formats.data());
-        }
+        uint32_t modeCount = 0;
+        LENS_VK_CHECK(vkGetPhysicalDeviceSurfacePresentModesKHR(device, surface, &modeCount, nullptr));
+        details.presentModes.resize(modeCount);
+        LENS_VK_CHECK(vkGetPhysicalDeviceSurfacePresentModesKHR(device, surface, &modeCount, details.presentModes.data()));
 
-        //PresentationModes
-        uint32_t presentModeCount = 0;
-        vkGetPhysicalDeviceSurfacePresentModesKHR(device, surface, &presentModeCount, nullptr);
-
-        if (presentModeCount != 0)
-        {
-            this->presentModes.resize(presentModeCount);
-            vkGetPhysicalDeviceSurfacePresentModesKHR(device, surface, &presentModeCount, this->presentModes.data());
-        }
+        return details;
     }
-}
+
+} // Lens

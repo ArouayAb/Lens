@@ -20,10 +20,15 @@ FetchContent_Declare(glm
     GIT_TAG 1.0.3
     GIT_SHALLOW TRUE
     SYSTEM)
+FetchContent_Declare(vma
+    GIT_REPOSITORY https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator.git
+    GIT_TAG v3.3.0
+    GIT_SHALLOW TRUE
+    SYSTEM)
 set(GLFW_BUILD_DOCS OFF CACHE BOOL "" FORCE)
 set(GLFW_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(GLFW_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
-FetchContent_MakeAvailable(glfw glm)
+FetchContent_MakeAvailable(glfw glm vma)
 
 # --- Sources --------------------------------------------------------
 file(GLOB_RECURSE LENS_SOURCES CONFIGURE_DEPENDS "src/*.cpp")
@@ -38,7 +43,7 @@ list(REMOVE_DUPLICATES LENS_INCLUDE_DIRS)
 
 add_executable(lens ${LENS_SOURCES})
 target_include_directories(lens PRIVATE ${LENS_INCLUDE_DIRS})
-target_link_libraries(lens PRIVATE Vulkan::Vulkan glfw glm::glm)
+target_link_libraries(lens PRIVATE Vulkan::Vulkan glfw glm::glm GPUOpen::VulkanMemoryAllocator)
 
 # --- Warnings -------------------------------------------------------
 option(LENS_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
