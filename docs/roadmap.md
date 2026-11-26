@@ -119,6 +119,9 @@ Physics is built in three levels, all of them, one after the other.
   a scene writer, culling and instancing, an editor as a separate tool.
 
 ## Alongside the phases
+- **Tracked goal, low priority (decided 2026-11-26): a green Windows build.** Nobody has built Lens on Windows yet; the CI job is `continue-on-error` and exists to show what
+  is missing. When it is picked up: make the CI Windows job pass (MSVC, the Vulkan SDK from chocolatey), check `CheckExports.cmake` with `dumpbin`, and then remove
+  `continue-on-error`. The Linux sanitizer job has the same status until it has run once on the hosted runners. Until then Windows is not a supported platform.
 - **TODO: window modes and macOS full screen** (works, to be polished; found while measuring, see the end of `docs/poc-decisions.md`):
   - A unit test of the mode changes. The transition logic of `GlfwWindow` needs a real window today; put the system calls behind a small interface so the "key pressed during the
     animation" cases can be tested with a fake.

@@ -2,7 +2,7 @@
 #
 # Linux and macOS build with warnings as errors, so a portability problem fails the build. The GPU tests skip
 # themselves when there is no usable Vulkan device (hosted runners have none; Linux uses the software driver lavapipe).
-# Windows is allowed to fail for now: nobody has built Lens there yet, so the first runs will show what is missing.
+# Windows is allowed to fail for now: nobody has built Lens there yet, so the first runs will show what is missing. Tracked, low priority: see docs/roadmap.md.
 name: CI
 
 on:
