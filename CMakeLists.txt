@@ -1,5 +1,14 @@
 cmake_minimum_required(VERSION 3.25)
-project(Lens LANGUAGES C CXX)
+
+# The version is written once, in include/lens/Api.hpp (LENS_VERSION_MAJOR, _MINOR, _PATCH); the library, its package and Lens::version() all follow it.
+file(READ ${CMAKE_CURRENT_LIST_DIR}/include/lens/Api.hpp LENS_API_HEADER)
+foreach(part MAJOR MINOR PATCH)
+    if(NOT LENS_API_HEADER MATCHES "#define LENS_VERSION_${part} ([0-9]+)")
+        message(FATAL_ERROR "include/lens/Api.hpp does not define LENS_VERSION_${part}")
+    endif()
+    set(LENS_VERSION_${part} ${CMAKE_MATCH_1})
+endforeach()
+project(Lens VERSION ${LENS_VERSION_MAJOR}.${LENS_VERSION_MINOR}.${LENS_VERSION_PATCH} LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -8,13 +17,13 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 include(cmake/Warnings.cmake)
 
-# Coverage of the tests (clang source-based coverage), built with the `coverage` preset. The `coverage` target runs the tests of some layers and prints
-# which lines of internal/ they ran, per file (see cmake/Coverage.cmake):  cmake --build --preset coverage --target coverage
-option(LENS_COVERAGE "Instrument the build to measure which lines the tests run" OFF)
-set(LENS_COVERAGE_LAYERS "unit" CACHE STRING "The test layers the coverage target runs: unit, integration, api (a list)")
-if(LENS_COVERAGE)
-    add_compile_options(-fprofile-instr-generate -fcoverage-mapping)
-    add_link_options(-fprofile-instr-generate)
+# Memory and undefined-behaviour checks (AddressSanitizer + UndefinedBehaviorSanitizer), built with the `sanitize` preset. Slower, and meant to be
+# run by the tests: a heap overflow, a use after free, a signed overflow or a bad cast becomes a failing test instead of a rare crash.
+option(LENS_SANITIZE "Build with AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
+if(LENS_SANITIZE)
+    set(LENS_SANITIZER_FLAGS -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer)
+    add_compile_options(${LENS_SANITIZER_FLAGS})
+    add_link_options(${LENS_SANITIZER_FLAGS})
 endif()
 
 # Logging of every function (see internal/util/Log.hpp and docs/logging.md). On in Debug builds, off in every other build type, where the
@@ -26,113 +35,9 @@ else()
 endif()
 option(LENS_LOGGING "Log the start and end of every function, with its arguments and result" ${LENS_LOGGING_DEFAULT})
 
-# --- Dependencies ---------------------------------------------------
-find_package(Vulkan REQUIRED COMPONENTS glslc)
-
-include(FetchContent)
-FetchContent_Declare(glfw
-    GIT_REPOSITORY https://github.com/glfw/glfw.git
-    GIT_TAG 3.4
-    GIT_SHALLOW TRUE
-    SYSTEM)
-FetchContent_Declare(vma
-    GIT_REPOSITORY https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator.git
-    GIT_TAG v3.3.0
-    GIT_SHALLOW TRUE
-    SYSTEM)
-# stb has no releases, so it is pinned to a commit. It is plain header files, there is nothing to build.
-FetchContent_Declare(stb
-    GIT_REPOSITORY https://github.com/nothings/stb.git
-    GIT_TAG 6b5799bae8a1fe3792691ef4b72ae26434c3e799
-    SYSTEM)
-FetchContent_Declare(entt
-    GIT_REPOSITORY https://github.com/skypjack/entt.git
-    GIT_TAG v3.16.0
-    GIT_SHALLOW TRUE
-    SYSTEM)
-# cgltf is a single header; its own CMake file only builds tests (and needs an old CMake), so it is not added.
-FetchContent_Declare(cgltf
-    GIT_REPOSITORY https://github.com/jkuhlmann/cgltf.git
-    GIT_TAG v1.15
-    GIT_SHALLOW TRUE
-    SOURCE_SUBDIR lens_header_only
-    SYSTEM)
-FetchContent_Declare(json
-    GIT_REPOSITORY https://github.com/nlohmann/json.git
-    GIT_TAG v3.11.3
-    GIT_SHALLOW TRUE
-    SYSTEM)
-# SPIRV-Reflect reads compiled shaders, so the engine can check that the C++ side (vertex layout, uniform block sizes, bind groups) matches what a
-# shader really expects. It is two C files; its own CMake file is not used.
-FetchContent_Declare(spirv_reflect
-    GIT_REPOSITORY https://github.com/KhronosGroup/SPIRV-Reflect.git
-    GIT_TAG vulkan-sdk-1.4.363.0
-    GIT_SHALLOW TRUE
-    SOURCE_SUBDIR lens_header_only
-    SYSTEM)
-if(LENS_LOGGING)
-    # spdlog formats and writes the log (to a rotating file, and warnings to the console). Used only inside internal/Log.cpp.
-    FetchContent_Declare(spdlog
-        GIT_REPOSITORY https://github.com/gabime/spdlog.git
-        GIT_TAG v1.15.3
-        GIT_SHALLOW TRUE
-        SYSTEM)
-    set(SPDLOG_BUILD_EXAMPLE OFF CACHE BOOL "" FORCE)
-    set(SPDLOG_BUILD_TESTS OFF CACHE BOOL "" FORCE)
-    set(SPDLOG_INSTALL OFF CACHE BOOL "" FORCE)
-    set(SPDLOG_USE_STD_FORMAT ON CACHE BOOL "" FORCE) # std::format, not a bundled copy of fmt
-endif()
-set(GLFW_BUILD_DOCS OFF CACHE BOOL "" FORCE)
-set(GLFW_BUILD_TESTS OFF CACHE BOOL "" FORCE)
-set(GLFW_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
-# Third-party code is linked into the library; none of it is installed next to it.
-set(GLFW_INSTALL OFF CACHE BOOL "" FORCE)
-set(JSON_Install OFF CACHE BOOL "" FORCE)
-set(ENTT_INSTALL OFF CACHE BOOL "" FORCE)
-set(VMA_ENABLE_INSTALL OFF CACHE BOOL "" FORCE)
-FetchContent_MakeAvailable(glfw vma stb entt cgltf json spirv_reflect)
-if(LENS_LOGGING)
-    FetchContent_MakeAvailable(spdlog)
-endif()
-
-# --- Shaders: compile GLSL -> SPIR-V at build time, then embed the bytes in the library ----------
-# The compiler (glslc) is needed to build Lens, never to run it: the library carries its shaders inside.
-set(LENS_SHADER_SRC_DIR ${CMAKE_SOURCE_DIR}/resources/shaders)
-set(LENS_SHADER_OUT_DIR ${CMAKE_BINARY_DIR}/shaders)
-set(LENS_SHADERS mesh.vert mesh.frag overlay.vert overlay.frag debug.vert debug.frag tonemap.vert tonemap.frag shadow.vert shadow.frag envsky.vert envsky.frag envequirect.vert envequirect.frag envprefilter.vert envprefilter.frag sky.vert sky.frag)
-# Shaders may #include files from resources/shaders/include (data shared by several shaders); editing one rebuilds the shaders.
-file(GLOB LENS_SHADER_INCLUDES CONFIGURE_DEPENDS ${LENS_SHADER_SRC_DIR}/include/*.glsl)
-set(LENS_SPIRV "")
-foreach(s ${LENS_SHADERS})
-    add_custom_command(
-        OUTPUT ${LENS_SHADER_OUT_DIR}/${s}.spv
-        COMMAND ${CMAKE_COMMAND} -E make_directory ${LENS_SHADER_OUT_DIR}
-        COMMAND Vulkan::glslc -I ${LENS_SHADER_SRC_DIR}/include ${LENS_SHADER_SRC_DIR}/${s} -o ${LENS_SHADER_OUT_DIR}/${s}.spv
-        DEPENDS ${LENS_SHADER_SRC_DIR}/${s} ${LENS_SHADER_INCLUDES}
-        COMMENT "Compiling ${s}")
-    list(APPEND LENS_SPIRV ${LENS_SHADER_OUT_DIR}/${s}.spv)
-endforeach()
-
-set(LENS_EMBEDDED_SHADERS_CPP ${CMAKE_BINARY_DIR}/generated/EmbeddedShaderData.cpp)
-string(REPLACE ";" "," LENS_SHADERS_ARGUMENT "${LENS_SHADERS}")
-add_custom_command(
-    OUTPUT ${LENS_EMBEDDED_SHADERS_CPP}
-    COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/generated
-    COMMAND ${CMAKE_COMMAND} -DOUTPUT=${LENS_EMBEDDED_SHADERS_CPP} -DSHADER_DIR=${LENS_SHADER_OUT_DIR}
-            -DSHADERS=${LENS_SHADERS_ARGUMENT} -P ${CMAKE_SOURCE_DIR}/cmake/EmbedShaders.cmake
-    DEPENDS ${LENS_SPIRV} ${CMAKE_SOURCE_DIR}/cmake/EmbedShaders.cmake
-    COMMENT "Embedding shaders into the library")
-
-# The overlay's font is embedded the same way (see resources/fonts/README.md for its licence).
-set(LENS_FONT_FILE ${CMAKE_SOURCE_DIR}/resources/fonts/RobotoMono-Regular.ttf)
-set(LENS_EMBEDDED_FONT_CPP ${CMAKE_BINARY_DIR}/generated/EmbeddedFontData.cpp)
-add_custom_command(
-    OUTPUT ${LENS_EMBEDDED_FONT_CPP}
-    COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/generated
-    COMMAND ${CMAKE_COMMAND} -DINPUT=${LENS_FONT_FILE} -DOUTPUT=${LENS_EMBEDDED_FONT_CPP} -DSYMBOL=embeddedFontData
-            -P ${CMAKE_SOURCE_DIR}/cmake/EmbedBinary.cmake
-    DEPENDS ${LENS_FONT_FILE} ${CMAKE_SOURCE_DIR}/cmake/EmbedBinary.cmake
-    COMMENT "Embedding the overlay font into the library")
+# --- Dependencies and generated sources -----------------------------
+include(cmake/Dependencies.cmake) # GLFW, VMA, EnTT, ... fetched and pinned
+include(cmake/Shaders.cmake)      # the shaders and the font, compiled and embedded
 
 # --- The library ----------------------------------------------------
 # Lens ships as ONE shared library (lens.dll, liblens.dylib, liblens.so) plus the headers in include/lens/.
@@ -184,8 +89,8 @@ target_include_directories(lens PUBLIC
 set_target_properties(lens PROPERTIES
     CXX_VISIBILITY_PRESET hidden
     VISIBILITY_INLINES_HIDDEN ON
-    VERSION 0.2.0
-    SOVERSION 0)
+    VERSION ${PROJECT_VERSION}
+    SOVERSION ${PROJECT_VERSION_MAJOR})
 # Once installed, the library looks for the libraries it depends on in its own folder first, so a program can ship
 # them next to it.
 if(APPLE)
@@ -218,60 +123,15 @@ include(cmake/LensGame.cmake) # lens_add_game(): the helper that games use (inst
 # Where the sample models and scenes live; used by the examples and the tests.
 set(LENS_RESOURCE_DIR ${CMAKE_SOURCE_DIR}/resources)
 
-# --- Tests ----------------------------------------------------------
+# The public headers of Lens alone, for what needs nothing else (the header checks, Collector's logic).
+add_library(lens_headers INTERFACE)
+target_include_directories(lens_headers INTERFACE ${CMAKE_SOURCE_DIR}/include)
+
+# --- Tests, examples, the sample game -----------------------------------
+include(cmake/LensTesting.cmake) # lens_add_test_suite()
 enable_testing()
 add_subdirectory(tests)
+add_subdirectory(examples)
+add_subdirectory(games/collector) # a small game built on the public API (also serves as a test of the engine)
 
-# --- Examples: programs written against the public API only --------------
-# They link the shared library and see only include/lens/, exactly like a user's game would.
-function(lens_add_example name source)
-    add_executable(${name} ${source})
-    target_link_libraries(${name} PRIVATE Lens::lens)
-    target_compile_definitions(${name} PRIVATE LENS_RESOURCE_DIR="${LENS_RESOURCE_DIR}")
-    lens_enable_warnings(${name})
-endfunction()
-
-# Programs the engine runs (no main of their own): see lens_add_game in cmake/LensGame.cmake.
-function(lens_add_example_game name source project)
-    lens_add_game(${name} SOURCES ${source} PROJECT ${project})
-    target_compile_definitions(${name} PRIVATE LENS_RESOURCE_DIR="${LENS_RESOURCE_DIR}")
-    lens_enable_warnings(${name})
-endfunction()
-
-lens_add_example_game(lens_hello examples/hello/main.cpp examples/hello/lens.json)       # one Entity class and a scene: a spinning cube
-lens_add_example_game(lens_demo examples/demo/main.cpp examples/demo/lens.json)          # the windowed demo (mise run run)
-lens_add_example(lens_offscreen examples/offscreen/main.cpp)   # renders to a PNG without a window
-lens_add_example(lens_inspect examples/inspect/main.cpp)   # lists what a scene or model contains
-lens_add_example_game(lens_textures examples/textures/main.cpp examples/textures/lens.json) # mipmaps, anisotropy, nearest vs linear
-
-# --- A small game built on the public API (also serves as a test of the engine) ---
-add_subdirectory(games/collector)
-
-# --- Install: the library file, the public headers and a CMake package ---
-#   cmake --install build --prefix /some/where
-# Users then drop /some/where/lib/liblens.* next to their program (or use find_package(Lens) and link Lens::lens).
-include(GNUInstallDirs)
-include(CMakePackageConfigHelpers)
-install(TARGETS lens lens_main EXPORT LensTargets
-    LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
-    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
-    ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
-# The font inside the library has a licence that has to travel with it.
-install(FILES cmake/LensGame.cmake DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/Lens)
-install(FILES resources/fonts/OFL.txt RENAME RobotoMono-OFL.txt DESTINATION ${CMAKE_INSTALL_DATADIR}/lens/licenses)
-install(DIRECTORY include/lens DESTINATION ${CMAKE_INSTALL_INCLUDEDIR} FILES_MATCHING PATTERN "*.hpp")
-install(EXPORT LensTargets NAMESPACE Lens:: DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/Lens)
-write_basic_package_version_file(${CMAKE_CURRENT_BINARY_DIR}/LensConfigVersion.cmake
-    VERSION 0.2.0 COMPATIBILITY SameMinorVersion)
-configure_file(cmake/LensConfig.cmake.in ${CMAKE_CURRENT_BINARY_DIR}/LensConfig.cmake COPYONLY)
-install(FILES ${CMAKE_CURRENT_BINARY_DIR}/LensConfig.cmake ${CMAKE_CURRENT_BINARY_DIR}/LensConfigVersion.cmake
-    DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/Lens)
-
-if(LENS_COVERAGE)
-    add_custom_target(coverage
-        COMMAND ${CMAKE_COMMAND} -DBUILD_DIR=${CMAKE_BINARY_DIR} -DSOURCE_DIR=${CMAKE_SOURCE_DIR} -DCTEST_COMMAND=${CMAKE_CTEST_COMMAND}
-                "-DLAYERS=${LENS_COVERAGE_LAYERS}" -P ${CMAKE_SOURCE_DIR}/cmake/Coverage.cmake
-        DEPENDS lens_unit_tests lens_integration_tests lens_api_tests
-        USES_TERMINAL
-        COMMENT "Running the tests and measuring which lines they run")
-endif()
+include(cmake/Install.cmake)

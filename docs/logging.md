@@ -66,14 +66,23 @@ int Foo::size() const
 The end is the last thing a function does: nothing runs after the log except the `return` of a value that already exists. (One exception: a function that returns
 a type that can be neither copied nor moved, such as `makePool` in `VulkanDevice.cpp`, logs its end without the result and then returns the new object.)
 
+### A trap: do not give `LENS_RETURN` an expression that returns a reference to a temporary
+
+`LENS_RETURN` keeps the result as `auto&& result = (expression)`, so that a function returning a reference still does. If the expression is a call that
+returns a reference to one of its arguments and an argument is a temporary, such as `std::clamp(x, 0.0f, 1.0f)`, `std::min(a, 1)` or
+`std::max(f(), 0)`, the temporary is gone at the end of that declaration and the macro then logs and returns a dangling reference. Only Debug builds are
+affected (without logging the macro is a plain `return`), and it usually still "works", so only the sanitizer build finds it
+(`cmake --workflow --preset sanitize`). Put the value in a local first: `const int height = std::clamp(...); LENS_RETURN(..., height);`.
+
 ## Adding logging to new code
 
 `tools/instrument_logging.py` adds the macros to every function that does not have them yet (it reads the code with libclang; the instructions are at its top).
-`mise run tools:setup` makes `.venv` with the pinned libclang, and:
+It needs the debug build (for `compile_commands.json`) and a `.venv` with the pinned libclang:
 
 ```
-mise run instrument                                   # all of internal/
-mise run instrument -- internal/engine/NewThing.cpp   # or only some files
+python3 -m venv .venv && .venv/bin/pip install -r tools/requirements.txt
+.venv/bin/python tools/instrument_logging.py                                   # all of internal/
+.venv/bin/python tools/instrument_logging.py internal/engine/NewThing.cpp      # or only some files
 ```
 
 It skips what cannot or should not log: `constexpr` functions, functions with a deduced return type, lambdas, getters of one statement in headers, functions whose

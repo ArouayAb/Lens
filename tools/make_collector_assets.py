@@ -12,7 +12,7 @@ The geometry of the downloaded models is not touched; only the material part of 
 colours and the engine now supports real materials. The materials say what the game needs: coins that stay readable without an environment
 to reflect (a little glow), hazards that look dangerous in the dark.
 
-Needs `curl` and `unzip`. Run:  mise run assets:collector   (python3 tools/make_collector_assets.py)
+Needs `curl` and `unzip`. Run:  python3 tools/make_collector_assets.py
 """
 import json
 import math

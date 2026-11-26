@@ -8,12 +8,19 @@ namespace Lens {
 
     namespace {
         thread_local std::string lastErrorMessage;
+
+// The version is written once, as the three numbers in include/lens/Api.hpp (which CMakeLists.txt reads too).
+#define LENS_STRINGIFY_(x) #x
+#define LENS_STRINGIFY(x) LENS_STRINGIFY_(x)
+        constexpr const char* versionText = LENS_STRINGIFY(LENS_VERSION_MAJOR) "." LENS_STRINGIFY(LENS_VERSION_MINOR) "." LENS_STRINGIFY(LENS_VERSION_PATCH);
+#undef LENS_STRINGIFY
+#undef LENS_STRINGIFY_
     }
 
     const char* version()
     {
         LENS_LOG_BEGIN(debug, "version");
-        { LENS_LOG_END(debug, "version", "0.2.0"); return "0.2.0"; }
+        LENS_RETURN(debug, "version", versionText);
     }
 
     const char* lastError()

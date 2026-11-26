@@ -23,7 +23,7 @@
 
 namespace Lens {
 
-    // "0.2.0"
+    // "major.minor.patch", from the LENS_VERSION_ macros above
     LENS_API const char* version();
 
     // The message of the last call on this thread that failed, or "" if none did. Functions that can fail report

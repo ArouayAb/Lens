@@ -1,96 +1,26 @@
-# Every task is a thin wrapper: how the project is configured, built and tested is written once, in CMakePresets.json (debug, release, window,
-# coverage, ci), so mise, an IDE and the CI all do the same thing. See tools/README.md for the Python tools.
-
-# --- Build and run -----------------------------------------------------------------------------------------------------------------
-[tasks.configure]
-description = "Generate the Ninja build files with the debug preset (downloads the dependencies on first run)"
-run = "cmake --preset debug"
+# The few things you do every day. How the project is configured, built and tested is written once, in CMakePresets.json (debug, release,
+# sanitize), so mise, an IDE and the CI all do the same thing. Everything else is a preset: `cmake --workflow --preset release` (or `sanitize`)
+# configures, builds and tests in one command; `ctest --preset unit` runs one layer of tests (see docs/testing.md).
 
 [tasks.build]
-description = "Compile the Lens library, shaders and examples"
-depends = ["configure"]
-run = "cmake --build --preset debug"
+description = "Configure (downloads the dependencies on the first run) and compile everything with the debug preset"
+run = ["cmake --preset debug", "cmake --build --preset debug"]
+
+[tasks.test]
+description = "Build, then run the tests: all of them, or one layer (unit, integration, api, e2e, checks, window): mise run test unit"
+depends = ["build"]
+usage = 'arg "[layer]" help="Only this layer of tests" default="debug"'
+run = "ctest --preset ${usage_layer}"
 
 [tasks.run]
 description = "Build and launch the demo"
 depends = ["build"]
 run = "./build/lens_demo"
 
-[tasks.clean]
-description = "Delete the build folders"
-run = "rm -rf build build-release build-window build-coverage"
-
-[tasks.release]
-description = "Optimised build, validation layers off, in build-release"
-run = ["cmake --preset release", "cmake --build --preset release"]
-
-[tasks.headless]
-description = "Render the scene to captures/headless.png without a window"
-depends = ["build"]
-run = "mkdir -p captures && ./build/lens_offscreen --output captures/headless.png"
-
-[tasks.inspect]
-description = "List what a scene file contains (default: the demo scene)"
-depends = ["build"]
-run = "./build/lens_inspect resources/scenes/demo.json"
-
 [tasks.game]
-description = "Build and play Collector, the sample game built on the Lens public API"
+description = "Build and play Collector, the sample game (extra options go after --, for example --devtools)"
 depends = ["build"]
 run = "./build/games/collector/lens_collector"
-
-[tasks.game-dev]
-description = "Build and play Collector with the developer tools on (overlay, controls in the title bar, settings keys)"
-depends = ["build"]
-run = "./build/games/collector/lens_collector --devtools"
-
-[tasks.textures]
-description = "Build and run the graphics options testbed (1-5 options, F3 overlay, F5/F9 save/load, Tab stats)"
-depends = ["build"]
-run = "./build/lens_textures"
-
-# --- Tests: one task per layer (see docs/testing.md) ---------------------------------------------------------------------------------
-[tasks.test]
-description = "Run every test (unit, integration, api, e2e and the checks); GPU tests skip themselves without a GPU"
-depends = ["build"]
-run = "ctest --preset debug"
-
-[tasks."test:unit"]
-description = "Run the unit tests: one file per class, mirroring internal/ (and Collector's logic/ and game/)"
-depends = ["build"]
-run = "ctest --preset unit"
-
-[tasks."test:integration"]
-description = "Run the integration tests: scene, assets, scripts, settings and renderer together (null backend, GPU, hidden window)"
-depends = ["build"]
-run = "ctest --preset integration"
-
-[tasks."test:api"]
-description = "Run the API tests: only the public headers and the shared library, written as a user would"
-depends = ["build"]
-run = "ctest --preset api"
-
-[tasks."test:e2e"]
-description = "Run the end-to-end tests: the built programs, the golden picture, the install-and-use check"
-depends = ["build"]
-run = "ctest --preset e2e"
-
-[tasks."test:checks"]
-description = "Run the checks: every class has a unit test file"
-depends = ["build"]
-run = "ctest --preset checks"
-
-[tasks."test:window"]
-description = "Run the end-to-end tests that open windows and change window modes (needs a display and a GPU; builds in build-window)"
-run = ["cmake --preset window", "cmake --build --preset window", "ctest --preset window"]
-
-[tasks."test:release"]
-description = "Run every test on an optimised build with warnings as errors (logging off), in build-release"
-run = ["cmake --preset release", "cmake --build --preset release", "ctest --preset release"]
-
-[tasks."test:coverage"]
-description = "Show which lines of internal/ the unit tests run, per file (HTML report in build-coverage/html); other layers: -DLENS_COVERAGE_LAYERS=\"unit;api\""
-run = ["cmake --preset coverage", "cmake --build --preset coverage --target coverage"]
 
 [tasks."golden:update"]
 description = "Rewrite the golden picture of the end-to-end test from what the GPU draws now (look at the diff before committing it)"
@@ -98,26 +28,6 @@ depends = ["build"]
 env = { LENS_UPDATE_GOLDEN = "1" }
 run = "ctest --preset e2e -R 'golden picture'"
 
-# --- Python tools (tools/) -------------------------------------------------------------------------------------------------------------
-[tasks."tools:setup"]
-description = "Create .venv with the pinned Python packages the tools need (tools/requirements.txt)"
-sources = ["tools/requirements.txt"]
-outputs = [".venv/pyvenv.cfg"]
-run = ["python3 -m venv .venv", ".venv/bin/pip install --quiet --requirement tools/requirements.txt"]
-
-[tasks.instrument]
-description = "Add the logging macros to functions that have none (all of internal/, or the files after --); needs the debug build for its compiler flags"
-depends = ["tools:setup", "configure"]
-run = ".venv/bin/python tools/instrument_logging.py"
-
-[tasks."assets:textures"]
-description = "Regenerate the sample textures in resources/textures"
-run = "python3 tools/make_textures.py"
-
-[tasks."assets:model"]
-description = "Regenerate the sample glTF model in resources/models"
-run = "python3 tools/make_sample_model.py"
-
-[tasks."assets:collector"]
-description = "Download and rebuild Collector's CC0 models and textures (needs curl and unzip)"
-run = "python3 tools/make_collector_assets.py"
+[tasks.clean]
+description = "Delete the build folders"
+run = "rm -rf build build-release build-sanitize"

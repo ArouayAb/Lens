@@ -11,7 +11,7 @@ Rules that apply to every step:
   changes it regenerates the references on purpose and says so.
 - **Null backend first.** New rhi features are implemented in the null backend with validation (it throws on wrong use) and
   counters, so most logic is tested without a GPU. GPU tests skip when there is no device.
-- **Validation clean.** the window end-to-end tests (`mise run test:window`) must still print no validation messages.
+- **Validation clean.** the window end-to-end tests (`mise run test window`) must still print no validation messages.
 - **Warning-free** in Debug and Release, `LENS_WARNINGS_AS_ERRORS=ON` in CI.
 
 ---

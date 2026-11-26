@@ -10,7 +10,8 @@ using namespace LensTest;
 
 TEST_CASE("the library reports its version")
 {
-    CHECK(std::string(version()) == "0.2.0");
+    const std::string expected = std::to_string(LENS_VERSION_MAJOR) + "." + std::to_string(LENS_VERSION_MINOR) + "." + std::to_string(LENS_VERSION_PATCH);
+    CHECK(std::string(version()) == expected);
 }
 
 TEST_CASE("failures come back as return values with a message, never as exceptions")

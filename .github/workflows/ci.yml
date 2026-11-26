@@ -51,19 +51,38 @@ jobs:
         if: runner.os == 'Windows'
         uses: ilammy/msvc-dev-cmd@v1
 
-      # The presets are in CMakePresets.json; "ci" is a Release build with warnings as errors, and a platform that is allowed to fail turns them off.
+      # The presets are in CMakePresets.json; "release" is an optimised build with warnings as errors, and a platform that is allowed to fail turns them off.
       - name: Configure
-        run: cmake --preset ci -DLENS_WARNINGS_AS_ERRORS=${{ matrix.experimental && 'OFF' || 'ON' }}
+        run: cmake --preset release -DLENS_WARNINGS_AS_ERRORS=${{ matrix.experimental && 'OFF' || 'ON' }}
 
       - name: Build
-        run: cmake --build --preset ci
+        run: cmake --build --preset release
 
       - name: Test
-        run: ctest --preset ci
+        run: ctest --preset release
 
       # The test above already installs Lens and builds a program against it (tests/e2e); this lists what an installation contains.
       - name: Show the installed package
         shell: bash
         run: |
-          cmake --install build --prefix "$RUNNER_TEMP/lens-install"
+          cmake --install build-release --prefix "$RUNNER_TEMP/lens-install"
           ls -R "$RUNNER_TEMP/lens-install" | head -40
+
+  # The whole test suite under AddressSanitizer and UndefinedBehaviorSanitizer (memory errors and undefined behaviour fail the test). Linux only: it is
+  # the one platform with a software Vulkan driver here. It may not block until it has run once on the hosted runners (drivers can report leaks of their
+  # own, which is why leak detection is off).
+  sanitize:
+    name: Sanitizers (Linux)
+    runs-on: ubuntu-24.04
+    continue-on-error: true
+    env:
+      ASAN_OPTIONS: detect_leaks=0
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build libvulkan-dev glslc mesa-vulkan-drivers \
+            xorg-dev libwayland-dev libxkbcommon-dev wayland-protocols pkg-config
+      - name: Configure, build and test
+        run: cmake --workflow --preset sanitize

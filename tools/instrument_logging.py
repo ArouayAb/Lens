@@ -7,9 +7,9 @@ the log). Functions that already have a LENS_LOG_BEGIN are left alone, so the to
 
 It reads the code with libclang, so it knows what a function, a parameter and a return really are. It needs the Python package `libclang` (pinned in tools/requirements.txt):
 
-    mise run instrument                                   (every .cpp and .mm below internal/)
-    mise run instrument -- [--dry-run] [files ...]        (or only these files; --dry-run shows what would change)
-    (by hand: .venv/bin/python tools/instrument_logging.py ...; `mise run tools:setup` makes .venv with libclang installed)
+    .venv/bin/python tools/instrument_logging.py                              (every .cpp and .mm below internal/)
+    .venv/bin/python tools/instrument_logging.py [--dry-run] [files ...]      (or only these files; --dry-run shows what would change)
+    (.venv: python3 -m venv .venv && .venv/bin/pip install -r tools/requirements.txt)
 
 It needs build/compile_commands.json (CMake writes it) for the compiler flags. What is not instrumented, on purpose:
   * constexpr functions (they cannot log), functions with a deduced return type, lambdas,

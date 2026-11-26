@@ -1,6 +1,10 @@
 {
   "version": 6,
-  "cmakeMinimumRequired": { "major": 3, "minor": 25, "patch": 0 },
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 25,
+    "patch": 0
+  },
   "configurePresets": [
     {
       "name": "base",
@@ -13,59 +17,181 @@
       "displayName": "Debug: logging of every function, validation layers (the everyday build)",
       "inherits": "base",
       "binaryDir": "${sourceDir}/build",
-      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" }
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug"
+      }
     },
     {
       "name": "release",
       "displayName": "Release: optimised, warnings are errors, logging off",
       "inherits": "base",
       "binaryDir": "${sourceDir}/build-release",
-      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "LENS_WARNINGS_AS_ERRORS": "ON" }
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "LENS_WARNINGS_AS_ERRORS": "ON"
+      }
     },
     {
-      "name": "window",
-      "displayName": "Debug with the end-to-end tests that open windows (needs a display and a GPU)",
+      "name": "sanitize",
+      "displayName": "Debug with AddressSanitizer and UndefinedBehaviorSanitizer (finds memory errors and undefined behaviour while the tests run)",
       "inherits": "base",
-      "binaryDir": "${sourceDir}/build-window",
-      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug", "LENS_E2E_WINDOWS": "ON" }
-    },
-    {
-      "name": "coverage",
-      "displayName": "Debug instrumented to measure which lines the tests run",
-      "inherits": "base",
-      "binaryDir": "${sourceDir}/build-coverage",
-      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug", "LENS_COVERAGE": "ON" }
-    },
-    {
-      "name": "ci",
-      "displayName": "What the CI builds: Release, warnings are errors (a platform that may fail turns them off with -DLENS_WARNINGS_AS_ERRORS=OFF)",
-      "inherits": "base",
-      "binaryDir": "${sourceDir}/build",
-      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "LENS_WARNINGS_AS_ERRORS": "ON" }
+      "binaryDir": "${sourceDir}/build-sanitize",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "LENS_SANITIZE": "ON"
+      }
     }
   ],
   "buildPresets": [
-    { "name": "debug", "configurePreset": "debug" },
-    { "name": "release", "configurePreset": "release" },
-    { "name": "window", "configurePreset": "window" },
-    { "name": "coverage", "configurePreset": "coverage" },
-    { "name": "ci", "configurePreset": "ci" }
+    {
+      "name": "debug",
+      "configurePreset": "debug"
+    },
+    {
+      "name": "release",
+      "configurePreset": "release"
+    },
+    {
+      "name": "sanitize",
+      "configurePreset": "sanitize"
+    }
   ],
   "testPresets": [
     {
       "name": "base",
       "hidden": true,
-      "output": { "outputOnFailure": true },
-      "execution": { "jobs": 8 }
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "jobs": 8
+      }
     },
-    { "name": "debug", "inherits": "base", "configurePreset": "debug" },
-    { "name": "unit", "inherits": "base", "configurePreset": "debug", "filter": { "include": { "label": "^unit$" } } },
-    { "name": "integration", "inherits": "base", "configurePreset": "debug", "filter": { "include": { "label": "^integration$" } } },
-    { "name": "api", "inherits": "base", "configurePreset": "debug", "filter": { "include": { "label": "^api$" } } },
-    { "name": "e2e", "inherits": "base", "configurePreset": "debug", "filter": { "include": { "label": "^e2e$" } } },
-    { "name": "checks", "inherits": "base", "configurePreset": "debug", "filter": { "include": { "label": "^checks$" } } },
-    { "name": "release", "inherits": "base", "configurePreset": "release" },
-    { "name": "window", "inherits": "base", "configurePreset": "window", "filter": { "include": { "label": "^window$" } } },
-    { "name": "ci", "inherits": "base", "configurePreset": "ci", "execution": { "jobs": 4 } }
+    {
+      "name": "unit",
+      "inherits": "base",
+      "configurePreset": "debug",
+      "filter": {
+        "include": {
+          "label": "^unit$"
+        }
+      }
+    },
+    {
+      "name": "integration",
+      "inherits": "base",
+      "configurePreset": "debug",
+      "filter": {
+        "include": {
+          "label": "^integration$"
+        }
+      }
+    },
+    {
+      "name": "api",
+      "inherits": "base",
+      "configurePreset": "debug",
+      "filter": {
+        "include": {
+          "label": "^api$"
+        }
+      }
+    },
+    {
+      "name": "e2e",
+      "inherits": "base",
+      "configurePreset": "debug",
+      "filter": {
+        "include": {
+          "label": "^e2e$"
+        }
+      }
+    },
+    {
+      "name": "checks",
+      "inherits": "base",
+      "configurePreset": "debug",
+      "filter": {
+        "include": {
+          "label": "^checks$"
+        }
+      }
+    },
+    {
+      "name": "sanitize",
+      "inherits": "base",
+      "configurePreset": "sanitize",
+      "filter": {
+        "exclude": {
+          "label": "^window$"
+        }
+      }
+    },
+    {
+      "name": "debug",
+      "inherits": "base",
+      "configurePreset": "debug",
+      "filter": {
+        "exclude": {
+          "label": "^window$"
+        }
+      }
+    },
+    {
+      "name": "release",
+      "inherits": "base",
+      "configurePreset": "release",
+      "filter": {
+        "exclude": {
+          "label": "^window$"
+        }
+      }
+    },
+    {
+      "name": "window",
+      "inherits": "base",
+      "configurePreset": "debug",
+      "filter": {
+        "include": {
+          "label": "^window$"
+        }
+      }
+    }
+  ],
+  "workflowPresets": [
+    {
+      "name": "release",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "release"
+        },
+        {
+          "type": "build",
+          "name": "release"
+        },
+        {
+          "type": "test",
+          "name": "release"
+        }
+      ]
+    },
+    {
+      "name": "sanitize",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "sanitize"
+        },
+        {
+          "type": "build",
+          "name": "sanitize"
+        },
+        {
+          "type": "test",
+          "name": "sanitize"
+        }
+      ]
+    }
   ]
 }

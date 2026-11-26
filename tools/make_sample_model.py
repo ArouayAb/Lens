@@ -6,7 +6,7 @@ The model has two nodes:
   "Pyramid" a square pyramid with a plain orange material, translated to the right and turned 30 degrees
 
 It exists to test the importer with a real file: external texture, material factor, node transforms.
-Run:  mise run assets:model   (python3 tools/make_sample_model.py)
+Run:  python3 tools/make_sample_model.py
 """
 import base64  # noqa: F401  (kept for readers who want to embed data instead)
 import json

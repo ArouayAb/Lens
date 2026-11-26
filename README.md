@@ -40,17 +40,15 @@ library. CI (`.github/workflows/ci.yml`) builds Linux, macOS and Windows; only m
 
 ```
 mise run run        # build and start the demo scene (or: ./build/lens_demo my_scene.json | model.gltf; every program takes --help)
-mise run game       # play Collector, the sample game
-mise run game-dev   # Collector with the developer tools on (overlay, controls in the title bar, settings keys)
-mise run textures   # the graphics options testbed: keys 1-8 (textures, vsync, window mode, overlay size, anti-aliasing, lights), F3 overlay, F5/F9 save/load settings
-mise run inspect    # list what a scene file contains
-mise run headless   # (the lens_offscreen example) render the scene to captures/headless.png without a window
-mise run test       # every test: unit, integration, api, e2e (the picture tests skip without a GPU); test:unit, test:e2e ... run one layer
-mise run test:window  # the end-to-end tests that open windows and change window modes (needs a display and a GPU)
-mise run release    # optimized build in build-release/
+mise run game       # play Collector, the sample game (mise run game -- --devtools: with the overlay and the controls in the title bar)
+mise run test       # every test; mise run test unit (or integration, api, e2e, checks, window) runs one layer
 mise run clean
 mise tasks          # all of them (presets are in CMakePresets.json, Python tools in tools/)
 ```
+
+The other programs are built next to the demo: `./build/lens_textures` (the graphics options testbed: keys 1-8, F3 overlay, F5/F9 save/load settings),
+`./build/lens_inspect scene.json` (lists what a scene file contains) and `./build/lens_offscreen --output a.png` (renders without a window).
+`cmake --workflow --preset release` builds and tests an optimised build in `build-release/`.
 
 ## Layout
 
@@ -71,6 +69,9 @@ examples/            programs written against the public API only
   hello/ demo/ textures/ (engine-run games, no main) offscreen/ inspect/ (tools with a main of their own)
 games/collector/    Collector, a small game built only on the public API (see its README)
 resources/           shaders, sample models/scenes/textures, the overlay font (Roboto Mono, OFL)
+cmake/               the build, in parts: Dependencies (what is fetched, and at which version), Shaders (compiled and embedded), Install, LensGame (installed
+                     with the package), LensTesting; the version is written once, in include/lens/Api.hpp. CMakePresets.json: debug, release, sanitize
+tools/               Python scripts that generate sample files (see tools/README.md)
 tests/               unit (one file per class, mirroring internal/), integration, api (public API only), e2e (the built programs); see docs/testing.md
 ```
 

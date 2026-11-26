@@ -4,7 +4,7 @@
   resources/textures/fine_checker.png    black and white checker with 2x2 pixel cells: shimmers when far away without mipmaps
   resources/textures/pixel_heart.png     a 16x16 pixel-art heart: stays crisp with a nearest filter, blurs with a linear one
 
-Run:  mise run assets:textures   (python3 tools/make_textures.py)
+Run:  python3 tools/make_textures.py
 """
 import os
 import struct

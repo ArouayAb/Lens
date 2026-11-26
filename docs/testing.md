@@ -18,25 +18,21 @@ Tests run with `LENS_LOG=off` (set by CMake), so the function logging of Debug b
 
 Each kind of test has a `mise` task:
 
-| Task | What it runs |
+| Command | What it runs |
 |---|---|
-| `mise run test` | everything |
-| `mise run test:unit` | the unit tests |
-| `mise run test:integration` | the integration tests |
-| `mise run test:api` | the API tests |
-| `mise run test:e2e` | the end-to-end tests |
-| `mise run test:checks` | the check that every class has a test file |
-| `mise run test:window` | the end-to-end tests that open windows (a display and a GPU; builds in `build-window`) |
-| `mise run test:release` | everything on an optimised build with warnings as errors, logging off (`build-release`) |
-| `mise run test:coverage` | line coverage of `internal/` by the unit tests |
+| `mise run test` | everything (except the window tests, below) |
+| `mise run test unit` | one layer: `unit`, `integration`, `api`, `e2e` or `checks` |
+| `mise run test window` | the end-to-end tests that open windows and change window modes (a display and a GPU; they flash the screen, so a normal run skips them) |
+| `cmake --workflow --preset release` | configure, build and run everything on an optimised build with warnings as errors, logging off (`build-release`) |
+| `cmake --workflow --preset sanitize` | the same with AddressSanitizer and UndefinedBehaviorSanitizer: a memory error or undefined behaviour fails the test (`build-sanitize`) |
 | `mise run golden:update` | rewrite the golden picture from what the GPU draws now |
 
-The tasks call the presets of `CMakePresets.json` (`debug`, `release`, `window`, `coverage`, `ci`), which are also what the CI and an IDE use. The same without mise:
+The tasks call the presets of `CMakePresets.json` (`debug`, `release`, `sanitize`), which are also what the CI and an IDE use. The same without mise:
 
 ```
 cmake --preset debug && cmake --build --preset debug
 ctest --preset debug                 # everything
-ctest --preset unit                  # one layer: unit, integration, api, e2e, checks (window: with the window preset)
+ctest --preset unit                  # one layer: unit, integration, api, e2e, checks, window
 ctest --test-dir build -j8 -L unit   # the same, without presets
 ctest --test-dir build -R "SceneImpl|scene"           # by name
 build/tests/lens_unit_tests -tc="*find*"              # one executable directly, with doctest's own filters
@@ -70,17 +66,6 @@ A test that does not run exactly once and pass is a failure, so a name that cann
   not "greater than zero".
 * A test of a bug starts by failing. (`Scene::find` returned the newest entity of a name instead of the first, and a unit test found it.)
 
-## Coverage
-
-```
-mise run test:coverage              # lines of internal/ that the unit tests run, per file; HTML in build-coverage/html/
-cmake --preset coverage -DLENS_COVERAGE_LAYERS="unit;integration;api" && cmake --build --preset coverage --target coverage
-```
-
-Uses clang's source-based coverage (`llvm-cov` from Xcode's command line tools or LLVM). The unit tests alone run about 90 percent of the lines of
-`internal/`. What is left is mostly code that needs a window system the unit tests do not open (macOS full screen, a display being lost) and branches
-for other platforms.
-
 ## The golden picture
 
 `tests/e2e/golden/demo_320x180.png` is the demo scene at time 1.0, drawn on the GPU. The test compares with a tolerance (`tests/support/ImageDiff.hpp`:
@@ -94,10 +79,10 @@ mise run golden:update       # the e2e test with LENS_UPDATE_GOLDEN=1
 ## Tests that open windows
 
 The self-tests of the testbed, of Collector and of the demo (`--selftest`) press their own keys, switch window modes (the screen is briefly filled) and fail on any
-validation error. They are test cases like the others (`tests/e2e/window/`), but only built when asked for, because they need a display and flash the screen:
+validation error. They are test cases like the others (`tests/e2e/window/`, label `window`), but a normal test run skips them, because they need a display and flash the screen:
 
 ```
-mise run test:window         # cmake --preset window, build, ctest --preset window
+mise run test window         # ctest --preset window
 ```
 
 ## Limits to be honest about

@@ -1,16 +1,16 @@
 # Tools
 
 Development tools that are not part of the library. How the project is built and tested is not here: it is in `CMakePresets.json` (debug, release,
-window, coverage, ci), and `mise.toml` has one short task for each thing you do (`mise tasks` lists them).
+sanitize), and `mise.toml` has the few tasks you use every day (`mise tasks` lists them).
 
 | Tool | What it does | Run it with |
 |---|---|---|
-| `instrument_logging.py` | Adds the logging macros of `internal/util/Log.hpp` to functions that have none (reads the code with libclang) | `mise run instrument` (all of `internal/`) or `mise run instrument -- internal/engine/NewThing.cpp` |
-| `make_textures.py` | Writes the sample textures in `resources/textures` | `mise run assets:textures` |
-| `make_sample_model.py` | Writes the sample glTF model in `resources/models` | `mise run assets:model` |
-| `make_collector_assets.py` | Downloads the CC0 sources and rebuilds Collector's models and textures (needs `curl` and `unzip`) | `mise run assets:collector` |
+| `instrument_logging.py` | Adds the logging macros of `internal/util/Log.hpp` to functions that have none (reads the code with libclang; it needs the debug build for its compiler flags) | `python3 -m venv .venv && .venv/bin/pip install -r tools/requirements.txt`, then `.venv/bin/python tools/instrument_logging.py [files]` |
+| `make_textures.py` | Writes the sample textures in `resources/textures` | `python3 tools/make_textures.py` |
+| `make_sample_model.py` | Writes the sample glTF model in `resources/models` | `python3 tools/make_sample_model.py` |
+| `make_collector_assets.py` | Downloads the CC0 sources and rebuilds Collector's models and textures (needs `curl` and `unzip`) | `python3 tools/make_collector_assets.py` |
 
-The only tool with a dependency is the first: `mise run tools:setup` makes `.venv` and installs the pinned packages of `requirements.txt` (the other
-tools use only Python's standard library). Tools that a test needs are not Python: the end-to-end tests are C++ (`tests/e2e`, see `docs/testing.md`).
+Only the first has a dependency (the pinned packages of `requirements.txt`); the others use only Python's standard library. They write files that are
+committed, so they are run rarely. Tools that a test needs are not Python: the end-to-end tests are C++ (`tests/e2e`, see `docs/testing.md`).
 
-Coverage is a CMake target: `mise run test:coverage`. The golden picture of the end-to-end tests is rewritten with `mise run golden:update`.
+The golden picture of the end-to-end tests is rewritten with `mise run golden:update`.
