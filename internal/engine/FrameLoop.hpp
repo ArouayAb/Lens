@@ -18,12 +18,20 @@ namespace Lens::Internal {
         void requestQuit() { quit_ = true; }
         [[nodiscard]] bool quitRequested() const { return quit_; }
 
-        // A new frame starts: the clock advances. The first frame has a delta time of 0. The time that passed is added to what is owed to the fixed steps.
+        // How long a fixed step is and how fast the fixed steps run compared with real time (0: not at all). From the settings, before each frame: what is owed
+        // already stays owed.
+        void setFixedStep(double seconds, double timeScale)
+        {
+            fixedStep_ = seconds > 0.0 ? seconds : 1.0 / 60.0;
+            timeScale_ = timeScale > 0.0 ? timeScale : 0.0;
+        }
+
+        // A new frame starts: the clock advances. The first frame has a delta time of 0. The time that passed, by the time scale, is added to what is owed to the fixed steps.
         void advance()
         {
             deltaTime_ = clock_.tick();
             time_ = useFixedTime_ ? fixedTime_ : clock_.elapsed();
-            owed_ += deltaTime_;
+            owed_ += deltaTime_ * timeScale_;
         }
 
         // How many fixed steps this frame has to run to catch up (at most the most there may be: when more time is owed than that, the rest is let go, so
@@ -40,6 +48,8 @@ namespace Lens::Internal {
             return steps;
         }
         [[nodiscard]] double fixedStep() const { return fixedStep_; } // seconds in a fixed step
+        // How far the time that is owed is into the next fixed step, from 0 to 1: after the steps of a frame, what part of a step the pictures are past the last one.
+        [[nodiscard]] float fixedAlpha() const { return static_cast<float>(owed_ >= fixedStep_ ? 1.0 : owed_ / fixedStep_); }
 
         // The frame is complete.
         void finishFrame() { ++frameCount_; }
@@ -53,6 +63,7 @@ namespace Lens::Internal {
         double fixedTime_;
         double fixedStep_;
         int maxFixedSteps_;
+        double timeScale_{1.0};
         double owed_{0.0};  // seconds that have passed and not been given to fixed steps yet
         Clock clock_;
         bool quit_{false};

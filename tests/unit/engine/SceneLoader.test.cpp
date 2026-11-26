@@ -314,3 +314,46 @@ TEST_CASE("a collider in a scene file that makes no sense is reported with what 
     fails(R"({ "mask": 1.5 })", "collider mask must be a whole number");
     fails("5", "collider must be an object");
 }
+
+TEST_CASE("an entity in a scene file can be a rigid body of each type, with its mass, friction and the rest")
+{
+    Loading loading;
+    loading.load(R"({ "entities": [
+        { "name": "Crate", "collider": { "shape": "box" }, "rigidBody": { "type": "dynamic", "mass": 3, "friction": 0.8, "restitution": 0.3,
+          "linearDamping": 0.2, "angularDamping": 0.4, "gravityScale": 0.5, "lockRotation": true, "continuous": true } },
+        { "name": "Floor", "collider": {}, "rigidBody": { "type": "static" } },
+        { "name": "Lift", "collider": {}, "rigidBody": { "type": "kinematic" } },
+        { "name": "Plain", "collider": {}, "rigidBody": {} }
+    ] })");
+    const RigidBody crate = loading.scene.rigidBody(loading.scene.find("Crate"));
+    CHECK(crate.type == BodyType::Dynamic);
+    CHECK(crate.mass == doctest::Approx(3.0f));
+    CHECK(crate.friction == doctest::Approx(0.8f));
+    CHECK(crate.restitution == doctest::Approx(0.3f));
+    CHECK(crate.linearDamping == doctest::Approx(0.2f));
+    CHECK(crate.angularDamping == doctest::Approx(0.4f));
+    CHECK(crate.gravityScale == doctest::Approx(0.5f));
+    CHECK(crate.lockRotation);
+    CHECK(crate.continuous);
+    CHECK(loading.scene.rigidBody(loading.scene.find("Floor")).type == BodyType::Static);
+    CHECK(loading.scene.rigidBody(loading.scene.find("Lift")).type == BodyType::Kinematic);
+    CHECK(loading.scene.rigidBody(loading.scene.find("Plain")) == RigidBody{}); // what is left out keeps its default
+}
+
+TEST_CASE("a rigid body in a scene file that makes no sense is reported with what is wrong")
+{
+    Loading loading;
+    const auto fails = [&](const char* entry, const char* what) {
+        CHECK_THROWS_WITH_AS(static_cast<void>(loading.load(std::string(R"({ "entities": [ { "name": "A", "rigidBody": )") + entry + " } ] }")), doctest::Contains(what),
+                             std::runtime_error);
+    };
+    fails(R"({ "type": "floating" })", "unknown rigidBody type 'floating' (use \"static\", \"dynamic\" or \"kinematic\")");
+    fails(R"({ "type": 4 })", "unknown rigidBody type");
+    fails(R"({ "mass": 0 })", "mass of a dynamic body must be more than 0");
+    fails(R"({ "mass": -1 })", "rigidBody mass must not be negative");
+    fails(R"({ "friction": -1 })", "rigidBody friction must not be negative");
+    fails(R"({ "gravityScale": "none" })", "rigidBody gravityScale must be a number");
+    fails(R"({ "lockRotation": 1 })", "rigidBody lockRotation must be true or false");
+    fails("[1]", "rigidBody must be an object");
+    CHECK_NOTHROW(static_cast<void>(loading.load(R"({ "entities": [ { "name": "B", "rigidBody": { "type": "static", "mass": 0 } } ] })"))); // no mass needed for a body that never moves
+}

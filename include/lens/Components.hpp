@@ -95,6 +95,31 @@ namespace Lens {
         // take notice of each other when each is in a group the other looks at; a query only finds the groups its own mask has.
         uint32_t layer{1};
         uint32_t mask{0xFFFFFFFFu};
+
+        friend constexpr bool operator==(const Collider&, const Collider&) = default;
+    };
+
+    enum class BodyType : uint8_t { Static, Dynamic, Kinematic };
+
+    // Makes an entity a rigid body: the engine simulates it. A body needs a Collider on the same entity, which is its shape (a box, a sphere or a capsule: see
+    // Collider); the body's size and place come from the entity (its world place and scale, when the body is made). See Physics for pushing it, and docs/physics.md.
+    //   Static:    never moves: floors, walls, scenery. Other bodies hit it.
+    //   Dynamic:   moved by the simulation: gravity pulls it down, things push it, it bounces, slides and comes to rest. The simulation writes its place to the
+    //              entity's Transform every frame. To put it somewhere (a respawn), set the Transform. A dynamic body cannot have a parent.
+    //   Kinematic: moved by your code (its Transform, or Physics::move), and pushes dynamic bodies out of its way as it goes. A moving platform, a character.
+    // The values are read when the body is made, and the body is made again (it starts with no speed) when any of them, or the collider or the scale, changes.
+    struct RigidBody {
+        BodyType type{BodyType::Dynamic};
+        float mass{1.0f};          // in kilograms, for a dynamic body (more than 0)
+        float friction{0.5f};      // 0 slides forever, 1 grips: between this body and what it touches the two are combined
+        float restitution{0.0f};   // bounciness, 0 (stays down) to 1 (comes back as fast as it fell)
+        float linearDamping{0.05f};   // how much of its speed it loses each second without anything touching it, as a share (0 none, 1 stops at once)
+        float angularDamping{0.05f};  // the same for its spin
+        float gravityScale{1.0f};  // 1 falls as everything does, 0 floats, -1 rises
+        bool lockRotation{false};  // never turns: stays upright, like a character
+        bool continuous{false};    // for fast and small things (bullets): checks the whole path between steps, so it cannot pass through a wall; costs more
+
+        friend constexpr bool operator==(const RigidBody&, const RigidBody&) = default;
     };
 
     // The kinds of parts a Scene stores. The Scene works with them by kind (Scene::component, Scene::set, ...), so a new kind (a collider, a rigid body)
@@ -106,6 +131,7 @@ namespace Lens {
         DirectionalLight,
         PointLight,
         Collider,
+        RigidBody,
     };
 
     // Which kind a struct is: ComponentTraits<PointLight>::kind. A type that is not a part has no traits, so `scene.component<Foo>(entity)` does not compile.
@@ -135,6 +161,10 @@ namespace Lens {
     template<>
     struct ComponentTraits<Collider> {
         static constexpr ComponentKind kind = ComponentKind::Collider;
+    };
+    template<>
+    struct ComponentTraits<RigidBody> {
+        static constexpr ComponentKind kind = ComponentKind::RigidBody;
     };
 
 } // Lens

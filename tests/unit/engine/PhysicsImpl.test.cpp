@@ -20,7 +20,8 @@ namespace {
     struct Fixture {
         World world;
         CanvasImpl canvas{world.assets};
-        PhysicsImpl physics{world.scene, canvas};
+        RigidBodyWorld bodies{world.scene};
+        PhysicsImpl physics{world.scene, canvas, bodies};
 
         EntityId add(const Vec3& position, const Collider& collider, const char* name = "Thing")
         {
@@ -657,4 +658,60 @@ TEST_CASE("the collider of an entity that is moved by a parent touches things as
     f.world.scene.transform(rig).position = {10, 0, 0}; // the parent walks the hand to the button
     f.physics.updateEvents();
     CHECK(log == std::vector<std::string>{"hand triggerEnter " + std::to_string(button.id)});
+}
+
+// --- Rigid bodies ---------------------------------------------------------------------------------------------------
+
+TEST_CASE("a character is not stopped by a dynamic body, which the simulation pushes out of its way, but is by a static one")
+{
+    Fixture f;
+    const EntityId hero = f.add({0, 0, 0}, sphere(0.5f), "Hero");
+    const EntityId crate = f.add({3, 0, 0}, box({0.5f, 0.5f, 0.5f}), "Crate");
+    f.world.scene.setRigidBody(crate, RigidBody{}); // dynamic
+    MoveResult result;
+    REQUIRE(f.physics.move(hero, {6, 0, 0}, &result));
+    CHECK_FALSE(result.collided);
+    CHECK(f.world.scene.transform(hero).position.x == doctest::Approx(6.0f));
+
+    const EntityId wall = f.add({10, 0, 0}, box({0.5f, 3, 3}), "Wall");
+    RigidBody still;
+    still.type = BodyType::Static;
+    f.world.scene.setRigidBody(wall, still);
+    REQUIRE(f.physics.move(hero, {10, 0, 0}, &result));
+    CHECK(result.collided);
+    CHECK(result.entity == wall);
+}
+
+TEST_CASE("gravity and pushes go through the physics to the simulation, and the reason is told for what cannot be pushed")
+{
+    Fixture f;
+    CHECK(f.physics.gravity().y == doctest::Approx(-9.81f));
+    f.physics.setGravity({0, -3, 0});
+    CHECK(f.physics.gravity().y == doctest::Approx(-3.0f));
+    f.physics.setGravity({std::numeric_limits<float>::quiet_NaN(), 0, 0}); // not a number: ignored
+    CHECK(f.physics.gravity().y == doctest::Approx(-3.0f));
+
+    const EntityId ball = f.add({0, 5, 0}, sphere(0.5f), "Ball");
+    RigidBody body;
+    body.gravityScale = 0.0f;
+    f.world.scene.setRigidBody(ball, body);
+    CHECK(f.physics.setVelocity(ball, {1, 2, 3}));
+    CHECK(f.physics.velocity(ball) == Vec3{1.0f, 2.0f, 3.0f});
+    CHECK(f.physics.addForce(ball, {1, 0, 0}));
+    CHECK(f.physics.addImpulse(ball, {0, 1, 0}));
+    CHECK(f.physics.addTorque(ball, {0, 0, 1}));
+    CHECK(f.physics.setAngularVelocity(ball, {0, 4, 0}));
+    CHECK(f.physics.angularVelocity(ball).y == doctest::Approx(4.0f));
+    CHECK_FALSE(f.physics.isSleeping(ball));
+
+    const EntityId wall = f.add({0, 0, 0}, box({0.5f, 0.5f, 0.5f}), "Wall");
+    setLastError("");
+    CHECK_FALSE(f.physics.addForce(wall, {1, 0, 0})); // a collider, but no body
+    CHECK(std::string(lastError()).find("not a dynamic rigid body") != std::string::npos);
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    setLastError("");
+    CHECK_FALSE(f.physics.addImpulse(ball, {nan, 0, 0}));
+    CHECK(std::string(lastError()).find("not a number") != std::string::npos);
+    CHECK_FALSE(f.physics.setVelocity(ball, {nan, 0, 0}));
+    CHECK(f.physics.velocity(wall) == Vec3{});
 }

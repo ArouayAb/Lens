@@ -24,6 +24,7 @@ read the code and the other documents in this folder (`conventions.md`, `entitie
 | The engine has no text for games; Collector's HUD is the window title | There is a canvas (12.2): text and rectangles, Collector draws a HUD with it, and the title keeps the project's name. |
 | Input is the keyboard and the mouse, and "gamepads will come later"; Collector reads W A S D and R directly | Gamepads, actions with rebindable bindings and the input settings exist (12.3); Collector reads actions. |
 | Collector's collisions are circles on the ground (`Collision.hpp`) and its arena is a clamp | Colliders and `Physics` (12.4 and 12.5): walls are boxes the player's sphere slides along, pickups and hits are overlap tests. |
+| The fixed step is `ClockConfig::fixedStep`; nothing is simulated ("rigid bodies come later") | The rate is a setting (`physics.stepsPerSecond`, `physics.timeScale`), and rigid bodies are simulated with Jolt (12.7). |
 | Windows and Linux "have not run any of this" | Still true. Windows is a tracked, low-priority goal (see the roadmap); nothing was run on Linux. |
 
 ## Backend hardening
@@ -915,3 +916,30 @@ what was left out on purpose:
 - **Collector** lost its circles: the player has a sphere, the walls boxes, coins and hazards trigger spheres, in four groups (`Layers.hpp`); the player is moved by `Physics::move` (the arena clamp is gone:
   the walls stop it), and picking up a coin or being hit is `physics.overlaps`. The engine draws the colliders (key 9), so the game only draws the arena's bounds.
 - **Not done, on purpose:** rigid bodies, mesh and convex colliders, moving boxes, sweeps of boxes as queries, a spatial index.
+
+## Physics, level 3: rigid bodies (12.7, 2026-11-26)
+
+- **Jolt Physics, v5.3.0, fetched and linked statically like the other dependencies, used only in `RigidBodyWorld.cpp`** (a class with no Jolt type in its header). Alternative: a solver of
+  our own; rejected, because stable stacking, friction and resting contact are the hard part and are a library's whole job. Jolt was chosen over Bullet and PhysX for being modern, small to build and MIT.
+  It runs with its single-threaded job system, so the "every call from the main thread" rule holds. Its CMake options turn off its samples, tests and viewer, its interprocedural optimisation, floating-point
+  traps, and turn on RTTI and exceptions (like the rest of Lens). It adds a few minutes to a clean build.
+- **The entities stay the truth.** A body is made for every entity with a `RigidBody` and a `Collider`, from its world pose and scale; the dynamic body's pose is written back to the entity's
+  `Transform`. So rays, overlap tests, `move`, the events and the drawing needed no change, and nothing has two copies of where a thing is. Bodies are made, remade and removed by comparing the scene
+  with a copy of what each body was made from (settings, collider, scale) before every step. Moving a dynamic entity's `Transform` by hand teleports its body (what was last written is remembered, so
+  the simulation's own writes are not mistaken for moves).
+- **A dynamic body cannot have a parent.** The simulation produces world poses; a parent that moves would fight it, and there is no good answer. Such a body is not made, with a warning once (and is
+  made when the parent is gone). Static and kinematic bodies may have parents.
+- **Kinematic bodies shove, and `move` ignores dynamic bodies.** A kinematic body follows its entity and is given the speed it needs to get there, which is what pushes dynamic bodies. `Physics::move`
+  sweeps against static colliders only, so the player walks into a crate and its kinematic body shoves it, instead of stopping dead.
+- **Fixed step with the rate as a setting, drawn blended.** Settings `physics.stepsPerSecond` (10 to 480, default 60) and `physics.timeScale` (0 to 10). Each frame adds real time times the scale to what is
+  owed, runs the whole steps (at most 8: the rest of the debt is let go), and draws every dynamic body at the fraction of the next step the frame is in, between its last two states. That keeps the result
+  independent of the framerate and smooth on a fast display, at the cost of drawing up to one step behind. A variable step was not considered: it makes results depend on frame time.
+  Order in a frame: each step runs every entity's `onFixedUpdate` and then the simulation; then `onUpdate`; then the touch events (once a frame).
+- **Collision groups.** Jolt filters by an object layer of 16 bits; ours are a group and a mask of 32 bits each. Each combination of (group, mask, moves) used gets an object layer number as it appears, and the
+  filters look at the table: two bodies meet when each is in a group the other looks at (and at least one moves). Alternative: Jolt's group filter, which needs a subclass of a serializable base class.
+- **Failures found while building it.** The temporary memory of a step is a fixed block that Jolt aborts on when it runs out (8 MB was too little for contact buffers sized for 10240 constraints; the limits are
+  now 4096 bodies and 16 MB); and Jolt's allocator must be registered before the temporary allocator is made, which is why the library's setup is the first member of the simulation (a reference-counted
+  setup, so several engines in one program work). Changing gravity wakes sleeping bodies (otherwise they would ignore it).
+- **Collector** has a static floor and walls, a kinematic player, and four dynamic crates that fall in when a round starts and are pushed about.
+- **Not done, on purpose:** joints (hinge, fixed, spring: the next step), contact details in events (point, normal, impulse: the events still say that shapes overlap), mesh and convex colliders, and bodies in
+  hierarchies that are dynamic.

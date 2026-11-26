@@ -94,3 +94,46 @@ TEST_CASE("a step that makes no sense becomes the default, and so does a limit t
     loop.advance();
     CHECK(loop.takeFixedSteps() <= 1);
 }
+
+TEST_CASE("the time scale slows the fixed steps down, stops them at 0, and a step of another length is used from the next frame")
+{
+    FrameLoop paused(false, 0.0, 0.001, 8);
+    paused.setFixedStep(0.001, 0.0);
+    paused.advance();
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    paused.advance();
+    CHECK(paused.takeFixedSteps() == 0); // time stands still for the physics
+
+    FrameLoop slow(false, 0.0, 0.001, 1000);
+    slow.setFixedStep(0.001, 0.1);
+    slow.advance();
+    std::this_thread::sleep_for(std::chrono::milliseconds(60));
+    slow.advance();
+    const int steps = slow.takeFixedSteps();
+    CHECK(steps >= 2);  // 60 milliseconds at a tenth of the speed is about 6 steps of a millisecond
+    CHECK(steps <= 12);
+
+    FrameLoop longer(false, 0.0, 0.001, 8);
+    longer.setFixedStep(0.5, 1.0);
+    CHECK(longer.fixedStep() == doctest::Approx(0.5));
+    longer.setFixedStep(-1.0, -1.0); // nonsense: the default step, and no time
+    CHECK(longer.fixedStep() == doctest::Approx(1.0 / 60.0));
+}
+
+TEST_CASE("how far into the next step the frame is, from 0 to 1, for the pictures between steps")
+{
+    FrameLoop loop(false, 0.0, 0.01, 8);
+    CHECK(loop.fixedAlpha() == 0.0f);
+    loop.advance();
+    std::this_thread::sleep_for(std::chrono::milliseconds(25));
+    loop.advance();
+    const int steps = loop.takeFixedSteps();
+    CHECK(steps >= 2);
+    CHECK(loop.fixedAlpha() >= 0.0f);
+    CHECK(loop.fixedAlpha() <= 1.0f);
+
+    FrameLoop slow(false, 0.0, 1000.0, 8); // a step of a thousand seconds: a few milliseconds are a hair of it
+    slow.advance();
+    slow.advance();
+    CHECK(slow.fixedAlpha() < 0.001f);
+}

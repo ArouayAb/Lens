@@ -193,6 +193,8 @@ TEST_CASE("every setting is written to the file and read back from it, none is l
     original.graphics.hdr = false;
     original.graphics.shadows = ShadowQuality::Low;
     original.graphics.environment = false;
+    original.physics.stepsPerSecond = 120;
+    original.physics.timeScale = 0.5f;
     original.input.mouseSensitivity = 2.5f;
     original.input.invertY = true;
     original.input.gamepadDeadZone = 0.4f;
@@ -220,6 +222,8 @@ TEST_CASE("every setting is written to the file and read back from it, none is l
     CHECK(loaded.graphics.hdr == original.graphics.hdr);
     CHECK(loaded.graphics.shadows == original.graphics.shadows);
     CHECK(loaded.graphics.environment == original.graphics.environment);
+    CHECK(loaded.physics.stepsPerSecond == 120);
+    CHECK(loaded.physics.timeScale == doctest::Approx(0.5f));
     CHECK(loaded.input.mouseSensitivity == doctest::Approx(original.input.mouseSensitivity));
     CHECK(loaded.input.invertY == original.input.invertY);
     CHECK(loaded.input.gamepadDeadZone == doctest::Approx(original.input.gamepadDeadZone));
@@ -579,4 +583,24 @@ TEST_CASE("a settings file without actions given to it ignores the bindings, and
     }
     CHECK_NOTHROW(loadSettingsFile(path, loaded, &actions)); // bindings that are not an object: ignored
     std::filesystem::remove(path);
+}
+
+TEST_CASE("the physics rate and time scale are brought into their ranges, and a time scale that is not a number becomes 1")
+{
+    EngineSettings wanted;
+    wanted.physics.stepsPerSecond = 5000;
+    wanted.physics.timeScale = 100.0f;
+    EngineSettings limited = clampSettings(wanted, windowCapabilities(), nullptr);
+    CHECK(limited.physics.stepsPerSecond == maximumStepsPerSecond);
+    CHECK(limited.physics.timeScale == maximumTimeScale);
+
+    wanted.physics.stepsPerSecond = 0;
+    wanted.physics.timeScale = -1.0f;
+    limited = clampSettings(wanted, windowCapabilities(), nullptr);
+    CHECK(limited.physics.stepsPerSecond == minimumStepsPerSecond);
+    CHECK(limited.physics.timeScale == 0.0f);
+
+    wanted.physics.timeScale = std::numeric_limits<float>::quiet_NaN();
+    CHECK(clampSettings(wanted, windowCapabilities(), nullptr).physics.timeScale == 1.0f);
+    CHECK(clampSettings({}, windowCapabilities(), nullptr).physics.stepsPerSecond == 60);
 }

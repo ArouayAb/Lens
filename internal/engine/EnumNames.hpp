@@ -64,6 +64,12 @@ namespace Lens::Internal {
         static constexpr ColliderShape fallback = ColliderShape::Box;
     };
 
+    template<>
+    struct EnumNames<BodyType> {
+        static constexpr std::array<EnumName<BodyType>, 3> table{{{BodyType::Static, "static"}, {BodyType::Dynamic, "dynamic"}, {BodyType::Kinematic, "kinematic"}}};
+        static constexpr BodyType fallback = BodyType::Dynamic;
+    };
+
     // A table that misses a value (or an enumeration that grew without it) is a compile error.
     static_assert(EnumNames<VsyncMode>::table.size() == detail::vsyncModeCount);
     static_assert(EnumNames<WindowMode>::table.size() == detail::windowModeCount);

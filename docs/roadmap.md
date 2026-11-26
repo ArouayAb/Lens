@@ -110,7 +110,7 @@ Physics is built in three levels, all of them, one after the other.
 | 12.4 | **(done, together with 12.5)** **Physics level 1: queries.** Colliders (box, sphere, capsule, with triggers and groups), `raycast`, `raycastAll`, `sphereCast`, overlap tests, `screenRay` | Our own code (`docs/physics.md`). Collector's hand-written circles are gone: the player, coins, hazards and walls have colliders |
 | 12.5 | **(done, together with 12.4)** **Physics level 2: collision and kinematic movement.** Trigger and collision events for entities (`onTriggerEnter` ...), `Physics::move` (a sphere or capsule that slides along walls), the **fixed time step** (`onFixedUpdate`) | Collector's player is moved by `move`, and its pickups and hits are overlap tests |
 | 12.6 | **Audio** (an existing library, hidden behind the API), with the audio settings | |
-| 12.7 | **Physics level 3: rigid-body dynamics** (gravity, mass, forces, stacking, joints) | Probably Jolt Physics wrapped inside `internal/`, none of its types public. The same `Collider` component keeps working |
+| 12.7 | **(done)** **Physics level 3: rigid-body dynamics.** `RigidBody` (static, dynamic, kinematic; mass, friction, restitution, damping, gravity scale, lock rotation, continuous), gravity, forces, impulses, torques, velocities, sleeping, stacking; the physics runs in fixed steps at a rate that is a setting (`physics.stepsPerSecond`, `physics.timeScale`) and is drawn blended between steps | Jolt Physics, wrapped inside `internal/` (`RigidBodyWorld`). The same `Collider` gives the shape. Joints are a follow-up. See `docs/physics.md` |
 
 ## Low priority
 - **Phase 13:** a second real backend (Metal on this Mac, maybe DX12), and with it the shader-language decision.

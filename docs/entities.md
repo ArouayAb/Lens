@@ -101,6 +101,9 @@ A scene file lists entities. An entity has a name and any of these parts:
   that reaches everything. Colours are `[red, green, blue]` in linear light (1 is full brightness; more is allowed), not sRGB. What is left out keeps
   its default. At most 16 point lights are drawn at a time (the ones closest to the camera). The defaults (sun 0.75, ambient 0.25) give a surface
   facing the sun full brightness.
+* **Physics.** `"collider": { "shape": "box" | "sphere" | "capsule", "size": 0.5 or [x, y, z], "offset": [x, y, z], "trigger": false, "layer": 1, "mask": 4294967295 }` gives an entity a shape things can touch,
+  and `"rigidBody": { "type": "static" | "dynamic" | "kinematic", "mass": 1, "friction": 0.5, "restitution": 0, "linearDamping": 0.05, "angularDamping": 0.05, "gravityScale": 1, "lockRotation": false,
+  "continuous": false }` makes the engine simulate it (it needs the collider for its shape). Every key is optional. See `physics.md`.
 * **Environment (the sky, opt-in).** `"environment": { "sky": { "zenith": [r, g, b], "horizon": [...], "ground": [...], "sunDirection": [x, y, z], "sunGlow": [...], "sunGlowStrength": 0,
   "intensity": 1 } }` (every key optional) or `"environment": { "file": "sky.hdr", "intensity": 1 }` (an equirectangular Radiance picture next to the scene file). It lights the scene from all
   around, shiny things reflect it and it is the background. Without the key a scene has none.

@@ -20,7 +20,7 @@ TEST_CASE("a new game builds the arena, the player, the coins, the hazards, a ca
     CHECK(engine->scene().activeCamera() != Lens::NullEntityId);
     CHECK(engine->scene().find("Sun") != Lens::NullEntityId);
     // floor + 4 walls + player + 8 coins + 4 hazards + sun + camera
-    CHECK(engine->scene().entityCount() == 1 + 4 + 1 + 8 + 4 + 1 + 1);
+    CHECK(engine->scene().entityCount() == 1 + 4 + 1 + 8 + 4 + 4 + 1 + 1); // with the four crates
     CHECK(game.status() == "Collector | Coins 0/8 | Lives 3 | Time 45.0s");
 }
 
@@ -90,7 +90,7 @@ TEST_CASE("losing all the lives ends the game and R starts a new round with a ne
     CHECK(game.world().coins().size() == 8);
     CHECK(game.world().groundPositionOf(game.world().coins()[0]) != firstCoin); // the next seed gives another level
     // Nothing of the old round is left behind.
-    CHECK(engine->scene().entityCount() == 1 + 4 + 1 + 8 + 4 + 1 + 1);
+    CHECK(engine->scene().entityCount() == 1 + 4 + 1 + 8 + 4 + 4 + 1 + 1); // with the four crates
 }
 
 TEST_CASE("the game is lost when the time runs out")

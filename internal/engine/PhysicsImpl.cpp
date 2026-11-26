@@ -44,6 +44,8 @@ namespace Lens::Internal {
             item.layer = collider.layer;
             item.mask = collider.mask;
             item.hasObject = scene_.object(item.entity) != nullptr;
+            const RigidBody* body = scene_.component<RigidBody>(item.entity);
+            item.dynamicBody = body != nullptr && body->type == BodyType::Dynamic;
             items.push_back(item);
         }
         return items;
@@ -197,7 +199,8 @@ namespace Lens::Internal {
             }
             std::vector<Item> blockers;
             for (const Item& item : gather()) {
-                if (!item.trigger && own.count(idOf(item.entity)) == 0 && (item.layer & collider->mask) != 0) blockers.push_back(item);
+                // Dynamic bodies are not walls: a character goes into them and the simulation pushes them out of its way (it is a kinematic body for them).
+                if (!item.trigger && !item.dynamicBody && own.count(idOf(item.entity)) == 0 && (item.layer & collider->mask) != 0) blockers.push_back(item);
             }
 
             MoveResult outcome;
@@ -273,6 +276,50 @@ namespace Lens::Internal {
             return true;
         });
     }
+
+    // --- Rigid bodies -----------------------------------------------------------------------------------------------
+
+    void PhysicsImpl::setGravity(const Vec3& gravity)
+    {
+        thread_.check("Physics::setGravity");
+        if (finite(gravity)) bodies_.setGravity(gravity);
+    }
+
+    Vec3 PhysicsImpl::gravity() const { return bodies_.gravity(); }
+
+    bool PhysicsImpl::addForce(EntityId entity, const Vec3& force)
+    {
+        thread_.check("Physics::addForce");
+        return guarded(false, [&] { if (!finite(force)) throw std::invalid_argument("addForce: the force is not a number"); bodies_.addForce(entity, force); return true; });
+    }
+
+    bool PhysicsImpl::addImpulse(EntityId entity, const Vec3& impulse)
+    {
+        thread_.check("Physics::addImpulse");
+        return guarded(false, [&] { if (!finite(impulse)) throw std::invalid_argument("addImpulse: the impulse is not a number"); bodies_.addImpulse(entity, impulse); return true; });
+    }
+
+    bool PhysicsImpl::addTorque(EntityId entity, const Vec3& torque)
+    {
+        thread_.check("Physics::addTorque");
+        return guarded(false, [&] { if (!finite(torque)) throw std::invalid_argument("addTorque: the torque is not a number"); bodies_.addTorque(entity, torque); return true; });
+    }
+
+    bool PhysicsImpl::setVelocity(EntityId entity, const Vec3& velocity)
+    {
+        thread_.check("Physics::setVelocity");
+        return guarded(false, [&] { if (!finite(velocity)) throw std::invalid_argument("setVelocity: the velocity is not a number"); bodies_.setVelocity(entity, velocity); return true; });
+    }
+
+    bool PhysicsImpl::setAngularVelocity(EntityId entity, const Vec3& spin)
+    {
+        thread_.check("Physics::setAngularVelocity");
+        return guarded(false, [&] { if (!finite(spin)) throw std::invalid_argument("setAngularVelocity: the spin is not a number"); bodies_.setAngularVelocity(entity, spin); return true; });
+    }
+
+    Vec3 PhysicsImpl::velocity(EntityId entity) const { return bodies_.velocity(entity); }
+    Vec3 PhysicsImpl::angularVelocity(EntityId entity) const { return bodies_.angularVelocity(entity); }
+    bool PhysicsImpl::isSleeping(EntityId entity) const { return bodies_.isSleeping(entity); }
 
     // --- Events -----------------------------------------------------------------------------------------------------
 

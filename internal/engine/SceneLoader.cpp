@@ -109,7 +109,7 @@ namespace Lens::Internal {
         // The settings of an entity's object: every key of its entry that is not one the engine reads itself.
         PropertiesImpl toProperties(const Json& json, const Reader& reader)
         {
-            static const char* const engineKeys[] = {"name", "type", "parent", "transform", "mesh", "material", "camera", "light", "pointLight", "collider"};
+            static const char* const engineKeys[] = {"name", "type", "parent", "transform", "mesh", "material", "camera", "light", "pointLight", "collider", "rigidBody"};
             PropertiesImpl params;
             for (const auto& [key, value] : json.items()) {
                 if (std::find(std::begin(engineKeys), std::end(engineKeys), key) != std::end(engineKeys)) continue;
@@ -232,6 +232,7 @@ namespace Lens::Internal {
                 if (json.contains("light")) readLight(entity, json["light"]);
                 if (json.contains("pointLight")) readPointLight(entity, json["pointLight"]);
                 if (json.contains("collider")) readCollider(entity, json["collider"]);
+                if (json.contains("rigidBody")) readRigidBody(entity, json["rigidBody"]);
                 if (json.contains("scripts")) reader.fail("entity '" + name + "' has \"scripts\": scripts are gone, give the entity a \"type\" instead (see docs/entities.md)");
                 if (json.contains("type")) readBehaviour(entity, json);
                 return 1;
@@ -318,6 +319,36 @@ namespace Lens::Internal {
                     (std::string(key) == "layer" ? collider.layer : collider.mask) = settings[key].get<uint32_t>();
                 }
                 scene.setCollider(entity, collider);
+            }
+
+            // The simulation of the entity: "type" (static, dynamic or kinematic), "mass", "friction", "restitution", "linearDamping", "angularDamping", "gravityScale",
+            // "lockRotation" and "continuous". The entity needs a "collider" for its shape.
+            void readRigidBody(EntityId entity, const Json& settings) const
+            {
+                if (!settings.is_object()) reader.fail("rigidBody must be an object (type, mass, friction, ...)");
+                RigidBody body;
+                if (settings.contains("type")) {
+                    const std::string name = settings["type"].is_string() ? settings["type"].get<std::string>() : std::string{};
+                    const std::optional<BodyType> type = valueOf<BodyType>(name);
+                    if (!type) reader.fail("unknown rigidBody type '" + name + "' (use " + choicesOf<BodyType>(true) + ")");
+                    body.type = *type;
+                }
+                body.mass = reader.nonNegative(settings, "mass", body.mass, "rigidBody");
+                if (body.type == BodyType::Dynamic && body.mass == 0.0f) reader.fail("rigidBody mass of a dynamic body must be more than 0");
+                body.friction = reader.nonNegative(settings, "friction", body.friction, "rigidBody");
+                body.restitution = reader.nonNegative(settings, "restitution", body.restitution, "rigidBody");
+                body.linearDamping = reader.nonNegative(settings, "linearDamping", body.linearDamping, "rigidBody");
+                body.angularDamping = reader.nonNegative(settings, "angularDamping", body.angularDamping, "rigidBody");
+                if (settings.contains("gravityScale")) {
+                    if (!settings["gravityScale"].is_number()) reader.fail("rigidBody gravityScale must be a number");
+                    body.gravityScale = settings["gravityScale"].get<float>();
+                }
+                for (const char* key : {"lockRotation", "continuous"}) {
+                    if (!settings.contains(key)) continue;
+                    if (!settings[key].is_boolean()) reader.fail(std::string("rigidBody ") + key + " must be true or false");
+                    (std::string(key) == "lockRotation" ? body.lockRotation : body.continuous) = settings[key].get<bool>();
+                }
+                scene.setRigidBody(entity, body);
             }
 
             // The object that gives the entity its behaviour: made from the registered type of the entry, with the rest of the entry as its settings.

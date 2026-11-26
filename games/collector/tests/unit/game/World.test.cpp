@@ -67,7 +67,7 @@ TEST_CASE("with the asset folder the objects are models, and their parts follow 
     const size_t orb = entitiesOf("player.glb");
     const size_t hazard = entitiesOf("hazard.glb");
     const size_t coinSize = entitiesOf("coin.glb");
-    CHECK(scene.entityCount() == 1 + 4 + orb + 8 * coinSize + 4 * hazard + 1 + 1);
+    CHECK(scene.entityCount() == 1 + 4 + orb + 8 * coinSize + 4 * hazard + 4 + 1 + 1); // the floor, the walls, the player, coins, hazards, the four crates, the sun and the camera
     CHECK_FALSE(scene.hasMesh(game.world().player())); // the root only moves things; its parts are what is drawn
     CHECK(scene.hasPointLight(game.world().player()));  // the orb lights what is around it
 
@@ -118,7 +118,7 @@ TEST_CASE("everything the player can touch has a collider in the right group: wa
     CHECK(player.shape == Lens::ColliderShape::Sphere);
     CHECK_FALSE(player.trigger);
     CHECK(player.layer == Layer::player);
-    CHECK(player.mask == Layer::wall); // it is stopped by walls only
+    CHECK(player.mask == (Layer::wall | Layer::crate)); // it is stopped by walls, and its body shoves the crates
 
     for (const char* wall : {"Wall North", "Wall South", "Wall West", "Wall East"}) {
         const Lens::Collider collider = scene.collider(scene.find(wall));
@@ -141,4 +141,45 @@ TEST_CASE("everything the player can touch has a collider in the right group: wa
     CHECK(engine->physics().overlapSphere(at, 0.01f, Layer::player, found, 4) == 1);
     CHECK(engine->physics().overlapSphere(at + Lens::Vec3{World::playerRadius + 0.05f, 0, 0}, 0.01f, Layer::player, found, 4) == 0);
     CHECK(engine->physics().overlapSphere(at + Lens::Vec3{World::playerRadius - 0.05f, 0, 0}, 0.01f, Layer::player, found, 4) == 1);
+}
+
+TEST_CASE("the floor and the walls are static bodies, the player is a kinematic one, and the crates are dynamic and fall to the floor and rest on it")
+{
+    auto engine = makeEngine();
+    RoundConfig config;
+    Round game(*engine, config);
+    Lens::Scene& scene = engine->scene();
+
+    CHECK(scene.rigidBody(scene.find("Floor")).type == Lens::BodyType::Static);
+    CHECK(scene.rigidBody(scene.find("Wall North")).type == Lens::BodyType::Static);
+    CHECK(scene.rigidBody(game.world().player()).type == Lens::BodyType::Kinematic);
+
+    Lens::EntityId crate = scene.find("Crate");
+    REQUIRE(crate != Lens::NullEntityId);
+    CHECK(scene.rigidBody(crate).type == Lens::BodyType::Dynamic);
+    CHECK(scene.collider(crate).layer == Layer::crate);
+    const float start = scene.transform(crate).position.y;
+
+    runFrames(*engine, 120); // a second and a bit: the crates fall, and the simulation puts them on the floor
+    const float resting = scene.transform(crate).position.y;
+    CHECK(resting < start);
+    CHECK(resting > 0.35f);     // not through the floor...
+    CHECK(resting < 0.6f);      // ...and on it: a crate 0.9 high rests with its middle 0.45 above the floor
+}
+
+TEST_CASE("the player pushes a crate by walking into it")
+{
+    auto engine = makeEngine();
+    RoundConfig config;
+    Round game(*engine, config);
+    Lens::Scene& scene = engine->scene();
+    runFrames(*engine, 120); // the crates come to rest
+
+    const Lens::EntityId crate = scene.find("Crate");
+    const Lens::Vec3 at = scene.transform(crate).position;
+    scene.transform(game.world().player()).position = {at.x - 2.0f, 0.45f, at.z}; // two to the left of it, on the same line
+    runFrames(*engine, 2);
+    engine->inputSink().keyEvent(Lens::Key::D, true); // walk right, at the crate
+    runFrames(*engine, 90);
+    CHECK(scene.transform(crate).position.x > at.x + 0.3f); // it was shoved along
 }

@@ -10,6 +10,7 @@ namespace Collector {
         inline constexpr uint32_t wall = 2;
         inline constexpr uint32_t coin = 4;
         inline constexpr uint32_t hazard = 8;
+        inline constexpr uint32_t crate = 16;
     } // namespace Layer
 
 } // Collector

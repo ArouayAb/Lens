@@ -7,7 +7,7 @@ using namespace Collector;
 
 TEST_CASE("every group is a bit of its own, so a mask can say any of them")
 {
-    const uint32_t all[] = {Layer::player, Layer::wall, Layer::coin, Layer::hazard};
+    const uint32_t all[] = {Layer::player, Layer::wall, Layer::coin, Layer::hazard, Layer::crate};
     uint32_t seen = 0;
     for (const uint32_t layer : all) {
         CHECK(layer != 0);

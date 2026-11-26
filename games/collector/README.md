@@ -57,7 +57,7 @@ logic/    plain C++, no engine: knows nothing about Lens except the header-only 
   Hud        turns the rules into what is on the screen (the bar, the result, the notice) and into the status text
 game/     everything that talks to the engine
   Palette    the meshes and materials, created once; the floor and wall materials (colour, normal, roughness, occlusion pictures) and the models of the coin, hazard and player come from assets/
-  Layers      the groups of colliders (player, wall, coin, hazard)
+  Layers      the groups of colliders (player, wall, coin, hazard, crate)
   Controls    the actions of the game (move_x, move_y, restart, quit) with their default keys and gamepad inputs
   Behaviours (Entity classes): PlayerController, Spinner, Patrol, ChaseCamera (one job each, no game rules)
   World      the entities of one round; builds them from a LevelLayout, removes them again

@@ -77,6 +77,7 @@ namespace Lens::Internal {
         std::unique_ptr<CanvasImpl> canvas_;
         std::unique_ptr<EntityTypeRegistry> entityTypes_;
         std::unique_ptr<SceneImpl> scene_;
+        std::unique_ptr<RigidBodyWorld> bodies_;
         std::unique_ptr<PhysicsImpl> physics_;
         std::unique_ptr<Renderer> renderer_;
         std::unique_ptr<StatsRecorder> stats_;

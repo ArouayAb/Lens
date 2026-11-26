@@ -31,6 +31,10 @@ lens_fetch(cgltf https://github.com/jkuhlmann/cgltf.git v1.15 HEADER_ONLY)
 # shader really expects. It is two C files; its own CMake file is not used.
 lens_fetch(spirv_reflect https://github.com/KhronosGroup/SPIRV-Reflect.git vulkan-sdk-1.4.363.0 HEADER_ONLY)
 
+# Jolt Physics simulates rigid bodies (gravity, collisions, stacking, friction). Its CMake project is in a sub-folder, and is built as a static library; it is used
+# only inside internal/engine/RigidBodyWorld.cpp.
+FetchContent_Declare(jolt GIT_REPOSITORY https://github.com/jrouwe/JoltPhysics.git GIT_TAG v5.3.0 GIT_SHALLOW TRUE SOURCE_SUBDIR Build SYSTEM)
+
 set(GLFW_BUILD_DOCS OFF CACHE BOOL "" FORCE)
 set(GLFW_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(GLFW_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
@@ -38,7 +42,18 @@ set(GLFW_INSTALL OFF CACHE BOOL "" FORCE)
 set(JSON_Install OFF CACHE BOOL "" FORCE)
 set(ENTT_INSTALL OFF CACHE BOOL "" FORCE)
 set(VMA_ENABLE_INSTALL OFF CACHE BOOL "" FORCE)
-FetchContent_MakeAvailable(glfw vma entt json stb cgltf spirv_reflect)
+set(TARGET_UNIT_TESTS OFF CACHE BOOL "" FORCE)
+set(TARGET_HELLO_WORLD OFF CACHE BOOL "" FORCE)
+set(TARGET_PERFORMANCE_TEST OFF CACHE BOOL "" FORCE)
+set(TARGET_SAMPLES OFF CACHE BOOL "" FORCE)
+set(TARGET_VIEWER OFF CACHE BOOL "" FORCE)
+set(ENABLE_ALL_WARNINGS OFF CACHE BOOL "" FORCE)
+set(INTERPROCEDURAL_OPTIMIZATION OFF CACHE BOOL "" FORCE)
+set(CPP_RTTI_ENABLED ON CACHE BOOL "" FORCE)
+set(CPP_EXCEPTIONS_ENABLED ON CACHE BOOL "" FORCE)
+set(FLOATING_POINT_EXCEPTIONS_ENABLED OFF CACHE BOOL "" FORCE)
+set(USE_STATIC_MSVC_RUNTIME_LIBRARY OFF CACHE BOOL "" FORCE)
+FetchContent_MakeAvailable(glfw vma entt json stb cgltf spirv_reflect jolt)
 
 if(LENS_LOGGING)
     # spdlog formats and writes the log (to a rotating file, and warnings to the console). Used only inside internal/util/Log.cpp.

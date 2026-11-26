@@ -7,6 +7,7 @@
 #include <vector>
 #include "engine/CanvasImpl.hpp"
 #include "engine/PhysicsShapes.hpp"
+#include "engine/RigidBodyWorld.hpp"
 #include "engine/SceneImpl.hpp"
 #include "util/ThreadGuard.hpp"
 
@@ -18,8 +19,8 @@ namespace Lens::Internal {
     // the place to add a grid or a tree if a measurement ever asks for one.
     class PhysicsImpl final : public Physics, Immovable {
     public:
-        // The scene must outlive this. The canvas gives the size of the screen for screenRay.
-        PhysicsImpl(SceneImpl& scene, const CanvasImpl& canvas) : scene_(scene), canvas_(canvas) {}
+        // The scene, the canvas (for the size of the screen, for screenRay) and the simulation of the rigid bodies must outlive this.
+        PhysicsImpl(SceneImpl& scene, const CanvasImpl& canvas, RigidBodyWorld& bodies) : scene_(scene), canvas_(canvas), bodies_(bodies) {}
 
         // Once a frame, after the entities have run: finds which colliders touch which, and tells the entities (Entity::onTriggerEnter and the others).
         void updateEvents();
@@ -34,6 +35,16 @@ namespace Lens::Internal {
         bool overlaps(EntityId first, EntityId second) const override;
         bool screenRay(const Vec2& screenPoint, Ray* ray) const override;
         bool move(EntityId entity, const Vec3& motion, MoveResult* result) override;
+        void setGravity(const Vec3& gravity) override;
+        Vec3 gravity() const override;
+        bool addForce(EntityId entity, const Vec3& force) override;
+        bool addImpulse(EntityId entity, const Vec3& impulse) override;
+        bool addTorque(EntityId entity, const Vec3& torque) override;
+        bool setVelocity(EntityId entity, const Vec3& velocity) override;
+        Vec3 velocity(EntityId entity) const override;
+        bool setAngularVelocity(EntityId entity, const Vec3& spin) override;
+        Vec3 angularVelocity(EntityId entity) const override;
+        bool isSleeping(EntityId entity) const override;
 
     private:
         // A collider as it is placed in the world now.
@@ -45,6 +56,7 @@ namespace Lens::Internal {
             uint32_t layer{1};
             uint32_t mask{0xFFFFFFFFu};
             bool hasObject{false}; // the entity has an Entity object, which can be told what touched it
+        bool dynamicBody{false}; // the entity is a dynamic rigid body: the simulation pushes it, so a character is not stopped by it
         };
         enum class Touch { Enter, Stay, Exit };
         struct Event {
@@ -62,6 +74,7 @@ namespace Lens::Internal {
         ThreadGuard thread_; // moving comes from the thread that made the physics
         SceneImpl& scene_;
         const CanvasImpl& canvas_;
+        RigidBodyWorld& bodies_;
         // The pairs that touched at the last update, by the two ids (the smaller first), and whether it was a trigger touch.
         std::map<std::pair<uint32_t, uint32_t>, bool> touching_;
     };

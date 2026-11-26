@@ -67,7 +67,8 @@ namespace Lens::Internal {
         registerBuiltinEntities(*parts.entityTypes);
         parts.scene = std::make_unique<SceneImpl>(*parts.assets, *parts.entityTypes);
         parts.scene->setActions(parts.actions.get());
-        parts.physics = std::make_unique<PhysicsImpl>(*parts.scene, *parts.canvas);
+        parts.bodies = std::make_unique<RigidBodyWorld>(*parts.scene);
+        parts.physics = std::make_unique<PhysicsImpl>(*parts.scene, *parts.canvas, *parts.bodies);
         if (parts.target) {
             parts.renderer = std::make_unique<Renderer>(*parts.device, *parts.target, *parts.assets,
                                                         renderSettingsFrom(parts.settings->current().graphics));
@@ -84,7 +85,9 @@ namespace Lens::Internal {
         parts.tools = std::make_unique<DeveloperTools>(parts.stats->collector(), parts.window.get(), parts.target.get(), title, std::move(info));
         parts.tools->refresh(parts.settings->current().developer);
 
-        parts.frame = std::make_unique<FrameLoop>(config.clock.fixed, config.clock.fixedTime, config.clock.fixedStep, config.clock.maxFixedSteps);
+        const PhysicsSettings& physics = parts.settings->current().physics;
+        parts.frame = std::make_unique<FrameLoop>(config.clock.fixed, config.clock.fixedTime, 1.0 / physics.stepsPerSecond, config.clock.maxFixedSteps);
+        parts.frame->setFixedStep(1.0 / physics.stepsPerSecond, physics.timeScale);
         parts.scene->setPhysics(parts.physics.get(), parts.frame->fixedStep());
         return parts;
     }

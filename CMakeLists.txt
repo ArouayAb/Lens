@@ -66,7 +66,7 @@ target_include_directories(lens_objects
     PUBLIC ${CMAKE_SOURCE_DIR}/include
     PRIVATE ${CMAKE_SOURCE_DIR}/internal)
 target_include_directories(lens_objects SYSTEM PRIVATE ${stb_SOURCE_DIR} ${cgltf_SOURCE_DIR})
-target_link_libraries(lens_objects PUBLIC glfw Vulkan::Vulkan EnTT::EnTT nlohmann_json::nlohmann_json GPUOpen::VulkanMemoryAllocator lens_spirv_reflect)
+target_link_libraries(lens_objects PUBLIC glfw Vulkan::Vulkan EnTT::EnTT nlohmann_json::nlohmann_json GPUOpen::VulkanMemoryAllocator lens_spirv_reflect Jolt)
 target_compile_definitions(lens_objects PUBLIC LENS_BUILDING_LIBRARY LENS_LOGGING=$<BOOL:${LENS_LOGGING}>)
 if(LENS_LOGGING)
     target_link_libraries(lens_objects PRIVATE spdlog::spdlog_header_only)

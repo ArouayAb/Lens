@@ -107,6 +107,10 @@ namespace Lens::Internal {
             Field{"invertY", &InputSettings::invertY},
             Field{"gamepadDeadZone", &InputSettings::gamepadDeadZone});
 
+        constexpr auto physicsFields = std::make_tuple(
+            Field{"stepsPerSecond", &PhysicsSettings::stepsPerSecond},
+            Field{"timeScale", &PhysicsSettings::timeScale});
+
         constexpr auto developerFields = std::make_tuple(
             Field{"enabled", &DeveloperSettings::enabled},
             Field{"collectStats", &DeveloperSettings::collectStats},
@@ -179,6 +183,9 @@ namespace Lens::Internal {
         limit(result.input.mouseSensitivity, minimumMouseSensitivity, maximumMouseSensitivity, 1.0f);
         limit(result.input.gamepadDeadZone, 0.0f, maximumGamepadDeadZone, 0.15f);
 
+        fix(result.physics.stepsPerSecond, std::clamp(result.physics.stepsPerSecond, minimumStepsPerSecond, maximumStepsPerSecond));
+        limit(result.physics.timeScale, 0.0f, maximumTimeScale, 1.0f);
+
         limit(result.developer.overlayScale, minimumOverlayScale, maximumOverlayScale, 1.0f);
         if (static_cast<size_t>(result.developer.overlayKey) > static_cast<size_t>(Key::Count)) fix(result.developer.overlayKey, Key::Count);
 
@@ -202,6 +209,7 @@ namespace Lens::Internal {
     {
         readSection(root, "graphics", settings.graphics, graphicsFields);
         readSection(root, "input", settings.input, inputFields);
+        readSection(root, "physics", settings.physics, physicsFields);
         readSection(root, "developer", settings.developer, developerFields);
     }
 
@@ -211,6 +219,7 @@ namespace Lens::Internal {
         root["version"] = settingsFileVersion;
         root["graphics"] = writeSection(settings.graphics, graphicsFields);
         root["input"] = writeSection(settings.input, inputFields);
+        root["physics"] = writeSection(settings.physics, physicsFields);
         if (actions != nullptr) root["input"]["bindings"] = actions->overrides();
         root["developer"] = writeSection(settings.developer, developerFields);
 

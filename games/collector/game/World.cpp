@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 
 namespace Collector {
 
@@ -98,8 +99,9 @@ namespace Collector {
             collider.shape = Lens::ColliderShape::Box;
             collider.size = halfSize;
             collider.layer = Layer::wall;
-            collider.mask = Layer::player;
+            collider.mask = 0xFFFFFFFFu; // everything that is simulated meets a wall: the player's move, the crates
             engine_.scene().setCollider(wall, collider);
+            engine_.scene().setRigidBody(wall, {.type = Lens::BodyType::Static, .friction = 0.6f});
             return wall;
         };
         if (!palette_.fromFiles) {
@@ -173,8 +175,16 @@ namespace Collector {
     void World::buildArena(float halfExtent)
     {
         const float span = halfExtent * 2.0f;
-        // The floor is a flat square at height 0, with the picture repeated over it.
-        spawned_.push_back(engine_.scene().create("Floor").setMesh(floorMesh(halfExtent), palette_.floor));
+        // The floor is a flat square at height 0, with the picture repeated over it. It is solid ground for the crates: a static body, a box whose top is the floor.
+        const Lens::EntityId floor = engine_.scene().create("Floor").setMesh(floorMesh(halfExtent), palette_.floor);
+        Lens::Collider ground;
+        ground.shape = Lens::ColliderShape::Box;
+        ground.size = {halfExtent + 1.0f, 0.5f, halfExtent + 1.0f};
+        ground.offset = {0.0f, -0.5f, 0.0f};
+        ground.layer = Layer::wall;
+        engine_.scene().setCollider(floor, ground);
+        engine_.scene().setRigidBody(floor, {.type = Lens::BodyType::Static, .friction = 0.7f});
+        spawned_.push_back(floor);
 
         const float outside = halfExtent + wallThickness * 0.5f;
         const float wallLength = span + wallThickness * 2.0f;
@@ -198,7 +208,9 @@ namespace Collector {
         playerBodyMesh_ = palette_.playerModel.valid() ? scene.meshRenderer(playerBody_).mesh : palette_.cube;
         playerMaterial_ = palette_.player;
         if (palette_.playerModel.valid()) scene.setPointLight(player_, playerGlow);
-        addSphereCollider(player_, playerRadius, false, Layer::player, Layer::wall);
+        // The player is a kinematic body: the game moves it (Physics::move, which the walls stop), and as it goes it shoves the crates out of its way.
+        addSphereCollider(player_, playerRadius, false, Layer::player, Layer::wall | Layer::crate);
+        scene.setRigidBody(player_, {.type = Lens::BodyType::Kinematic});
         PlayerController::Config controls;
         controls.groundHeight = playerHeight;
         controls.moveX = engine_.actions().find("move_x");
@@ -226,6 +238,19 @@ namespace Collector {
             scene.attach<Patrol>(hazard, path, hazardHeight);
             scene.setPointLight(hazard, hazardGlow);
             hazards_.push_back(hazard);
+        }
+
+        // Crates, dropped from a little above the floor: dynamic bodies that fall, land, and are pushed about by the player.
+        constexpr float crateSize = 0.9f;
+        const float reach = layout.halfExtent * 0.5f;
+        const Lens::Vec2 crateSpots[] = {{-reach, -reach}, {reach, -reach * 0.9f}, {-reach * 0.8f, reach * 1.1f}, {reach * 1.1f, reach}};
+        for (size_t i = 0; i < std::size(crateSpots); ++i) {
+            const Lens::EntityId crate = spawn("Crate", {crateSpots[i].x, 0.6f + static_cast<float>(i) * 0.7f, crateSpots[i].y}, Lens::Vec3{crateSize}, palette_.wall);
+            Lens::Collider box;
+            box.shape = Lens::ColliderShape::Box;
+            box.layer = Layer::crate; // a unit box: the entity's scale makes it the size of the crate
+            scene.setCollider(crate, box);
+            scene.setRigidBody(crate, {.type = Lens::BodyType::Dynamic, .mass = 2.0f, .friction = 0.6f, .restitution = 0.1f, .linearDamping = 0.1f, .angularDamping = 0.3f});
         }
 
         // The light and the camera

@@ -99,9 +99,24 @@ namespace Lens {
         float gamepadDeadZone = 0.15f;
     };
 
+    // How the physics is paced. It runs in steps of a fixed length whatever the framerate is (see Entity::onFixedUpdate), as many of them in a frame as the time that
+    // passed asks for, so a body falls the same way at 30 and at 300 frames a second; the pictures between steps are blended, so it also looks smooth.
+    inline constexpr int minimumStepsPerSecond = 10;
+    inline constexpr int maximumStepsPerSecond = 480;
+    inline constexpr float maximumTimeScale = 10.0f;
+
+    struct PhysicsSettings {
+        // The physics rate, from 10 to 480: more steps are steadier (stacks, fast things) and cost more time; 60 is usual, a game with fast shooting wants 120 or more.
+        int stepsPerSecond = 60;
+        // How fast the physics (and the fixed updates) run compared with real time: 1 as it is, 0.25 slow motion, 0 paused, 2 twice as fast. From 0 to 10. The entities'
+        // onUpdate and the clock are not affected.
+        float timeScale = 1.0f;
+    };
+
     struct EngineSettings {
         GraphicsSettings graphics;
         InputSettings input;
+        PhysicsSettings physics;
         DeveloperSettings developer;
     };
 

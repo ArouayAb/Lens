@@ -33,8 +33,9 @@ namespace Lens {
         int contacts{0};             // how many times it touched something while moving (it slides along a corner in two)
     };
 
-    // Asking the scene what is where, and moving a character that must not go through walls. It uses the colliders of the entities (see Collider) in the state
-    // they are in now: there is no simulation, nothing moves by itself.
+    // Asking the scene what is where, moving a character that must not go through walls, and pushing the rigid bodies that the engine simulates (see RigidBody).
+    // The queries use the colliders of the entities (see Collider) in the state they are in now: the simulation moves its bodies' entities, so they are where they
+    // are drawn.
     //
     //     Lens::RayHit hit;
     //     if (engine->physics().raycast({eye, forward}, 50.0f, /*mask*/ ~0u, &hit)) { ... hit.entity is what you are looking at ... }
@@ -70,6 +71,26 @@ namespace Lens {
         // the groups of its collider's mask, other than its own and those of the entities below it, and if it starts inside something it is pushed out. The entity's
         // position is changed (through its parent, if it has one). Returns false, and sets Lens::lastError(), for an entity without a suitable collider.
         virtual bool move(EntityId entity, const Vec3& motion, MoveResult* result) = 0;
+
+        // --- Rigid bodies (see RigidBody) ----------------------------------------------------------------------
+        // Gravity, in metres per second squared: (0, -9.81, 0) to begin with. Changes how every dynamic body falls from now on.
+        virtual void setGravity(const Vec3& gravity) = 0;
+        [[nodiscard]] virtual Vec3 gravity() const = 0;
+
+        // Pushing a dynamic body. A force (in newtons) acts for the next step only: to keep pushing, apply it every fixed step (in Entity::onFixedUpdate). An impulse
+        // (in newton seconds) is a hit that changes the speed at once, by impulse / mass. A torque turns it. All of them wake it up. They return false, and
+        // Lens::lastError() says why, for an entity that is not a dynamic body.
+        virtual bool addForce(EntityId entity, const Vec3& force) = 0;
+        virtual bool addImpulse(EntityId entity, const Vec3& impulse) = 0;
+        virtual bool addTorque(EntityId entity, const Vec3& torque) = 0;
+        // The speed of a body, in metres per second, and its spin (the axis, with the length in radians per second). Setting them is false for an entity that is not a
+        // dynamic body; reading them gives zero. A body is made at the next step, so ask after one frame.
+        virtual bool setVelocity(EntityId entity, const Vec3& velocity) = 0;
+        [[nodiscard]] virtual Vec3 velocity(EntityId entity) const = 0;
+        virtual bool setAngularVelocity(EntityId entity, const Vec3& spin) = 0;
+        [[nodiscard]] virtual Vec3 angularVelocity(EntityId entity) const = 0;
+        // Whether a dynamic body has come to rest: it is not simulated until something touches it or pushes it.
+        [[nodiscard]] virtual bool isSleeping(EntityId entity) const = 0;
 
     protected:
         ~Physics() = default; // owned by the Engine

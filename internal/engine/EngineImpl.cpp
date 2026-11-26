@@ -49,6 +49,7 @@ namespace Lens::Internal {
         canvas_(std::move(parts.canvas)),
         entityTypes_(std::move(parts.entityTypes)),
         scene_(std::move(parts.scene)),
+        bodies_(std::move(parts.bodies)),
         physics_(std::move(parts.physics)),
         renderer_(std::move(parts.renderer)),
         stats_(std::move(parts.stats)),
@@ -147,6 +148,9 @@ namespace Lens::Internal {
             tools_->setActionHints(actions_->controlHints(), settings_->current().developer);
         }
 
+        const PhysicsSettings& physicsSettings = settings_->current().physics;
+        frame_->setFixedStep(1.0 / physicsSettings.stepsPerSecond, physicsSettings.timeScale);
+        scene_->setPhysics(physics_.get(), frame_->fixedStep());
         frame_->advance();
         if (collect && frame_->frameCount() > 0) {
             stats_->addFrameTime(frame_->deltaTime() * 1000.0); // the first frame has no predecessor
@@ -161,7 +165,13 @@ namespace Lens::Internal {
         // The fixed steps first (as many as the time that passed asks for), then the entities' frame, then the things that touched are told.
         guardedVoid([&] {
             scene_->setFrame(*input_, frame_->deltaTime(), frame_->time());
-            runFixedUpdates(*scene_, frame_->takeFixedSteps());
+            // Every fixed step: the entities' own fixed updates, then the simulation moves the bodies. Then the frame draws the bodies between the last two steps.
+            const int steps = frame_->takeFixedSteps();
+            for (int step = 0; step < steps; ++step) {
+                runFixedUpdates(*scene_, 1);
+                bodies_->step(frame_->fixedStep());
+            }
+            bodies_->interpolate(frame_->fixedAlpha());
             updateEntities(*scene_, *assets_, *input_, frame_->deltaTime(), frame_->time());
             physics_->updateEvents();
         });

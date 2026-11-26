@@ -43,9 +43,8 @@ namespace Lens {
     struct ClockConfig {
         bool fixed = false;     // make time() constant
         double fixedTime = 0.0; // what time() is, in seconds, when `fixed`
-        // The interval of Entity::onFixedUpdate, in seconds. A frame that took longer calls it several times, at most `maxFixedSteps` (a game that falls behind
-        // slows down instead of falling further behind), and a frame shorter than the interval may not call it at all.
-        double fixedStep = 1.0 / 60.0;
+        // A frame that took long calls Entity::onFixedUpdate (and steps the physics) several times, at most this many (a game that falls behind slows down instead of
+        // falling further behind). How long a step is, is a setting: settings().physics.stepsPerSecond.
         int maxFixedSteps = 8;
     };
 

@@ -27,7 +27,7 @@ lens_add_game(mygame SOURCES spinner.cpp PROJECT lens.json)   # no main() anywhe
 (`examples/hello` is exactly this.) Logic that belongs to no entity (rules, score, the level) goes in one `Lens::Game`. Prefer to write `main` yourself? The library is the same:
 `Lens::Engine::create({.window = {.title = "My game"}})`, `scene().create(...)`, `engine->run()`. See `docs/entities.md`.
 
-Only `include/` is public and ships with the library; `internal/` is private (its headers are never installed). Everything else (GLFW, EnTT, Vulkan, the renderer) is compiled into the
+Only `include/` is public and ships with the library; `internal/` is private (its headers are never installed). Everything else (GLFW, EnTT, Jolt Physics, Vulkan, the renderer) is compiled into the
 library and hidden: the library exports a handful of functions (`createEngine`, `runApplication`, `registerEntityType`, `registerGameType`, `version`, `lastError`, the settings file functions)
 and everything else is reached through abstract interfaces. See "The public API" below.
 
