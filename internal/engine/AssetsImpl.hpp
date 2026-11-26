@@ -1,11 +1,12 @@
 #pragma once
 
+#include <filesystem>
 #include <lens/Assets.hpp>
 #include <lens/core/Immovable.hpp>
 #include <memory>
 #include <string>
-#include <unordered_map>
 #include <vector>
+#include "engine/AssetPool.hpp"
 #include "engine/Environment.hpp"
 #include "engine/Material.hpp"
 #include "engine/Mesh.hpp"
@@ -15,39 +16,69 @@
 
 namespace Lens::Internal {
 
-    // Owns the meshes, materials and models. The functions without an Assets-interface signature are for the
-    // engine's own use and throw on failure; the interface functions catch and report through Lens::lastError().
-    // The device must outlive the assets.
+    // Owns the meshes, textures, materials, models and environments. The functions without an Assets-interface signature are for the engine's own use
+    // and throw on failure; the interface functions catch and report through Lens::lastError(). The device must outlive the assets.
+    //
+    // How long things live: everything made has one reference, the maker's, and `release` gives it back. A material also holds a reference to each of its
+    // textures, and a model to the meshes and materials of its import, so a texture is not destroyed under a material that shows it. Loading the same
+    // file again (with the same options) gives the same asset and one more reference. When the last reference goes, the asset leaves its pool at once (its
+    // handle finds nothing from then on) but is only destroyed when the frames that may still be using it have finished (see frameFinished).
     class AssetsImpl final : public Assets, Immovable {
     public:
         explicit AssetsImpl(Rhi::Device& device);
 
         // --- engine-internal (throwing) -----------------------------------------------------------------------
+        // A name that is already used by an asset of the same kind is an error. `key` is what loads of the same thing share.
         MeshHandle addMesh(const MeshData& data, const std::string& name = {});
-        TextureHandle addTexture(const ImageData& image, ColorSpace colorSpace, const std::string& name = {}, const TextureOptions& options = {});
-        MaterialHandle addMaterial(const MaterialDesc& description, const std::string& name = {});
-        // The simple material: a colour picture, sRGB, rough, not metallic.
+        TextureHandle addTexture(const ImageData& image, ColorSpace colorSpace, const std::string& name = {}, const TextureOptions& options = {},
+                                 const std::string& key = {});
+        MaterialHandle addMaterial(const MaterialDesc& description, const std::string& name = {}, const std::string& key = {});
+        // The simple material: a colour picture, sRGB, rough, not metallic. The material holds the only reference to its texture.
         MaterialHandle addMaterial(const ImageData& baseColor, const std::string& name = {}, const TextureOptions& options = {});
-        ModelHandle addModel(ModelData model);
+        ModelHandle addModel(ModelData model, const std::string& key = {});
         EnvironmentHandle addSkyEnvironment(const SkyDesc& sky, const std::string& name = {});
-        EnvironmentHandle addEnvironment(const HdrImage& image, float intensity, const std::string& name = {});
+        EnvironmentHandle addEnvironment(const HdrImage& image, float intensity, const std::string& name = {}, const std::string& key = {});
 
+        // From files, shared: the same file with the same options is loaded once. Every call is one reference, to be released.
+        TextureHandle textureFromFile(const std::filesystem::path& path, ColorSpace colorSpace, const std::string& name, const TextureOptions& options);
+        MaterialHandle materialFromFile(const std::filesystem::path& path, const std::string& name, const TextureOptions& options);
+        ModelHandle modelFromFile(const std::filesystem::path& path);
+        EnvironmentHandle environmentFromFile(const std::filesystem::path& path, float intensity, const std::string& name);
+
+        // One reference less (see above). Throw for a handle that finds nothing, and for the assets every engine has (they cannot be released).
+        void dropMesh(MeshHandle handle);
+        void dropTexture(TextureHandle handle);
+        void dropMaterial(MaterialHandle handle);
+        void dropModel(ModelHandle handle);
+        void dropEnvironment(EnvironmentHandle handle);
+
+        // The assets, or an exception for a handle that finds nothing (never set, released, or from other assets).
         [[nodiscard]] const Mesh& mesh(MeshHandle handle) const;
         [[nodiscard]] const Material& material(MaterialHandle handle) const;
         [[nodiscard]] const Rhi::Texture& texture(TextureHandle handle) const;
         [[nodiscard]] const ModelData& model(ModelHandle handle) const;
-        // The environment, or null for an invalid handle or one that is not these assets'.
-        [[nodiscard]] Environment* environment(EnvironmentHandle handle) const noexcept;
-        [[nodiscard]] size_t environmentCount() const noexcept { return environments_.size(); }
+        // The same without exceptions, for drawing: null where there is nothing, so that an entity that still names a released mesh is not drawn.
+        [[nodiscard]] const Mesh* tryMesh(MeshHandle handle) const noexcept { return meshes_.find(handle); }
+        // The material, or the default one for a handle that was not set or finds nothing.
+        [[nodiscard]] const Material& materialOrDefault(MaterialHandle handle) const noexcept;
+        // The environment, or null for a handle that finds nothing.
+        [[nodiscard]] Environment* environment(EnvironmentHandle handle) const noexcept { return environments_.find(handle); }
+
         [[nodiscard]] const Rhi::BindGroupLayout& materialLayout() const noexcept { return *materialLayout_; }
         [[nodiscard]] MaterialHandle defaultMaterial() const noexcept { return white_; }
+        [[nodiscard]] size_t environmentCount() const noexcept { return environments_.size(); }
         [[nodiscard]] size_t meshCount() const noexcept { return meshes_.size(); }
         [[nodiscard]] size_t materialCount() const noexcept { return materials_.size(); }
         // Includes the three stand-ins every assets object makes for itself (white colour, white data, flat normal).
         [[nodiscard]] size_t textureCount() const noexcept { return textures_.size(); }
-        // Memory the assets use on the GPU, in bytes.
+        // Memory the assets use on the GPU, in bytes (what was released no longer counts).
         [[nodiscard]] uint64_t meshBytes() const noexcept { return meshBytes_; }
         [[nodiscard]] uint64_t textureBytes() const noexcept { return textureBytes_; }
+        // How many released assets wait for the GPU to be done with them.
+        [[nodiscard]] size_t retiredCount() const noexcept { return retired_.size(); }
+
+        // A frame is finished: `frame` frames so far, and the GPU may have `framesInFlight` of them under way. What was released long enough ago is destroyed.
+        void frameFinished(uint64_t frame, uint32_t framesInFlight);
 
         // --- Assets interface -----------------------------------------------------------------------------------
         MeshHandle cube() const override { return cube_; }
@@ -73,6 +104,12 @@ namespace Lens::Internal {
         using Assets::createSkyEnvironment;
         using Assets::loadEnvironment;
 
+        bool release(MeshHandle handle) override;
+        bool release(TextureHandle handle) override;
+        bool release(MaterialHandle handle) override;
+        bool release(ModelHandle handle) override;
+        bool release(EnvironmentHandle handle) override;
+
         MeshHandle findMesh(const char* name) const override;
         MaterialHandle findMaterial(const char* name) const override;
         TextureHandle findTexture(const char* name) const override;
@@ -81,18 +118,35 @@ namespace Lens::Internal {
         ModelPart modelPart(ModelHandle model, size_t index) const override;
 
     private:
-        ThreadGuard thread_; // every call comes from the thread that made the assets
+        // A released asset waits here, with the frame it was released in, until the GPU is done with it.
+        struct Retired {
+            uint64_t frame;
+            std::shared_ptr<void> asset;
+        };
+        template<typename Asset>
+        void retire(std::unique_ptr<Asset> asset)
+        {
+            retired_.push_back({frame_, std::shared_ptr<void>(std::move(asset))});
+        }
+
+        // The assets every engine has (the cube, the white and checker materials, the stand-in textures) are not for the user to release.
+        static void requireReleasable(bool builtIn);
+        [[nodiscard]] bool isBuiltIn(MeshHandle handle) const noexcept { return handle == cube_; }
+        [[nodiscard]] bool isBuiltIn(MaterialHandle handle) const noexcept { return handle == white_ || handle == checker_; }
+        [[nodiscard]] bool isBuiltIn(TextureHandle handle) const noexcept { return handle == plainColor_ || handle == plainData_ || handle == plainNormal_ || handle == checkerTexture_; }
+        [[nodiscard]] bool isBuiltIn(ModelHandle) const noexcept { return false; }
+        [[nodiscard]] bool isBuiltIn(EnvironmentHandle) const noexcept { return false; }
+
         Rhi::Device& device_;
+        ThreadGuard thread_; // every call comes from the thread that made the assets
         std::unique_ptr<Rhi::BindGroupLayout> materialLayout_;
-        std::vector<std::unique_ptr<Mesh>> meshes_;
-        std::vector<std::unique_ptr<Rhi::Texture>> textures_;
-        std::vector<std::unique_ptr<Material>> materials_;
-        std::vector<ModelData> models_;
-        std::vector<std::unique_ptr<Environment>> environments_;
-        std::unordered_map<std::string, EnvironmentHandle> environmentNames_;
-        std::unordered_map<std::string, MeshHandle> meshNames_;
-        std::unordered_map<std::string, MaterialHandle> materialNames_;
-        std::unordered_map<std::string, TextureHandle> textureNames_;
+        AssetPool<MeshTag, Mesh> meshes_;
+        AssetPool<TextureTag, Rhi::Texture> textures_;
+        AssetPool<MaterialTag, Material> materials_;
+        AssetPool<ModelTag, ModelData> models_;
+        AssetPool<EnvironmentTag, Environment> environments_;
+        std::vector<Retired> retired_;
+        uint64_t frame_{0};
         uint64_t meshBytes_{0};
         uint64_t textureBytes_{0};
         // What a material slot shows when the user gave no texture: white colour, white data (so the number alone counts), a flat normal map.
@@ -102,6 +156,7 @@ namespace Lens::Internal {
         MeshHandle cube_;
         MaterialHandle white_;
         MaterialHandle checker_;
+        TextureHandle checkerTexture_; // the picture of the checker material, which holds the only reference to it
     };
 
 } // Lens::Internal

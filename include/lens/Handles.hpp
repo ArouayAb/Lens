@@ -19,12 +19,14 @@ namespace Lens {
     };
     inline constexpr EntityId NullEntityId{};
 
-    // References to things the engine owns. Small, copyable, and safe to store in your own classes.
+    // References to things the engine owns. Small, copyable, and safe to store in your own classes. A handle carries a generation: when an asset is released
+    // its slot may be used for another one, and the old handle, which has the old generation, no longer finds anything (it is not mistaken for the new
+    // asset). `valid()` only says that a handle was set; whether it still refers to something is for the engine to say.
     template<typename Tag>
     struct Handle {
         static constexpr uint32_t invalid = std::numeric_limits<uint32_t>::max();
         uint32_t index{invalid};
-
+        uint32_t generation{0};
         [[nodiscard]] constexpr bool valid() const noexcept { return index != invalid; }
         friend constexpr bool operator==(const Handle&, const Handle&) = default;
     };

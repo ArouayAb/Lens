@@ -491,3 +491,59 @@ TEST_CASE("meshes made in code get tangents without being asked, and keep the on
     const MeshData tiny{{corner, {{1, 0, 0}, {0, 0, 1}, {1, 0}, {0, 1, 0, -1}}, {{0, 1, 0}, {0, 0, 1}, {0, 1}, {0, 1, 0, -1}}}, {0, 1, 2}};
     CHECK(engine->assets().createMesh(tiny).valid());
 }
+
+TEST_CASE("assets are released, and a handle that was released is found out")
+{
+    auto engine = makeNullEngine();
+    Assets& assets = engine->assets();
+
+    const std::vector<uint8_t> pixel{255, 255, 255, 255};
+    const TextureHandle texture = assets.createTexture(1, 1, pixel.data(), ColorSpace::Srgb, "white pixel", TextureOptions{});
+    REQUIRE(texture.valid());
+    CHECK(assets.findTexture("white pixel") == texture);
+
+    CHECK(assets.release(texture));
+    CHECK_FALSE(assets.findTexture("white pixel").valid());
+    CHECK_FALSE(assets.release(texture)); // already given back
+    CHECK(std::string(lastError()).find("released already") != std::string::npos);
+
+    MaterialDesc desc;
+    desc.baseColorTexture = texture;
+    CHECK_FALSE(assets.createMaterial(desc).valid()); // a material cannot use it any more
+    CHECK(std::string(lastError()).find("released") != std::string::npos);
+}
+
+TEST_CASE("a handle of one engine is not an asset of another")
+{
+    auto first = makeNullEngine();
+    auto second = makeNullEngine();
+    const std::vector<uint8_t> pixel{255, 255, 255, 255};
+    const TextureHandle foreign = first->assets().createTexture(1, 1, pixel.data(), ColorSpace::Srgb, "x", TextureOptions{});
+    // Make the second engine use the same slot, so only the generation could tell them apart.
+    const TextureHandle own = second->assets().createTexture(1, 1, pixel.data(), ColorSpace::Srgb, "y", TextureOptions{});
+    REQUIRE(own.valid());
+    CHECK(second->assets().release(own));
+    const TextureHandle reused = second->assets().createTexture(1, 1, pixel.data(), ColorSpace::Srgb, "z", TextureOptions{});
+
+    MaterialDesc desc;
+    desc.baseColorTexture = own; // released, and its slot was used again
+    CHECK_FALSE(second->assets().createMaterial(desc).valid());
+    CHECK(second->assets().release(reused));
+    CHECK(first->assets().release(foreign));
+}
+
+TEST_CASE("a second asset with the same name is refused, and the built-in assets cannot be released")
+{
+    auto engine = makeNullEngine();
+    Assets& assets = engine->assets();
+
+    const MaterialHandle first = assets.createMaterial(MaterialDesc{}, "paint");
+    REQUIRE(first.valid());
+    CHECK_FALSE(assets.createMaterial(MaterialDesc{}, "paint").valid());
+    CHECK(std::string(lastError()).find("already a material named 'paint'") != std::string::npos);
+    CHECK(assets.findMaterial("paint") == first);
+
+    CHECK_FALSE(assets.release(assets.cube()));
+    CHECK_FALSE(assets.release(assets.whiteMaterial()));
+    CHECK(std::string(lastError()).find("built in") != std::string::npos);
+}

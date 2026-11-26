@@ -1,0 +1,24 @@
+# Assets
+
+Meshes, textures, materials, models and environments live on the GPU and are referred to by **handles** (`MeshHandle`, `TextureHandle`, ...). The rules for how long
+they live are written in `lens/Assets.hpp`; this is the short version, and why.
+
+* **Everything you make or load is yours to `release`, one call for each.** Until then it lives as long as the engine.
+* **Loading the same file again does not load it again.** `loadTexture("a.png", ...)` twice gives the same handle; it counts two references, so it needs two
+  `release` calls. What makes two loads "the same" is the file (as the file system names it, so `./a.png` and `a.png` meet) and what changes the result: the
+  colour space and the options of a texture, the intensity of an environment. A texture read as colour and as data is two textures.
+* **A material keeps its textures alive, and a model keeps the meshes and materials it made.** So you can release a texture right after making the materials
+  that use it, and release a model to give back everything it brought. A texture is never destroyed under a material that shows it.
+* **A handle carries a generation.** When an asset is released, its slot may be used for a new asset; the old handle (which has the old generation) finds
+  nothing, instead of finding the new asset. The same goes for a handle that was never made and one that belongs to another engine. Looking such a handle up is
+  reported (`Lens::lastError()`), or, in the renderer, means "not drawn"; it never crashes.
+* **A released asset is destroyed a few frames later.** It leaves its pool at once, but the GPU may still be drawing a frame that uses it, so the memory is kept
+  until the frames in flight are over (`AssetsImpl::frameFinished`). Releasing never waits for the GPU.
+* **A name belongs to one asset of a kind at a time.** Making a second one with the same name is an error (it used to replace the first silently); the name is
+  free again after the release.
+* **The engine's own assets are not yours:** the cube, the white and checker materials and the textures behind them cannot be released.
+* **What you must not do:** release more often than you made or loaded. Every reference is the same to the engine, so an extra `release` takes one that a
+  material or a model holds. The handle of a thing you did not make or load yourself (the texture of a material you loaded) is not yours to release.
+
+Where this lives in the code: `internal/engine/AssetPool.hpp` (slots, generations, counts, names, keys), `AssetsImpl` (the five pools, the deferred
+destruction, the rules above) and `ModelData` (what a model made, so it can give it back).

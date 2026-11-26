@@ -74,6 +74,32 @@ TEST_CASE("entities without a mesh, or without a valid mesh handle, are not draw
     CHECK(device.stats().frames == 1);
 }
 
+TEST_CASE("an entity whose mesh or material was released is skipped or drawn plain, and nothing throws")
+{
+    Rhi::Null::NullDevice device;
+    auto target = device.createOffscreenTarget({64, 64});
+    AssetsImpl assets(device);
+    EntityTypeRegistry registry;
+    SceneImpl scene(assets, registry);
+    Renderer renderer(device, *target, assets);
+
+    MeshData triangle;
+    triangle.vertices = {{{0, 0, 0}, {0, 0, 1}, {0, 0}}, {{1, 0, 0}, {0, 0, 1}, {1, 0}}, {{0, 1, 0}, {0, 0, 1}, {0, 1}}};
+    triangle.indices = {0, 1, 2};
+    const MeshHandle shape = assets.addMesh(triangle);
+    const MaterialHandle paint = assets.addMaterial(MaterialDesc{}, "paint");
+    scene.setMesh(scene.createEntity("Kept"), assets.cube());
+    scene.setMesh(scene.createEntity("Gone mesh"), shape);
+    scene.setMesh(scene.createEntity("Gone material"), assets.cube(), paint);
+
+    CHECK(renderer.drawFrame(scene).drawCalls == 3);
+
+    assets.dropMesh(shape);
+    assets.dropMaterial(paint);
+    const RenderStats after = renderer.drawFrame(scene);
+    CHECK(after.drawCalls == 2); // the released mesh is not drawn; the released material is replaced by the default one
+}
+
 TEST_CASE("the renderer reports what it drew")
 {
     NullWorld world;

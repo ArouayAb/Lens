@@ -1,15 +1,53 @@
 #include "engine/AssetsImpl.hpp"
-#include "util/Log.hpp"
 
+#include <algorithm>
+#include <format>
 #include <stdexcept>
 #include "engine/GltfImporter.hpp"
 #include "engine/Tangents.hpp"
 #include "platform/ImageIO.hpp"
 #include "util/Errors.hpp"
-#include "util/Text.hpp"
+#include "util/Log.hpp"
 #include "util/Pixels.hpp"
+#include "util/Text.hpp"
 
 namespace Lens::Internal {
+
+    namespace {
+
+        // What loads of the same file share: the kind of asset, the file (as the file system names it, so two spellings of one path meet), and what else
+        // changes the result (the options).
+        std::string fileKey(const char* kind, const std::filesystem::path& path, const std::string& options)
+        {
+            std::error_code error;
+            const std::filesystem::path full = std::filesystem::weakly_canonical(path, error);
+            return std::format("{}|{}|{}", kind, (error ? path : full).string(), options);
+        }
+
+        std::string optionsKey(const TextureOptions& options)
+        {
+            return std::format("mips {} filter {} wrap {} {} aniso {}", options.mipmaps, static_cast<int>(options.filter), static_cast<int>(options.wrapU),
+                               static_cast<int>(options.wrapV), options.anisotropy);
+        }
+
+        // A name can only be used by one asset of a kind at a time.
+        template<typename Pool>
+        void requireFreeName(const Pool& pool, const std::string& name, const char* what)
+        {
+            if (!name.empty() && pool.byName(name).valid()) {
+                throw std::invalid_argument(std::format("There is already a {} named '{}'", what, name));
+            }
+        }
+
+        // One more reference to the asset a load found again.
+        template<typename Pool>
+        typename Pool::Handle reuse(Pool& pool, typename Pool::Handle found)
+        {
+            pool.retain(found);
+            return found;
+        }
+
+    } // namespace
 
     AssetsImpl::AssetsImpl(Rhi::Device& device) : device_(device)
     {
@@ -32,8 +70,11 @@ namespace Lens::Internal {
 
         white_ = addMaterial(MaterialDesc{}, "white");
         checker_ = addMaterial(makeCheckerboard(), "checker");
+        checkerTexture_ = materials_.find(checker_)->description().baseColorTexture;
         cube_ = addMesh(makeCube(), "cube");
     }
+
+    // --- Making assets ----------------------------------------------------------------------------------------
 
     MeshHandle AssetsImpl::addMesh(const MeshData& data, const std::string& name)
     {
@@ -45,6 +86,7 @@ namespace Lens::Internal {
                 throw std::invalid_argument("A mesh index points past the last vertex");
             }
         }
+        requireFreeName(meshes_, name, "mesh");
         // Normal maps need tangents; meshes that come without get them here (and meshes that have them keep theirs).
         MeshData prepared;
         const MeshData* source = &data;
@@ -53,32 +95,34 @@ namespace Lens::Internal {
             generateTangents(prepared);
             source = &prepared;
         }
-        meshes_.push_back(std::make_unique<Mesh>(device_, *source));
-        meshBytes_ += meshes_.back()->bytes();
-        const MeshHandle handle{static_cast<uint32_t>(meshes_.size() - 1)};
-        if (!name.empty()) meshNames_[name] = handle;
-        return handle;
+        auto mesh = std::make_unique<Mesh>(device_, *source);
+        meshBytes_ += mesh->bytes();
+        return meshes_.add(std::move(mesh), name, {});
     }
 
-    TextureHandle AssetsImpl::addTexture(const ImageData& image, ColorSpace colorSpace, const std::string& name, const TextureOptions& options)
+    TextureHandle AssetsImpl::addTexture(const ImageData& image, ColorSpace colorSpace, const std::string& name, const TextureOptions& options,
+                                         const std::string& key)
     {
         if (image.width == 0 || image.height == 0 || image.pixels.size() != rgbaByteCount(image.width, image.height)) {
             throw std::invalid_argument("A texture image needs 4 bytes per pixel");
         }
-        textures_.push_back(device_.createTexture(textureDesc(image, options, colorSpace), image.pixels.data()));
-        textureBytes_ += textureMemory(*textures_.back());
-        const TextureHandle handle{static_cast<uint32_t>(textures_.size() - 1)};
-        if (!name.empty()) textureNames_[name] = handle;
-        return handle;
+        requireFreeName(textures_, name, "texture");
+        std::unique_ptr<Rhi::Texture> texture = device_.createTexture(textureDesc(image, options, colorSpace), image.pixels.data());
+        textureBytes_ += textureMemory(*texture);
+        return textures_.add(std::move(texture), name, key);
     }
 
-    MaterialHandle AssetsImpl::addMaterial(const MaterialDesc& description, const std::string& name)
+    MaterialHandle AssetsImpl::addMaterial(const MaterialDesc& description, const std::string& name, const std::string& key)
     {
-        // A slot shows the user's texture, or a stand-in where there is none. A handle that is not ours is a mistake worth reporting.
+        requireFreeName(materials_, name, "material");
+        // A slot shows the user's texture, or a stand-in where there is none. A handle that finds nothing is a mistake worth reporting.
         const auto slot = [&](TextureHandle handle, TextureHandle standIn, const char* what) -> const Rhi::Texture* {
-            if (!handle.valid()) return textures_[standIn.index].get();
-            if (handle.index >= textures_.size()) throw std::invalid_argument(std::string("The ") + what + " texture of the material is not a texture of these assets");
-            return textures_[handle.index].get();
+            if (!handle.valid()) return textures_.find(standIn);
+            const Rhi::Texture* found = textures_.find(handle);
+            if (found == nullptr) {
+                throw std::invalid_argument(std::string("The ") + what + " texture of the material is not a texture of these assets (or it was released)");
+            }
+            return found;
         };
         MaterialTextures textures;
         textures.baseColor = slot(description.baseColorTexture, plainColor_, "base colour");
@@ -87,47 +131,188 @@ namespace Lens::Internal {
         textures.emissive = slot(description.emissiveTexture, plainColor_, "emissive");
         textures.occlusion = slot(description.occlusionTexture, plainData_, "occlusion");
 
-        materials_.push_back(std::make_unique<Material>(device_, *materialLayout_, description, textures));
-        const MaterialHandle handle{static_cast<uint32_t>(materials_.size() - 1)};
-        if (!name.empty()) materialNames_[name] = handle;
-        return handle;
+        auto material = std::make_unique<Material>(device_, *materialLayout_, description, textures);
+        // The material keeps its textures alive: one reference to each (a texture used in two slots is held twice, and let go twice).
+        for (const TextureHandle texture : {description.baseColorTexture, description.metallicRoughnessTexture, description.normalTexture,
+                                            description.emissiveTexture, description.occlusionTexture}) {
+            if (texture.valid()) textures_.retain(texture);
+        }
+        return materials_.add(std::move(material), name, key);
     }
 
     MaterialHandle AssetsImpl::addMaterial(const ImageData& baseColor, const std::string& name, const TextureOptions& options)
     {
         MaterialDesc description;
         description.baseColorTexture = addTexture(baseColor, ColorSpace::Srgb, {}, options);
-        return addMaterial(description, name);
+        try {
+            const MaterialHandle material = addMaterial(description, name);
+            dropTexture(description.baseColorTexture); // the material holds its own reference now
+            return material;
+        } catch (...) {
+            dropTexture(description.baseColorTexture);
+            throw;
+        }
     }
 
-    ModelHandle AssetsImpl::addModel(ModelData model)
+    ModelHandle AssetsImpl::addModel(ModelData model, const std::string& key)
     {
-        models_.push_back(std::move(model));
-        return ModelHandle{static_cast<uint32_t>(models_.size() - 1)};
+        return models_.add(std::make_unique<ModelData>(std::move(model)), {}, key);
     }
+
+    EnvironmentHandle AssetsImpl::addSkyEnvironment(const SkyDesc& sky, const std::string& name)
+    {
+        requireFreeName(environments_, name, "environment");
+        return environments_.add(std::make_unique<Environment>(device_, sky, name), name, {});
+    }
+
+    EnvironmentHandle AssetsImpl::addEnvironment(const HdrImage& image, float intensity, const std::string& name, const std::string& key)
+    {
+        requireFreeName(environments_, name, "environment");
+        return environments_.add(std::make_unique<Environment>(device_, image, intensity, name), name, key);
+    }
+
+    // --- From files, shared -----------------------------------------------------------------------------------
+
+    TextureHandle AssetsImpl::textureFromFile(const std::filesystem::path& path, ColorSpace colorSpace, const std::string& name, const TextureOptions& options)
+    {
+        const std::string key = fileKey("texture", path, std::format("{} {}", static_cast<int>(colorSpace), optionsKey(options)));
+        if (const TextureHandle found = textures_.byKey(key); found.valid()) return reuse(textures_, found);
+        const TextureHandle texture = addTexture(loadImage(path), colorSpace, name, options, key);
+        LENS_LOG(info, "Texture loaded: {}", path.string());
+        return texture;
+    }
+
+    MaterialHandle AssetsImpl::materialFromFile(const std::filesystem::path& path, const std::string& name, const TextureOptions& options)
+    {
+        const std::string key = fileKey("material", path, optionsKey(options));
+        if (const MaterialHandle found = materials_.byKey(key); found.valid()) return reuse(materials_, found);
+        MaterialDesc description;
+        description.baseColorTexture = textureFromFile(path, ColorSpace::Srgb, {}, options);
+        try {
+            const MaterialHandle material = addMaterial(description, name, key);
+            dropTexture(description.baseColorTexture); // the material holds its own reference now
+            return material;
+        } catch (...) {
+            dropTexture(description.baseColorTexture);
+            throw;
+        }
+    }
+
+    ModelHandle AssetsImpl::modelFromFile(const std::filesystem::path& path)
+    {
+        const std::string key = fileKey("model", path, {});
+        if (const ModelHandle found = models_.byKey(key); found.valid()) return reuse(models_, found);
+        const ModelHandle model = addModel(importGltf(*this, path), key);
+        LENS_LOG(info, "Model loaded: {} ({} parts)", path.string(), models_.find(model)->parts.size());
+        return model;
+    }
+
+    EnvironmentHandle AssetsImpl::environmentFromFile(const std::filesystem::path& path, float intensity, const std::string& name)
+    {
+        const std::string key = fileKey("environment", path, std::format("{}", intensity));
+        if (const EnvironmentHandle found = environments_.byKey(key); found.valid()) return reuse(environments_, found);
+        const EnvironmentHandle environment = addEnvironment(loadHdrImage(path), intensity, name, key);
+        LENS_LOG(info, "Environment loaded: {}", path.string());
+        return environment;
+    }
+
+    // --- Looking assets up ------------------------------------------------------------------------------------
 
     const Mesh& AssetsImpl::mesh(MeshHandle handle) const
     {
-        if (!handle.valid() || handle.index >= meshes_.size()) throw std::out_of_range("Invalid mesh handle");
-        return *meshes_[handle.index];
+        const Mesh* found = meshes_.find(handle);
+        if (found == nullptr) throw std::out_of_range("Invalid mesh handle (never set, released, or not of these assets)");
+        return *found;
     }
 
     const Material& AssetsImpl::material(MaterialHandle handle) const
     {
-        if (!handle.valid() || handle.index >= materials_.size()) throw std::out_of_range("Invalid material handle");
-        return *materials_[handle.index];
+        const Material* found = materials_.find(handle);
+        if (found == nullptr) throw std::out_of_range("Invalid material handle (never set, released, or not of these assets)");
+        return *found;
     }
 
     const Rhi::Texture& AssetsImpl::texture(TextureHandle handle) const
     {
-        if (!handle.valid() || handle.index >= textures_.size()) throw std::out_of_range("Invalid texture handle");
-        return *textures_[handle.index];
+        const Rhi::Texture* found = textures_.find(handle);
+        if (found == nullptr) throw std::out_of_range("Invalid texture handle (never set, released, or not of these assets)");
+        return *found;
     }
 
     const ModelData& AssetsImpl::model(ModelHandle handle) const
     {
-        if (!handle.valid() || handle.index >= models_.size()) throw std::out_of_range("Invalid model handle");
-        return models_[handle.index];
+        const ModelData* found = models_.find(handle);
+        if (found == nullptr) throw std::out_of_range("Invalid model handle (never set, released, or not of these assets)");
+        return *found;
+    }
+
+    const Material& AssetsImpl::materialOrDefault(MaterialHandle handle) const noexcept
+    {
+        const Material* found = materials_.find(handle);
+        return found != nullptr ? *found : *materials_.find(white_);
+    }
+
+    // --- Giving assets back -----------------------------------------------------------------------------------
+
+    void AssetsImpl::dropMesh(MeshHandle handle)
+    {
+        auto released = meshes_.release(handle);
+        if (!released.found) throw std::invalid_argument("release: the mesh was never made, or is released already, or is not of these assets");
+        if (released.last) {
+            meshBytes_ -= released.last->bytes();
+            retire(std::move(released.last));
+        }
+    }
+
+    void AssetsImpl::dropTexture(TextureHandle handle)
+    {
+        auto released = textures_.release(handle);
+        if (!released.found) throw std::invalid_argument("release: the texture was never made, or is released already, or is not of these assets");
+        if (released.last) {
+            textureBytes_ -= textureMemory(*released.last);
+            retire(std::move(released.last));
+        }
+    }
+
+    void AssetsImpl::dropMaterial(MaterialHandle handle)
+    {
+        auto released = materials_.release(handle);
+        if (!released.found) throw std::invalid_argument("release: the material was never made, or is released already, or is not of these assets");
+        if (!released.last) return;
+        const MaterialDesc& description = released.last->description();
+        for (const TextureHandle texture : {description.baseColorTexture, description.metallicRoughnessTexture, description.normalTexture,
+                                            description.emissiveTexture, description.occlusionTexture}) {
+            if (texture.valid()) dropTexture(texture); // the references the material held
+        }
+        retire(std::move(released.last));
+    }
+
+    void AssetsImpl::dropModel(ModelHandle handle)
+    {
+        auto released = models_.release(handle);
+        if (!released.found) throw std::invalid_argument("release: the model was never made, or is released already, or is not of these assets");
+        if (!released.last) return;
+        for (const MaterialHandle material : released.last->materials) dropMaterial(material);
+        for (const MeshHandle mesh : released.last->meshes) dropMesh(mesh);
+    }
+
+    void AssetsImpl::dropEnvironment(EnvironmentHandle handle)
+    {
+        auto released = environments_.release(handle);
+        if (!released.found) throw std::invalid_argument("release: the environment was never made, or is released already, or is not of these assets");
+        if (released.last) retire(std::move(released.last));
+    }
+
+    void AssetsImpl::requireReleasable(bool builtIn)
+    {
+        if (builtIn) throw std::invalid_argument("release: this asset is built in (every engine has it) and cannot be released");
+    }
+
+    void AssetsImpl::frameFinished(uint64_t frame, uint32_t framesInFlight)
+    {
+        frame_ = frame;
+        // Frames that began before the release may still be drawing with the asset; once more frames than that have finished, nothing is.
+        std::erase_if(retired_, [&](const Retired& retired) { return retired.frame + framesInFlight + 1 <= frame; });
     }
 
     // --- The public interface: every function catches, so no exception leaves the library ---------------------
@@ -162,9 +347,7 @@ namespace Lens::Internal {
         thread_.check("Assets::loadTexture");
         return guarded(TextureHandle{}, [&] {
             if (imagePath == nullptr) throw std::invalid_argument("loadTexture needs a path");
-            const TextureHandle texture = addTexture(loadImage(imagePath), colorSpace, textOf(name), options);
-            LENS_LOG(info, "Texture loaded: {}", imagePath);
-            return texture;
+            return textureFromFile(imagePath, colorSpace, textOf(name), options);
         });
     }
 
@@ -189,36 +372,70 @@ namespace Lens::Internal {
     MaterialHandle AssetsImpl::loadMaterial(const char* imagePath, const char* name, const TextureOptions& options)
     {
         thread_.check("Assets::loadMaterial");
-        return guarded(MaterialHandle{}, [&] { return addMaterial(loadImage(imagePath), textOf(name), options); });
+        return guarded(MaterialHandle{}, [&] {
+            if (imagePath == nullptr) throw std::invalid_argument("loadMaterial needs a path");
+            return materialFromFile(imagePath, textOf(name), options);
+        });
     }
 
     ModelHandle AssetsImpl::loadModel(const char* path)
     {
         thread_.check("Assets::loadModel");
         return guarded(ModelHandle{}, [&] {
-            const ModelHandle model = addModel(importGltf(*this, path));
-            LENS_LOG(info, "Model loaded: {} ({} parts)", path, modelPartCount(model));
-            return model;
+            if (path == nullptr) throw std::invalid_argument("loadModel needs a path");
+            return modelFromFile(path);
         });
     }
 
-    MeshHandle AssetsImpl::findMesh(const char* name) const
+    EnvironmentHandle AssetsImpl::createSkyEnvironment(const SkyDesc& sky, const char* name)
     {
-        const auto found = meshNames_.find(textOf(name));
-        return found != meshNames_.end() ? found->second : MeshHandle{};
+        thread_.check("Assets::createSkyEnvironment");
+        return guarded(EnvironmentHandle{}, [&] { return addSkyEnvironment(sky, textOf(name)); });
     }
 
-    MaterialHandle AssetsImpl::findMaterial(const char* name) const
+    EnvironmentHandle AssetsImpl::loadEnvironment(const char* hdrPath, float intensity, const char* name)
     {
-        const auto found = materialNames_.find(textOf(name));
-        return found != materialNames_.end() ? found->second : MaterialHandle{};
+        thread_.check("Assets::loadEnvironment");
+        return guarded(EnvironmentHandle{}, [&] {
+            if (hdrPath == nullptr) throw std::invalid_argument("loadEnvironment needs a path");
+            return environmentFromFile(hdrPath, intensity, textOf(name));
+        });
     }
 
-    TextureHandle AssetsImpl::findTexture(const char* name) const
+    bool AssetsImpl::release(MeshHandle handle)
     {
-        const auto found = textureNames_.find(textOf(name));
-        return found != textureNames_.end() ? found->second : TextureHandle{};
+        thread_.check("Assets::release");
+        return guarded(false, [&] { requireReleasable(isBuiltIn(handle)); dropMesh(handle); return true; });
     }
+
+    bool AssetsImpl::release(TextureHandle handle)
+    {
+        thread_.check("Assets::release");
+        return guarded(false, [&] { requireReleasable(isBuiltIn(handle)); dropTexture(handle); return true; });
+    }
+
+    bool AssetsImpl::release(MaterialHandle handle)
+    {
+        thread_.check("Assets::release");
+        return guarded(false, [&] { requireReleasable(isBuiltIn(handle)); dropMaterial(handle); return true; });
+    }
+
+    bool AssetsImpl::release(ModelHandle handle)
+    {
+        thread_.check("Assets::release");
+        return guarded(false, [&] { dropModel(handle); return true; });
+    }
+
+    bool AssetsImpl::release(EnvironmentHandle handle)
+    {
+        thread_.check("Assets::release");
+        return guarded(false, [&] { dropEnvironment(handle); return true; });
+    }
+
+    MeshHandle AssetsImpl::findMesh(const char* name) const { return meshes_.byName(textOf(name)); }
+    MaterialHandle AssetsImpl::findMaterial(const char* name) const { return materials_.byName(textOf(name)); }
+    TextureHandle AssetsImpl::findTexture(const char* name) const { return textures_.byName(textOf(name)); }
+    EnvironmentHandle AssetsImpl::findEnvironment(const char* name) const { return environments_.byName(textOf(name)); }
 
     size_t AssetsImpl::modelPartCount(ModelHandle handle) const
     {
@@ -233,53 +450,6 @@ namespace Lens::Internal {
             const ModelPartData& part = data.parts[index];
             return ModelPart{part.name.c_str(), part.mesh, part.material, part.transform};
         });
-    }
-
-    // --- Environments -----------------------------------------------------------------------------------------
-
-    EnvironmentHandle AssetsImpl::addSkyEnvironment(const SkyDesc& sky, const std::string& name)
-    {
-        environments_.push_back(std::make_unique<Environment>(device_, sky, name));
-        const EnvironmentHandle handle{static_cast<uint32_t>(environments_.size() - 1)};
-        if (!name.empty()) environmentNames_[name] = handle;
-        return handle;
-    }
-
-    EnvironmentHandle AssetsImpl::addEnvironment(const HdrImage& image, float intensity, const std::string& name)
-    {
-        environments_.push_back(std::make_unique<Environment>(device_, image, intensity, name));
-        const EnvironmentHandle handle{static_cast<uint32_t>(environments_.size() - 1)};
-        if (!name.empty()) environmentNames_[name] = handle;
-        return handle;
-    }
-
-    Environment* AssetsImpl::environment(EnvironmentHandle handle) const noexcept
-    {
-        Environment* found = handle.valid() && handle.index < environments_.size() ? environments_[handle.index].get() : nullptr;
-        return found;
-    }
-
-    EnvironmentHandle AssetsImpl::createSkyEnvironment(const SkyDesc& sky, const char* name)
-    {
-        thread_.check("Assets::createSkyEnvironment");
-        return guarded(EnvironmentHandle{}, [&] { return addSkyEnvironment(sky, textOf(name)); });
-    }
-
-    EnvironmentHandle AssetsImpl::loadEnvironment(const char* hdrPath, float intensity, const char* name)
-    {
-        thread_.check("Assets::loadEnvironment");
-        return guarded(EnvironmentHandle{}, [&] {
-            if (hdrPath == nullptr) throw std::invalid_argument("loadEnvironment needs a path");
-            const EnvironmentHandle environment = addEnvironment(loadHdrImage(hdrPath), intensity, textOf(name));
-            LENS_LOG(info, "Environment loaded: {}", hdrPath);
-            return environment;
-        });
-    }
-
-    EnvironmentHandle AssetsImpl::findEnvironment(const char* name) const
-    {
-        const auto found = environmentNames_.find(textOf(name));
-        return found != environmentNames_.end() ? found->second : EnvironmentHandle{};
     }
 
 } // Lens::Internal

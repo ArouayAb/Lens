@@ -218,7 +218,7 @@ TEST_CASE("a model can be placed from a scene file, and a model that cannot be l
     CHECK(loading.scene.entityCount() == 2);
 
     CHECK_THROWS_WITH_AS(static_cast<void>(loading.load(R"({ "models": [ { "file": "/definitely/not/here.gltf" } ] })")),
-                         doctest::Contains("cannot load model"), std::runtime_error);
+                         doctest::Contains("/definitely/not/here.gltf"), std::runtime_error); // the importer says which file and why
 }
 
 TEST_CASE("unknown entity types, meshes and materials in a scene file are reported by name")

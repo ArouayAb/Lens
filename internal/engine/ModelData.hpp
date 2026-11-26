@@ -15,11 +15,14 @@ namespace Lens::Internal {
         Mat4 transform; // placement inside the model (the node's world matrix in the file)
     };
 
-    // The result of importing a file. It only refers to meshes and materials owned by the assets; the same model
-    // can be placed in a scene any number of times.
+    // The result of importing a file: what to place, and what the model keeps alive. The same model can be placed in a scene any number of times.
+    // `meshes` and `materials` are the assets the import made, each once (several parts can share one); the model holds the reference to them that the
+    // import made, and gives it back when the model is released.
     struct ModelData {
         std::string name;
         std::vector<ModelPartData> parts;
+        std::vector<MeshHandle> meshes;
+        std::vector<MaterialHandle> materials;
     };
 
 } // Lens::Internal

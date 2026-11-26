@@ -159,7 +159,7 @@ namespace Lens::Internal {
                     scene.setEnvironment(assets.addSkyEnvironment(desc));
                 } else {
                     const float intensity = reader.nonNegative(json, "intensity", 1.0f, "environment");
-                    scene.setEnvironment(assets.addEnvironment(loadHdrImage(directory / json["file"].get<std::string>()), intensity));
+                    scene.setEnvironment(assets.environmentFromFile(directory / json["file"].get<std::string>(), intensity, {}));
                 }
             }
 
@@ -170,9 +170,11 @@ namespace Lens::Internal {
 
                 // Every key is optional. The pictures: "image" is the base colour (sRGB); the others are data (linear).
                 MaterialDesc desc;
+                std::vector<TextureHandle> loaded; // the references this function holds; the material gets its own
                 const auto picture = [&](const char* key, ColorSpace space) {
                     if (!material.contains(key)) return TextureHandle{};
-                    return assets.addTexture(loadImage(directory / material[key].get<std::string>()), space, {}, options);
+                    loaded.push_back(assets.textureFromFile(directory / material[key].get<std::string>(), space, {}, options));
+                    return loaded.back();
                 };
                 desc.baseColorTexture = picture("image", ColorSpace::Srgb);
                 desc.metallicRoughnessTexture = picture("metallicRoughness", ColorSpace::Linear);
@@ -198,14 +200,19 @@ namespace Lens::Internal {
                     else if (mode == "blend") desc.alphaMode = AlphaMode::Blend;
                     else reader.fail("unknown alphaMode '" + mode + "' (use \"opaque\", \"mask\" or \"blend\")");
                 }
-                assets.addMaterial(desc, name);
+                try {
+                    assets.addMaterial(desc, name);
+                } catch (...) {
+                    for (const TextureHandle texture : loaded) assets.dropTexture(texture);
+                    throw;
+                }
+                for (const TextureHandle texture : loaded) assets.dropTexture(texture);
             }
 
             // A model file, placed in the scene; returns how many entities that made.
             size_t readModel(const Json& placement) const
             {
-                const ModelHandle model = assets.loadModel((directory / placement.at("file").get<std::string>()).string().c_str());
-                if (!model.valid()) throw std::runtime_error("cannot load model " + placement.at("file").get<std::string>());
+                const ModelHandle model = assets.modelFromFile(directory / placement.at("file").get<std::string>());
                 return scene.instantiate(model, reader.transform(placement), nullptr, 0);
             }
 

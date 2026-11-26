@@ -147,6 +147,7 @@ namespace Lens::Internal {
         input_->newFrame();
         tools_->frameFinished();
         frame_->finishFrame();
+        assets_->frameFinished(frame_->frameCount(), target_ ? target_->framesInFlight() : 1);
 
         if (developer.collectStats) {
             figures.target = target_.get();

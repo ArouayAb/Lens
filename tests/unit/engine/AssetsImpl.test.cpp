@@ -276,3 +276,216 @@ TEST_CASE("loading a model that is not there or not valid reports it and creates
     std::filesystem::remove(broken);
     CHECK(assets.meshCount() == meshes);
 }
+
+// --- How long assets live --------------------------------------------------------------------------------------
+
+namespace {
+
+    const std::string checkerFile = std::string(LENS_RESOURCE_DIR) + "/models/checker.png";
+    const std::string sampleModelFile = std::string(LENS_RESOURCE_DIR) + "/models/sample.gltf";
+
+} // namespace
+
+TEST_CASE("a released mesh is gone for its handle, and the memory it used is not counted any more")
+{
+    Rhi::Null::NullDevice device;
+    AssetsImpl assets(device);
+    const size_t meshesBefore = assets.meshCount();
+    const uint64_t bytesBefore = assets.meshBytes();
+
+    const MeshHandle mesh = assets.addMesh(triangle(), "triangle");
+    CHECK(assets.meshCount() == meshesBefore + 1);
+    CHECK(assets.release(mesh));
+
+    CHECK(assets.meshCount() == meshesBefore);
+    CHECK(assets.meshBytes() == bytesBefore);
+    CHECK(assets.tryMesh(mesh) == nullptr);
+    CHECK_THROWS_AS(static_cast<void>(assets.mesh(mesh)), std::out_of_range);
+    CHECK_FALSE(assets.findMesh("triangle").valid());
+}
+
+TEST_CASE("releasing a handle that finds nothing, or twice, is reported")
+{
+    Rhi::Null::NullDevice device;
+    AssetsImpl assets(device);
+    const MeshHandle mesh = assets.addMesh(triangle(), "triangle");
+
+    CHECK(assets.release(mesh));
+    CHECK_FALSE(assets.release(mesh));
+    CHECK(std::string(lastError()).find("released already") != std::string::npos);
+    CHECK_FALSE(assets.release(MeshHandle{}));
+    CHECK_FALSE(assets.release(TextureHandle{99, 1}));
+}
+
+TEST_CASE("the handle of a released asset is not taken for the asset that uses its slot")
+{
+    Rhi::Null::NullDevice device;
+    AssetsImpl assets(device);
+    const MeshHandle first = assets.addMesh(triangle());
+    CHECK(assets.release(first));
+    const MeshHandle second = assets.addMesh(triangle());
+
+    CHECK(second.index == first.index); // the slot is used again
+    CHECK(assets.tryMesh(first) == nullptr);
+    CHECK(assets.tryMesh(second) != nullptr);
+}
+
+TEST_CASE("the assets every engine has cannot be released")
+{
+    Rhi::Null::NullDevice device;
+    AssetsImpl assets(device);
+    CHECK_FALSE(assets.release(assets.cube()));
+    CHECK(std::string(lastError()).find("built in") != std::string::npos);
+    CHECK_FALSE(assets.release(assets.whiteMaterial()));
+    CHECK_FALSE(assets.release(assets.checkerMaterial()));
+    CHECK_FALSE(assets.release(assets.findTexture("")));           // a texture that was never named is not a way in
+    CHECK_FALSE(assets.release(TextureHandle{0, 1}));              // the stand-in textures
+    CHECK_FALSE(assets.release(TextureHandle{3, 1}));              // the picture of the checker material
+    CHECK(assets.tryMesh(assets.cube()) != nullptr);
+}
+
+TEST_CASE("a name can be used by one asset at a time, and again once it is released")
+{
+    Rhi::Null::NullDevice device;
+    AssetsImpl assets(device);
+    const MeshHandle first = assets.addMesh(triangle(), "shape");
+
+    CHECK_THROWS_WITH_AS(static_cast<void>(assets.addMesh(triangle(), "shape")), doctest::Contains("already a mesh named 'shape'"), std::invalid_argument);
+    CHECK(assets.findMesh("shape") == first);
+
+    CHECK(assets.release(first));
+    const MeshHandle again = assets.addMesh(triangle(), "shape");
+    CHECK(assets.findMesh("shape") == again);
+}
+
+TEST_CASE("a released asset is destroyed when the frames that may use it are over, not before")
+{
+    Rhi::Null::NullDevice device;
+    AssetsImpl assets(device);
+    const MeshHandle mesh = assets.addMesh(triangle());
+    const uint64_t memoryWithMesh = device.memoryUsage().used;
+
+    assets.frameFinished(10, 2);
+    CHECK(assets.release(mesh));
+    CHECK(assets.retiredCount() == 1);
+    CHECK(device.memoryUsage().used == memoryWithMesh); // still on the GPU
+
+    assets.frameFinished(11, 2);
+    assets.frameFinished(12, 2);
+    CHECK(assets.retiredCount() == 1); // frame 10 may still be drawing
+    assets.frameFinished(13, 2);
+    CHECK(assets.retiredCount() == 0);
+    CHECK(device.memoryUsage().used < memoryWithMesh); // gone
+}
+
+TEST_CASE("loading the same file again gives the same texture, and every load needs its release")
+{
+    Rhi::Null::NullDevice device;
+    AssetsImpl assets(device);
+    const size_t texturesBefore = assets.textureCount();
+
+    const TextureHandle first = assets.textureFromFile(checkerFile, ColorSpace::Srgb, {}, TextureOptions{});
+    const TextureHandle second = assets.textureFromFile(checkerFile, ColorSpace::Srgb, {}, TextureOptions{});
+    CHECK(second == first);
+    CHECK(assets.textureCount() == texturesBefore + 1);
+
+    CHECK(assets.release(first));
+    CHECK(assets.textureCount() == texturesBefore + 1); // one reference is left
+    CHECK(assets.release(second));
+    CHECK(assets.textureCount() == texturesBefore);
+}
+
+TEST_CASE("the same file read as colour and as data, or with other options, is a different texture")
+{
+    Rhi::Null::NullDevice device;
+    AssetsImpl assets(device);
+    const TextureHandle colour = assets.textureFromFile(checkerFile, ColorSpace::Srgb, {}, TextureOptions{});
+    const TextureHandle data = assets.textureFromFile(checkerFile, ColorSpace::Linear, {}, TextureOptions{});
+    TextureOptions nearest;
+    nearest.filter = TextureFilter::Nearest;
+    const TextureHandle pixelated = assets.textureFromFile(checkerFile, ColorSpace::Srgb, {}, nearest);
+
+    CHECK(colour != data);
+    CHECK(colour != pixelated);
+}
+
+TEST_CASE("a material keeps its textures alive until the material is released")
+{
+    Rhi::Null::NullDevice device;
+    AssetsImpl assets(device);
+    const TextureHandle picture = assets.addTexture(ImageData{4, 4, std::vector<uint8_t>(64, 200)}, ColorSpace::Srgb, "bricks");
+    MaterialDesc desc;
+    desc.baseColorTexture = picture;
+    desc.emissiveTexture = picture; // a texture can fill two slots
+    const MaterialHandle material = assets.addMaterial(desc, "wall");
+
+    CHECK(assets.release(picture)); // mine; the material has its own
+    CHECK_NOTHROW(static_cast<void>(assets.texture(picture)));
+
+    CHECK(assets.release(material));
+    CHECK_THROWS_AS(static_cast<void>(assets.texture(picture)), std::out_of_range); // nothing keeps it now
+}
+
+TEST_CASE("a material made from a file shares the texture of every other load of that file")
+{
+    Rhi::Null::NullDevice device;
+    AssetsImpl assets(device);
+    const size_t texturesBefore = assets.textureCount();
+
+    const TextureHandle texture = assets.textureFromFile(checkerFile, ColorSpace::Srgb, {}, TextureOptions{});
+    const MaterialHandle material = assets.materialFromFile(checkerFile, "floor", TextureOptions{});
+    CHECK(assets.textureCount() == texturesBefore + 1); // the material did not load the picture again
+    CHECK(assets.materialFromFile(checkerFile, "other name", TextureOptions{}) == material);
+
+    CHECK(assets.release(material));
+    CHECK(assets.release(material)); // the second load's reference
+    CHECK(assets.release(texture));
+    CHECK(assets.textureCount() == texturesBefore);
+}
+
+TEST_CASE("a model owns the meshes and materials it made, and gives them back when it is released")
+{
+    Rhi::Null::NullDevice device;
+    AssetsImpl assets(device);
+    const size_t meshes = assets.meshCount();
+    const size_t materials = assets.materialCount();
+    const size_t textures = assets.textureCount();
+
+    const ModelHandle model = assets.modelFromFile(sampleModelFile);
+    REQUIRE(assets.model(model).parts.size() > 0);
+    CHECK(assets.meshCount() > meshes);
+    CHECK(assets.modelFromFile(sampleModelFile) == model); // loaded once
+
+    const MeshHandle partMesh = assets.model(model).parts[0].mesh;
+    CHECK(assets.release(model));
+    CHECK(assets.tryMesh(partMesh) != nullptr); // the second load still holds the model
+    CHECK(assets.release(model));
+    CHECK(assets.tryMesh(partMesh) == nullptr);
+    CHECK(assets.meshCount() == meshes);
+    CHECK(assets.materialCount() == materials);
+    CHECK(assets.textureCount() == textures);
+    CHECK_THROWS_AS(static_cast<void>(assets.model(model)), std::out_of_range);
+}
+
+TEST_CASE("a material that names a released texture is refused")
+{
+    Rhi::Null::NullDevice device;
+    AssetsImpl assets(device);
+    const TextureHandle picture = assets.addTexture(ImageData{1, 1, {255, 255, 255, 255}}, ColorSpace::Srgb);
+    CHECK(assets.release(picture));
+
+    MaterialDesc desc;
+    desc.baseColorTexture = picture;
+    CHECK_THROWS_WITH_AS(static_cast<void>(assets.addMaterial(desc)), doctest::Contains("released"), std::invalid_argument);
+}
+
+TEST_CASE("a material or a mesh that was released is not found by the renderer's lookups, which fall back instead of throwing")
+{
+    Rhi::Null::NullDevice device;
+    AssetsImpl assets(device);
+    const MaterialHandle material = assets.addMaterial(MaterialDesc{}, "plain");
+    CHECK(assets.release(material));
+
+    CHECK(&assets.materialOrDefault(material) == &assets.material(assets.defaultMaterial()));
+    CHECK(&assets.materialOrDefault(MaterialHandle{}) == &assets.material(assets.defaultMaterial()));
+}

@@ -90,6 +90,8 @@ Because the library is a binary that users build against with their own compiler
   `release()`, so they are freed by the user's module. The macros `LENS_ENTITY` and `LENS_GAME` register them while the program starts.
 * Build-time checks: every public header must compile on its own and must not include a third-party header.
 
+Assets: handles are checked, loads are shared, and what you make you release (see `docs/assets.md`).
+
 Threads: every call into Lens comes from the thread that created the engine (see `docs/threading.md`).
 
 Install: `cmake --install build --prefix <dir>` puts `liblens.*`, the headers and a CMake package in `<dir>`;

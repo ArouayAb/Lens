@@ -79,9 +79,17 @@ namespace Lens {
         float intensity{1.0f};              // multiplies all the light of the sky
     };
 
-    // Everything loaded from files or created in code: meshes, materials and models live on the GPU as long as the
-    // Engine lives. You refer to them with handles. Functions that can fail return an invalid handle (or false) and
-    // Lens::lastError() says why.
+    // Everything loaded from files or created in code: meshes, textures, materials, models and environments, on the GPU. You refer to them with handles.
+    // Functions that can fail return an invalid handle (or false) and Lens::lastError() says why.
+    //
+    // How long they live:
+    // * Everything you make or load is yours to `release`, one call for each. Until then it lives as long as the engine.
+    // * Loading the same file again (with the same options) does not load it again: you get the same handle, and one more thing to release.
+    // * A material keeps its textures alive, and a model the meshes and materials it made, so you can release a texture as soon as you made the materials
+    //   that use it. Something that is released while it is still shown or placed is simply not drawn from then on (nothing crashes).
+    // * A handle that was released, or never made, or belongs to another engine, is found out and reported; it is never taken for another asset.
+    // * A name can be used by one asset of a kind at a time: making a second one with the same name fails.
+    // * The cube, the white and checker materials and the textures behind them belong to the engine and cannot be released.
     class Assets {
     public:
         // Built in: a cube mesh, a plain white material (the default) and a checkerboard material.
@@ -116,6 +124,13 @@ namespace Lens {
         // its light. Invalid handle, and Lens::lastError(), if the file cannot be read.
         virtual EnvironmentHandle loadEnvironment(const char* hdrPath, float intensity, const char* name) = 0;
 
+        // Gives back what you made or loaded (one reference; see above). The memory is freed when the GPU is done with it, a few frames later. False, and
+        // Lens::lastError() says why, for a handle that finds nothing or an asset that is built in.
+        virtual bool release(MeshHandle mesh) = 0;
+        virtual bool release(TextureHandle texture) = 0;
+        virtual bool release(MaterialHandle material) = 0;
+        virtual bool release(ModelHandle model) = 0;
+        virtual bool release(EnvironmentHandle environment) = 0;
         [[nodiscard]] virtual MeshHandle findMesh(const char* name) const = 0;
         [[nodiscard]] virtual MaterialHandle findMaterial(const char* name) const = 0;
         [[nodiscard]] virtual TextureHandle findTexture(const char* name) const = 0;

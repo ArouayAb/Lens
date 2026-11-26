@@ -164,6 +164,13 @@ namespace Lens::Internal {
                 return handle;
             }
 
+            // The materials hold their own reference to the textures they use: the one the import made is given back.
+            void giveBack()
+            {
+                for (const auto& [key, handle] : uploaded_) assets_.dropTexture(handle);
+                uploaded_.clear();
+            }
+
         private:
             AssetsImpl& assets_;
             std::filesystem::path directory_;
@@ -224,42 +231,53 @@ namespace Lens::Internal {
         std::map<const cgltf_material*, MaterialHandle> uploadedMaterials;
         TextureCache textures(assets, directory);
 
-        for (cgltf_size n = 0; n < file.data->nodes_count; ++n) {
-            const cgltf_node& node = file.data->nodes[n];
-            if (node.mesh == nullptr) {
-                continue;
-            }
-
-            float worldMatrix[16];
-            cgltf_node_transform_world(&node, worldMatrix); // includes the parents' transforms
-            const Mat4 transform = Mat4::fromArray(worldMatrix);
-
-            for (cgltf_size p = 0; p < node.mesh->primitives_count; ++p) {
-                const cgltf_primitive& primitive = node.mesh->primitives[p];
-
-                MeshHandle meshHandle;
-                if (const auto found = uploadedMeshes.find(&primitive); found != uploadedMeshes.end()) {
-                    meshHandle = found->second;
-                } else if (auto data = readPrimitive(primitive)) {
-                    meshHandle = assets.addMesh(*data);
-                    uploadedMeshes[&primitive] = meshHandle;
-                } else {
+        // What the import makes is the model's, and given back when the model is released. If the import fails halfway, what was made is given back now.
+        try {
+            for (cgltf_size n = 0; n < file.data->nodes_count; ++n) {
+                const cgltf_node& node = file.data->nodes[n];
+                if (node.mesh == nullptr) {
                     continue;
                 }
 
-                MaterialHandle materialHandle;
-                if (const auto found = uploadedMaterials.find(primitive.material); found != uploadedMaterials.end()) {
-                    materialHandle = found->second;
-                } else {
-                    materialHandle = assets.addMaterial(readMaterial(primitive.material, textures));
-                    uploadedMaterials[primitive.material] = materialHandle;
-                }
+                float worldMatrix[16];
+                cgltf_node_transform_world(&node, worldMatrix); // includes the parents' transforms
+                const Mat4 transform = Mat4::fromArray(worldMatrix);
 
-                std::string name = node.name != nullptr ? node.name : "node_" + std::to_string(n);
-                if (node.mesh->primitives_count > 1) name += "_" + std::to_string(p);
-                model.parts.push_back(ModelPartData{std::move(name), meshHandle, materialHandle, transform});
+                for (cgltf_size p = 0; p < node.mesh->primitives_count; ++p) {
+                    const cgltf_primitive& primitive = node.mesh->primitives[p];
+
+                    MeshHandle meshHandle;
+                    if (const auto found = uploadedMeshes.find(&primitive); found != uploadedMeshes.end()) {
+                        meshHandle = found->second;
+                    } else if (auto data = readPrimitive(primitive)) {
+                        meshHandle = assets.addMesh(*data);
+                        uploadedMeshes[&primitive] = meshHandle;
+                    } else {
+                        continue;
+                    }
+
+                    MaterialHandle materialHandle;
+                    if (const auto found = uploadedMaterials.find(primitive.material); found != uploadedMaterials.end()) {
+                        materialHandle = found->second;
+                    } else {
+                        materialHandle = assets.addMaterial(readMaterial(primitive.material, textures));
+                        uploadedMaterials[primitive.material] = materialHandle;
+                    }
+
+                    std::string name = node.name != nullptr ? node.name : "node_" + std::to_string(n);
+                    if (node.mesh->primitives_count > 1) name += "_" + std::to_string(p);
+                    model.parts.push_back(ModelPartData{std::move(name), meshHandle, materialHandle, transform});
+                }
             }
+        } catch (...) {
+            for (const auto& [material, handle] : uploadedMaterials) assets.dropMaterial(handle);
+            for (const auto& [primitive, handle] : uploadedMeshes) assets.dropMesh(handle);
+            textures.giveBack();
+            throw;
         }
+        for (const auto& [primitive, handle] : uploadedMeshes) model.meshes.push_back(handle);
+        for (const auto& [material, handle] : uploadedMaterials) model.materials.push_back(handle);
+        textures.giveBack(); // the materials hold their own references to the textures
         return model;
     }
 
