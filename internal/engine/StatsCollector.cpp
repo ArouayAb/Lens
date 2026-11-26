@@ -46,7 +46,7 @@ namespace Lens::Internal {
 
     double StatsCollector::historyAt(size_t index) const
     {
-        if (index >= count_) {  return 0.0; }
+        if (index >= count_) { return 0.0; }
         // Oldest first: when the buffer is full the oldest is at `next_`; before that it is at 0.
         const size_t oldest = count_ == historySize ? next_ : 0;
         return history_[(oldest + index) % historySize];

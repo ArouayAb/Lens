@@ -6,8 +6,11 @@
 #include <nlohmann/json.hpp>
 #include <stdexcept>
 #include <string>
+#include <optional>
+#include "engine/EnumNames.hpp"
 #include "platform/KeyNames.hpp"
 #include "util/Errors.hpp"
+#include "util/JsonFile.hpp"
 
 namespace Lens::Internal {
 
@@ -15,85 +18,12 @@ namespace Lens::Internal {
 
         using Json = nlohmann::json;
 
-        const char* vsyncName(VsyncMode mode)
-        {
-            switch (mode) {
-                case VsyncMode::Off: return "off";
-                case VsyncMode::On: return "on";
-                case VsyncMode::LowLatency: return "low-latency";
-            }
-            return "on";
-        }
-
-        const char* windowModeName(WindowMode mode)
-        {
-            switch (mode) {
-                case WindowMode::Windowed: return "windowed";
-                case WindowMode::Borderless: return "borderless";
-                case WindowMode::Fullscreen: return "fullscreen";
-            }
-            return "windowed";
-        }
-
-        const char* toneMapperName(ToneMapper mapper)
-        {
-            switch (mapper) {
-                case ToneMapper::Aces: return "aces";
-                case ToneMapper::Reinhard: return "reinhard";
-                case ToneMapper::Neutral: return "neutral";
-                case ToneMapper::Linear: return "linear";
-            }
-            return "aces";
-        }
-
-        const char* shadowQualityName(ShadowQuality quality)
-        {
-            switch (quality) {
-                case ShadowQuality::Off: return "off";
-                case ShadowQuality::Low: return "low";
-                case ShadowQuality::Medium: return "medium";
-                case ShadowQuality::High: return "high";
-            }
-            return "medium";
-        }
-
-        // Each reader changes `value` only if the JSON has a usable entry for `key`: anything else keeps what was there.
-        void readVsync(const Json& object, const char* key, VsyncMode& value)
+        // Reads an enumeration written as one of its names. Changes `value` only if the JSON has a usable entry for `key`: anything else keeps what was there.
+        template<typename Enum>
+        void readEnum(const Json& object, const char* key, Enum& value)
         {
             if (!object.contains(key) || !object[key].is_string()) return;
-            const std::string name = object[key].get<std::string>();
-            if (name == "off") value = VsyncMode::Off;
-            else if (name == "on") value = VsyncMode::On;
-            else if (name == "low-latency") value = VsyncMode::LowLatency;
-        }
-
-        void readWindowMode(const Json& object, const char* key, WindowMode& value)
-        {
-            if (!object.contains(key) || !object[key].is_string()) return;
-            const std::string name = object[key].get<std::string>();
-            if (name == "windowed") value = WindowMode::Windowed;
-            else if (name == "borderless") value = WindowMode::Borderless;
-            else if (name == "fullscreen") value = WindowMode::Fullscreen;
-        }
-
-        void readToneMapper(const Json& object, const char* key, ToneMapper& value)
-        {
-            if (!object.contains(key) || !object[key].is_string()) return;
-            const std::string name = object[key].get<std::string>();
-            if (name == "aces") value = ToneMapper::Aces;
-            else if (name == "reinhard") value = ToneMapper::Reinhard;
-            else if (name == "neutral") value = ToneMapper::Neutral;
-            else if (name == "linear") value = ToneMapper::Linear;
-        }
-
-        void readShadowQuality(const Json& object, const char* key, ShadowQuality& value)
-        {
-            if (!object.contains(key) || !object[key].is_string()) return;
-            const std::string name = object[key].get<std::string>();
-            if (name == "off") value = ShadowQuality::Off;
-            else if (name == "low") value = ShadowQuality::Low;
-            else if (name == "medium") value = ShadowQuality::Medium;
-            else if (name == "high") value = ShadowQuality::High;
+            if (const std::optional<Enum> found = valueOf<Enum>(object[key].get<std::string>())) value = *found;
         }
 
         void readBool(const Json& object, const char* key, bool& value)
@@ -141,6 +71,11 @@ namespace Lens::Internal {
             }
         };
 
+        // A number that is not a number becomes `fallback`; any other is limited to the range.
+        const auto limit = [&](float& value, float lowest, float highest, float fallback) {
+            fix(value, std::isnan(value) ? fallback : std::clamp(value, lowest, highest));
+        };
+
         GraphicsSettings& graphics = result.graphics;
         if (!capabilities.supports(graphics.vsync)) fix(graphics.vsync, VsyncMode::On); // the one mode everything has
         if (!capabilities.supports(graphics.windowMode)) {
@@ -158,30 +93,12 @@ namespace Lens::Internal {
         }
         fix(graphics.msaa, msaa);
 
-        const float highest = std::max(capabilities.maxAnisotropy, 1.0f);
-        const float anisotropy = std::isnan(graphics.anisotropy) ? 1.0f : std::clamp(graphics.anisotropy, 1.0f, highest);
-        if (std::isnan(graphics.anisotropy) || graphics.anisotropy != anisotropy) {
-            graphics.anisotropy = anisotropy;
-            changed = true;
-        }
+        limit(graphics.anisotropy, 1.0f, std::max(capabilities.maxAnisotropy, 1.0f), 1.0f);
+        limit(graphics.exposure, minimumExposure, maximumExposure, 0.0f); // in stops
+        if (!isKnown(graphics.toneMapper)) fix(graphics.toneMapper, EnumNames<ToneMapper>::fallback);
+        if (!isKnown(graphics.shadows)) fix(graphics.shadows, EnumNames<ShadowQuality>::fallback);
 
-        // Exposure: in stops, from -8 to 8 (a number that is not a number is no exposure at all).
-        const float exposure = std::isnan(graphics.exposure) ? 0.0f : std::clamp(graphics.exposure, minimumExposure, maximumExposure);
-        if (std::isnan(graphics.exposure) || graphics.exposure != exposure) {
-            graphics.exposure = exposure;
-            changed = true;
-        }
-        if (static_cast<uint32_t>(graphics.toneMapper) > static_cast<uint32_t>(ToneMapper::Linear)) fix(graphics.toneMapper, ToneMapper::Aces);
-        if (static_cast<uint32_t>(graphics.shadows) > static_cast<uint32_t>(ShadowQuality::High)) fix(graphics.shadows, ShadowQuality::Medium);
-
-        const float overlayScale = std::isnan(result.developer.overlayScale)
-                                           ? 1.0f
-                                           : std::clamp(result.developer.overlayScale, minimumOverlayScale, maximumOverlayScale);
-        if (std::isnan(result.developer.overlayScale) || result.developer.overlayScale != overlayScale) {
-            result.developer.overlayScale = overlayScale;
-            changed = true;
-        }
-
+        limit(result.developer.overlayScale, minimumOverlayScale, maximumOverlayScale, 1.0f);
         if (static_cast<size_t>(result.developer.overlayKey) > static_cast<size_t>(Key::Count)) fix(result.developer.overlayKey, Key::Count);
 
         if (adjusted != nullptr) *adjusted = changed;
@@ -190,19 +107,9 @@ namespace Lens::Internal {
 
     void loadSettingsFile(const std::filesystem::path& path, EngineSettings& settings)
     {
-        std::ifstream file(path);
-        if (!file) {
-            throw std::runtime_error("Settings file " + path.string() + " cannot be opened");
-        }
-        Json root;
-        try {
-            root = Json::parse(file, nullptr, true, /*ignore_comments=*/true);
-        } catch (const Json::parse_error& error) {
-            throw std::runtime_error("Settings file " + path.string() + " is not valid JSON (" + error.what() + ")");
-        }
-        if (!root.is_object()) {
-            throw std::runtime_error("Settings file " + path.string() + " must contain a JSON object");
-        }
+        const Json root = readJsonFile(path, [&](const std::string& problem) {
+            throw std::runtime_error("Settings file " + path.string() + " " + problem);
+        });
 
         applySettingsJson(root, settings);
     }
@@ -211,15 +118,15 @@ namespace Lens::Internal {
     {
         if (root.contains("graphics") && root["graphics"].is_object()) {
             const Json& graphics = root["graphics"];
-            readVsync(graphics, "vsync", settings.graphics.vsync);
-            readWindowMode(graphics, "windowMode", settings.graphics.windowMode);
+            readEnum(graphics, "vsync", settings.graphics.vsync);
+            readEnum(graphics, "windowMode", settings.graphics.windowMode);
             readSize(graphics, "windowSize", settings.graphics.windowSize);
             readFloat(graphics, "anisotropy", settings.graphics.anisotropy);
             readInt(graphics, "msaa", settings.graphics.msaa);
             readFloat(graphics, "exposure", settings.graphics.exposure);
-            readToneMapper(graphics, "toneMapper", settings.graphics.toneMapper);
+            readEnum(graphics, "toneMapper", settings.graphics.toneMapper);
             readBool(graphics, "hdr", settings.graphics.hdr);
-            readShadowQuality(graphics, "shadows", settings.graphics.shadows);
+            readEnum(graphics, "shadows", settings.graphics.shadows);
             readBool(graphics, "environment", settings.graphics.environment);
         }
         if (root.contains("developer") && root["developer"].is_object()) {
@@ -239,15 +146,15 @@ namespace Lens::Internal {
         Json root;
         root["version"] = settingsFileVersion;
         root["graphics"] = {
-            {"vsync", vsyncName(settings.graphics.vsync)},
-            {"windowMode", windowModeName(settings.graphics.windowMode)},
+            {"vsync", nameOf(settings.graphics.vsync)},
+            {"windowMode", nameOf(settings.graphics.windowMode)},
             {"windowSize", {settings.graphics.windowSize.width, settings.graphics.windowSize.height}},
             {"anisotropy", settings.graphics.anisotropy},
             {"msaa", settings.graphics.msaa},
             {"exposure", settings.graphics.exposure},
-            {"toneMapper", toneMapperName(settings.graphics.toneMapper)},
+            {"toneMapper", nameOf(settings.graphics.toneMapper)},
             {"hdr", settings.graphics.hdr},
-            {"shadows", shadowQualityName(settings.graphics.shadows)},
+            {"shadows", nameOf(settings.graphics.shadows)},
             {"environment", settings.graphics.environment},
         };
         root["developer"] = {

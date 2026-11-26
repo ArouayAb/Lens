@@ -4,6 +4,7 @@
 #include <stdexcept>
 #include "rhi/vulkan/Barriers.hpp"
 #include "rhi/vulkan/Buffer.hpp"
+#include "util/Pixels.hpp"
 
 namespace Lens::Rhi::Vulkan {
 
@@ -32,7 +33,7 @@ namespace Lens::Rhi::Vulkan {
         mipLevels_(mipLevels),
         requested_(sampler)
     {
-        if (pixels.pixels.size() != static_cast<size_t>(pixels.width) * pixels.height * 4) {
+        if (pixels.pixels.size() != Internal::rgbaByteCount(pixels.width, pixels.height)) {
             throw std::invalid_argument("Texture expects 4 bytes per pixel");
         }
         // Mip levels are made by shrinking the picture with the GPU; a format that cannot be shrunk keeps its one level.

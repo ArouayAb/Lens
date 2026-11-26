@@ -23,8 +23,7 @@ namespace Lens::Rhi::Vulkan {
                     throw std::runtime_error(std::format("Shader '{}': the {} shader could not be read for checking", shaderName, stage));
                 }
             }
-            ~Module() {
-                 spvReflectDestroyShaderModule(&module_);   }
+            ~Module() { spvReflectDestroyShaderModule(&module_); }
             Module(const Module&) = delete;
             Module& operator=(const Module&) = delete;
 

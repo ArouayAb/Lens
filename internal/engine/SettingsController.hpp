@@ -41,6 +41,8 @@ namespace Lens::Internal {
         void toggleOverlay();
 
     private:
+        void pushGraphics(const GraphicsSettings* before, const GraphicsSettings& after);
+
         EngineSettings settings_;
         Capabilities capabilities_;
         Rhi::Device& device_;

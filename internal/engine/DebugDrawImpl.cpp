@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cmath>
+#include <lens/core/Angle.hpp>
 
 namespace Lens::Internal {
 
@@ -50,7 +51,7 @@ namespace Lens::Internal {
         const Vec3 u = normalize(cross(n, helper));
         const Vec3 v = cross(n, u);
 
-        constexpr float turn = 6.2831853f;
+        constexpr float turn = 2.0f * pi;
         Vec3 previous = center + u * radius;
         for (int i = 1; i <= circleSegments; ++i) {
             const float angle = turn * static_cast<float>(i) / static_cast<float>(circleSegments);

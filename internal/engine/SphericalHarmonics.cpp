@@ -1,6 +1,7 @@
 #include "engine/SphericalHarmonics.hpp"
 
 #include <cmath>
+#include <lens/core/Angle.hpp>
 
 namespace Lens::Internal {
 
@@ -24,7 +25,6 @@ namespace Lens::Internal {
     ShCoefficients projectSky(const std::function<Vec3(const Vec3&)>& radiance, int rows)
     {
         ShCoefficients result;
-        constexpr float pi = 3.14159265358979f;
         const int columns = rows * 2;
         for (int row = 0; row < rows; ++row) {
             const float polar = (static_cast<float>(row) + 0.5f) / static_cast<float>(rows) * pi; // from straight up (0) to straight down (pi)

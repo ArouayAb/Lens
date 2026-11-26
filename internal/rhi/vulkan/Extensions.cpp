@@ -36,7 +36,7 @@ namespace Lens::Rhi::Vulkan::utils {
             extensions.push_back(VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME);
         }
 #endif
-        {  return extensions; }
+        return extensions;
     }
 
     bool instanceExtensionAvailable(const char* name)

@@ -6,6 +6,7 @@
 #include <lens/Application.hpp>
 #include <lens/Engine.hpp>
 #include "engine/CommandLine.hpp"
+#include "engine/EnumNames.hpp"
 #include "engine/GameRegistry.hpp"
 #include "engine/ProjectConfig.hpp"
 #include "platform/UserDirectories.hpp"
@@ -14,13 +15,8 @@ namespace Lens::Internal {
 
     namespace {
 
-        Backend backendFrom(const std::string& name, Backend fallback)
-        {
-            if (name == "vulkan") return Backend::Vulkan;
-            if (name == "null") return Backend::Null;
-            if (name == "auto") return Backend::Auto;
-            return fallback;
-        }
+        // The size of the picture --screenshot saves.
+        constexpr SizeI screenshotSize{1280, 720};
 
         // Where the player's settings are: the file named on the command line, otherwise the game's file in the user's settings folder. A game that runs
         // without a window (tests, screenshots) neither reads nor writes the player's settings unless a file is named.
@@ -77,7 +73,7 @@ namespace Lens::Internal {
             config.headless = options.headless;
             config.window.title = project.title.c_str();
             config.window.resizable = project.resizable;
-            config.device.backend = backendFrom(options.backend, backendFrom(project.backend, Backend::Auto));
+            config.device.backend = valueOf<Backend>(options.backend).value_or(valueOf<Backend>(project.backend).value_or(Backend::Auto));
             config.device.validation = project.validation;
             if (options.fixedTime) {
                 config.clock.fixed = true;
@@ -94,10 +90,11 @@ namespace Lens::Internal {
             // declared after the engine): the game's destructor may remove its entities from the engine's scene.
             struct ReleaseGameFirst {
                 GamePtr& game;
-                ~ReleaseGameFirst() {
-                     game.reset();   }
+                ~ReleaseGameFirst() { game.reset(); }
             } releaseGameFirst{game};
 
+            // The options of the command line win over the player's settings file, which the engine has just read on top of the project's settings: so they are
+            // applied now, and not put into the configuration above.
             if (options.devtools || options.msaa > 0) {
                 EngineSettings settings = engine->settings();
                 if (options.devtools) settings.developer.enabled = true;
@@ -118,7 +115,7 @@ namespace Lens::Internal {
             if (game != nullptr) game->onShutdown();
             LENS_LOG(info, "The game stopped after {} frames", engine->frameCount());
 
-            if (!options.screenshot.empty() && !engine->renderToFile({1280, 720}, options.screenshot.c_str())) throw Error(lastError());
+            if (!options.screenshot.empty() && !engine->renderToFile(screenshotSize, options.screenshot.c_str())) throw Error(lastError());
         } catch (const std::exception& error) {
             err << error.what() << '\n';
             return 1;

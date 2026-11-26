@@ -107,10 +107,18 @@ namespace Lens {
 
     // The next mode after `current` that the machine supports, going Off, On, LowLatency and around. For an
     // "option" button that cycles through the choices.
+    // How many values each enumeration has: the number of its last value plus one. New values go last, and this follows them.
+    namespace detail {
+        inline constexpr uint32_t vsyncModeCount = static_cast<uint32_t>(VsyncMode::LowLatency) + 1;
+        inline constexpr uint32_t windowModeCount = static_cast<uint32_t>(WindowMode::Fullscreen) + 1;
+        inline constexpr uint32_t toneMapperCount = static_cast<uint32_t>(ToneMapper::Linear) + 1;
+        inline constexpr uint32_t shadowQualityCount = static_cast<uint32_t>(ShadowQuality::High) + 1;
+    } // namespace detail
+
     [[nodiscard]] constexpr VsyncMode nextVsyncMode(const Capabilities& capabilities, VsyncMode current)
     {
-        for (uint32_t step = 1; step <= 3; ++step) {
-            const auto candidate = static_cast<VsyncMode>((static_cast<uint32_t>(current) + step) % 3);
+        for (uint32_t step = 1; step <= detail::vsyncModeCount; ++step) {
+            const auto candidate = static_cast<VsyncMode>((static_cast<uint32_t>(current) + step) % detail::vsyncModeCount);
             if (capabilities.supports(candidate)) return candidate;
         }
         return current;
@@ -128,19 +136,19 @@ namespace Lens {
     // The next tone mapper after `current`, going Aces, Reinhard, Neutral, Linear and around.
     [[nodiscard]] constexpr ToneMapper nextToneMapper(ToneMapper current)
     {
-        return static_cast<ToneMapper>((static_cast<uint32_t>(current) + 1) % 4);
+        return static_cast<ToneMapper>((static_cast<uint32_t>(current) + 1) % detail::toneMapperCount);
     }
 
     // The next shadow quality after `current`, going Off, Low, Medium, High and around.
     [[nodiscard]] constexpr ShadowQuality nextShadowQuality(ShadowQuality current)
     {
-        return static_cast<ShadowQuality>((static_cast<uint32_t>(current) + 1) % 4);
+        return static_cast<ShadowQuality>((static_cast<uint32_t>(current) + 1) % detail::shadowQualityCount);
     }
 
     [[nodiscard]] constexpr WindowMode nextWindowMode(const Capabilities& capabilities, WindowMode current)
     {
-        for (uint32_t step = 1; step <= 3; ++step) {
-            const auto candidate = static_cast<WindowMode>((static_cast<uint32_t>(current) + step) % 3);
+        for (uint32_t step = 1; step <= detail::windowModeCount; ++step) {
+            const auto candidate = static_cast<WindowMode>((static_cast<uint32_t>(current) + step) % detail::windowModeCount);
             if (capabilities.supports(candidate)) return candidate;
         }
         return current;

@@ -6,6 +6,8 @@
 #include "engine/Tangents.hpp"
 #include "platform/ImageIO.hpp"
 #include "util/Errors.hpp"
+#include "util/Text.hpp"
+#include "util/Pixels.hpp"
 
 namespace Lens::Internal {
 
@@ -60,7 +62,7 @@ namespace Lens::Internal {
 
     TextureHandle AssetsImpl::addTexture(const ImageData& image, ColorSpace colorSpace, const std::string& name, const TextureOptions& options)
     {
-        if (image.width == 0 || image.height == 0 || image.pixels.size() != static_cast<size_t>(image.width) * image.height * 4) {
+        if (image.width == 0 || image.height == 0 || image.pixels.size() != rgbaByteCount(image.width, image.height)) {
             throw std::invalid_argument("A texture image needs 4 bytes per pixel");
         }
         textures_.push_back(device_.createTexture(textureDesc(image, options, colorSpace), image.pixels.data()));
@@ -138,7 +140,7 @@ namespace Lens::Internal {
             MeshData data;
             data.vertices.assign(vertices, vertices + vertexCount);
             data.indices.assign(indices, indices + indexCount);
-            return addMesh(data, name != nullptr ? name : "");
+            return addMesh(data, textOf(name));
         });
     }
 
@@ -148,8 +150,8 @@ namespace Lens::Internal {
         return guarded(TextureHandle{}, [&] {
             if (rgbaPixels == nullptr) throw std::invalid_argument("createTexture needs pixels");
             ImageData image{width, height, {}};
-            image.pixels.assign(rgbaPixels, rgbaPixels + static_cast<size_t>(width) * height * 4);
-            return addTexture(image, colorSpace, name != nullptr ? name : "", options);
+            image.pixels.assign(rgbaPixels, rgbaPixels + rgbaByteCount(width, height));
+            return addTexture(image, colorSpace, textOf(name), options);
         });
     }
 
@@ -157,7 +159,7 @@ namespace Lens::Internal {
     {
         return guarded(TextureHandle{}, [&] {
             if (imagePath == nullptr) throw std::invalid_argument("loadTexture needs a path");
-            const TextureHandle texture = addTexture(loadImage(imagePath), colorSpace, name != nullptr ? name : "", options);
+            const TextureHandle texture = addTexture(loadImage(imagePath), colorSpace, textOf(name), options);
             LENS_LOG(info, "Texture loaded: {}", imagePath);
             return texture;
         });
@@ -165,7 +167,7 @@ namespace Lens::Internal {
 
     MaterialHandle AssetsImpl::createMaterial(const MaterialDesc& description, const char* name)
     {
-        return guarded(MaterialHandle{}, [&] { return addMaterial(description, name != nullptr ? name : ""); });
+        return guarded(MaterialHandle{}, [&] { return addMaterial(description, textOf(name)); });
     }
 
     MaterialHandle AssetsImpl::createMaterial(uint32_t width, uint32_t height, const uint8_t* rgbaPixels, const char* name,
@@ -174,14 +176,14 @@ namespace Lens::Internal {
         return guarded(MaterialHandle{}, [&] {
             if (rgbaPixels == nullptr) throw std::invalid_argument("createMaterial needs pixels");
             ImageData image{width, height, {}};
-            image.pixels.assign(rgbaPixels, rgbaPixels + static_cast<size_t>(width) * height * 4);
-            return addMaterial(image, name != nullptr ? name : "", options);
+            image.pixels.assign(rgbaPixels, rgbaPixels + rgbaByteCount(width, height));
+            return addMaterial(image, textOf(name), options);
         });
     }
 
     MaterialHandle AssetsImpl::loadMaterial(const char* imagePath, const char* name, const TextureOptions& options)
     {
-        return guarded(MaterialHandle{}, [&] { return addMaterial(loadImage(imagePath), name != nullptr ? name : "", options); });
+        return guarded(MaterialHandle{}, [&] { return addMaterial(loadImage(imagePath), textOf(name), options); });
     }
 
     ModelHandle AssetsImpl::loadModel(const char* path)
@@ -195,19 +197,19 @@ namespace Lens::Internal {
 
     MeshHandle AssetsImpl::findMesh(const char* name) const
     {
-        const auto found = meshNames_.find(name != nullptr ? name : "");
+        const auto found = meshNames_.find(textOf(name));
         return found != meshNames_.end() ? found->second : MeshHandle{};
     }
 
     MaterialHandle AssetsImpl::findMaterial(const char* name) const
     {
-        const auto found = materialNames_.find(name != nullptr ? name : "");
+        const auto found = materialNames_.find(textOf(name));
         return found != materialNames_.end() ? found->second : MaterialHandle{};
     }
 
     TextureHandle AssetsImpl::findTexture(const char* name) const
     {
-        const auto found = textureNames_.find(name != nullptr ? name : "");
+        const auto found = textureNames_.find(textOf(name));
         return found != textureNames_.end() ? found->second : TextureHandle{};
     }
 
@@ -252,14 +254,14 @@ namespace Lens::Internal {
 
     EnvironmentHandle AssetsImpl::createSkyEnvironment(const SkyDesc& sky, const char* name)
     {
-        return guarded(EnvironmentHandle{}, [&] { return addSkyEnvironment(sky, name != nullptr ? name : ""); });
+        return guarded(EnvironmentHandle{}, [&] { return addSkyEnvironment(sky, textOf(name)); });
     }
 
     EnvironmentHandle AssetsImpl::loadEnvironment(const char* hdrPath, float intensity, const char* name)
     {
         return guarded(EnvironmentHandle{}, [&] {
             if (hdrPath == nullptr) throw std::invalid_argument("loadEnvironment needs a path");
-            const EnvironmentHandle environment = addEnvironment(loadHdrImage(hdrPath), intensity, name != nullptr ? name : "");
+            const EnvironmentHandle environment = addEnvironment(loadHdrImage(hdrPath), intensity, textOf(name));
             LENS_LOG(info, "Environment loaded: {}", hdrPath);
             return environment;
         });
@@ -267,7 +269,7 @@ namespace Lens::Internal {
 
     EnvironmentHandle AssetsImpl::findEnvironment(const char* name) const
     {
-        const auto found = environmentNames_.find(name != nullptr ? name : "");
+        const auto found = environmentNames_.find(textOf(name));
         return found != environmentNames_.end() ? found->second : EnvironmentHandle{};
     }
 

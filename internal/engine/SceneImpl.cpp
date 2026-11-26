@@ -1,10 +1,12 @@
 #include "engine/SceneImpl.hpp"
 
 #include <stdexcept>
+#include <type_traits>
 #include "engine/AssetsImpl.hpp"
 #include "engine/SceneLoader.hpp"
 #include "engine/EntitySystem.hpp"
 #include "util/Errors.hpp"
+#include "util/Text.hpp"
 
 namespace Lens::Internal {
 
@@ -33,7 +35,7 @@ namespace Lens::Internal {
     {
         return guarded(NullEntityId, [&] {
             const entt::entity entity = registry_.create();
-            registry_.emplace<Name>(entity, Name{name != nullptr ? name : ""});
+            registry_.emplace<Name>(entity, Name{textOf(name)});
             registry_.emplace<Transform>(entity);
             return toEntity(entity);
         });
@@ -78,9 +80,9 @@ namespace Lens::Internal {
     EntityId SceneImpl::find(const char* name) const
     {
         // The first one in the order the entities were made. (A view visits the newest first, so walk the storage from its start.)
-        const std::string wanted = name != nullptr ? name : "";
+        const std::string wanted = textOf(name);
         const auto* storage = registry_.storage<Name>(); // null while no entity was ever made
-        if (storage == nullptr) {  return NullEntityId; }
+        if (storage == nullptr) { return NullEntityId; }
         for (size_t i = 0; i < storage->size(); ++i) {
             const entt::entity entity = *(storage->data() + i);
             if (storage->get(entity).value == wanted) return toEntity(entity);
@@ -110,122 +112,71 @@ namespace Lens::Internal {
 
     // --- Parts ------------------------------------------------------------------------------------------------
 
-    Transform& SceneImpl::transform(EntityId entity)
-    {
-        static Transform fallback; // what a bad entity gets, so no exception has to leave the library
-        return *guarded(&fallback, [&] {
-            require(entity, "transform");
-            return &registry_.get<Transform>(toEntt(entity));
-        });
-    }
-
-    const Transform& SceneImpl::transform(EntityId entity) const
-    {
-        static const Transform fallback;
-        return *guarded(&fallback, [&] {
-            require(entity, "transform");
-            return &registry_.get<Transform>(toEntt(entity));
-        });
-    }
-
-    void SceneImpl::setMesh(EntityId entity, MeshHandle mesh, MaterialHandle material)
+    template<typename Part>
+    void SceneImpl::setPart(EntityId entity, const Part& part, const char* what)
     {
         guardedVoid([&] {
-            require(entity, "setMesh");
-            registry_.emplace_or_replace<MeshRenderer>(toEntt(entity), MeshRenderer{mesh, material});
+            require(entity, what);
+            registry_.emplace_or_replace<Part>(toEntt(entity), part);
         });
     }
 
-    bool SceneImpl::hasMesh(EntityId entity) const
+    template<typename Part>
+    bool SceneImpl::hasPart(EntityId entity) const
     {
-        return exists(entity) && registry_.all_of<MeshRenderer>(toEntt(entity));
+        return exists(entity) && registry_.all_of<Part>(toEntt(entity));
     }
 
-    MeshRenderer SceneImpl::meshRenderer(EntityId entity) const
+    template<typename Part>
+    Part SceneImpl::getPart(EntityId entity, const char* what) const
     {
-        return guarded(MeshRenderer{}, [&] {
-            require(entity, "meshRenderer");
-            const MeshRenderer* renderer = registry_.try_get<MeshRenderer>(toEntt(entity));
-            return renderer != nullptr ? *renderer : MeshRenderer{};
+        return guarded(Part{}, [&] {
+            require(entity, what);
+            const Part* found = registry_.try_get<Part>(toEntt(entity));
+            return found != nullptr ? *found : Part{};
         });
     }
 
-    void SceneImpl::setCamera(EntityId entity, const CameraSettings& settings)
+    template<typename Self>
+    auto& SceneImpl::transformOf(Self& self, EntityId entity)
     {
-        guardedVoid([&] {
-            require(entity, "setCamera");
-            registry_.emplace_or_replace<CameraSettings>(toEntt(entity), settings);
+        using Result = std::conditional_t<std::is_const_v<Self>, const Transform, Transform>;
+        static Result fallback; // what a bad entity gets, so no exception has to leave the library
+        return *guarded(&fallback, [&]() -> Result* {
+            self.require(entity, "transform");
+            return &self.registry_.template get<Transform>(toEntt(entity));
         });
     }
 
-    bool SceneImpl::hasCamera(EntityId entity) const
-    {
-        return exists(entity) && registry_.all_of<CameraSettings>(toEntt(entity));
-    }
+    Transform& SceneImpl::transform(EntityId entity) { return transformOf(*this, entity); }
+    const Transform& SceneImpl::transform(EntityId entity) const { return transformOf(*this, entity); }
 
-    CameraSettings SceneImpl::camera(EntityId entity) const
-    {
-        return guarded(CameraSettings{}, [&] {
-            require(entity, "camera");
-            const CameraSettings* settings = registry_.try_get<CameraSettings>(toEntt(entity));
-            return settings != nullptr ? *settings : CameraSettings{};
-        });
-    }
+    void SceneImpl::setMesh(EntityId entity, MeshHandle mesh, MaterialHandle material) { setPart(entity, MeshRenderer{mesh, material}, "setMesh"); }
+    bool SceneImpl::hasMesh(EntityId entity) const { return hasPart<MeshRenderer>(entity); }
+    MeshRenderer SceneImpl::meshRenderer(EntityId entity) const { return getPart<MeshRenderer>(entity, "meshRenderer"); }
+
+    void SceneImpl::setCamera(EntityId entity, const CameraSettings& settings) { setPart(entity, settings, "setCamera"); }
+    bool SceneImpl::hasCamera(EntityId entity) const { return hasPart<CameraSettings>(entity); }
+    CameraSettings SceneImpl::camera(EntityId entity) const { return getPart<CameraSettings>(entity, "camera"); }
 
     void SceneImpl::setActiveCamera(EntityId entity)
     {
         guardedVoid([&] {
             require(entity, "setActiveCamera");
-            if (!registry_.all_of<CameraSettings>(toEntt(entity))) {
+            if (!hasPart<CameraSettings>(entity)) {
                 throw std::invalid_argument("setActiveCamera: the entity is not a camera (call setCamera first)");
             }
             activeCamera_ = entity;
         });
     }
 
-    void SceneImpl::setLight(EntityId entity, const DirectionalLight& light)
-    {
-        guardedVoid([&] {
-            require(entity, "setLight");
-            registry_.emplace_or_replace<DirectionalLight>(toEntt(entity), light);
-        });
-    }
+    void SceneImpl::setLight(EntityId entity, const DirectionalLight& light) { setPart(entity, light, "setLight"); }
+    bool SceneImpl::hasLight(EntityId entity) const { return hasPart<DirectionalLight>(entity); }
+    DirectionalLight SceneImpl::light(EntityId entity) const { return getPart<DirectionalLight>(entity, "light"); }
 
-    bool SceneImpl::hasLight(EntityId entity) const
-    {
-        return exists(entity) && registry_.all_of<DirectionalLight>(toEntt(entity));
-    }
-
-    DirectionalLight SceneImpl::light(EntityId entity) const
-    {
-        return guarded(DirectionalLight{}, [&] {
-            require(entity, "light");
-            const DirectionalLight* found = registry_.try_get<DirectionalLight>(toEntt(entity));
-            return found != nullptr ? *found : DirectionalLight{};
-        });
-    }
-
-    void SceneImpl::setPointLight(EntityId entity, const PointLight& light)
-    {
-        guardedVoid([&] {
-            require(entity, "setPointLight");
-            registry_.emplace_or_replace<PointLight>(toEntt(entity), light);
-        });
-    }
-
-    bool SceneImpl::hasPointLight(EntityId entity) const
-    {
-        return exists(entity) && registry_.all_of<PointLight>(toEntt(entity));
-    }
-
-    PointLight SceneImpl::pointLight(EntityId entity) const
-    {
-        return guarded(PointLight{}, [&] {
-            require(entity, "pointLight");
-            const PointLight* found = registry_.try_get<PointLight>(toEntt(entity));
-            return found != nullptr ? *found : PointLight{};
-        });
-    }
+    void SceneImpl::setPointLight(EntityId entity, const PointLight& light) { setPart(entity, light, "setPointLight"); }
+    bool SceneImpl::hasPointLight(EntityId entity) const { return hasPart<PointLight>(entity); }
+    PointLight SceneImpl::pointLight(EntityId entity) const { return getPart<PointLight>(entity, "pointLight"); }
 
     // --- Behaviour --------------------------------------------------------------------------------------------
 
@@ -259,7 +210,7 @@ namespace Lens::Internal {
     {
         return guarded(false, [&] {
             require(entity, "attach");
-            const std::string typeName = type != nullptr ? type : "";
+            const std::string typeName = textOf(type);
             const PropertiesImpl defaults;
             Entity* object = types_.create(typeName, defaults); // throws for an unknown name
             return attach(entity, object, typeName);
@@ -269,7 +220,7 @@ namespace Lens::Internal {
     EntityId SceneImpl::spawnType(const char* type, const char* name)
     {
         return guarded(NullEntityId, [&] {
-            const std::string typeName = type != nullptr ? type : "";
+            const std::string typeName = textOf(type);
             const PropertiesImpl defaults;
             Entity* object = types_.create(typeName, defaults); // throws for an unknown name, before anything is created
             const EntityId entity = createEntity(name != nullptr ? name : "");
@@ -280,14 +231,14 @@ namespace Lens::Internal {
 
     Entity* SceneImpl::object(EntityId entity) const
     {
-        if (!exists(entity)) {  return nullptr; }
+        if (!exists(entity)) { return nullptr; }
         const EntityObject* held = registry_.try_get<EntityObject>(toEntt(entity));
         return held != nullptr ? held->object : nullptr;
     }
 
     const char* SceneImpl::typeName(EntityId entity) const
     {
-        if (!exists(entity)) {  return ""; }
+        if (!exists(entity)) { return ""; }
         const EntityObject* held = registry_.try_get<EntityObject>(toEntt(entity));
         return held != nullptr ? held->type.c_str() : "";
     }
@@ -339,7 +290,7 @@ namespace Lens::Internal {
 
     long long SceneImpl::loadFile(const char* path)
     {
-        return guarded(-1LL, [&] { return static_cast<long long>(loadSceneFile(path != nullptr ? path : "", *this, assets_, types_)); });
+        return guarded(-1LL, [&] { return static_cast<long long>(loadSceneFile(textOf(path), *this, assets_, types_)); });
     }
 
 } // Lens::Internal

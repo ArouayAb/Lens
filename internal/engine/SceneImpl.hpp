@@ -123,6 +123,17 @@ namespace Lens::Internal {
         static entt::entity toEntt(EntityId entity) { return static_cast<entt::entity>(entity.id); }
         void require(EntityId entity, const char* what) const;
 
+        // The parts an entity can have (mesh, camera, light, point light) are all handled the same way; `what` names the public function, for the error.
+        template<typename Part>
+        void setPart(EntityId entity, const Part& part, const char* what);
+        template<typename Part>
+        [[nodiscard]] bool hasPart(EntityId entity) const;
+        template<typename Part>
+        [[nodiscard]] Part getPart(EntityId entity, const char* what) const; // a part the entity does not have is a default one
+        // The transform of an entity, for the two overloads of transform(): `Self` is SceneImpl or const SceneImpl.
+        template<typename Self>
+        static auto& transformOf(Self& self, EntityId entity);
+
         AssetsImpl& assets_;
         EntityTypeRegistry& types_;
         EntityServices services_;

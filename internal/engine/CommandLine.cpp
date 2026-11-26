@@ -1,6 +1,7 @@
 #include "engine/CommandLine.hpp"
 
 #include <stdexcept>
+#include "engine/EnumNames.hpp"
 
 namespace Lens::Internal {
 
@@ -61,8 +62,8 @@ namespace Lens::Internal {
             else if (name == "--headless") options.headless = true;
             else if (name == "--backend") {
                 options.backend = value();
-                if (options.backend != "auto" && options.backend != "vulkan" && options.backend != "null") {
-                    throw std::invalid_argument("--backend must be auto, vulkan or null, not '" + options.backend + "'");
+                if (!valueOf<Backend>(options.backend)) {
+                    throw std::invalid_argument("--backend must be " + choicesOf<Backend>() + ", not '" + options.backend + "'");
                 }
             }
             else if (name == "--frames") {

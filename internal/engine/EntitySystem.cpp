@@ -46,23 +46,19 @@ namespace Lens::Internal {
         entries_[name] = {factory, userData};
     }
 
-    bool EntityTypeRegistry::find(const std::string& name, Entry& entry) const
+    std::optional<EntityTypeRegistry::Entry> EntityTypeRegistry::find(const std::string& name) const
     {
         {
             const std::lock_guard lock(mutex_);
             const auto found = entries_.find(name);
-            if (found != entries_.end()) {
-                entry = found->second;
-                return true;
-            }
+            if (found != entries_.end()) return found->second;
         }
-        return fallback_ != nullptr && fallback_->find(name, entry);
+        return fallback_ != nullptr ? fallback_->find(name) : std::nullopt;
     }
 
     bool EntityTypeRegistry::has(const std::string& name) const
     {
-        Entry entry{};
-        return find(name, entry);
+        return find(name).has_value();
     }
 
     std::vector<std::string> EntityTypeRegistry::names() const
@@ -80,13 +76,13 @@ namespace Lens::Internal {
 
     Entity* EntityTypeRegistry::create(const std::string& name, const Properties& properties) const
     {
-        Entry entry{};
-        if (!find(name, entry)) {
+        const std::optional<Entry> entry = find(name);
+        if (!entry) {
             std::string known;
             for (const std::string& knownName : names()) known += (known.empty() ? "" : ", ") + knownName;
             throw std::out_of_range("Unknown entity type '" + name + "' (known types: " + known + ")");
         }
-        Entity* object = entry.factory(properties, entry.userData);
+        Entity* object = entry->factory(properties, entry->userData);
         if (object == nullptr) throw std::runtime_error("The factory of entity type '" + name + "' returned nothing");
         return object;
     }
@@ -101,6 +97,12 @@ namespace Lens::Internal {
 
     namespace {
 
+        // The defaults of the entity types that come with the engine, when a scene file leaves a setting out.
+        constexpr double defaultTurnSpeed = 45.0;   // degrees per second, for Spin and Orbit
+        constexpr double defaultOrbitRadius = 2.0;
+        constexpr double defaultFlySpeed = 3.0;     // units per second
+        constexpr float flyBoostFactor = 3.0f;      // how much faster FlyCamera goes while shift is held
+
         // Turns the entity around an axis at a steady speed. A pure function of time, so the same time always
         // gives the same pose (which keeps renders reproducible).
         //   axis (vec3, default 0 1 0), speed (degrees per second, default 45)
@@ -108,12 +110,11 @@ namespace Lens::Internal {
         public:
             explicit Spin(const Properties& params) :
                 axis_(normalize(params.vec3("axis", {0.0f, 1.0f, 0.0f}))),
-                degreesPerSecond_(static_cast<float>(params.number("speed", 45.0)))
+                degreesPerSecond_(static_cast<float>(params.number("speed", defaultTurnSpeed)))
             {
             }
 
-            void onStart() override {
-                 start_ = transform().rotation;   }
+            void onStart() override { start_ = transform().rotation; }
 
             void onUpdate() override
             {
@@ -134,8 +135,8 @@ namespace Lens::Internal {
         public:
             explicit Orbit(const Properties& params) :
                 center_(params.vec3("center", Vec3{})),
-                radius_(static_cast<float>(params.number("radius", 2.0))),
-                degreesPerSecond_(static_cast<float>(params.number("speed", 45.0))),
+                radius_(static_cast<float>(params.number("radius", defaultOrbitRadius))),
+                degreesPerSecond_(static_cast<float>(params.number("speed", defaultTurnSpeed))),
                 phaseDegrees_(static_cast<float>(params.number("phase", 0.0))),
                 bob_(static_cast<float>(params.number("bob", 0.0))),
                 spinDegreesPerSecond_(static_cast<float>(params.number("spin", 0.0)))
@@ -168,7 +169,7 @@ namespace Lens::Internal {
         class FlyCamera final : public Entity {
         public:
             explicit FlyCamera(const Properties& params) :
-                moveSpeed_(static_cast<float>(params.number("moveSpeed", 3.0))),
+                moveSpeed_(static_cast<float>(params.number("moveSpeed", defaultFlySpeed))),
                 lookSensitivity_(Angle::degrees(static_cast<float>(params.number("lookSensitivity", 0.1))))
             {
             }
@@ -204,7 +205,7 @@ namespace Lens::Internal {
                 if (input.isDown(Key::Q)) direction -= Vec3::unitY();
 
                 if (length(direction) > 0.0f) {
-                    const float boost = input.isDown(Key::LeftShift) ? 3.0f : 1.0f;
+                    const float boost = input.isDown(Key::LeftShift) ? flyBoostFactor : 1.0f;
                     transform.position += normalize(direction) * (moveSpeed_ * boost * static_cast<float>(deltaTime()));
                 }
             }

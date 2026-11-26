@@ -3,6 +3,7 @@
 #include <lens/Entity.hpp>
 #include <map>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <variant>
 #include <vector>
@@ -46,7 +47,7 @@ namespace Lens::Internal {
             EntityFactory factory;
             void* userData;
         };
-        [[nodiscard]] bool find(const std::string& name, Entry& entry) const;
+        [[nodiscard]] std::optional<Entry> find(const std::string& name) const; // this registry first, then the fallback
 
         const EntityTypeRegistry* fallback_;
         mutable std::mutex mutex_; // types are registered while the program starts, possibly from several libraries

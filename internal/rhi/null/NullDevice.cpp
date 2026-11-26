@@ -4,6 +4,7 @@
 #include <cstring>
 #include <string>
 #include <stdexcept>
+#include "util/Pixels.hpp"
 
 namespace Lens::Rhi::Null {
 
@@ -19,8 +20,7 @@ namespace Lens::Rhi::Null {
                 }
                 bytesInUse_ += bytes_.size();
             }
-            ~NullBuffer() override {
-                 bytesInUse_ -= bytes_.size();   }
+            ~NullBuffer() override { bytesInUse_ -= bytes_.size(); }
 
             [[nodiscard]] uint64_t size() const noexcept override {
                  return bytes_.size(); }
@@ -51,18 +51,15 @@ namespace Lens::Rhi::Null {
                 uint32_t width = extent.width;
                 uint32_t height = extent.height;
                 for (uint32_t level = 0; level < mipLevels; ++level) {
-                    bytes_ += static_cast<size_t>(width) * height * 4;
+                    bytes_ += Internal::rgbaByteCount(width, height);
                     width = width > 1 ? width / 2 : 1;
                     height = height > 1 ? height / 2 : 1;
                 }
                 bytesInUse_ += bytes_;
             }
-            ~NullTexture() override {
-                 bytesInUse_ -= bytes_;   }
-            [[nodiscard]] Extent extent() const noexcept override {
-                 {  return extent_; } }
-            [[nodiscard]] uint32_t mipLevels() const noexcept override {
-                 {  return mipLevels_; } }
+            ~NullTexture() override { bytesInUse_ -= bytes_; }
+            [[nodiscard]] Extent extent() const noexcept override { return extent_; }
+            [[nodiscard]] uint32_t mipLevels() const noexcept override { return mipLevels_; }
 
         private:
             Extent extent_;
@@ -137,8 +134,7 @@ namespace Lens::Rhi::Null {
         public:
             explicit NullBindGroupLayout(BindGroupLayoutDesc desc) : desc_(std::move(desc)) {
             }
-            [[nodiscard]] const BindGroupLayoutDesc& desc() const noexcept {
-                 {  return desc_; } }
+            [[nodiscard]] const BindGroupLayoutDesc& desc() const noexcept { return desc_; }
 
         private:
             BindGroupLayoutDesc desc_;
@@ -159,14 +155,10 @@ namespace Lens::Rhi::Null {
             NullPipeline(uint32_t samples, Format colorFormat, Format depthFormat, bool needsVertices) :
                 samples_(samples), colorFormat_(colorFormat), depthFormat_(depthFormat), needsVertices_(needsVertices) {
             }
-            [[nodiscard]] bool needsVertices() const noexcept {
-                 {  return needsVertices_; } }
-            [[nodiscard]] Format colorFormat() const noexcept {
-                 {  return colorFormat_; } }
-            [[nodiscard]] Format depthFormat() const noexcept {
-                 {  return depthFormat_; } }
-            [[nodiscard]] uint32_t samples() const noexcept {
-                 {  return samples_; } }
+            [[nodiscard]] bool needsVertices() const noexcept { return needsVertices_; }
+            [[nodiscard]] Format colorFormat() const noexcept { return colorFormat_; }
+            [[nodiscard]] Format depthFormat() const noexcept { return depthFormat_; }
+            [[nodiscard]] uint32_t samples() const noexcept { return samples_; }
 
         private:
             uint32_t samples_;
@@ -191,13 +183,10 @@ namespace Lens::Rhi::Null {
                 openRegions_ = 0;
                 regions_.clear();
             }
-            [[nodiscard]] bool isRendering() const noexcept {
-                 {  return rendering_; } }
-            [[nodiscard]] int openRegions() const noexcept {
-                 {  return openRegions_; } }
+            [[nodiscard]] bool isRendering() const noexcept { return rendering_; }
+            [[nodiscard]] int openRegions() const noexcept { return openRegions_; }
             // The names of the regions of this frame, in the order they began.
-            [[nodiscard]] const std::vector<std::string>& regions() const noexcept {
-                 {  return regions_; } }
+            [[nodiscard]] const std::vector<std::string>& regions() const noexcept { return regions_; }
 
             void beginRegion(const char* name) override
             {
@@ -319,10 +308,16 @@ namespace Lens::Rhi::Null {
                 stats_.pushConstantBytes += size;
             }
 
-            void setVertexBuffer(const Rhi::Buffer&) override {
-                 requireRendering("setVertexBuffer"); vertexBuffer_ = true;   }
-            void setIndexBuffer(const Rhi::Buffer&) override {
-                 requireRendering("setIndexBuffer"); indexBuffer_ = true;   }
+            void setVertexBuffer(const Rhi::Buffer&) override
+            {
+                requireRendering("setVertexBuffer");
+                vertexBuffer_ = true;
+            }
+            void setIndexBuffer(const Rhi::Buffer&) override
+            {
+                requireRendering("setIndexBuffer");
+                indexBuffer_ = true;
+            }
 
             void draw(uint32_t vertexCount) override
             {
@@ -379,33 +374,25 @@ namespace Lens::Rhi::Null {
                 ++stats_.targets;
             }
 
-            [[nodiscard]] const std::vector<GpuTiming>& gpuTimings() const override {
-                 {  return timings_; } }
-            [[nodiscard]] Extent extent() const override {
-                 {  return extent_; } }
-            [[nodiscard]] Format colorFormat() const override {
-                 {  return Format::Rgba8Srgb; } }
-            [[nodiscard]] Format depthFormat() const override {
-                 {  return Format::Depth32Float; } }
-            [[nodiscard]] uint32_t framesInFlight() const override {
-                 {  return framesInFlight_; } }
+            [[nodiscard]] const std::vector<GpuTiming>& gpuTimings() const override { return timings_; }
+            [[nodiscard]] Extent extent() const override { return extent_; }
+            [[nodiscard]] Format colorFormat() const override { return Format::Rgba8Srgb; }
+            [[nodiscard]] Format depthFormat() const override { return Format::Depth32Float; }
+            [[nodiscard]] uint32_t framesInFlight() const override { return framesInFlight_; }
             // The null backend accepts every pacing mode, so tests can exercise all of them.
             [[nodiscard]] uint32_t supportedVsyncModes() const override {
                 return vsyncBit(VsyncMode::Off) | vsyncBit(VsyncMode::On) | vsyncBit(VsyncMode::LowLatency);
             }
-            [[nodiscard]] VsyncMode vsync() const override {
-                 {  return vsync_; } }
-            void setVsync(VsyncMode mode) override {
-                 vsync_ = mode;   }
-            [[nodiscard]] uint32_t frameIndex() const override {
-                 {  return frameIndex_; } }
+            [[nodiscard]] VsyncMode vsync() const override { return vsync_; }
+            void setVsync(VsyncMode mode) override { vsync_ = mode; }
+            [[nodiscard]] uint32_t frameIndex() const override { return frameIndex_; }
 
             [[nodiscard]] Rhi::CommandList* beginFrame() override
             {
                 if (frameOpen_) throw std::logic_error("beginFrame called twice without endFrame");
                 if (sizeSource_) {
                     const Extent size = sizeSource_();
-                    if (size.width == 0 || size.height == 0) {  return nullptr; } // minimized: skip the frame
+                    if (size.width == 0 || size.height == 0) { return nullptr; } // minimized: skip the frame
                     extent_ = size;
                 }
                 frameOpen_ = true;
@@ -430,7 +417,7 @@ namespace Lens::Rhi::Null {
             [[nodiscard]] ImageData readback() override
             {
                 ImageData image{extent_.width, extent_.height, {}};
-                image.pixels.resize(static_cast<size_t>(extent_.width) * extent_.height * 4);
+                image.pixels.resize(Internal::rgbaByteCount(extent_.width, extent_.height));
                 for (size_t i = 0; i < image.pixels.size(); i += 4) {
                     for (size_t c = 0; c < 4; ++c) {
                         image.pixels[i + c] = static_cast<uint8_t>(std::clamp(stats_.lastClearColor[c], 0.0f, 1.0f) * 255.0f + 0.5f);

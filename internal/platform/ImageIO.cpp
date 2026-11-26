@@ -11,6 +11,7 @@
 #include <fstream>
 #include <stdexcept>
 #include <string>
+#include "util/Pixels.hpp"
 
 namespace Lens {
 
@@ -27,7 +28,7 @@ namespace Lens {
         ImageData image;
         image.width = static_cast<uint32_t>(width);
         image.height = static_cast<uint32_t>(height);
-        image.pixels.assign(data, data + static_cast<size_t>(width) * static_cast<size_t>(height) * 4);
+        image.pixels.assign(data, data + Internal::rgbaByteCount(static_cast<size_t>(width), static_cast<size_t>(height)));
         stbi_image_free(data);
         return image;
     }
@@ -44,7 +45,7 @@ namespace Lens {
         ImageData image;
         image.width = static_cast<uint32_t>(width);
         image.height = static_cast<uint32_t>(height);
-        image.pixels.assign(data, data + static_cast<size_t>(width) * static_cast<size_t>(height) * 4);
+        image.pixels.assign(data, data + Internal::rgbaByteCount(static_cast<size_t>(width), static_cast<size_t>(height)));
         stbi_image_free(data);
         return image;
     }

@@ -9,7 +9,6 @@ namespace Lens::Internal {
                                    OverlayInfo info) :
         stats_(stats), window_(window), target_(target), title_(std::move(title)), info_(std::move(info))
     {
-        info_.vsync = "ON";
     }
 
     void DeveloperTools::setControlHints(const ControlHint* hints, size_t count, const DeveloperSettings& developer)

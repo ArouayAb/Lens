@@ -11,11 +11,18 @@ namespace Lens::Internal {
     namespace {
 
         // A frame time is good under 17 ms (60 frames a second), acceptable under 34 ms (30), bad beyond.
+        constexpr double goodFrameMilliseconds = 17.0;
+        constexpr double acceptableFrameMilliseconds = 34.0;
+        constexpr double targetFrameMilliseconds = 1000.0 / 60.0; // where the graph draws its line
+        constexpr OverlayColor goodColor{90, 200, 100, 255};
+        constexpr OverlayColor acceptableColor{235, 200, 70, 255};
+        constexpr OverlayColor badColor{230, 80, 70, 255};
+
         OverlayColor frameTimeColor(double milliseconds)
         {
-            if (milliseconds <= 17.0) return OverlayColor{90, 200, 100, 255};
-            if (milliseconds <= 34.0) return OverlayColor{235, 200, 70, 255};
-            return OverlayColor{230, 80, 70, 255};
+            if (milliseconds <= goodFrameMilliseconds) return goodColor;
+            if (milliseconds <= acceptableFrameMilliseconds) return acceptableColor;
+            return badColor;
         }
 
     } // namespace
@@ -69,9 +76,11 @@ namespace Lens::Internal {
 
     std::string formatCount(uint64_t count)
     {
-        if (count < 1000) return std::format("{}", count);
-        if (count < 1'000'000) return std::format("{:.1f}K", static_cast<double>(count) / 1000.0);
-        return std::format("{:.1f}M", static_cast<double>(count) / 1'000'000.0);
+        constexpr uint64_t thousand = 1'000;
+        constexpr uint64_t million = 1'000'000;
+        if (count < thousand) return std::format("{}", count);
+        if (count < million) return std::format("{:.1f}K", static_cast<double>(count) / static_cast<double>(thousand));
+        return std::format("{:.1f}M", static_cast<double>(count) / static_cast<double>(million));
     }
 
     std::vector<std::string> overlayLines(const EngineStats& stats, const OverlayInfo& info)
@@ -152,7 +161,7 @@ namespace Lens::Internal {
                     return static_cast<float>(std::min(ms, fullScaleMs) / fullScaleMs) * graphHeight;
                 };
                 // A thin line at 60 FPS (16.7 ms), so it is easy to see which frames made it.
-                builder.rect(textLeft, graphBottom - barHeight(1000.0 / 60.0), graphWidth, 1.0f, {120, 120, 120, 200}, font);
+                builder.rect(textLeft, graphBottom - barHeight(targetFrameMilliseconds), graphWidth, 1.0f, {120, 120, 120, 200}, font);
                 for (size_t bar = 0; bar < collector.historyCount(); ++bar) {
                     const double ms = collector.historyAt(bar);
                     const float height = std::max(barHeight(ms), 1.0f);

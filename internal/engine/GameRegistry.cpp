@@ -2,6 +2,7 @@
 
 #include <mutex>
 #include "util/Errors.hpp"
+#include "util/Text.hpp"
 
 namespace Lens::Internal {
 
@@ -53,7 +54,7 @@ namespace Lens {
         }
         Internal::Registry& registry = Internal::registry();
         const std::lock_guard lock(registry.mutex);
-        registry.type = {name != nullptr ? name : "", factory};
+        registry.type = {Internal::textOf(name), factory};
         return true;
     }
 

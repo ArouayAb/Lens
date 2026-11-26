@@ -2,6 +2,7 @@
 
 #include <stdexcept>
 #include "rhi/vulkan/VulkanRenderTexture.hpp"
+#include "util/Pixels.hpp"
 
 namespace Lens::Rhi::Vulkan {
 
@@ -96,7 +97,7 @@ namespace Lens::Rhi::Vulkan {
         image.width = desc.width;
         image.height = desc.height;
         const auto* bytes = static_cast<const uint8_t*>(pixels);
-        image.pixels.assign(bytes, bytes + static_cast<size_t>(desc.width) * desc.height * 4);
+        image.pixels.assign(bytes, bytes + Internal::rgbaByteCount(desc.width, desc.height));
         const uint32_t mipLevels = desc.mipLevels == 0 ? fullMipChain(desc.width, desc.height) : desc.mipLevels;
         if (mipLevels > fullMipChain(desc.width, desc.height)) {
             throw std::invalid_argument("A texture cannot have more mip levels than a full chain");

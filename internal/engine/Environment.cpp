@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <lens/core/Angle.hpp>
 #include <stdexcept>
 #include "engine/SkyModel.hpp"
 
@@ -13,7 +14,6 @@ namespace Lens::Internal {
         // down, with the middle of the picture towards -z... as the shader reads it: see envequirect.frag).
         Vec3 pictureRadiance(const HdrImage& image, float intensity, const Vec3& direction)
         {
-            constexpr float pi = 3.14159265358979f;
             const float longitude = std::atan2(direction.z, direction.x);
             const float latitude = std::asin(std::clamp(direction.y, -1.0f, 1.0f));
             const float u = 0.5f + longitude / (2.0f * pi);

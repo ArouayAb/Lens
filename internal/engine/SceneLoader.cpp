@@ -1,13 +1,13 @@
 #include "engine/SceneLoader.hpp"
 #include "util/Log.hpp"
 
-#include <fstream>
 #include <nlohmann/json.hpp>
 #include <stdexcept>
 #include "engine/AssetsImpl.hpp"
 #include "engine/SceneImpl.hpp"
 #include "engine/EntitySystem.hpp"
 #include "platform/ImageIO.hpp"
+#include "util/JsonFile.hpp"
 
 namespace Lens::Internal {
 
@@ -36,9 +36,9 @@ namespace Lens::Internal {
 
             TextureWrap wrapMode(const std::string& name) const
             {
-                if (name == "repeat") {  return TextureWrap::Repeat; }
-                if (name == "clamp") {  return TextureWrap::Clamp; }
-                if (name == "mirror") {  return TextureWrap::Mirror; }
+                if (name == "repeat") { return TextureWrap::Repeat; }
+                if (name == "clamp") { return TextureWrap::Clamp; }
+                if (name == "mirror") { return TextureWrap::Mirror; }
                 fail("unknown wrap '" + name + "' (use \"repeat\", \"clamp\" or \"mirror\")");
             }
 
@@ -82,7 +82,7 @@ namespace Lens::Internal {
 
             float nonNegative(const Json& json, const char* key, float fallback, const std::string& what) const
             {
-                if (!json.contains(key)) {  return fallback; }
+                if (!json.contains(key)) { return fallback; }
                 const float value = json[key].get<float>();
                 if (value < 0.0f) fail(what + " " + key + " must not be negative");
                 return value;
@@ -91,7 +91,7 @@ namespace Lens::Internal {
             Transform transform(const Json& entity) const
             {
                 Transform result;
-                if (!entity.contains("transform")) {  return result; }
+                if (!entity.contains("transform")) { return result; }
                 const Json& json = entity["transform"];
                 if (json.contains("position")) result.position = vec3(json["position"], "position");
                 if (json.contains("rotation")) {
@@ -119,31 +119,31 @@ namespace Lens::Internal {
             return params;
         }
 
-    } // namespace
 
-    size_t loadSceneFile(const std::filesystem::path& path, SceneImpl& scene, AssetsImpl& assets, const EntityTypeRegistry& types)
-    {
-        const Reader reader{path};
+        // Reads the entries of a scene file into the scene and the assets, one function for each kind of entry. `reader.fail` says what is wrong and where.
+        struct SceneReader {
+            const Reader reader;
+            const std::filesystem::path directory; // what the file names in the scene file are relative to
+            SceneImpl& scene;
+            AssetsImpl& assets;
+            const EntityTypeRegistry& types;
 
-        std::ifstream file(path);
-        if (!file) reader.fail("cannot be opened");
-        Json root;
-        try {
-            root = Json::parse(file, nullptr, true, /*ignore_comments=*/true);
-        } catch (const Json::parse_error& error) {
-            reader.fail(std::string("is not valid JSON (") + error.what() + ")");
-        }
-
-        const std::filesystem::path directory = path.parent_path();
-        size_t created = 0;
-
-        try {
-            if (root.contains("ambient")) scene.setAmbient(reader.lightColor(root["ambient"], "ambient"));
+            // Returns how many entities were made.
+            size_t read(const Json& root) const
+            {
+                size_t created = 0;
+                if (root.contains("ambient")) scene.setAmbient(reader.lightColor(root["ambient"], "ambient"));
+                if (root.contains("environment")) readEnvironment(root["environment"]);
+                for (const Json& material : root.value("materials", Json::array())) readMaterial(material);
+                for (const Json& placement : root.value("models", Json::array())) created += readModel(placement);
+                for (const Json& entity : root.value("entities", Json::array())) created += readEntity(entity);
+                return created;
+            }
 
             // The sky around the scene (opt-in): either made from colours ("sky", every key optional) or a picture of it ("file", an equirectangular
             // .hdr next to the scene file, and "intensity").
-            if (root.contains("environment")) {
-                const Json& json = root["environment"];
+            void readEnvironment(const Json& json) const
+            {
                 if (!json.is_object()) reader.fail("environment must be an object with \"sky\" or \"file\"");
                 if (json.contains("sky") == json.contains("file")) reader.fail("environment needs one of \"sky\" (colours) and \"file\" (a picture)");
                 if (json.contains("sky")) {
@@ -163,7 +163,8 @@ namespace Lens::Internal {
                 }
             }
 
-            for (const Json& material : root.value("materials", Json::array())) {
+            void readMaterial(const Json& material) const
+            {
                 const std::string name = material.at("name").get<std::string>();
                 const TextureOptions options = reader.textureOptions(material);
 
@@ -200,72 +201,96 @@ namespace Lens::Internal {
                 assets.addMaterial(desc, name);
             }
 
-            for (const Json& placement : root.value("models", Json::array())) {
+            // A model file, placed in the scene; returns how many entities that made.
+            size_t readModel(const Json& placement) const
+            {
                 const ModelHandle model = assets.loadModel((directory / placement.at("file").get<std::string>()).string().c_str());
                 if (!model.valid()) throw std::runtime_error("cannot load model " + placement.at("file").get<std::string>());
-                created += scene.instantiate(model, reader.transform(placement), nullptr, 0);
+                return scene.instantiate(model, reader.transform(placement), nullptr, 0);
             }
 
-            for (const Json& json : root.value("entities", Json::array())) {
+            // An entity: a name, a place, and whichever of mesh, camera, lights and behaviour the entry has. Returns 1 (the one entity made).
+            size_t readEntity(const Json& json) const
+            {
                 const std::string name = json.value("name", std::string{});
                 const EntityId entity = scene.createEntity(name.c_str());
                 scene.transform(entity) = reader.transform(json);
-                ++created;
 
-                if (json.contains("mesh")) {
-                    const std::string meshName = json["mesh"].get<std::string>();
-                    const MeshHandle mesh = assets.findMesh(meshName.c_str());
-                    if (!mesh.valid()) reader.fail("unknown mesh '" + meshName + "'");
-                    MaterialHandle material;
-                    if (json.contains("material")) {
-                        const std::string materialName = json["material"].get<std::string>();
-                        material = assets.findMaterial(materialName.c_str());
-                        if (!material.valid()) reader.fail("unknown material '" + materialName + "'");
-                    }
-                    scene.setMesh(entity, mesh, material);
-                }
-
-                if (json.contains("camera")) {
-                    CameraSettings camera;
-                    const Json& settings = json["camera"];
-                    camera.fovY = Angle::degrees(settings.value("fov", camera.fovY.degrees())); // written in degrees in the file
-                    camera.nearPlane = settings.value("near", camera.nearPlane);
-                    camera.farPlane = settings.value("far", camera.farPlane);
-                    scene.setCamera(entity, camera);
-                    if (settings.value("active", true)) scene.setActiveCamera(entity);
-                }
-
-                if (json.contains("light")) {
-                    DirectionalLight light;
-                    const Json& settings = json["light"];
-                    if (settings.contains("direction")) light.direction = reader.vec3(settings["direction"], "light direction");
-                    if (settings.contains("color")) light.color = reader.lightColor(settings["color"], "light color");
-                    light.intensity = reader.nonNegative(settings, "intensity", light.intensity, "light");
-                    scene.setLight(entity, light);
-                }
-
-                if (json.contains("pointLight")) {
-                    PointLight light;
-                    const Json& settings = json["pointLight"];
-                    if (settings.contains("color")) light.color = reader.lightColor(settings["color"], "pointLight color");
-                    light.intensity = reader.nonNegative(settings, "intensity", light.intensity, "pointLight");
-                    light.radius = reader.nonNegative(settings, "radius", light.radius, "pointLight");
-                    if (light.radius == 0.0f) reader.fail("pointLight radius must be more than 0");
-                    scene.setPointLight(entity, light);
-                }
-
+                if (json.contains("mesh")) readMesh(entity, json);
+                if (json.contains("camera")) readCamera(entity, json["camera"]);
+                if (json.contains("light")) readLight(entity, json["light"]);
+                if (json.contains("pointLight")) readPointLight(entity, json["pointLight"]);
                 if (json.contains("scripts")) reader.fail("entity '" + name + "' has \"scripts\": scripts are gone, give the entity a \"type\" instead (see docs/entities.md)");
-                if (json.contains("type")) {
-                    const std::string type = json["type"].get<std::string>();
-                    try {
-                        const PropertiesImpl properties = toProperties(json, reader);
-                        Entity* object = types.create(type, properties);
-                        scene.attach(entity, object, type);
-                    } catch (const std::out_of_range& error) {
-                        reader.fail(error.what());
-                    }
+                if (json.contains("type")) readBehaviour(entity, json);
+                return 1;
+            }
+
+            void readMesh(EntityId entity, const Json& json) const
+            {
+                const std::string meshName = json["mesh"].get<std::string>();
+                const MeshHandle mesh = assets.findMesh(meshName.c_str());
+                if (!mesh.valid()) reader.fail("unknown mesh '" + meshName + "'");
+                MaterialHandle material;
+                if (json.contains("material")) {
+                    const std::string materialName = json["material"].get<std::string>();
+                    material = assets.findMaterial(materialName.c_str());
+                    if (!material.valid()) reader.fail("unknown material '" + materialName + "'");
+                }
+                scene.setMesh(entity, mesh, material);
+            }
+
+            void readCamera(EntityId entity, const Json& settings) const
+            {
+                CameraSettings camera;
+                camera.fovY = Angle::degrees(settings.value("fov", camera.fovY.degrees())); // written in degrees in the file
+                camera.nearPlane = settings.value("near", camera.nearPlane);
+                camera.farPlane = settings.value("far", camera.farPlane);
+                scene.setCamera(entity, camera);
+                if (settings.value("active", true)) scene.setActiveCamera(entity);
+            }
+
+            void readLight(EntityId entity, const Json& settings) const
+            {
+                DirectionalLight light;
+                if (settings.contains("direction")) light.direction = reader.vec3(settings["direction"], "light direction");
+                if (settings.contains("color")) light.color = reader.lightColor(settings["color"], "light color");
+                light.intensity = reader.nonNegative(settings, "intensity", light.intensity, "light");
+                scene.setLight(entity, light);
+            }
+
+            void readPointLight(EntityId entity, const Json& settings) const
+            {
+                PointLight light;
+                if (settings.contains("color")) light.color = reader.lightColor(settings["color"], "pointLight color");
+                light.intensity = reader.nonNegative(settings, "intensity", light.intensity, "pointLight");
+                light.radius = reader.nonNegative(settings, "radius", light.radius, "pointLight");
+                if (light.radius == 0.0f) reader.fail("pointLight radius must be more than 0");
+                scene.setPointLight(entity, light);
+            }
+
+            // The object that gives the entity its behaviour: made from the registered type of the entry, with the rest of the entry as its settings.
+            void readBehaviour(EntityId entity, const Json& json) const
+            {
+                const std::string type = json["type"].get<std::string>();
+                try {
+                    const PropertiesImpl properties = toProperties(json, reader);
+                    Entity* object = types.create(type, properties);
+                    scene.attach(entity, object, type);
+                } catch (const std::out_of_range& error) {
+                    reader.fail(error.what());
                 }
             }
+        };
+
+    } // namespace
+
+    size_t loadSceneFile(const std::filesystem::path& path, SceneImpl& scene, AssetsImpl& assets, const EntityTypeRegistry& types)
+    {
+        const Reader reader{path};
+        const Json root = readJsonFile(path, [&](const std::string& problem) { reader.fail(problem); });
+        size_t created = 0;
+        try {
+            created = SceneReader{reader, path.parent_path(), scene, assets, types}.read(root);
         } catch (const Json::exception& error) {
             reader.fail(std::string("has a problem: ") + error.what());
         }

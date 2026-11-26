@@ -16,11 +16,16 @@ namespace Lens::Internal {
 
     namespace {
 
+        // glTF writes texture samplers with the numbers of OpenGL.
+        constexpr cgltf_int glNearest = 9728;
+        constexpr cgltf_int glLinear = 9729;
+        constexpr cgltf_int glClampToEdge = 33071;
+        constexpr cgltf_int glMirroredRepeat = 33648;
+
         // Frees the parsed file however the import ends.
         struct GltfData {
             cgltf_data* data{nullptr};
-            ~GltfData() {
-                 cgltf_free(data);   }
+            ~GltfData() { cgltf_free(data); }
         };
 
         void expectSuccess(cgltf_result result, const std::filesystem::path& path, const char* step)
@@ -107,12 +112,12 @@ namespace Lens::Internal {
                 return options;
             }
             const cgltf_sampler& sampler = *texture->sampler;
-            if (sampler.mag_filter == 9728) options.filter = TextureFilter::Nearest;
-            if (sampler.min_filter == 9728 || sampler.min_filter == 9729) options.mipmaps = false; // the file asked for no mip levels
+            if (sampler.mag_filter == glNearest) options.filter = TextureFilter::Nearest;
+            if (sampler.min_filter == glNearest || sampler.min_filter == glLinear) options.mipmaps = false; // the file asked for no mip levels
 
             const auto wrap = [](cgltf_int mode) {
-                if (mode == 33071) return TextureWrap::Clamp;
-                if (mode == 33648) return TextureWrap::Mirror;
+                if (mode == glClampToEdge) return TextureWrap::Clamp;
+                if (mode == glMirroredRepeat) return TextureWrap::Mirror;
                 return TextureWrap::Repeat;
             };
             options.wrapU = wrap(sampler.wrap_s);

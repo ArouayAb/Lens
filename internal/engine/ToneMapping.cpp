@@ -24,7 +24,7 @@ namespace Lens::Internal {
             const float offset = lowest < 0.08f ? lowest - 6.25f * lowest * lowest : 0.04f;
             color = {color.x - offset, color.y - offset, color.z - offset};
             const float peak = std::max(color.x, std::max(color.y, color.z));
-            if (peak < startCompression) {  return color; }
+            if (peak < startCompression) { return color; }
             constexpr float d = 1.0f - startCompression;
             const float newPeak = 1.0f - d * d / (peak + d - startCompression);
             const float scale = newPeak / peak;

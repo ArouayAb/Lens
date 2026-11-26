@@ -76,7 +76,7 @@ namespace Lens::Internal {
     {
         const uint32_t quads = std::min(static_cast<uint32_t>(overlay.quadCount()), maxQuads);
         if (quads == 0 || frame >= vertices_.size() || !atlasGroup_) { // no font yet: nothing to draw with
-            {  return 0; }
+            return 0;
         }
 
         vertices_[frame]->write(overlay.vertices().data(), static_cast<uint64_t>(quads) * 4 * sizeof(OverlayVertex));

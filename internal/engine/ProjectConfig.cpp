@@ -3,7 +3,9 @@
 #include <fstream>
 #include <nlohmann/json.hpp>
 #include <stdexcept>
+#include "engine/EnumNames.hpp"
 #include "engine/SettingsImpl.hpp"
+#include "util/JsonFile.hpp"
 
 namespace Lens::Internal {
 
@@ -46,15 +48,7 @@ namespace Lens::Internal {
     ProjectConfig loadProjectConfig(const std::filesystem::path& file)
     {
         const Fail fail{file};
-        std::ifstream stream(file);
-        if (!stream) fail("cannot be opened");
-        Json root;
-        try {
-            root = Json::parse(stream, nullptr, true, /*ignore_comments=*/true);
-        } catch (const Json::parse_error& error) {
-            fail(std::string("is not valid JSON (") + error.what() + ")");
-        }
-        if (!root.is_object()) fail("must contain a JSON object");
+        const Json root = readJsonFile(file, fail);
         allowOnly(root, "", {"title", "startupScene", "settingsFile", "window", "device", "settings"}, fail);
 
         ProjectConfig config;
@@ -74,7 +68,7 @@ namespace Lens::Internal {
             allowOnly(device, "device", {"backend", "validation"}, fail);
             if (device.contains("backend")) {
                 config.backend = text(device, "backend", fail);
-                if (config.backend != "auto" && config.backend != "vulkan" && config.backend != "null") fail("device.backend must be \"auto\", \"vulkan\" or \"null\"");
+                if (!valueOf<Backend>(config.backend)) fail("device.backend must be " + choicesOf<Backend>(true));
             }
             if (device.contains("validation")) config.validation = boolean(device, "validation", fail);
         }

@@ -25,29 +25,40 @@ namespace Lens::Internal {
                                            Rhi::RenderTarget* target, GlfwWindow* window) :
         capabilities_(capabilities), device_(device), target_(target), window_(window)
     {
-        bool adjusted = false;
-        settings_ = clampSettings(wanted, capabilities_, &adjusted);
+        settings_ = clampSettings(wanted, capabilities_, nullptr);
         device_.setAnisotropyCeiling(settings_.graphics.anisotropy);
     }
 
     void SettingsController::putIntoEffect()
     {
-        if (target_) {
-            target_->setVsync(toRhi(settings_.graphics.vsync));
+        pushGraphics(nullptr, settings_.graphics);
+    }
+
+    // One path for the first time and for every change: `before` is what is in effect now, or null the first time, when everything is "changed". The
+    // things that cost something (a swapchain, a window, the samplers of every texture) are only pushed when they changed; the renderer's flags are
+    // plain numbers and are always set.
+    void SettingsController::pushGraphics(const GraphicsSettings* before, const GraphicsSettings& after)
+    {
+        const auto changed = [&](auto GraphicsSettings::*member) { return before == nullptr || before->*member != after.*member; };
+
+        if (target_ && changed(&GraphicsSettings::vsync)) {
+            target_->setVsync(toRhi(after.vsync));
         }
         if (renderer_) {
-            renderer_->setSamples(static_cast<uint32_t>(settings_.graphics.msaa));
-            renderer_->setExposure(settings_.graphics.exposure);
-            renderer_->setToneMapper(settings_.graphics.toneMapper);
-            renderer_->setHdr(settings_.graphics.hdr);
-            renderer_->setShadowQuality(settings_.graphics.shadows);
-            renderer_->setEnvironmentLighting(settings_.graphics.environment);
+            if (changed(&GraphicsSettings::msaa)) renderer_->setSamples(static_cast<uint32_t>(after.msaa)); // the scene image is made again at the start of the next frame
+            renderer_->setExposure(after.exposure);
+            renderer_->setToneMapper(after.toneMapper);
+            renderer_->setHdr(after.hdr);
+            renderer_->setShadowQuality(after.shadows);
+            renderer_->setEnvironmentLighting(after.environment);
         }
         if (window_) {
-            window_->setMode(settings_.graphics.windowMode);
-            if (settings_.graphics.windowMode == WindowMode::Windowed) {
-                window_->resize(settings_.graphics.windowSize);
-            }
+            if (changed(&GraphicsSettings::windowMode)) window_->setMode(after.windowMode);
+            if (after.windowMode == WindowMode::Windowed && changed(&GraphicsSettings::windowSize)) window_->resize(after.windowSize);
+        }
+        // Not the first time: the constructor already set the ceiling, before any texture existed, and setting it again waits for the GPU.
+        if (before != nullptr && changed(&GraphicsSettings::anisotropy)) {
+            device_.setAnisotropyCeiling(after.anisotropy); // waits for the GPU and rebuilds the samplers
         }
     }
 
@@ -55,29 +66,7 @@ namespace Lens::Internal {
     {
         ApplyResult result;
         const EngineSettings limited = clampSettings(wanted, capabilities_, &result.adjusted);
-        const GraphicsSettings& before = settings_.graphics;
-        const GraphicsSettings& after = limited.graphics;
-
-        if (after.vsync != before.vsync && target_) {
-            target_->setVsync(toRhi(after.vsync));
-        }
-        if (after.msaa != before.msaa && renderer_) {
-            renderer_->setSamples(static_cast<uint32_t>(after.msaa)); // the scene image is made again at the start of the next frame
-        }
-        if (window_) {
-            if (after.windowMode != before.windowMode) window_->setMode(after.windowMode);
-            if (after.windowMode == WindowMode::Windowed && after.windowSize != before.windowSize) window_->resize(after.windowSize);
-        }
-        if (renderer_) {
-            renderer_->setExposure(after.exposure);
-            renderer_->setToneMapper(after.toneMapper);
-            renderer_->setHdr(after.hdr);
-            renderer_->setShadowQuality(after.shadows);
-            renderer_->setEnvironmentLighting(after.environment);
-        }
-        if (after.anisotropy != before.anisotropy) {
-            device_.setAnisotropyCeiling(after.anisotropy); // waits for the GPU and rebuilds the samplers
-        }
+        pushGraphics(&settings_.graphics, limited.graphics); // if this throws, the settings in force are left as they were
         settings_ = limited;
         result.applied = true;
         LENS_LOG(info, "Settings applied{}", result.adjusted ? " (some values were limited to what this machine supports)" : "");

@@ -8,6 +8,7 @@
 #include "platform/ProcessInfo.hpp"
 #include "engine/SettingsImpl.hpp"
 #include "util/Errors.hpp"
+#include "util/Pixels.hpp"
 
 namespace Lens {
 
@@ -111,7 +112,7 @@ namespace Lens::Internal {
             // The player can change the mode without us (the green button on macOS, the system's own shortcuts): the setting follows the window.
             if (window_->mode() != settings_->current().graphics.windowMode) settings_->adoptWindowMode(window_->mode());
         }
-        if (frame_->quitRequested()) {  return false; }
+        if (frame_->quitRequested()) { return false; }
 
         // The overlay key: the one key the engine reads for itself, and only while the developer tools are enabled.
         if (tools_->overlayKeyPressed(settings_->current().developer, *input_)) settings_->toggleOverlay();
@@ -165,7 +166,7 @@ namespace Lens::Internal {
     {
         return guarded(false, [&] {
             if (size.width <= 0 || size.height <= 0) throw std::invalid_argument("renderToImage needs a size");
-            const size_t bytes = static_cast<size_t>(size.width) * static_cast<size_t>(size.height) * 4;
+            const size_t bytes = rgbaByteCount(static_cast<size_t>(size.width), static_cast<size_t>(size.height));
             if (rgba == nullptr || capacity < bytes) throw std::invalid_argument("renderToImage: the buffer is too small");
 
             // Pictures made without a window use the anti-aliasing setting too, so a screenshot looks like the window.
@@ -191,7 +192,7 @@ namespace Lens::Internal {
     {
         return guarded(false, [&] {
             if (pngPath == nullptr) throw std::invalid_argument("renderToFile needs a path");
-            std::vector<uint8_t> pixels(static_cast<size_t>(std::max(size.width, 0)) * static_cast<size_t>(std::max(size.height, 0)) * 4);
+            std::vector<uint8_t> pixels(rgbaByteCount(static_cast<size_t>(std::max(size.width, 0)), static_cast<size_t>(std::max(size.height, 0))));
             if (!renderToImage(size, pixels.data(), pixels.size())) throw std::runtime_error("rendering failed");
             ImageData image{static_cast<uint32_t>(size.width), static_cast<uint32_t>(size.height), std::move(pixels)};
             saveImage(pngPath, image);

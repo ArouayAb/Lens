@@ -16,8 +16,11 @@ namespace Lens::Rhi::Vulkan {
         void bind(VkCommandBuffer commandBuffer, VkImageView colorView, VkImageView depthView, VkExtent2D extent);
 
         // The device names regions for capture tools and the timer measures them; both are optional (null: regions do nothing).
-        void setTools(const Device* device, GpuTimer* timer) {
-             device_ = device; timer_ = timer;   }
+        void setTools(const Device* device, GpuTimer* timer)
+        {
+            device_ = device;
+            timer_ = timer;
+        }
 
         void beginRegion(const char* name) override;
         void endRegion() override;

@@ -3,6 +3,7 @@
 
 #include <optional>
 #include <stdexcept>
+#include "util/Text.hpp"
 
 namespace Lens::Internal {
 
@@ -138,7 +139,7 @@ namespace Lens::Internal {
 
     void GlfwWindow::setTitle(const char* title)
     {
-        baseTitle_ = title != nullptr ? title : "";
+        baseTitle_ = textOf(title);
         showTitle();
     }
 

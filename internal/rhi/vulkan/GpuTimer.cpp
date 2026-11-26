@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include "util/Text.hpp"
 
 namespace Lens::Rhi::Vulkan {
 
@@ -86,7 +87,7 @@ namespace Lens::Rhi::Vulkan {
         }
         const uint32_t query = slot.used++;
         write(commandBuffer, query);
-        slot.regions.push_back({name != nullptr ? name : "", query});
+        slot.regions.push_back({Internal::textOf(name), query});
         open_.push_back(static_cast<uint32_t>(slot.regions.size() - 1));
     }
 

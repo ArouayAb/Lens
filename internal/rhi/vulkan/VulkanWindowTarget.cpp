@@ -109,7 +109,7 @@ namespace Lens::Rhi::Vulkan {
                 device, swapchain_->handle(), UINT64_MAX, sync_->imageAvailable(currentFrame_), VK_NULL_HANDLE, &imageIndex_);
         if (acquired == VK_ERROR_OUT_OF_DATE_KHR) {
             recreate(windowSize); // nothing was submitted, so the caller just skips this frame
-            {  return nullptr; }
+            return nullptr;
         }
         if (acquired != VK_SUBOPTIMAL_KHR) {
             check(acquired, "vkAcquireNextImageKHR");
