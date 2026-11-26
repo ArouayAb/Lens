@@ -47,7 +47,7 @@ namespace Lens::Internal {
         thread_.check("Scene::destroy");
         guardedVoid([&] {
             require(entity, "destroy");
-            if (EntityObject* held = registry_.try_get<EntityObject>(toEntt(entity)); held != nullptr && held->object != nullptr && !held->destroying) {
+            if (EntityObject* held = registry_.try_get<EntityObject>(toEntt(entity)); held != nullptr && held->object && !held->destroying) {
                 held->destroying = true;
                 held->object->onDestroy(); // the entity still exists while it runs
                 require(entity, "destroy"); // onDestroy destroyed the entity itself
@@ -259,7 +259,7 @@ namespace Lens::Internal {
     {
         if (!exists(entity)) { return nullptr; }
         const EntityObject* held = registry_.try_get<EntityObject>(toEntt(entity));
-        return held != nullptr ? held->object : nullptr;
+        return held != nullptr ? held->object.get() : nullptr;
     }
 
     const char* SceneImpl::typeName(EntityId entity) const

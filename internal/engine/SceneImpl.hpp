@@ -3,6 +3,7 @@
 #include <entt/entt.hpp>
 #include <lens/Scene.hpp>
 #include <lens/core/Immovable.hpp>
+#include <memory>
 #include <string>
 #include <vector>
 #include "util/ThreadGuard.hpp"
@@ -17,42 +18,20 @@ namespace Lens::Internal {
         std::string value;
     };
 
-    // The object that gives one entity its behaviour (a type derived from Entity). Move-only: the object is unique, and is released through
-    // Entity::release(), which runs in the module that made it.
+    // Frees an entity object the way it asks: through Entity::release(), which runs in the module that made it.
+    struct EntityReleaser {
+        void operator()(Entity* object) const noexcept { object->release(); }
+    };
+
+    // The object that gives one entity its behaviour (a type derived from Entity). Move-only: the object is unique, and is released when this goes.
     struct EntityObject {
         std::string type; // the registered name, or "" for an object made from code
-        Entity* object{nullptr};
+        std::unique_ptr<Entity, EntityReleaser> object;
         bool started{false};    // onStart has been called
         bool destroying{false}; // onDestroy has been called
 
         EntityObject() = default;
         EntityObject(std::string typeName, Entity* instance) : type(std::move(typeName)), object(instance) {}
-        EntityObject(const EntityObject&) = delete;
-        EntityObject& operator=(const EntityObject&) = delete;
-        EntityObject(EntityObject&& other) noexcept :
-            type(std::move(other.type)), object(other.object), started(other.started), destroying(other.destroying)
-        {
-            other.object = nullptr;
-        }
-        EntityObject& operator=(EntityObject&& other) noexcept
-        {
-            if (this != &other) {
-                release();
-                type = std::move(other.type);
-                object = other.object;
-                started = other.started;
-                destroying = other.destroying;
-                other.object = nullptr;
-            }
-            return *this;
-        }
-        ~EntityObject() { release(); }
-
-        void release() noexcept
-        {
-            if (object != nullptr) object->release();
-            object = nullptr;
-        }
     };
 
     // The Scene interface on top of EnTT. EnTT is only known in here: the rest of Lens sees the Scene interface,
