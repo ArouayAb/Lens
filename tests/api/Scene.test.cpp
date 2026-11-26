@@ -72,12 +72,19 @@ TEST_CASE("instantiating a model places its parts relative to the root transform
     root.scale = Vec3{2.0f};
     const std::vector<EntityId> entities = engine->scene().instantiate(engine->assets(), model, root);
 
-    REQUIRE(entities.size() == 2);
-    const Transform& crate = engine->scene().transform(entities[0]);
+    REQUIRE(entities.size() == 3);
+    Scene& scene = engine->scene();
+    CHECK(std::string(scene.name(entities[0])) == "sample"); // the root is named after the file
+    CHECK(scene.transform(entities[0]).position.x == doctest::Approx(10.0f));
+    CHECK_FALSE(scene.hasMesh(entities[0]));
+
+    CHECK(std::string(scene.name(entities[1])) == "Crate");
+    CHECK(scene.parent(entities[1]) == entities[0]);
+    CHECK(scene.hasMesh(entities[1]));
+    CHECK(scene.transform(entities[1]).position.x == doctest::Approx(-1.5f)); // its own place in the model
+    const Transform crate = scene.worldTransform(entities[1]);                // and where that is under the scaled root
     CHECK(crate.position.x == doctest::Approx(10.0f + 2.0f * -1.5f));
     CHECK(crate.scale.x == doctest::Approx(2.0f));
-    CHECK(std::string(engine->scene().name(entities[0])) == "Crate");
-    CHECK(engine->scene().hasMesh(entities[0]));
 }
 
 TEST_CASE("the demo scene file loads with its entities, camera, light and types")
@@ -107,9 +114,9 @@ TEST_CASE("a scene file can place a glTF model and define a material from an ima
     const long long created = engine->scene().loadFile(path.string().c_str());
     std::filesystem::remove(path);
 
-    CHECK(created == 3); // two model parts plus the box
+    CHECK(created == 4); // the model's root and two nodes, plus the box
     CHECK(engine->assets().findMaterial("wood").valid());
-    CHECK(engine->scene().transform(engine->scene().find("Pyramid")).position.z == doctest::Approx(5.0f));
+    CHECK(engine->scene().worldTransform(engine->scene().find("Pyramid")).position.z == doctest::Approx(5.0f));
 }
 
 TEST_CASE("a scene file can define physically based materials, with or without pictures")

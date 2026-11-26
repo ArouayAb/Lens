@@ -442,6 +442,18 @@ namespace Lens::Internal {
         return guarded(size_t{0}, [&] { return model(handle).parts.size(); });
     }
 
+    size_t AssetsImpl::modelEntityCount(ModelHandle handle) const
+    {
+        return guarded(size_t{0}, [&] {
+            const ModelData& data = model(handle);
+            size_t count = 1 + data.nodes.size(); // the root, and a node for every node of the file
+            for (const ModelNodeData& node : data.nodes) {
+                if (node.parts.size() > 1) count += node.parts.size();
+            }
+            return count;
+        });
+    }
+
     ModelPart AssetsImpl::modelPart(ModelHandle handle, size_t index) const
     {
         return guarded(ModelPart{"", {}, {}, {}}, [&] {

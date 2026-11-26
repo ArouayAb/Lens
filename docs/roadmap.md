@@ -104,7 +104,7 @@ Physics is built in three levels, all of them, one after the other.
 
 | Step | What | Notes |
 |---|---|---|
-| 12.1 | **Scene hierarchy**: parent/child transforms, world transforms, imported glTF nodes keep their hierarchy | Colliders and attachments need world transforms |
+| 12.1 | **(done)** **Scene hierarchy**: parent/child transforms (`Scene::setParent`, `parent`, `children`, `worldMatrix`, `worldTransform`), destroying a parent destroys its children, imported glTF nodes keep their hierarchy under one root entity, scene files have `"parent"` | Colliders and attachments need world transforms. Collector's `Attached` workaround is gone; `lens_inspect` shows parents |
 | 12.2 | **Text and HUD for games:** a public immediate-mode canvas on top of the overlay's 2D pass | The overlay (11.2) already has the 2D pipeline and an embedded anti-aliased font (Roboto Mono, baked with stb_truetype); games will also want their own fonts and sizes |
 | 12.3 | **Input:** gamepad, cursor capture, more keys, action bindings (the input section of the settings): named actions, bindings saved in the settings file and rebindable, a game able to override them through settings. The control hints of 11.2 (`setControlHints`, shown by the dev tools) will come from these bindings | |
 | 12.4 | **Physics level 1: queries.** Colliders (box, sphere, capsule), `raycast`, overlap tests | Our own code. Collector's hand-written circles move to the engine API |

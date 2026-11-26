@@ -64,29 +64,20 @@ TEST_CASE("hazards and coins move on their own while frames pass")
     CHECK(engine->scene().transform(game.world().coins()[0]).position.y != coinHeightBefore);
 }
 
-TEST_CASE("an attached entity follows its parent, with its own offset on top")
+TEST_CASE("the parts of a model hang under its root, follow it, and go with it")
 {
     auto engine = makeEngine();
     Lens::Scene& scene = engine->scene();
-    const Lens::EntityId parent = scene.create("Parent");
-    const Lens::EntityId child = scene.create("Child");
-    Lens::Transform local;
-    local.position = {1.0f, 0.0f, 0.0f};
-    local.scale = {2.0f, 2.0f, 2.0f};
-    scene.attach<Attached>(child, parent, local);
+    RoundConfig config;
+    const Round game(*engine, config);
+    const Lens::EntityId root = game.world().player();
+    const std::vector<Lens::EntityId> parts = scene.children(root);
+    if (parts.empty()) return; // without the model files the player is a single cube
 
-    scene.transform(parent).position = {0.0f, 3.0f, 0.0f};
-    scene.transform(parent).rotation = Lens::Quat::angleAxis(Lens::Angle::degrees(90.0f), Lens::Vec3::unitY());
-    runFrames(*engine, 2);
+    const Lens::Vec3 before = scene.worldMatrix(parts.front())[3].xyz();
+    scene.transform(root).position += Lens::Vec3{2.0f, 0.0f, 0.0f};
+    CHECK(scene.worldMatrix(parts.front())[3].x == doctest::Approx(before.x + 2.0f));
 
-    // A quarter turn about Y takes +x to -z; the child is one unit along the parent's x axis.
-    const Lens::Transform& result = scene.transform(child);
-    CHECK(result.position.x == doctest::Approx(0.0f).epsilon(1e-4).scale(1.0));
-    CHECK(result.position.y == doctest::Approx(3.0f));
-    CHECK(result.position.z == doctest::Approx(-1.0f));
-    CHECK(result.scale.x == doctest::Approx(2.0f));
-
-    // When the parent is gone the child stays where it was, and nothing crashes.
-    scene.destroy(parent);
-    CHECK_NOTHROW(runFrames(*engine, 2));
+    scene.destroy(root);
+    CHECK_FALSE(scene.exists(parts.front()));
 }

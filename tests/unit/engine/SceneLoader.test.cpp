@@ -214,8 +214,8 @@ TEST_CASE("a model can be placed from a scene file, and a model that cannot be l
 {
     Loading loading;
     const std::string good = std::string(R"({ "models": [ { "file": ")") + sampleModel + R"(", "transform": { "position": [1, 2, 3] } } ] })";
-    CHECK(loading.load(good) == 2);
-    CHECK(loading.scene.entityCount() == 2);
+    CHECK(loading.load(good) == 3); // the root of the model and a node for each of its two meshes
+    CHECK(loading.scene.entityCount() == 3);
 
     CHECK_THROWS_WITH_AS(static_cast<void>(loading.load(R"({ "models": [ { "file": "/definitely/not/here.gltf" } ] })")),
                          doctest::Contains("/definitely/not/here.gltf"), std::runtime_error); // the importer says which file and why
@@ -228,4 +228,38 @@ TEST_CASE("unknown entity types, meshes and materials in a scene file are report
                          doctest::Contains("Nope"), std::runtime_error);
     CHECK_THROWS_WITH_AS(static_cast<void>(loading.load(R"({ "entities": [ { "name": "A", "mesh": "ghost" } ] })")), doctest::Contains("ghost"), std::runtime_error);
     CHECK_THROWS_WITH_AS(static_cast<void>(loading.load(R"({ "entities": [ { "name": "A", "mesh": "cube", "material": "ghost" } ] })")), doctest::Contains("ghost"), std::runtime_error);
+}
+
+TEST_CASE("an entity in a scene file can have a parent, its transform is then relative to it")
+{
+    Loading loading;
+    loading.load(R"({ "entities": [
+        { "name": "Rig", "transform": { "position": [10, 0, 0], "scale": 2 } },
+        { "name": "Camera", "parent": "Rig", "transform": { "position": [0, 1, 0] }, "camera": {} }
+    ] })");
+    const EntityId rig = loading.scene.find("Rig");
+    const EntityId camera = loading.scene.find("Camera");
+    CHECK(loading.scene.parent(camera) == rig);
+    CHECK(loading.scene.transform(camera).position.y == doctest::Approx(1.0f)); // as written, relative to the rig
+    CHECK(loading.scene.worldMatrix(camera)[3].x == doctest::Approx(10.0f));
+    CHECK(loading.scene.worldMatrix(camera)[3].y == doctest::Approx(2.0f));    // the rig's scale makes the one unit two
+}
+
+TEST_CASE("an entity can have the entity of a model as its parent, and a model's root can be named")
+{
+    Loading loading;
+    const std::string json = std::string(R"({ "models": [ { "name": "Crate model", "file": ")") + sampleModel + R"(" } ],
+        "entities": [ { "name": "Hat", "parent": "Crate", "transform": { "position": [0, 1, 0] } } ] })";
+    loading.load(json);
+    CHECK(loading.scene.find("Crate model") != NullEntityId);
+    CHECK(loading.scene.parent(loading.scene.find("Hat")) == loading.scene.find("Crate"));
+}
+
+TEST_CASE("a parent in a scene file must be defined before the entity, and must be a name")
+{
+    Loading loading;
+    CHECK_THROWS_WITH_AS(static_cast<void>(loading.load(R"({ "entities": [ { "name": "A", "parent": "Later" }, { "name": "Later" } ] })")),
+                         doctest::Contains("'Later'"), std::runtime_error);
+    CHECK_THROWS_WITH_AS(static_cast<void>(loading.load(R"({ "entities": [ { "name": "A", "parent": 3 } ] })")),
+                         doctest::Contains("not a name"), std::runtime_error);
 }

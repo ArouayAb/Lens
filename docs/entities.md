@@ -29,6 +29,33 @@ scene.remove<Lens::PointLight>(lamp);                                   // not f
 listed in `ComponentKind` (`lens/Components.hpp`): a new kind of part, such as a collider, is one more value there, not new functions on `Scene`. There is no
 way to add parts of your own: keep your game's state in your `Entity` classes.
 
+## Hierarchy
+
+An entity can have a **parent**. Its `Transform` is then measured from the parent, not from the world: where it is, how it is turned and how big it is *relative
+to the parent*, so it follows when the parent moves, turns or grows. Without a parent a `Transform` is relative to the world, as before. A wheel is a child of its
+car: you move the car, and the wheel's own numbers ("one unit to the right") stay the same.
+
+```cpp
+const EntityId car   = scene.create("Car");
+const EntityId wheel = scene.create("Wheel").setParent(car, /*keepWorld=*/false);   // the wheel's Transform is now relative to the car
+scene.transform(wheel).position = {1, 0, 0};                                       // one unit along the car's own x axis
+scene.transform(car).position   = {10, 0, 0};                                      // the wheel is at x = 11 in the world
+
+Lens::Mat4 where = scene.worldMatrix(wheel);          // exact, always; this is what is drawn
+Lens::Transform t = scene.worldTransform(wheel);      // the same as position, rotation and scale (exact unless the parents' scales shear it)
+```
+
+* `setParent(child, parent, keepWorld = true)`: with `keepWorld` the child's `Transform` is rewritten so that it stays where it is in the world (it does not jump
+  when you hang it under something); with `false` the numbers are kept and it jumps to what they mean under the new parent. A null parent makes it a root again.
+  It returns false, and `lastError()` says why, for an entity that does not exist and for a loop (an entity under its own child).
+* `parent(e)`, `childCount(e)`, `children(e)` (in the order they were added), `worldMatrix(e)`, `worldTransform(e)`.
+* **Destroying an entity destroys everything below it**, children first, each with its own `onDestroy` (this goes for `destroyLater` too).
+* The world matrix is worked out when it is asked for (the renderer asks for each drawn entity every frame): the parents' matrices, multiplied down the chain. An entity
+  with a mesh, a point light or a camera is drawn, lit and seen from its **world** place. The direction of a directional light stays as written, in the world.
+* **Models** are placed as a hierarchy too: `instantiate` makes a root entity (named after the file, or by the `name` you pass) with the `Transform` you give, and under
+  it an entity for every node of the file, in the file's own hierarchy, each with its own placement. A node with several meshes has one more entity per mesh. Moving,
+  turning or scaling the root moves the whole model; destroying it removes all of it. `Assets::modelEntityCount(model)` says how many entities that is.
+
 ## Scene files
 
 A scene file lists entities. An entity has a name and any of these parts:
@@ -37,7 +64,7 @@ A scene file lists entities. An entity has a name and any of these parts:
 {
   "ambient": [0.25, 0.25, 0.3],
   "materials": [ { "name": "wood", "image": "textures/wood.png", "filter": "linear", "wrap": "repeat" } ],
-  "models":    [ { "file": "models/tree.gltf", "transform": { "position": [0, -1.25, -1] } } ],
+  "models":    [ { "file": "models/tree.gltf", "name": "Tree", "transform": { "position": [0, -1.25, -1] } } ],
   "entities": [
     {
       "name": "Crate",
@@ -53,6 +80,9 @@ A scene file lists entities. An entity has a name and any of these parts:
 }
 ```
 
+* `"parent": "Name"` hangs an entity under the entity of that name, and its `"transform"` is then relative to it. The parent must come before the entity in the file
+  (models are read first, then the entities in order), so an entity can hang under a model's root (`"name"` on the model entry, the file's name by default) or under one of
+  its nodes by their names; a model cannot hang under an entity.
 * `rotation` is three angles in **degrees** (X, Y, Z). `scale` can be one number for all three axes.
 * Meshes you can name: `cube`. Materials: `white`, `checker`, and your own from `"materials"`.
 * A material can say how its texture is sampled, all optional: `"mipmaps": true` (smaller copies that stop distant textures

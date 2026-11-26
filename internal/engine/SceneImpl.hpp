@@ -18,6 +18,12 @@ namespace Lens::Internal {
         std::string value;
     };
 
+    // Where an entity is in the hierarchy. Made when an entity gets a parent or a child; an entity without one is a root with no children.
+    struct Hierarchy {
+        EntityId parent{NullEntityId};
+        std::vector<EntityId> children; // in the order they were added
+    };
+
     // Frees an entity object the way it asks: through Entity::release(), which runs in the module that made it.
     struct EntityReleaser {
         void operator()(Entity* object) const noexcept { object->release(); }
@@ -44,6 +50,8 @@ namespace Lens::Internal {
         // --- engine-internal ---------------------------------------------------------------------------------
         [[nodiscard]] entt::registry& registry() noexcept { return registry_; }
         [[nodiscard]] const entt::registry& registry() const noexcept { return registry_; }
+        // Where the entity is in the world (see Scene::worldMatrix), for the renderer, which walks the registry with EnTT's own handles.
+        [[nodiscard]] Mat4 worldMatrixOf(entt::entity entity) const;
         [[nodiscard]] std::vector<EntityId> entitiesWithObjects() const;
         [[nodiscard]] bool objectNeedsStart(EntityId entity) const;
         void markObjectStarted(EntityId entity);
@@ -60,6 +68,12 @@ namespace Lens::Internal {
         const char* name(EntityId entity) const override;
         size_t entityCount() const override;
         void forEach(EntityCallback callback, void* userData) const override;
+
+        bool setParent(EntityId child, EntityId parent, bool keepWorld) override;
+        EntityId parent(EntityId entity) const override;
+        size_t childCount(EntityId entity) const override;
+        size_t children(EntityId entity, EntityId* out, size_t capacity) const override;
+        Mat4 worldMatrix(EntityId entity) const override;
 
         void* findComponent(EntityId entity, ComponentKind kind) override;
         const void* findComponent(EntityId entity, ComponentKind kind) const override;
@@ -82,13 +96,15 @@ namespace Lens::Internal {
         Entity* object(EntityId entity) const override;
         const char* typeName(EntityId entity) const override;
 
-        size_t instantiate(ModelHandle model, const Transform& root, EntityId* created, size_t capacity) override;
+        size_t instantiate(ModelHandle model, const Transform& root, const char* name, EntityId* created, size_t capacity) override;
         long long loadFile(const char* path) override;
 
         using Scene::attach; // keeps the header's template overload visible
         using Scene::find;
+        using Scene::children;
         using Scene::forEach;
         using Scene::instantiate;
+        using Scene::setParent;
 
     private:
         static EntityId toEntity(entt::entity entity) { return EntityId{static_cast<uint32_t>(entt::to_integral(entity))}; }

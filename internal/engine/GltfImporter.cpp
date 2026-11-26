@@ -265,8 +265,30 @@ namespace Lens::Internal {
 
         // What the import makes is the model's, and given back when the model is released. If the import fails halfway, what was made is given back now.
         try {
-            for (cgltf_size n = 0; n < file.data->nodes_count; ++n) {
+            // The nodes, parents before children (a file may list a child before its parent): the order the nodes are visited in, and where each ended up.
+            const cgltf_size nodeCount = file.data->nodes_count;
+            std::vector<int> placed(nodeCount, -1);
+            std::vector<cgltf_size> order;
+            std::vector<bool> queued(nodeCount, false);
+            const auto visit = [&](auto&& self, cgltf_size n) -> void {
+                if (queued[n]) return;
+                queued[n] = true;
+                if (const cgltf_node* parent = file.data->nodes[n].parent; parent != nullptr) self(self, static_cast<cgltf_size>(parent - file.data->nodes));
+                order.push_back(n);
+            };
+            for (cgltf_size n = 0; n < nodeCount; ++n) visit(visit, n);
+
+            for (const cgltf_size n : order) {
                 const cgltf_node& node = file.data->nodes[n];
+
+                float localMatrix[16];
+                cgltf_node_transform_local(&node, localMatrix);
+                ModelNodeData placedNode;
+                placedNode.name = node.name != nullptr ? node.name : "node_" + std::to_string(n);
+                placedNode.local = Mat4::fromArray(localMatrix);
+                if (node.parent != nullptr) placedNode.parent = placed[static_cast<size_t>(node.parent - file.data->nodes)];
+                placed[n] = static_cast<int>(model.nodes.size());
+                model.nodes.push_back(std::move(placedNode));
                 if (node.mesh == nullptr) {
                     continue;
                 }
@@ -298,6 +320,7 @@ namespace Lens::Internal {
 
                     std::string name = node.name != nullptr ? node.name : "node_" + std::to_string(n);
                     if (node.mesh->primitives_count > 1) name += "_" + std::to_string(p);
+                    model.nodes[static_cast<size_t>(placed[n])].parts.push_back(model.parts.size());
                     model.parts.push_back(ModelPartData{std::move(name), meshHandle, materialHandle, transform});
                 }
             }

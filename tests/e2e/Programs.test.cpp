@@ -83,7 +83,7 @@ TEST_CASE("lens_inspect lists the parts of a glTF model")
     const ProcessResult result = runProcess(Programs::inspect, {LENS_RESOURCE_DIR "/models/sample.gltf"});
     REQUIRE(result.started);
     CHECK(result.exitCode == 0);
-    CHECK(matches(result.output, "2 entities"));
+    CHECK(matches(result.output, "3 entities")); // the root and two nodes
     CHECK(matches(result.output, "- Crate"));
     CHECK(matches(result.output, "- Pyramid"));
 }

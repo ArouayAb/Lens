@@ -113,3 +113,21 @@ TEST_CASE("only the point lights nearest to the camera are used, nearest first, 
     CHECK(a.pointLights[0].colorIntensity.x == doctest::Approx(1.0f)); // the first entity (red) first
     CHECK(a.pointLights[0].colorIntensity.x == b.pointLights[0].colorIntensity.x);
 }
+
+TEST_CASE("a point light under a parent shines from where it is in the world")
+{
+    Rhi::Null::NullDevice device;
+    AssetsImpl assets(device);
+    EntityTypeRegistry registry;
+    SceneImpl scene(assets, registry);
+    const EntityId rig = scene.createEntity("Rig");
+    scene.transform(rig).position = {10.0f, 0.0f, 0.0f};
+    scene.transform(rig).scale = Vec3{2.0f};
+    const EntityId lamp = addPointLight(scene, {1.0f, 1.0f, 0.0f}, PointLight{});
+    scene.setParent(lamp, rig, false);
+
+    const FrameLights lights = gatherLights(scene, Vec3{0.0f, 0.0f, 0.0f});
+    REQUIRE(lights.pointLightCount == 1);
+    CHECK(lights.pointLights[0].positionRadius.x == doctest::Approx(12.0f)); // 10 + 2 * 1
+    CHECK(lights.pointLights[0].positionRadius.y == doctest::Approx(2.0f));
+}

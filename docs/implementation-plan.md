@@ -197,7 +197,7 @@ validation-clean.
 
 ## Phase 12
 
-**12.1 Scene hierarchy.** A `Parent` component; `Transform` becomes the local transform; `Scene::setParent(child, parent, keepWorld)`, `worldTransform(entity)`.
+**12.1 Scene hierarchy (done; what was built differs in two places, see `poc-decisions.md`: the world matrix is worked out on demand, and import has no flattening option).** A `Parent` component; `Transform` becomes the local transform; `Scene::setParent(child, parent, keepWorld)`, `worldTransform(entity)`.
 A world-matrix pass runs after scripts and before rendering (dirty flags, parents before children through a depth ordering). Destroying a parent destroys its children.
 glTF import keeps the node hierarchy (an option still flattens it). The renderer uses world matrices. Tests: parenting maths, cascade destroy, reparent with keepWorld.
 

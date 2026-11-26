@@ -107,7 +107,7 @@ namespace Lens::Internal {
         // The settings of an entity's object: every key of its entry that is not one the engine reads itself.
         PropertiesImpl toProperties(const Json& json, const Reader& reader)
         {
-            static const char* const engineKeys[] = {"name", "type", "transform", "mesh", "material", "camera", "light", "pointLight"};
+            static const char* const engineKeys[] = {"name", "type", "parent", "transform", "mesh", "material", "camera", "light", "pointLight"};
             PropertiesImpl params;
             for (const auto& [key, value] : json.items()) {
                 if (std::find(std::begin(engineKeys), std::end(engineKeys), key) != std::end(engineKeys)) continue;
@@ -209,11 +209,12 @@ namespace Lens::Internal {
                 for (const TextureHandle texture : loaded) assets.dropTexture(texture);
             }
 
-            // A model file, placed in the scene; returns how many entities that made.
+            // A model file, placed in the scene under a root entity (named by "name", or after the file); returns how many entities that made.
             size_t readModel(const Json& placement) const
             {
                 const ModelHandle model = assets.modelFromFile(directory / placement.at("file").get<std::string>());
-                return scene.instantiate(model, reader.transform(placement), nullptr, 0);
+                const std::string name = placement.value("name", std::string{});
+                return scene.instantiate(model, reader.transform(placement), name.empty() ? nullptr : name.c_str(), nullptr, 0);
             }
 
             // An entity: a name, a place, and whichever of mesh, camera, lights and behaviour the entry has. Returns 1 (the one entity made).
@@ -222,6 +223,7 @@ namespace Lens::Internal {
                 const std::string name = json.value("name", std::string{});
                 const EntityId entity = scene.createEntity(name.c_str());
                 scene.transform(entity) = reader.transform(json);
+                if (json.contains("parent")) readParent(entity, name, json["parent"]);
 
                 if (json.contains("mesh")) readMesh(entity, json);
                 if (json.contains("camera")) readCamera(entity, json["camera"]);
@@ -230,6 +232,17 @@ namespace Lens::Internal {
                 if (json.contains("scripts")) reader.fail("entity '" + name + "' has \"scripts\": scripts are gone, give the entity a \"type\" instead (see docs/entities.md)");
                 if (json.contains("type")) readBehaviour(entity, json);
                 return 1;
+            }
+
+            // Puts the entity under the entity of that name: one made earlier in the file, or an entity of a model placed in it. The entity's
+            // "transform" is then relative to the parent.
+            void readParent(EntityId entity, const std::string& name, const Json& value) const
+            {
+                if (!value.is_string()) reader.fail("entity '" + name + "' has a parent that is not a name");
+                const std::string parentName = value.get<std::string>();
+                const EntityId parent = scene.find(parentName.c_str());
+                if (parent.isNull()) reader.fail("entity '" + name + "' has the parent '" + parentName + "', which is not defined before it (models come first, then the entities in order)");
+                if (!scene.setParent(entity, parent, false)) reader.fail(lastError());
             }
 
             void readMesh(EntityId entity, const Json& json) const

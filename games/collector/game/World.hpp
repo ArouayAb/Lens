@@ -73,7 +73,6 @@ namespace Collector {
         Lens::MaterialHandle playerMaterial_;
         Lens::EntityId playerBody_{Lens::NullEntityId}; // the part of the player that changes colour (the player itself without a model)
         Lens::MeshHandle playerBodyMesh_;
-        std::unordered_map<Lens::EntityId, std::vector<Lens::EntityId>> parts_; // the entities that follow an object, to remove with it
         std::map<std::array<float, 3>, Lens::MeshHandle> wallMeshes_; // one per wall size, because assets are only freed with the engine
         Lens::MeshHandle floorMesh_;
         float floorHalfExtent_{0.0f};

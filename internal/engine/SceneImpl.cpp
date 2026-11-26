@@ -47,12 +47,23 @@ namespace Lens::Internal {
         thread_.check("Scene::destroy");
         guardedVoid([&] {
             require(entity, "destroy");
+            // What is below goes first, each with its own onDestroy. (Copied: destroying a child changes this entity's list, and an onDestroy can destroy more.)
+            if (const Hierarchy* below = registry_.try_get<Hierarchy>(toEntt(entity)); below != nullptr && !below->children.empty()) {
+                const std::vector<EntityId> children = below->children;
+                for (const EntityId child : children) {
+                    if (exists(child)) destroy(child);
+                }
+                require(entity, "destroy"); // a child's onDestroy destroyed this entity
+            }
             if (EntityObject* held = registry_.try_get<EntityObject>(toEntt(entity)); held != nullptr && held->object && !held->destroying) {
                 held->destroying = true;
                 held->object->onDestroy(); // the entity still exists while it runs
                 require(entity, "destroy"); // onDestroy destroyed the entity itself
             }
             if (activeCamera_ == entity) activeCamera_ = NullEntityId;
+            if (const Hierarchy* above = registry_.try_get<Hierarchy>(toEntt(entity)); above != nullptr && !above->parent.isNull()) {
+                std::erase(registry_.get<Hierarchy>(toEntt(above->parent)).children, entity);
+            }
             registry_.destroy(toEntt(entity));
         });
     }
@@ -111,6 +122,71 @@ namespace Lens::Internal {
         for (const auto [entity, name] : registry_.view<const Name>().each()) {
             callback(toEntity(entity), userData);
         }
+    }
+
+    // --- Hierarchy --------------------------------------------------------------------------------------------
+
+    Mat4 SceneImpl::worldMatrixOf(entt::entity entity) const
+    {
+        const Mat4 local = registry_.get<Transform>(entity).matrix();
+        const Hierarchy* place = registry_.try_get<Hierarchy>(entity);
+        if (place == nullptr || place->parent.isNull()) return local;
+        return worldMatrixOf(toEntt(place->parent)) * local;
+    }
+
+    Mat4 SceneImpl::worldMatrix(EntityId entity) const
+    {
+        if (!exists(entity)) return Mat4::identity();
+        return worldMatrixOf(toEntt(entity));
+    }
+
+    bool SceneImpl::setParent(EntityId child, EntityId parent, bool keepWorld)
+    {
+        thread_.check("Scene::setParent");
+        return guarded(false, [&] {
+            require(child, "setParent");
+            if (!parent.isNull()) require(parent, "setParent");
+            if (child == parent) throw std::invalid_argument("setParent: an entity cannot be its own parent");
+            for (EntityId above = parent; !above.isNull(); above = this->parent(above)) {
+                if (above == child) throw std::invalid_argument("setParent: the new parent is below the entity, which would make a loop");
+            }
+
+            const Mat4 world = worldMatrixOf(toEntt(child));
+            Hierarchy& place = registry_.get_or_emplace<Hierarchy>(toEntt(child));
+            if (place.parent == parent) return true; // nothing to do (a transform is only rewritten when the parent changes)
+            if (!place.parent.isNull()) std::erase(registry_.get<Hierarchy>(toEntt(place.parent)).children, child);
+            place.parent = parent;
+            if (!parent.isNull()) registry_.get_or_emplace<Hierarchy>(toEntt(parent)).children.push_back(child);
+
+            if (keepWorld) {
+                const Mat4 parentWorld = parent.isNull() ? Mat4::identity() : worldMatrixOf(toEntt(parent));
+                registry_.get<Transform>(toEntt(child)) = Transform::fromMatrix(parentWorld.inverse() * world);
+            }
+            return true;
+        });
+    }
+
+    EntityId SceneImpl::parent(EntityId entity) const
+    {
+        if (!exists(entity)) return NullEntityId;
+        const Hierarchy* place = registry_.try_get<Hierarchy>(toEntt(entity));
+        return place != nullptr ? place->parent : NullEntityId;
+    }
+
+    size_t SceneImpl::childCount(EntityId entity) const
+    {
+        if (!exists(entity)) return 0;
+        const Hierarchy* place = registry_.try_get<Hierarchy>(toEntt(entity));
+        return place != nullptr ? place->children.size() : 0;
+    }
+
+    size_t SceneImpl::children(EntityId entity, EntityId* out, size_t capacity) const
+    {
+        if (!exists(entity)) return 0;
+        const Hierarchy* place = registry_.try_get<Hierarchy>(toEntt(entity));
+        if (place == nullptr) return 0;
+        for (size_t i = 0; i < place->children.size() && i < capacity && out != nullptr; ++i) out[i] = place->children[i];
+        return place->children.size();
     }
 
     // --- Parts ------------------------------------------------------------------------------------------------
@@ -295,21 +371,43 @@ namespace Lens::Internal {
 
     // --- Models and scene files -------------------------------------------------------------------------------
 
-    size_t SceneImpl::instantiate(ModelHandle model, const Transform& root, EntityId* created, size_t capacity)
+    size_t SceneImpl::instantiate(ModelHandle model, const Transform& root, const char* name, EntityId* created, size_t capacity)
     {
         thread_.check("Scene::instantiate");
         return guarded(size_t{0}, [&] {
             const ModelData& data = assets_.model(model);
-            const Mat4 rootMatrix = root.matrix();
-
             size_t count = 0;
-            for (const ModelPartData& part : data.parts) {
-                const entt::entity entity = registry_.create();
-                registry_.emplace<Name>(entity, Name{part.name});
-                registry_.emplace<Transform>(entity, Transform::fromMatrix(rootMatrix * part.transform));
-                registry_.emplace<MeshRenderer>(entity, MeshRenderer{part.mesh, part.material});
-                if (created != nullptr && count < capacity) created[count] = toEntity(entity);
+            const auto remember = [&](EntityId entity) {
+                if (created != nullptr && count < capacity) created[count] = entity;
                 ++count;
+            };
+
+            const EntityId rootEntity = createEntity(name != nullptr ? name : data.name.c_str());
+            transform(rootEntity) = root;
+            remember(rootEntity);
+
+            // One entity for each node of the file, under the entity of its parent node (parents come first), with the node's own placement.
+            std::vector<EntityId> nodeEntities;
+            nodeEntities.reserve(data.nodes.size());
+            for (const ModelNodeData& node : data.nodes) {
+                const EntityId entity = createEntity(node.name.c_str());
+                transform(entity) = Transform::fromMatrix(node.local);
+                setParent(entity, node.parent < 0 ? rootEntity : nodeEntities[static_cast<size_t>(node.parent)], false);
+                nodeEntities.push_back(entity);
+                remember(entity);
+
+                if (node.parts.size() == 1) {
+                    const ModelPartData& part = data.parts[node.parts.front()];
+                    setMesh(entity, part.mesh, part.material);
+                } else if (node.parts.size() > 1) { // each mesh of the node is an entity of its own, in the node's place
+                    for (const size_t index : node.parts) {
+                        const ModelPartData& part = data.parts[index];
+                        const EntityId piece = createEntity(part.name.c_str());
+                        setMesh(piece, part.mesh, part.material);
+                        setParent(piece, entity, false);
+                        remember(piece);
+                    }
+                }
             }
             return count;
         });

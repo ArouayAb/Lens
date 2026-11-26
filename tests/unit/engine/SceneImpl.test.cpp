@@ -368,23 +368,27 @@ TEST_CASE("the engine can ask which entities have objects that are new, and mark
     CHECK_FALSE(world.scene.objectNeedsStart(entity));
 }
 
-TEST_CASE("instantiating a model makes one entity per part, and reports the parts that did not fit")
+TEST_CASE("instantiating a model makes a root and one entity per node, and reports the entities that did not fit")
 {
     World world;
     const ModelHandle model = world.assets.loadModel(sampleModel);
     REQUIRE(model.valid());
-    const size_t parts = world.assets.model(model).parts.size();
-    REQUIRE(parts >= 2);
+    const size_t entities = world.assets.modelEntityCount(model);
+    REQUIRE(entities >= 3);
 
     Transform root;
     root.position = {10.0f, 0.0f, 0.0f};
     std::vector<EntityId> created(1); // room for only one
-    CHECK(world.scene.instantiate(model, root, created.data(), created.size()) == parts);
-    CHECK(world.scene.entityCount() == parts);
+    CHECK(world.scene.instantiate(model, root, created.data(), created.size()) == entities);
+    CHECK(world.scene.entityCount() == entities);
     CHECK(world.scene.exists(created[0]));
-    CHECK(world.scene.transform(created[0]).position.x > 5.0f); // placed relative to the root
+    CHECK(world.scene.transform(created[0]).position.x == doctest::Approx(10.0f)); // the root is the first, and has the placement
+    CHECK(std::string(world.scene.name(created[0])) == "sample");
+    CHECK(world.scene.childCount(created[0]) == entities - 1); // the nodes hang under it
 
-    CHECK(world.scene.instantiate(model, root, nullptr, 0) == parts); // the entities are not asked for
+    CHECK(world.scene.instantiate(model, root, nullptr, 0) == entities); // the entities are not asked for
+    CHECK(world.scene.instantiate(model, root, "Mine", nullptr, 0) == entities);
+    CHECK(world.scene.find("Mine").id != NullEntityId.id);
 
     setLastError("");
     CHECK(world.scene.instantiate(ModelHandle{12345}, root, nullptr, 0) == 0);
@@ -403,4 +407,205 @@ TEST_CASE("loading a scene file reports a missing file and counts what a good fi
     CHECK(world.scene.loadFile(path.string().c_str()) == 2);
     CHECK(world.scene.find("B") != NullEntityId);
     std::filesystem::remove(path);
+}
+
+// --- Hierarchy -----------------------------------------------------------------------------------------------
+
+namespace {
+
+    // Writes its entity's name to a list when it is destroyed, so a test can see the order.
+    class Witness final : public Entity {
+    public:
+        explicit Witness(std::vector<std::string>* log) : log_(log) {}
+        void onDestroy() override { log_->push_back(name()); }
+
+    private:
+        std::vector<std::string>* log_;
+    };
+
+} // namespace
+
+TEST_CASE("an entity's transform is relative to its parent, and the world matrix chains the parents")
+{
+    World world;
+    Scene& scene = world.scene;
+    const EntityId car = scene.createEntity("Car");
+    const EntityId wheel = scene.createEntity("Wheel");
+    const EntityId bolt = scene.createEntity("Bolt");
+    REQUIRE(scene.setParent(wheel, car, false));
+    REQUIRE(scene.setParent(bolt, wheel, false));
+
+    scene.transform(car).position = {10.0f, 0.0f, 0.0f};
+    scene.transform(car).rotation = Quat::angleAxis(Angle::degrees(90.0f), Vec3::unitY());
+    scene.transform(wheel).position = {1.0f, 0.0f, 0.0f}; // one unit along the car's own x axis
+    scene.transform(bolt).position = {0.0f, 2.0f, 0.0f};
+
+    // A quarter turn about y takes +x to -z.
+    const Vec3 wheelInWorld = scene.worldMatrix(wheel)[3].xyz();
+    CHECK(wheelInWorld.x == doctest::Approx(10.0f).epsilon(1e-4).scale(1.0));
+    CHECK(wheelInWorld.z == doctest::Approx(-1.0f));
+    const Vec3 boltInWorld = scene.worldMatrix(bolt)[3].xyz();
+    CHECK(boltInWorld.x == doctest::Approx(10.0f).epsilon(1e-4).scale(1.0));
+    CHECK(boltInWorld.y == doctest::Approx(2.0f));
+    CHECK(boltInWorld.z == doctest::Approx(-1.0f));
+
+    // The Transform of the wheel itself did not change: it is still the numbers that were set.
+    CHECK(scene.transform(wheel).position.x == doctest::Approx(1.0f));
+
+    // A scale is inherited too: the wheel is twice as far, and twice as big.
+    scene.transform(car).scale = Vec3{2.0f};
+    CHECK(scene.worldMatrix(wheel)[3].z == doctest::Approx(-2.0f));
+    CHECK(scene.worldTransform(wheel).scale.x == doctest::Approx(2.0f));
+
+    // An entity that does not exist is nowhere in particular.
+    CHECK(scene.worldMatrix(EntityId{4242})[3].xyz() == Vec3{0.0f, 0.0f, 0.0f});
+}
+
+TEST_CASE("setParent keeps the entity where it is in the world, or keeps its numbers and lets it jump")
+{
+    World world;
+    Scene& scene = world.scene;
+    const EntityId player = scene.createEntity("Player");
+    scene.transform(player).position = {3.0f, 0.0f, 0.0f};
+
+    const EntityId kept = scene.createEntity("Kept");
+    scene.transform(kept).position = {5.0f, 0.0f, 0.0f};
+    CHECK(scene.setParent(kept, player)); // keeps the world place by default
+    CHECK(scene.transform(kept).position.x == doctest::Approx(2.0f)); // 5 - 3
+    CHECK(scene.worldMatrix(kept)[3].x == doctest::Approx(5.0f));
+
+    const EntityId jumped = scene.createEntity("Jumped");
+    scene.transform(jumped).position = {5.0f, 0.0f, 0.0f};
+    CHECK(scene.setParent(jumped, player, false));
+    CHECK(scene.transform(jumped).position.x == doctest::Approx(5.0f));
+    CHECK(scene.worldMatrix(jumped)[3].x == doctest::Approx(8.0f)); // 3 + 5
+
+    // The same with a turned and scaled parent, and when the child is taken out again.
+    scene.transform(player).rotation = Quat::angleAxis(Angle::degrees(90.0f), Vec3::unitY());
+    scene.transform(player).scale = Vec3{2.0f};
+    const Vec3 before = scene.worldMatrix(kept)[3].xyz();
+    CHECK(scene.setParent(kept, NullEntityId)); // a root again
+    CHECK(scene.parent(kept) == NullEntityId);
+    CHECK(scene.transform(kept).position.x == doctest::Approx(before.x));
+    CHECK(scene.transform(kept).position.z == doctest::Approx(before.z));
+    CHECK(scene.childCount(player) == 1); // only Jumped is left
+}
+
+TEST_CASE("the parent, the children and their order are what setParent made them")
+{
+    World world;
+    Scene& scene = world.scene;
+    const EntityId a = scene.createEntity("A");
+    const EntityId b = scene.createEntity("B");
+    const EntityId c = scene.createEntity("C");
+    const EntityId other = scene.createEntity("Other");
+    scene.setParent(b, a);
+    scene.setParent(c, a);
+
+    CHECK(scene.parent(b) == a);
+    CHECK(scene.parent(a) == NullEntityId);
+    CHECK(scene.childCount(a) == 2);
+    CHECK(scene.children(a) == std::vector<EntityId>{b, c}); // in the order they were added
+
+    EntityId first[1];
+    CHECK(scene.children(a, first, 1) == 2); // the number there are, however many fit
+    CHECK(first[0] == b);
+    CHECK(scene.children(a, nullptr, 0) == 2);
+
+    scene.setParent(b, other); // moving it to another parent takes it out of the first list
+    CHECK(scene.children(a) == std::vector<EntityId>{c});
+    CHECK(scene.children(other) == std::vector<EntityId>{b});
+    CHECK(scene.setParent(b, other)); // already there: nothing changes
+    CHECK(scene.childCount(other) == 1);
+
+    CHECK(scene.parent(EntityId{4242}) == NullEntityId);
+    CHECK(scene.childCount(EntityId{4242}) == 0);
+    CHECK(scene.children(EntityId{4242}).empty());
+}
+
+TEST_CASE("setParent refuses an entity that does not exist, itself as the parent, and a loop, and says why")
+{
+    World world;
+    Scene& scene = world.scene;
+    const EntityId a = scene.createEntity("A");
+    const EntityId b = scene.createEntity("B");
+    const EntityId c = scene.createEntity("C");
+    scene.setParent(b, a);
+    scene.setParent(c, b);
+
+    setLastError("");
+    CHECK_FALSE(scene.setParent(a, a));
+    CHECK(std::string(lastError()).find("own parent") != std::string::npos);
+    setLastError("");
+    CHECK_FALSE(scene.setParent(a, c)); // c is below a: a would be above itself
+    CHECK(std::string(lastError()).find("loop") != std::string::npos);
+    CHECK(scene.parent(a) == NullEntityId); // nothing changed
+    setLastError("");
+    CHECK_FALSE(scene.setParent(EntityId{4242}, a));
+    CHECK_FALSE(std::string(lastError()).empty());
+    setLastError("");
+    CHECK_FALSE(scene.setParent(a, EntityId{4242}));
+    CHECK_FALSE(std::string(lastError()).empty());
+    CHECK(scene.childCount(a) == 1);
+}
+
+TEST_CASE("destroying an entity destroys what is below it, the children first, each with its own onDestroy")
+{
+    World world;
+    SceneImpl& scene = world.scene;
+    std::vector<std::string> log;
+    const auto make = [&](const char* name, EntityId parent) {
+        const EntityId entity = scene.createEntity(name);
+        scene.attach<Witness>(entity, &log);
+        if (!parent.isNull()) scene.setParent(entity, parent, false);
+        return entity;
+    };
+    const EntityId root = make("root", NullEntityId);
+    const EntityId left = make("left", root);
+    const EntityId leaf = make("leaf", left);
+    const EntityId right = make("right", root);
+    const EntityId stranger = make("stranger", NullEntityId);
+
+    scene.destroy(root);
+    CHECK(log == std::vector<std::string>{"leaf", "left", "right", "root"}); // below first, in order
+    CHECK_FALSE(scene.exists(root));
+    CHECK_FALSE(scene.exists(left));
+    CHECK_FALSE(scene.exists(leaf));
+    CHECK_FALSE(scene.exists(right));
+    CHECK(scene.exists(stranger)); // not below it
+    CHECK(scene.entityCount() == 1);
+}
+
+TEST_CASE("destroying a child takes it out of its parent's list, and destroyLater takes the whole subtree")
+{
+    World world;
+    SceneImpl& scene = world.scene;
+    const EntityId parent = scene.createEntity("Parent");
+    const EntityId first = scene.createEntity("First");
+    const EntityId second = scene.createEntity("Second");
+    scene.setParent(first, parent);
+    scene.setParent(second, parent);
+
+    scene.destroy(first);
+    CHECK(scene.children(parent) == std::vector<EntityId>{second});
+
+    scene.destroyLater(parent);
+    scene.destroyLater(second); // already gone by then: no problem
+    scene.flushDestroyed();
+    CHECK_FALSE(scene.exists(parent));
+    CHECK_FALSE(scene.exists(second));
+    CHECK(scene.entityCount() == 0);
+}
+
+TEST_CASE("a destroyed parent that was the active camera's rig leaves no active camera")
+{
+    World world;
+    SceneImpl& scene = world.scene;
+    const EntityId rig = scene.createEntity("Rig");
+    const EntityId camera = scene.createEntity("Camera");
+    scene.setCamera(camera, CameraSettings{});
+    scene.setActiveCamera(camera);
+    scene.setParent(camera, rig);
+    scene.destroy(rig);
+    CHECK(scene.activeCamera() == NullEntityId);
 }

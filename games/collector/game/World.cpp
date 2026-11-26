@@ -103,25 +103,22 @@ namespace Collector {
             return entity;
         }
 
+        // The model comes as one root entity with the parts below it, so moving, turning and removing the root does all of it. The root is sized to
+        // the game, and the parts follow in the model's own proportions.
         Lens::Scene& scene = engine_.scene();
-        const Lens::EntityId root = scene.create(name);
-        scene.transform(root).position = position;
+        Lens::Transform placement;
+        placement.position = position;
+        placement.scale = Lens::Vec3{scale};
+        const std::vector<Lens::EntityId> entities = scene.instantiate(engine_.assets(), model, placement, name);
+        const Lens::EntityId root = entities.front();
         spawned_.push_back(root);
-
-        const Lens::Assets& assets = engine_.assets();
-        const size_t count = assets.modelPartCount(model);
-        for (size_t i = 0; i < count; ++i) {
-            const Lens::ModelPart part = assets.modelPart(model, i);
-            Lens::Transform local = Lens::Transform::fromMatrix(part.transform); // where the part sits in the model ...
-            local.position = local.position * scale;                             // ... sized to the game
-            local.scale = local.scale * scale;
-
-            const Lens::EntityId entity = scene.create(part.name).setMesh(part.mesh, part.material);
-            scene.attach<Attached>(entity, root, local);
-            scene.transform(entity) = Lens::Transform::fromMatrix(scene.transform(root).matrix() * local.matrix()); // right from the first frame
-            spawned_.push_back(entity);
-            parts_[root].push_back(entity);
-            if (i == 0 && body != nullptr) *body = entity;
+        if (body != nullptr) {
+            for (const Lens::EntityId entity : entities) {
+                if (scene.hasMesh(entity)) {
+                    *body = entity; // the first part with something to draw
+                    break;
+                }
+            }
         }
         return root;
     }
@@ -245,7 +242,6 @@ namespace Collector {
         spawned_.clear();
         coins_.clear();
         hazards_.clear();
-        parts_.clear();
         playerBody_ = Lens::NullEntityId;
         player_ = Lens::NullEntityId;
         playerController_ = nullptr;
@@ -261,11 +257,7 @@ namespace Collector {
     void World::removeCoin(size_t index)
     {
         const Lens::EntityId coin = coins_.at(index);
-        if (const auto found = parts_.find(coin); found != parts_.end()) {
-            for (const Lens::EntityId part : found->second) engine_.scene().destroy(part); // the model's parts go with the coin
-            parts_.erase(found);
-        }
-        engine_.scene().destroy(coin);
+        engine_.scene().destroy(coin); // the model's parts go with it
         coins_.erase(coins_.begin() + static_cast<std::ptrdiff_t>(index));
     }
 

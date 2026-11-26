@@ -165,3 +165,25 @@ TEST_CASE("a map made again is cleared again, so that it can be read")
     f.record(ShadowQuality::Off);
     CHECK(f.device.stats().renderTexturePasses == 2);
 }
+
+TEST_CASE("a mesh under a parent casts its shadow from where it is in the world")
+{
+    Fixture alone;
+    alone.pass.adapt(ShadowQuality::Medium);
+    alone.addCube({100, 0, 0});
+    alone.pass.prepare(ShadowQuality::Medium, alone.scene, alone.assets, alone.sun());
+
+    Fixture hung;
+    hung.pass.adapt(ShadowQuality::Medium);
+    const EntityId rig = hung.scene.createEntity("Rig");
+    hung.scene.transform(rig).position = {100, 0, 0};
+    const EntityId cube = hung.addCube({0, 0, 0});
+    hung.scene.setParent(cube, rig, false);
+    hung.pass.prepare(ShadowQuality::Medium, hung.scene, hung.assets, hung.sun());
+
+    REQUIRE(alone.pass.shadow() != nullptr);
+    REQUIRE(hung.pass.shadow() != nullptr);
+    for (size_t i = 0; i < 16; ++i) {
+        CHECK(hung.pass.shadow()->viewProjection.data()[i] == doctest::Approx(alone.pass.shadow()->viewProjection.data()[i]));
+    }
+}

@@ -92,13 +92,13 @@ TEST_CASE("importing a glTF model creates the meshes, materials and textures it 
     EntityTypeRegistry registry;
     SceneImpl scene(assets, registry);
     const size_t buffers = device.stats().buffers;
-    std::vector<EntityId> parts(2);
+    std::vector<EntityId> parts(3);
     for (int i = 0; i < 5; ++i) {
         Transform root;
         root.position = {static_cast<float>(i), 0.0f, 0.0f};
-        CHECK(scene.instantiate(handle, root, parts.data(), parts.size()) == 2);
+        CHECK(scene.instantiate(handle, root, parts.data(), parts.size()) == 3); // the root and a node for each of the two meshes
     }
-    CHECK(scene.entityCount() == 10);
+    CHECK(scene.entityCount() == 15);
     CHECK(device.stats().buffers == buffers);
 }
 
@@ -302,4 +302,51 @@ TEST_CASE("an import that fails says where it failed and what the file was")
     const auto broken = writeTempFile("lens_importer_broken.gltf", "{ \"asset\": { \"version\": \"2.0\" }, \"buffers\": [ { \"byteLength\": 4, \"uri\": \"missing.bin\" } ] }");
     CHECK_THROWS_WITH_AS(static_cast<void>(importGltf(assets, broken)), doctest::Contains("loading its buffers"), std::runtime_error);
     std::filesystem::remove(broken);
+}
+
+TEST_CASE("the nodes of a file keep their hierarchy: each node knows its parent and its own place, and a file may list a child before its parent")
+{
+    for (const bool reversed : {false, true}) {
+        GltfBuilder builder;
+        builder.name = reversed ? "chain_reversed" : "chain";
+        builder.nodeCount = 3;
+        builder.nested = true;
+        builder.reversed = reversed;
+        Imported imported(builder);
+        REQUIRE(imported.model.valid());
+        const ModelData& model = imported.assets.model(imported.model);
+
+        REQUIRE(model.nodes.size() == 3);
+        for (size_t i = 0; i < 3; ++i) {
+            CHECK(model.nodes[i].name == "node" + std::to_string(i)); // parents come first, whatever the file says
+            CHECK(model.nodes[i].parent == static_cast<int>(i) - 1);
+            CHECK(model.nodes[i].local[3].x == doctest::Approx(static_cast<float>(i))); // its own translation, not the sum of its parents'
+            CHECK(model.nodes[i].parts.size() == 1);
+        }
+        CHECK(model.parts.size() == 3);
+        CHECK(model.parts[2].transform[3].x == doctest::Approx(0.0f + 1.0f + 2.0f)); // the world place of the parts is still the product
+
+        // Placed in a scene, the chain is a chain: the root, then each node under the one before.
+        EntityTypeRegistry registry;
+        SceneImpl scene(imported.assets, registry);
+        std::vector<EntityId> made(imported.assets.modelEntityCount(imported.model));
+        REQUIRE(made.size() == 4);
+        scene.instantiate(imported.model, Transform{}, made.data(), made.size());
+        CHECK(scene.parent(made[1]) == made[0]);
+        CHECK(scene.parent(made[2]) == made[1]);
+        CHECK(scene.parent(made[3]) == made[2]);
+        CHECK(scene.worldMatrix(made[3])[3].x == doctest::Approx(3.0f));
+    }
+}
+
+TEST_CASE("the entities a model makes are its root and one for every node, and none for a model that does not exist")
+{
+    GltfBuilder builder;
+    builder.name = "empty_nodes";
+    builder.nodeCount = 2;
+    builder.nested = true;
+    Imported imported(builder);
+    REQUIRE(imported.model.valid());
+    CHECK(imported.assets.modelEntityCount(imported.model) == 3); // the root and two nodes, each with its one mesh on the node itself
+    CHECK(imported.assets.modelEntityCount(ModelHandle{999}) == 0);
 }

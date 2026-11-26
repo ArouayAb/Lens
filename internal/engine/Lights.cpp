@@ -27,13 +27,14 @@ namespace Lens::Internal {
             GpuPointLight light;
         };
         std::vector<Candidate> candidates;
-        for (const auto [entity, transform, light] : scene.registry().view<const Transform, const PointLight>().each()) {
+        for (const auto [entity, light] : scene.registry().view<const PointLight>().each()) {
             if (light.intensity <= 0.0f || light.radius <= 0.0f) {
                 continue;
             }
-            const Vec3 toCamera = transform.position - cameraPosition;
+            const Vec3 position = scene.worldMatrixOf(entity)[3].xyz(); // where it is in the world, under whatever it hangs from
+            const Vec3 toCamera = position - cameraPosition;
             candidates.push_back({lengthSquared(toCamera), static_cast<uint32_t>(entt::to_integral(entity)),
-                                  {Vec4{transform.position, light.radius}, Vec4{light.color.rgb() * light.intensity, 0.0f}}});
+                                  {Vec4{position, light.radius}, Vec4{light.color.rgb() * light.intensity, 0.0f}}});
         }
         std::sort(candidates.begin(), candidates.end(), [](const Candidate& a, const Candidate& b) {
             return a.distanceSquared != b.distanceSquared ? a.distanceSquared < b.distanceSquared : a.entity < b.entity;

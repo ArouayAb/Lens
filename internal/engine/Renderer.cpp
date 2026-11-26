@@ -91,7 +91,7 @@ namespace Lens::Internal {
         Camera camera;
         const EntityId cameraEntity = scene.activeCamera();
         if (scene.hasCamera(cameraEntity)) {
-            const Transform& transform = scene.transform(cameraEntity);
+            const Transform transform = scene.worldTransform(cameraEntity); // in the world, under whatever the camera hangs from
             const CameraSettings settings = scene.camera(cameraEntity);
             camera.position = transform.position;
             camera.target = transform.position + transform.forward();

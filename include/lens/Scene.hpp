@@ -31,6 +31,8 @@ namespace Lens {
         // Gives the entity the behaviour of type T (see Entity); the arguments go to T's constructor.
         template<typename T, typename... Args>
         EntityRef& attach(Args&&... args);
+        // Puts the entity under `parent` (see Scene::setParent; by default it keeps its place in the world, with false it keeps its Transform).
+        inline EntityRef& setParent(EntityId parent, bool keepWorld = true);
         inline void destroy();
 
     private:
@@ -46,6 +48,7 @@ namespace Lens {
     public:
         // --- Entities -------------------------------------------------------------------------------------
         virtual EntityId createEntity(const char* name) = 0;
+        // Destroys the entity and everything below it in the hierarchy (children first).
         virtual void destroy(EntityId entity) = 0;
         // Removes the entity when every entity has run this frame. Use this from an Entity's hooks, including to remove its own
         // entity: deleting an entity that is still executing would be a crash (Entity::destroy does this for you).
@@ -58,6 +61,23 @@ namespace Lens {
         // Calls `callback` for every entity. Do not create or destroy entities from inside it.
         using EntityCallback = void (*)(EntityId entity, void* userData);
         virtual void forEach(EntityCallback callback, void* userData) const = 0;
+
+        // --- Hierarchy ------------------------------------------------------------------------------------------
+        // An entity can have a parent. Its Transform (scene.transform) is then relative to the parent: where it is, how it is turned and how big it is
+        // measured from the parent, so it follows when the parent moves, turns or grows. Without a parent a Transform is relative to the world. What
+        // ends up in the world is worldMatrix(entity) = worldMatrix(parent) * the entity's own matrix.
+        //
+        // Puts `child` under `parent`; a null `parent` takes it out of its hierarchy again (it becomes a root). With `keepWorld` the child's Transform is
+        // rewritten so that it stays where it is in the world; without, the Transform is kept as it is and the child jumps to where that means under
+        // the new parent. Returns false, and sets Lens::lastError(), if an entity does not exist or the move would make an entity its own ancestor.
+        virtual bool setParent(EntityId child, EntityId parent, bool keepWorld) = 0;
+        // The parent, or NullEntityId for a root (or an entity that does not exist).
+        [[nodiscard]] virtual EntityId parent(EntityId entity) const = 0;
+        [[nodiscard]] virtual size_t childCount(EntityId entity) const = 0;
+        // Writes the first `capacity` children (in the order they were added) to `out`, and returns how many there are in all.
+        virtual size_t children(EntityId entity, EntityId* out, size_t capacity) const = 0;
+        // Where the entity is in the world, as a matrix: exact, whatever the scales on the way. (An entity that does not exist gives the identity.)
+        [[nodiscard]] virtual Mat4 worldMatrix(EntityId entity) const = 0;
 
         // --- Parts ------------------------------------------------------------------------------------------
         // An entity has a Transform, and any of the other kinds of parts in ComponentKind (a mesh to draw, camera settings, a light). They are read and
@@ -150,9 +170,15 @@ namespace Lens {
         [[nodiscard]] virtual const char* typeName(EntityId entity) const = 0;
 
         // --- Models and scene files --------------------------------------------------------------------------
-        // Creates one entity per part of the model, placed relative to `root`. Returns how many were created and writes
-        // the first `capacity` of them to `created` (which may be null when capacity is 0).
-        virtual size_t instantiate(ModelHandle model, const Transform& root, EntityId* created, size_t capacity) = 0;
+        // Places a model: creates a root entity (called `name`, or after the model when `name` is null) with the Transform `root`, and below it one entity
+        // for every node of the file, in the hierarchy of the file (a node with several meshes gets one child entity for each). Moving the root moves
+        // the whole model. Returns how many entities were created (see Assets::modelEntityCount) and writes the first `capacity` of them to `created`,
+        // the root first (`created` may be null when capacity is 0).
+        virtual size_t instantiate(ModelHandle model, const Transform& root, const char* name, EntityId* created, size_t capacity) = 0;
+        size_t instantiate(ModelHandle model, const Transform& root, EntityId* created, size_t capacity)
+        {
+            return instantiate(model, root, nullptr, created, capacity);
+        }
 
         // Fills the scene from a JSON scene file (see docs/entities.md). Returns the number of entities created, or -1
         // if something is wrong; Lens::lastError() says what and where.
@@ -194,11 +220,22 @@ namespace Lens {
             forEach(+[](EntityId entity, void* user) { (*static_cast<std::remove_reference_t<F>*>(user))(entity); }, &function);
         }
 
-        // The same, returning the new entities as a vector. Needs the Assets only to learn how many parts the model has.
-        std::vector<EntityId> instantiate(const Assets& assets, ModelHandle model, const Transform& root = {})
+        // Where the entity is in the world, split into position, rotation and scale. Exact only without shear (a rotated child of a parent with scales that
+        // differ along the axes is sheared; worldMatrix is always exact, and is what is drawn).
+        [[nodiscard]] Transform worldTransform(EntityId entity) const { return Transform::fromMatrix(worldMatrix(entity)); }
+        bool setParent(EntityId child, EntityId parent) { return setParent(child, parent, true); }
+        [[nodiscard]] std::vector<EntityId> children(EntityId entity) const
         {
-            std::vector<EntityId> entities(assets.modelPartCount(model));
-            instantiate(model, root, entities.data(), entities.size());
+            std::vector<EntityId> result(childCount(entity));
+            children(entity, result.data(), result.size());
+            return result;
+        }
+
+        // The same, returning the new entities as a vector, the root first. Needs the Assets only to learn how many entities the model makes.
+        std::vector<EntityId> instantiate(const Assets& assets, ModelHandle model, const Transform& root = {}, const char* name = nullptr)
+        {
+            std::vector<EntityId> entities(assets.modelEntityCount(model));
+            instantiate(model, root, name, entities.data(), entities.size());
             return entities;
         }
 
@@ -246,6 +283,11 @@ namespace Lens {
     EntityRef& EntityRef::attach(Args&&... args)
     {
         scene_->attach<T>(entity_, std::forward<Args>(args)...);
+        return *this;
+    }
+    inline EntityRef& EntityRef::setParent(EntityId parent, bool keepWorld)
+    {
+        scene_->setParent(entity_, parent, keepWorld);
         return *this;
     }
     inline void EntityRef::destroy() { scene_->destroy(entity_); }

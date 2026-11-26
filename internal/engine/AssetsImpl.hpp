@@ -115,6 +115,7 @@ namespace Lens::Internal {
         TextureHandle findTexture(const char* name) const override;
         EnvironmentHandle findEnvironment(const char* name) const override;
         size_t modelPartCount(ModelHandle model) const override;
+        size_t modelEntityCount(ModelHandle model) const override;
         ModelPart modelPart(ModelHandle model, size_t index) const override;
 
     private:

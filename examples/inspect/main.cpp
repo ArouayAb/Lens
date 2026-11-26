@@ -32,6 +32,9 @@ namespace {
             const std::string name = scene.name(entity);
             const Lens::Transform& transform = scene.transform(entity);
             std::cout << "- " << (name.empty() ? "(unnamed)" : name) << '\n';
+            if (const Lens::EntityId parent = scene.parent(entity); !parent.isNull()) {
+                std::cout << "    parent " << scene.name(parent) << " (the transform is relative to it)\n";
+            }
             std::cout << "    position " << vec(transform.position)
                       << "  rotation " << vec(eulerDegrees(transform.rotation))
                       << "  scale " << vec(transform.scale) << '\n';

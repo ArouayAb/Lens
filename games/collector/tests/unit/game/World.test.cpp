@@ -56,8 +56,17 @@ TEST_CASE("with the asset folder the objects are models, and their parts follow 
     Round game(*engine, config);
     Lens::Scene& scene = engine->scene();
 
-    // A root entity per object, with one entity more per part of its model: the orb has a core and a shell, a hazard three parts, a coin one.
-    CHECK(scene.entityCount() == 1 + 4 + (1 + 2) + 8 * (1 + 1) + 4 * (1 + 3) + 1 + 1);
+    // A root entity per object, and below it what the model has: a node for every node of its file, and one for each mesh of a node that has several.
+    // (Loading a file again gives the same model: the assets share what was loaded from one path.)
+    const auto entitiesOf = [&](const char* file) {
+        const Lens::ModelHandle model = engine->assets().loadModel((std::string(COLLECTOR_ASSET_DIR) + "/models/" + file).c_str());
+        REQUIRE(model.valid());
+        return engine->assets().modelEntityCount(model);
+    };
+    const size_t orb = entitiesOf("player.glb");
+    const size_t hazard = entitiesOf("hazard.glb");
+    const size_t coinSize = entitiesOf("coin.glb");
+    CHECK(scene.entityCount() == 1 + 4 + orb + 8 * coinSize + 4 * hazard + 1 + 1);
     CHECK_FALSE(scene.hasMesh(game.world().player())); // the root only moves things; its parts are what is drawn
     CHECK(scene.hasPointLight(game.world().player()));  // the orb lights what is around it
 
@@ -66,7 +75,7 @@ TEST_CASE("with the asset folder the objects are models, and their parts follow 
     const size_t before = scene.entityCount();
     movePlayerTo(*engine, game, coin);
     game.update(0.016f);
-    CHECK(scene.entityCount() == before - 2);
+    CHECK(scene.entityCount() == before - coinSize); // the coin goes with every entity below it
 }
 
 TEST_CASE("the walls repeat their picture with the length of the wall")

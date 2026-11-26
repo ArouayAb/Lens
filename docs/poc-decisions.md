@@ -20,6 +20,7 @@ read the code and the other documents in this folder (`conventions.md`, `entitie
 | `GlfwWindow::setMode` holds the mode logic | The logic is `WindowModes`, tested with a recording window system. `GlfwWindow` only makes the GLFW calls. |
 | The library prints "Swapchain recreated" to standard output | It is a log line. A few messages the player must see (a missing Vulkan driver, a damaged settings file) still go to standard error. |
 | The version is written in several places | In `include/lens/Api.hpp` only; CMake and `Lens::version()` follow it. |
+| A model is placed as one entity per part, flat, and Collector keeps its parts in place with an `Attached` entity ("there is no parent and child yet") | There is a hierarchy (12.1): a model is a root entity with its nodes below it, and `Attached` is gone. |
 | Windows and Linux "have not run any of this" | Still true. Windows is a tracked, low-priority goal (see the roadmap); nothing was run on Linux. |
 
 ## Backend hardening
@@ -791,3 +792,27 @@ what was left out on purpose:
 - **A regression of my own, caught by the window tests.** Moving the "Swapchain recreated" message from standard output to the log made the demo's window test fail,
   because it looked for the text in the program's output. The test now asks for the info log on the console. Lesson kept: the window tests are not part of the default
   run, so run `mise run test window` after touching the window, the swapchain or what the programs print.
+
+## Scene hierarchy (12.1, 2026-11-26)
+
+- **`Transform` stays the local transform.** The hierarchy is a separate internal part, `Hierarchy { parent, children }`, made when an entity gets a parent or a child;
+  an entity without one is a root. So every `scene.transform(e)` in the code, the tests and the games kept its meaning, and the public struct did not change.
+  Alternative: a `Parent` field inside `Transform`; rejected, because `Transform` is copied by value all over (the debug drawing takes one) and a parent does not belong to a
+  value that is passed around.
+- **The world matrix is worked out when asked for**, by walking up the chain and multiplying. The renderer (meshes, shadow casters, point lights, the camera) asks for every
+  drawn entity each frame. Alternative, which the first plan had: a pass after the entities' updates that fills a cache with dirty flags. Not done because depth is small
+  (a model is three or four levels), a cache has to be invalidated by every write to a `Transform` (which is a plain reference, so every write would have to go through the
+  scene), and there is no measurement asking for it. If a profile ever does, the cache goes inside `worldMatrixOf`, nowhere else.
+- **`setParent(child, parent, keepWorld = true)`**, like Unity's `SetParent(worldPositionStays)`: hanging an entity under something does not make it jump. `EntityRef::setParent`
+  has the same default; when you set the parent's transform first and then the child's own numbers, say `false`. (A first version of the picture tests tripped on exactly
+  this, which is the cost of the default; the alternative, always keeping the numbers, would make "pick the coin up into the player" jump.) A loop is refused, with a message.
+- **Destroying a parent destroys its subtree, children first**, each with `onDestroy`. A child's own `destroy` takes it out of its parent's list, so lists never hold
+  an entity that is gone. `destroyLater` goes through the same path.
+- **A model is a hierarchy.** The importer keeps every node (parents before children, whatever order the file lists them in), its own matrix and the meshes it carries;
+  `ModelData::parts` still holds the meshes with their world matrices (`Assets::modelPart` is unchanged). `instantiate` makes a root and one entity per node; a node with
+  one mesh carries it itself, a node with several gets a child entity per mesh. The count changed (a root and the empty nodes are entities now), and `instantiate` has a name
+  for the root (the file's name by default). Empty nodes are entities because later steps need them (colliders and attachment points often sit on empty nodes).
+- **Collector** lost `Attached` (a script that copied a transform every frame and lagged one frame behind). A model is one root, sized to the game; the player, coins and hazards
+  move the root, and picking a coin up destroys it with everything below.
+- **Not done, on purpose:** a world-matrix cache, hierarchy changes during `forEach`, cameras that inherit scale (a camera under a scaled parent uses the rotation and position
+  of the world matrix only), directional lights that rotate with their parent, and `lens_inspect` printing a tree (it prints the parent of each entity).

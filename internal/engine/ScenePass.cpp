@@ -105,14 +105,14 @@ namespace Lens::Internal {
         const Rhi::Pipeline* boundPipeline = nullptr;
         const Rhi::BindGroup* boundMaterial = nullptr;
         struct Blended {
-            const Transform* transform;
+            Mat4 model;
             const Mesh* mesh;
             const Material* material;
             float distance;
         };
         std::vector<Blended> blended;
 
-        const auto draw = [&](const Transform& transform, const Mesh& mesh, const Material& material) {
+        const auto draw = [&](const Mat4& model, const Mesh& mesh, const Material& material) {
             const Rhi::Pipeline& pipeline = pipelineFor(material);
             if (&pipeline != boundPipeline) {
                 commandList.setPipeline(pipeline);
@@ -124,21 +124,22 @@ namespace Lens::Internal {
                 commandList.setBindGroup(1, material.bindGroup());
                 boundMaterial = &material.bindGroup();
             }
-            const MeshPushConstants push{transform.matrix()};
+            const MeshPushConstants push{model};
             commandList.pushConstants(&push, sizeof(push));
             mesh.draw(commandList);
             ++drawn.drawCalls;
             drawn.triangles += mesh.indexCount() / 3;
         };
 
-        for (const auto [entity, transform, renderer] : scene.registry().view<const Transform, const MeshRenderer>().each()) {
+        for (const auto [entity, renderer] : scene.registry().view<const MeshRenderer>().each()) {
             const Mesh* mesh = assets_.tryMesh(renderer.mesh); // null for a mesh that was released: that entity is not drawn
             if (mesh == nullptr) continue;
             const Material& material = assets_.materialOrDefault(renderer.material);
+            const Mat4 model = scene.worldMatrixOf(entity);
             if (material.alphaMode() == AlphaMode::Blend) {
-                blended.push_back({&transform, mesh, &material, length(transform.position - frame.cameraPosition)});
+                blended.push_back({model, mesh, &material, length(model[3].xyz() - frame.cameraPosition)});
             } else {
-                draw(transform, *mesh, material);
+                draw(model, *mesh, material);
             }
         }
         // The sky, behind everything opaque; what is seen through glass is the sky too, so it comes before the blended ones.
@@ -151,7 +152,7 @@ namespace Lens::Internal {
         }
         std::stable_sort(blended.begin(), blended.end(), [](const Blended& a, const Blended& b) { return a.distance > b.distance; });
         for (const Blended& item : blended) {
-            draw(*item.transform, *item.mesh, *item.material);
+            draw(item.model, *item.mesh, *item.material);
         }
 
         // Debug lines, in the world: after the scene, so they are tested against its depth (and tone mapped with it).

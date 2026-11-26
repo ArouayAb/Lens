@@ -50,12 +50,13 @@ namespace Lens::Internal {
         if (quality == ShadowQuality::Off) return;
 
         Bounds bounds; // the box around the casters, which the sun's view is fitted to
-        for (const auto [entity, transform, renderer] : scene.registry().view<const Transform, const MeshRenderer>().each()) {
+        for (const auto [entity, renderer] : scene.registry().view<const MeshRenderer>().each()) {
             const Mesh* mesh = assets.tryMesh(renderer.mesh); // null for a mesh that was released: that entity is not drawn
             if (mesh == nullptr) continue;
             if (assets.materialOrDefault(renderer.material).alphaMode() == AlphaMode::Blend) continue;
-            bounds.include(transformBounds(mesh->boundsMin(), mesh->boundsMax(), transform.matrix()));
-            casters_.push_back({&transform, mesh});
+            const Mat4 model = scene.worldMatrixOf(entity);
+            bounds.include(transformBounds(mesh->boundsMin(), mesh->boundsMax(), model));
+            casters_.push_back({model, mesh});
         }
         const bool sunShines = lights.lightColor.x + lights.lightColor.y + lights.lightColor.z > 0.0f;
         if (sunShines && !bounds.empty()) {
@@ -71,7 +72,7 @@ namespace Lens::Internal {
         if (shadow_) {
             commandList.setPipeline(*pipeline_);
             for (const Caster& caster : casters_) {
-                const Push push{shadow_->viewProjection * caster.transform->matrix()};
+                const Push push{shadow_->viewProjection * caster.model};
                 commandList.pushConstants(&push, sizeof(push));
                 caster.mesh->draw(commandList);
             }

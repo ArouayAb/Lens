@@ -52,7 +52,7 @@ namespace Lens::Internal {
 
     private:
         struct Caster {
-            const Transform* transform;
+            Mat4 model; // where the object is in the world
             const Mesh* mesh;
         };
         // What the shadow pipeline takes per object: the sun's view and projection times the object's model matrix. Must match `Push` in shadow.vert.

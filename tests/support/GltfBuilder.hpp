@@ -42,6 +42,8 @@ namespace LensTest {
         std::string samplers = "[]";             // the JSON array of samplers
         int material = -1;                       // the material index of the primitive, or -1 for none
         int nodeCount = 1;                       // that many nodes, all using the same mesh
+        bool nested = false;                     // node k is the child of node k - 1 (one chain), and only node 0 is in the scene
+        bool reversed = false;                   // with nested: the file lists the nodes the other way round, so a child comes before its parent
 
         // Returns the path of the file, in a folder of its own that the caller may fill with images.
         [[nodiscard]] std::filesystem::path write() const
@@ -68,13 +70,22 @@ namespace LensTest {
             std::string attributes = omitPosition ? "" : R"("POSITION": 0)";
             if (withNormals) attributes += std::string(attributes.empty() ? "" : ", ") + R"("NORMAL": 1)";
             if (withUvs) attributes += std::string(attributes.empty() ? "" : ", ") + R"("TEXCOORD_0": 2)";
-            std::string nodes = "[";
-            std::string nodeList = "[";
+            // Where node k is in the file's list of nodes.
+            const auto position = [&](int k) { return nested && reversed ? nodeCount - 1 - k : k; };
+            std::vector<std::string> nodeJson(static_cast<size_t>(nodeCount));
             for (int i = 0; i < nodeCount; ++i) {
-                nodes += std::string(i ? "," : "") + R"({"mesh": 0, "name": "node)" + std::to_string(i) + R"(", "translation": [)" + std::to_string(i) + R"(, 0, 0]})";
-                nodeList += std::string(i ? "," : "") + std::to_string(i);
+                nodeJson[static_cast<size_t>(position(i))] = R"({"mesh": 0, "name": "node)" + std::to_string(i) + R"(", "translation": [)" + std::to_string(i) +
+                                                             R"(, 0, 0])" + (nested && i + 1 < nodeCount ? R"(, "children": [)" + std::to_string(position(i + 1)) + "]" : std::string()) + "}";
             }
+            std::string nodes = "[";
+            for (size_t i = 0; i < nodeJson.size(); ++i) nodes += (i ? "," : "") + nodeJson[i];
             nodes += "]";
+            std::string nodeList = "[";
+            if (nested) {
+                nodeList += std::to_string(position(0));
+            } else {
+                for (int i = 0; i < nodeCount; ++i) nodeList += std::string(i ? "," : "") + std::to_string(i);
+            }
             nodeList += "]";
 
             std::ofstream(directory / "model.gltf") << R"({

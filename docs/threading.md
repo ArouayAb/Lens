@@ -12,7 +12,7 @@ with its own rules; it will not change what is promised here for code that stays
 
 ## Checks
 
-In **Debug builds** the entry points that change something check the calling thread (`internal/util/ThreadGuard.hpp`): creating, destroying and attaching
+In **Debug builds** the entry points that change something check the calling thread (`internal/util/ThreadGuard.hpp`): creating, destroying, parenting and attaching
 entities, loading and creating assets, the frame calls (`beginFrame`, `endFrame`, `run`), settings, and rendering to an image. A call from another thread
 prints which call it was and ends the program, instead of corrupting the scene a frame later. Getters are not checked, and release builds check nothing.
 

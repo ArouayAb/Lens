@@ -136,7 +136,10 @@ namespace Lens {
         [[nodiscard]] virtual TextureHandle findTexture(const char* name) const = 0;
         [[nodiscard]] virtual EnvironmentHandle findEnvironment(const char* name) const = 0;
 
+        // The meshes of a model (what modelPart lists), and how many entities Scene::instantiate makes for it: the root, a node for every node of the file
+        // and one more for each mesh of a node that has several.
         [[nodiscard]] virtual size_t modelPartCount(ModelHandle model) const = 0;
+        [[nodiscard]] virtual size_t modelEntityCount(ModelHandle model) const = 0;
         [[nodiscard]] virtual ModelPart modelPart(ModelHandle model, size_t index) const = 0;
 
         // Conveniences that live in this header and run in your program.
