@@ -8,6 +8,7 @@
 #include "engine/CanvasImpl.hpp"
 #include "engine/DeveloperTools.hpp"
 #include "engine/FrameLoop.hpp"
+#include "engine/PhysicsImpl.hpp"
 #include "engine/Renderer.hpp"
 #include "engine/SceneImpl.hpp"
 #include "engine/EntitySystem.hpp"
@@ -34,6 +35,7 @@ namespace Lens::Internal {
         std::unique_ptr<CanvasImpl> canvas;
         std::unique_ptr<EntityTypeRegistry> entityTypes;
         std::unique_ptr<SceneImpl> scene;
+        std::unique_ptr<PhysicsImpl> physics;
         std::unique_ptr<Renderer> renderer; // only with a window
         std::unique_ptr<StatsRecorder> stats;
         std::unique_ptr<DeveloperTools> tools;

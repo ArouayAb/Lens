@@ -15,6 +15,7 @@
 #include <lens/Engine.hpp>
 #include <lens/Game.hpp>
 #include <lens/Error.hpp>
+#include <lens/Physics.hpp>
 #include <lens/Handles.hpp>
 #include <lens/Input.hpp>
 #include <lens/Ptr.hpp>

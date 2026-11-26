@@ -1,6 +1,7 @@
 // Tests of Collector's World.
 #include <doctest/doctest.h>
 
+#include "game/Layers.hpp"
 #include "game/World.hpp"
 
 #include "CollectorSupport.hpp"
@@ -104,4 +105,40 @@ TEST_CASE("the floor is reused when a new round starts")
     const Lens::EntityId second = engine->scene().find("Floor");
     REQUIRE(second != Lens::NullEntityId);
     CHECK(engine->scene().meshRenderer(second).mesh == mesh); // not a new mesh for every round
+}
+
+TEST_CASE("everything the player can touch has a collider in the right group: walls block, coins and hazards are zones")
+{
+    auto engine = makeEngine();
+    RoundConfig config;
+    Round game(*engine, config);
+    Lens::Scene& scene = engine->scene();
+
+    const Lens::Collider player = scene.collider(game.world().player());
+    CHECK(player.shape == Lens::ColliderShape::Sphere);
+    CHECK_FALSE(player.trigger);
+    CHECK(player.layer == Layer::player);
+    CHECK(player.mask == Layer::wall); // it is stopped by walls only
+
+    for (const char* wall : {"Wall North", "Wall South", "Wall West", "Wall East"}) {
+        const Lens::Collider collider = scene.collider(scene.find(wall));
+        CHECK(collider.shape == Lens::ColliderShape::Box);
+        CHECK_FALSE(collider.trigger);
+        CHECK(collider.layer == Layer::wall);
+    }
+    for (const Lens::EntityId coin : game.world().coins()) {
+        CHECK(scene.collider(coin).trigger);
+        CHECK(scene.collider(coin).layer == Layer::coin);
+    }
+    for (const Lens::EntityId hazard : game.world().hazards()) {
+        CHECK(scene.collider(hazard).trigger);
+        CHECK(scene.collider(hazard).layer == Layer::hazard);
+    }
+
+    // The collider is the size the game says, whatever the scale of the entity: the player's sphere is as big as its radius.
+    Lens::EntityId found[4];
+    const Lens::Vec3 at = engine->scene().worldMatrix(game.world().player())[3].xyz();
+    CHECK(engine->physics().overlapSphere(at, 0.01f, Layer::player, found, 4) == 1);
+    CHECK(engine->physics().overlapSphere(at + Lens::Vec3{World::playerRadius + 0.05f, 0, 0}, 0.01f, Layer::player, found, 4) == 0);
+    CHECK(engine->physics().overlapSphere(at + Lens::Vec3{World::playerRadius - 0.05f, 0, 0}, 0.01f, Layer::player, found, 4) == 1);
 }

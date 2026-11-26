@@ -1,5 +1,6 @@
 #pragma once
 
+#include <lens/Components.hpp>
 #include <lens/Engine.hpp>
 #include <lens/Settings.hpp>
 #include <array>
@@ -55,6 +56,12 @@ namespace Lens::Internal {
     struct EnumNames<Backend> {
         static constexpr std::array<EnumName<Backend>, 3> table{{{Backend::Auto, "auto"}, {Backend::Vulkan, "vulkan"}, {Backend::Null, "null"}}};
         static constexpr Backend fallback = Backend::Auto;
+    };
+
+    template<>
+    struct EnumNames<ColliderShape> {
+        static constexpr std::array<EnumName<ColliderShape>, 3> table{{{ColliderShape::Box, "box"}, {ColliderShape::Sphere, "sphere"}, {ColliderShape::Capsule, "capsule"}}};
+        static constexpr ColliderShape fallback = ColliderShape::Box;
     };
 
     // A table that misses a value (or an enumeration that grew without it) is a compile error.

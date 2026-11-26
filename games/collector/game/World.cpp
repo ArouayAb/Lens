@@ -1,5 +1,7 @@
 #include "World.hpp"
+#include "Layers.hpp"
 
+#include <algorithm>
 #include <cmath>
 
 namespace Collector {
@@ -74,10 +76,34 @@ namespace Collector {
         return entity;
     }
 
+    void World::addSphereCollider(Lens::EntityId entity, float radius, bool trigger, uint32_t layer, uint32_t mask)
+    {
+        // The sphere takes the largest scale of the entity (a model is sized by its root), so the size asked for is the radius over that.
+        const Lens::Vec3 scale = engine_.scene().transform(entity).scale;
+        const float largest = std::max({std::fabs(scale.x), std::fabs(scale.y), std::fabs(scale.z), 1e-6f});
+        Lens::Collider collider;
+        collider.shape = Lens::ColliderShape::Sphere;
+        collider.size = {radius / largest, 0.0f, 0.0f};
+        collider.trigger = trigger;
+        collider.layer = layer;
+        collider.mask = mask;
+        engine_.scene().setCollider(entity, collider);
+    }
+
     Lens::EntityId World::spawnWall(const char* name, const Lens::Vec3& position, const Lens::Vec3& size)
     {
+        // A wall blocks the player, and is a box the size of the wall.
+        const auto solid = [&](Lens::EntityId wall, const Lens::Vec3& halfSize) {
+            Lens::Collider collider;
+            collider.shape = Lens::ColliderShape::Box;
+            collider.size = halfSize;
+            collider.layer = Layer::wall;
+            collider.mask = Layer::player;
+            engine_.scene().setCollider(wall, collider);
+            return wall;
+        };
         if (!palette_.fromFiles) {
-            return spawn(name, position, size, palette_.wall); // no asset folder: the plain cube, scaled
+            return solid(spawn(name, position, size, palette_.wall), {0.5f, 0.5f, 0.5f}); // no asset folder: the plain cube, scaled (the collider takes the scale too)
         }
         const std::array<float, 3> key{size.x, size.y, size.z};
         Lens::MeshHandle& mesh = wallMeshes_[key];
@@ -91,7 +117,7 @@ namespace Collector {
         const Lens::EntityId entity = scene.create(name).setMesh(mesh, palette_.wall);
         scene.transform(entity).position = position;
         spawned_.push_back(entity);
-        return entity;
+        return solid(entity, size * 0.5f); // the mesh is the size of the wall already
     }
 
     Lens::EntityId World::spawnObject(const char* name, Lens::ModelHandle model, const Lens::Vec3& position, float scale,
@@ -172,9 +198,8 @@ namespace Collector {
         playerBodyMesh_ = palette_.playerModel.valid() ? scene.meshRenderer(playerBody_).mesh : palette_.cube;
         playerMaterial_ = palette_.player;
         if (palette_.playerModel.valid()) scene.setPointLight(player_, playerGlow);
+        addSphereCollider(player_, playerRadius, false, Layer::player, Layer::wall);
         PlayerController::Config controls;
-        controls.halfExtent = layout.halfExtent;
-        controls.radius = playerRadius;
         controls.groundHeight = playerHeight;
         controls.moveX = engine_.actions().find("move_x");
         controls.moveY = engine_.actions().find("move_y");
@@ -186,6 +211,7 @@ namespace Collector {
             Spinner::Config spin;
             spin.phase = static_cast<float>(i) * 0.9f;
             const Lens::EntityId coin = spawnObject("Coin", palette_.coinModel, {at.x, spin.baseHeight, at.y}, coinModelScale, palette_.coin, coinSize);
+            addSphereCollider(coin, coinRadius, true, Layer::coin, Layer::player);
             scene.attach<Spinner>(coin, spin);
             scene.setPointLight(coin, coinGlow);
             coins_.push_back(coin);
@@ -196,6 +222,7 @@ namespace Collector {
             const Lens::Vec2 at = path.positionAt(0.0f);
             constexpr float hazardHeight = hazardSize * 0.5f;
             const Lens::EntityId hazard = spawnObject("Hazard", palette_.hazardModel, {at.x, hazardHeight, at.y}, hazardModelScale, palette_.hazard, hazardSize);
+            addSphereCollider(hazard, hazardRadius, true, Layer::hazard, Layer::player);
             scene.attach<Patrol>(hazard, path, hazardHeight);
             scene.setPointLight(hazard, hazardGlow);
             hazards_.push_back(hazard);

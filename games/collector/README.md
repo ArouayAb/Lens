@@ -52,11 +52,12 @@ moves it every frame. The window, the settings file, `--frames`, `--screenshot`,
 logic/    plain C++, no engine: knows nothing about Lens except the header-only math types
   Rules      score, lives, time, win/lose. Told what happened, decides what it means.
   Level      builds a level (coin and hazard positions) from a seed; same seed, same level
-  Collision  circle overlap on the ground plane, arena clamping, ping-pong
+  Collision  ground-plane helpers (positions, ping-pong). What touches what is the engine's: colliders and Physics (docs/physics.md)
   Random     small deterministic generator
   Hud        turns the rules into what is on the screen (the bar, the result, the notice) and into the status text
 game/     everything that talks to the engine
   Palette    the meshes and materials, created once; the floor and wall materials (colour, normal, roughness, occlusion pictures) and the models of the coin, hazard and player come from assets/
+  Layers      the groups of colliders (player, wall, coin, hazard)
   Controls    the actions of the game (move_x, move_y, restart, quit) with their default keys and gamepad inputs
   Behaviours (Entity classes): PlayerController, Spinner, Patrol, ChaseCamera (one job each, no game rules)
   World      the entities of one round; builds them from a LevelLayout, removes them again

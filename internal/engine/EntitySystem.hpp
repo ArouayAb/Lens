@@ -64,4 +64,7 @@ namespace Lens::Internal {
     // (including their own, through destroyLater) and attach objects while they run.
     void updateEntities(SceneImpl& scene, AssetsImpl& assets, const Input& input, double deltaTime, double time);
 
+    // Calls onFixedUpdate on the entities that have started, `steps` times (once for every entity, then the next step). Before updateEntities in a frame.
+    void runFixedUpdates(SceneImpl& scene, int steps);
+
 } // Lens::Internal

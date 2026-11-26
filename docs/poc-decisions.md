@@ -23,6 +23,7 @@ read the code and the other documents in this folder (`conventions.md`, `entitie
 | A model is placed as one entity per part, flat, and Collector keeps its parts in place with an `Attached` entity ("there is no parent and child yet") | There is a hierarchy (12.1): a model is a root entity with its nodes below it, and `Attached` is gone. |
 | The engine has no text for games; Collector's HUD is the window title | There is a canvas (12.2): text and rectangles, Collector draws a HUD with it, and the title keeps the project's name. |
 | Input is the keyboard and the mouse, and "gamepads will come later"; Collector reads W A S D and R directly | Gamepads, actions with rebindable bindings and the input settings exist (12.3); Collector reads actions. |
+| Collector's collisions are circles on the ground (`Collision.hpp`) and its arena is a clamp | Colliders and `Physics` (12.4 and 12.5): walls are boxes the player's sphere slides along, pickups and hits are overlap tests. |
 | Windows and Linux "have not run any of this" | Still true. Windows is a tracked, low-priority goal (see the roadmap); nothing was run on Linux. |
 
 ## Backend hardening
@@ -884,3 +885,33 @@ what was left out on purpose:
   at the start of each frame), shown before the game's own hints. Collector's hint for W A S D, R and Esc is gone from its code.
 - **Not done, on purpose:** text input, key combinations, vibration, touch, and defining actions in `lens.json`. A mutation test of the settings file now covers the bindings
   too (20,000 damaged files pass).
+
+## Physics, levels 1 and 2 (12.4 and 12.5, 2026-11-26)
+
+- **Done together.** The roadmap split queries from collision and kinematic movement; they share the `Collider`, the shape tests, the groups and the debug drawing, and level 2 needs sweeps,
+  which level 1 would have left out, so building them apart meant designing the collider API twice. Rigid bodies (12.7) stay separate: a third-party library, a fixed-step simulation and a
+  different kind of problem.
+- **`Collider` is a part in world space**, taking the entity's world matrix (so it follows the hierarchy) and its full scale; sphere and capsule take the largest scale so they stay round.
+  Alternative: a collider that ignores scale; rejected, because a scaled model is the normal case in this engine (Collector sizes its models by their root).
+- **Everything is built on the signed distance of a convex shape.** It is convex in the point, which gives, with plain code and no iteration beyond narrowing in on a minimum: overlap of a sphere or
+  capsule with any shape (the segment's minimum distance against the radius), the sweep of a sphere or capsule (step by gap over slope, a lower bound that is exact for convex shapes), the push out of
+  a penetration, and rays against spheres and capsules. Boxes against boxes use the separating-axis test; rays against boxes use slabs. Alternative: GJK and EPA for all convex pairs; more general
+  (convex meshes later) and more code to get right; not needed for three shapes.
+- **A first version of the sweep stepped by the gap** and, after 128 steps, stopped the sphere where it was: a character walking along a wall at a gap of a millimetre was stopped after a tenth of a
+  unit. Caught by reasoning before any test ran. The step is now the gap over how much the move points at the shape; a move along or away from a shape never touches it, at any length.
+- **Brute force, with a box around each collider as the first test.** Fast enough for the hundreds of colliders of a small game; documented as the place for a grid. No spatial index was built, and
+  nothing measured says one is needed.
+- **Triggers are passed through by rays, sphere casts and `move`, and found by overlap tests.** Alternative: a flag on each query; rejected as noise: every question about a coin or a zone is an overlap,
+  and every question about a wall or a floor is a ray or a move.
+- **A character is a sphere or a capsule and `move` slides it** (Quake-style: sweep, stop a millimetre short, remove the part of the motion that goes into the surface, up to four touches; pushed out of
+  anything it starts inside). A box cannot be moved: its sweep against a box needs more than this machinery and a game's character is round. The position is changed through the parent, so a character in
+  a hierarchy works. `grounded` is a contact normal that points up more than 0.7.
+- **Events are once a frame after the entities have run, not once a step**, from the colliders as they are then, as enter, stay and exit for each of the two entities, in two families: trigger
+  (one of the two is a trigger) and collision (neither is; it reports overlap, nothing separates them). Pairs where neither entity has an object are skipped, so scenery is free (checked every frame
+  otherwise: n squared with n the number of colliders). The list is made first and the hooks run after, so a hook may destroy anything; the destruction happens after all of them (`destroyLater`).
+- **The fixed step is `onFixedUpdate`**, with the interval in `ClockConfig` (1/60 s) and at most 8 steps a frame (the rest of the owed time is let go, so a slow game slows down instead of
+  spiralling). It exists for what must behave the same at any frame rate, and for rigid bodies later; events do not use it (they would run several times a frame for no reason). Collector's player
+  still moves in `onUpdate`.
+- **Collector** lost its circles: the player has a sphere, the walls boxes, coins and hazards trigger spheres, in four groups (`Layers.hpp`); the player is moved by `Physics::move` (the arena clamp is gone:
+  the walls stop it), and picking up a coin or being hit is `physics.overlaps`. The engine draws the colliders (key 9), so the game only draws the arena's bounds.
+- **Not done, on purpose:** rigid bodies, mesh and convex colliders, moving boxes, sweeps of boxes as queries, a spatial index.

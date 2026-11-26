@@ -1,7 +1,6 @@
 #include "Round.hpp"
 
 #include <algorithm>
-#include "Collision.hpp"
 #include "Hud.hpp"
 
 namespace Collector {
@@ -94,36 +93,25 @@ namespace Collector {
         }
     }
 
-    // What the game thinks is solid, drawn over the world while the developer tools are on (key 9 shows and hides it): the circles that
-    // decide whether the player touches a coin or a hazard, and the bounds of the arena. This is what Engine::debug() is for.
+    // What the game thinks is solid is drawn by the engine, as the colliders of the entities, while the developer tools are on (key 9 shows and hides it). The game
+    // adds the bounds of the arena. This is what Engine::debug() is for.
     void Round::drawDebugShapes()
     {
         Lens::DebugDraw& debug = engine_.debug();
         if (!debug.enabled()) {
             return;
         }
-        constexpr float height = 0.03f; // just above the floor
-        const auto ring = [&](Lens::EntityId entity, float radius, const Lens::Color& color) {
-            const Lens::Vec2 at = world_.groundPositionOf(entity);
-            debug.circle({at.x, height, at.y}, radius, {0.0f, 1.0f, 0.0f}, color);
-        };
-        ring(world_.player(), World::playerRadius, Lens::Color::fromHex(0x2EC4B6));
-        for (const Lens::EntityId coin : world_.coins()) ring(coin, World::coinRadius, Lens::Color::fromHex(0xFFC93C));
-        for (const Lens::EntityId hazard : world_.hazards()) ring(hazard, World::hazardRadius, Lens::Color::fromHex(0xE63946));
-
         const float limit = config_.level.halfExtent;
         debug.boxBetween({-limit, 0.0f, -limit}, {limit, 0.02f, limit}, Lens::Color::fromHex(0x8899AA));
     }
 
     void Round::collectCoins()
     {
-        const Circle player{world_.groundPositionOf(world_.player()), World::playerRadius};
-
         // Walk backwards so removing a coin does not disturb the ones still to be checked.
+        const Lens::Physics& physics = engine_.physics();
         const std::vector<Lens::EntityId>& coins = world_.coins();
         for (size_t i = coins.size(); i-- > 0;) {
-            const Circle coin{world_.groundPositionOf(coins[i]), World::coinRadius};
-            if (overlaps(player, coin) && rules_.collectCoin()) {
+            if (physics.overlaps(world_.player(), coins[i]) && rules_.collectCoin()) {
                 world_.removeCoin(i);
             }
         }
@@ -131,11 +119,10 @@ namespace Collector {
 
     void Round::checkHazards()
     {
-        const Circle player{world_.groundPositionOf(world_.player()), World::playerRadius};
+        const Lens::Physics& physics = engine_.physics();
         for (const Lens::EntityId hazard : world_.hazards()) {
-            const Circle other{world_.groundPositionOf(hazard), World::hazardRadius};
             // Rules::hit() says no while the player is protected, so touching a hazard for several frames costs one life.
-            if (overlaps(player, other) && rules_.hit()) {
+            if (physics.overlaps(world_.player(), hazard) && rules_.hit()) {
                 break;
             }
         }

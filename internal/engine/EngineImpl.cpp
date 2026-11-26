@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <stdexcept>
+#include "engine/PhysicsDebug.hpp"
 #include "platform/ImageIO.hpp"
 #include "platform/KeyNames.hpp"
 #include "platform/ProcessInfo.hpp"
@@ -48,6 +49,7 @@ namespace Lens::Internal {
         canvas_(std::move(parts.canvas)),
         entityTypes_(std::move(parts.entityTypes)),
         scene_(std::move(parts.scene)),
+        physics_(std::move(parts.physics)),
         renderer_(std::move(parts.renderer)),
         stats_(std::move(parts.stats)),
         tools_(std::move(parts.tools)),
@@ -156,7 +158,13 @@ namespace Lens::Internal {
         canvas_->clear();
 
         stageStart = std::chrono::steady_clock::now();
-        guardedVoid([&] { updateEntities(*scene_, *assets_, *input_, frame_->deltaTime(), frame_->time()); });
+        // The fixed steps first (as many as the time that passed asks for), then the entities' frame, then the things that touched are told.
+        guardedVoid([&] {
+            scene_->setFrame(*input_, frame_->deltaTime(), frame_->time());
+            runFixedUpdates(*scene_, frame_->takeFixedSteps());
+            updateEntities(*scene_, *assets_, *input_, frame_->deltaTime(), frame_->time());
+            physics_->updateEvents();
+        });
         if (collect) stats_->setEntitiesTime(millisecondsSince(stageStart));
         return true;
     }
@@ -168,6 +176,7 @@ namespace Lens::Internal {
         DebugDrawImpl& debugShapes = tools_->debug();
         FrameFigures figures;
         guardedVoid([&] {
+            if (debugShapes.enabled()) drawColliders(*scene_, debugShapes);
             const CanvasFrame canvasFrame{canvas_.get(), canvas_->pixelsPerUnit()};
             if (renderer_) figures.drawn = renderer_->drawFrame(*scene_, tools_->overlayFrame(developer), debugShapes.enabled() ? &debugShapes.vertices() : nullptr, &canvasFrame);
         });

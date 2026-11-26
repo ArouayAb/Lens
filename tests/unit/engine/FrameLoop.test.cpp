@@ -1,6 +1,8 @@
 // Tests of FrameLoop: the frame counter, the time, and the request to quit.
 #include <doctest/doctest.h>
 
+#include <chrono>
+#include <thread>
 #include "engine/FrameLoop.hpp"
 
 using namespace Lens::Internal;
@@ -54,4 +56,41 @@ TEST_CASE("a request to quit stays")
     loop.advance();
     loop.finishFrame();
     CHECK(loop.quitRequested());
+}
+
+TEST_CASE("the fixed steps a frame owes follow the time that passed, at most the most allowed, and the rest is let go")
+{
+    FrameLoop loop(false, 0.0, 0.001, 3); // a step of a millisecond, three at most
+    loop.advance();
+    CHECK(loop.fixedStep() == doctest::Approx(0.001));
+    std::this_thread::sleep_for(std::chrono::milliseconds(40)); // forty steps are owed...
+    loop.advance();
+    CHECK(loop.takeFixedSteps() == 3);                          // ...but three is the most
+    CHECK(loop.takeFixedSteps() == 0);                          // and the rest is not owed any more
+}
+
+TEST_CASE("a frame that took less than a step owes none, and the time carries over to the next")
+{
+    FrameLoop loop(false, 0.0, 1000.0, 8); // a step of a thousand seconds: never
+    loop.advance();
+    loop.advance();
+    CHECK(loop.takeFixedSteps() == 0);
+
+    FrameLoop quick(false, 0.0, 0.01, 8);
+    quick.advance();
+    std::this_thread::sleep_for(std::chrono::milliseconds(35));
+    quick.advance();
+    const int first = quick.takeFixedSteps();
+    CHECK(first >= 3);
+    CHECK(first <= 8);
+    quick.advance(); // almost no time: what was left over from the 35 milliseconds may or may not make one more step, but no more than that
+    CHECK(quick.takeFixedSteps() <= 1);
+}
+
+TEST_CASE("a step that makes no sense becomes the default, and so does a limit that makes no sense")
+{
+    FrameLoop loop(true, 0.0, -1.0, 0);
+    CHECK(loop.fixedStep() == doctest::Approx(1.0 / 60.0));
+    loop.advance();
+    CHECK(loop.takeFixedSteps() <= 1);
 }

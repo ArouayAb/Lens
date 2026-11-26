@@ -263,3 +263,54 @@ TEST_CASE("a parent in a scene file must be defined before the entity, and must 
     CHECK_THROWS_WITH_AS(static_cast<void>(loading.load(R"({ "entities": [ { "name": "A", "parent": 3 } ] })")),
                          doctest::Contains("not a name"), std::runtime_error);
 }
+
+TEST_CASE("an entity in a scene file can have a collider of each shape, with its size, offset, trigger and groups")
+{
+    Loading loading;
+    loading.load(R"({ "entities": [
+        { "name": "Crate", "collider": { "shape": "box", "size": [1, 2, 3], "offset": [0, 1, 0] } },
+        { "name": "Coin", "collider": { "shape": "sphere", "size": 0.4, "trigger": true, "layer": 4, "mask": 2 } },
+        { "name": "Hero", "collider": { "shape": "capsule", "size": [0.4, 0.6, 0] } },
+        { "name": "Default", "collider": {} }
+    ] })");
+    const Collider crate = loading.scene.collider(loading.scene.find("Crate"));
+    CHECK(crate.shape == ColliderShape::Box);
+    CHECK(crate.size == Vec3{1.0f, 2.0f, 3.0f});
+    CHECK(crate.offset == Vec3{0.0f, 1.0f, 0.0f});
+    CHECK_FALSE(crate.trigger);
+
+    const Collider coin = loading.scene.collider(loading.scene.find("Coin"));
+    CHECK(coin.shape == ColliderShape::Sphere);
+    CHECK(coin.size.x == doctest::Approx(0.4f)); // a number is the same on all three
+    CHECK(coin.trigger);
+    CHECK(coin.layer == 4);
+    CHECK(coin.mask == 2);
+
+    const Collider hero = loading.scene.collider(loading.scene.find("Hero"));
+    CHECK(hero.shape == ColliderShape::Capsule);
+    CHECK(hero.size.y == doctest::Approx(0.6f));
+
+    const Collider defaults = loading.scene.collider(loading.scene.find("Default"));
+    CHECK(defaults.shape == ColliderShape::Box);
+    CHECK(defaults.size == Vec3{0.5f, 0.5f, 0.5f});
+    CHECK(defaults.layer == 1);
+    CHECK(defaults.mask == 0xFFFFFFFFu);
+}
+
+TEST_CASE("a collider in a scene file that makes no sense is reported with what is wrong")
+{
+    Loading loading;
+    const auto fails = [&](const char* entry, const char* what) {
+        CHECK_THROWS_WITH_AS(static_cast<void>(loading.load(std::string(R"({ "entities": [ { "name": "A", "collider": )") + entry + " } ] }")), doctest::Contains(what),
+                             std::runtime_error);
+    };
+    fails(R"({ "shape": "cone" })", "unknown collider shape 'cone' (use \"box\", \"sphere\" or \"capsule\")");
+    fails(R"({ "shape": 3 })", "unknown collider shape");
+    fails(R"({ "size": [1, 2] })", "collider size must be [x, y, z]");
+    fails(R"({ "size": -1 })", "collider size must not be negative");
+    fails(R"({ "offset": "up" })", "collider offset");
+    fails(R"({ "trigger": "yes" })", "collider trigger must be true or false");
+    fails(R"({ "layer": -1 })", "collider layer must be a whole number");
+    fails(R"({ "mask": 1.5 })", "collider mask must be a whole number");
+    fails("5", "collider must be an object");
+}

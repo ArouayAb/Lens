@@ -28,6 +28,7 @@ namespace Lens {
         inline EntityRef& setCamera(const CameraSettings& settings = {});
         inline EntityRef& setLight(const DirectionalLight& light = {});
         inline EntityRef& setPointLight(const PointLight& light = {});
+        inline EntityRef& setCollider(const Collider& collider);
         // Gives the entity the behaviour of type T (see Entity); the arguments go to T's constructor.
         template<typename T, typename... Args>
         EntityRef& attach(Args&&... args);
@@ -144,6 +145,10 @@ namespace Lens {
         void setPointLight(EntityId entity, const PointLight& light) { set(entity, light); }
         [[nodiscard]] bool hasPointLight(EntityId entity) const { return has<PointLight>(entity); }
         [[nodiscard]] PointLight pointLight(EntityId entity) const { return valueOf<PointLight>(entity); }
+
+        void setCollider(EntityId entity, const Collider& collider) { set(entity, collider); }
+        [[nodiscard]] bool hasCollider(EntityId entity) const { return has<Collider>(entity); }
+        [[nodiscard]] Collider collider(EntityId entity) const { return valueOf<Collider>(entity); }
 
         // Light that reaches every surface from everywhere, so nothing is completely black. A linear colour like the lights' (default 0.25).
         virtual void setAmbient(const Color& color) = 0;
@@ -277,6 +282,11 @@ namespace Lens {
     inline EntityRef& EntityRef::setPointLight(const PointLight& light)
     {
         scene_->setPointLight(entity_, light);
+        return *this;
+    }
+    inline EntityRef& EntityRef::setCollider(const Collider& collider)
+    {
+        scene_->setCollider(entity_, collider);
         return *this;
     }
     template<typename T, typename... Args>

@@ -33,9 +33,8 @@ namespace Collector {
 
         Lens::Transform& transform = this->transform();
 
-        const Lens::Vec2 moved = groundPosition(transform.position) + direction * (config_.speed * dt);
-        const Lens::Vec2 inside = clampToArena(moved, config_.halfExtent, config_.radius);
-        transform.position = {inside.x, config_.groundHeight, inside.y};
+        physics().move(id(), {direction.x * config_.speed * dt, 0.0f, direction.y * config_.speed * dt}, nullptr); // stopped and slid by the walls
+        transform.position.y = config_.groundHeight;
 
         // Face the direction of travel: the forward vector (-Z) turned by `yaw` about Y points along (-sin, -cos).
         const float yaw = std::atan2(-direction.x, -direction.y);

@@ -26,6 +26,7 @@ namespace Lens::Internal {
         Input& input() override { return *input_; }
         InputSink& inputSink() override { return *input_; }
         Actions& actions() override { return *actions_; }
+        Physics& physics() override { return *physics_; }
         Window* window() override { return window_.get(); }
 
         bool beginFrame() override;
@@ -76,6 +77,7 @@ namespace Lens::Internal {
         std::unique_ptr<CanvasImpl> canvas_;
         std::unique_ptr<EntityTypeRegistry> entityTypes_;
         std::unique_ptr<SceneImpl> scene_;
+        std::unique_ptr<PhysicsImpl> physics_;
         std::unique_ptr<Renderer> renderer_;
         std::unique_ptr<StatsRecorder> stats_;
         std::unique_ptr<DeveloperTools> tools_;

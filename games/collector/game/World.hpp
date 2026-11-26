@@ -51,6 +51,8 @@ namespace Collector {
     private:
         Lens::EntityId spawn(const char* name, const Lens::Vec3& position, const Lens::Vec3& scale, Lens::MaterialHandle material);
         // A wall: a box whose picture repeats every Palette::wallTileSize units, so a long wall shows more stones, not bigger ones.
+        // A sphere collider of this radius in the world, whatever the scale of the entity is.
+        void addSphereCollider(Lens::EntityId entity, float radius, bool trigger, uint32_t layer, uint32_t mask);
         Lens::EntityId spawnWall(const char* name, const Lens::Vec3& position, const Lens::Vec3& size);
         // Places a model as a game object: an entity to move (give it behaviour and lights) with the parts of the model following it. `scale` sizes
         // the model. Without a model (no asset folder) it is a cube with the fallback material instead, `fallbackScale` big. `body` receives the

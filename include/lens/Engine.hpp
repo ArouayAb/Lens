@@ -6,6 +6,7 @@
 #include <lens/Assets.hpp>
 #include <lens/Actions.hpp>
 #include <lens/Canvas.hpp>
+#include <lens/Physics.hpp>
 #include <lens/DebugDraw.hpp>
 #include <lens/Error.hpp>
 #include <lens/Input.hpp>
@@ -42,6 +43,10 @@ namespace Lens {
     struct ClockConfig {
         bool fixed = false;     // make time() constant
         double fixedTime = 0.0; // what time() is, in seconds, when `fixed`
+        // The interval of Entity::onFixedUpdate, in seconds. A frame that took longer calls it several times, at most `maxFixedSteps` (a game that falls behind
+        // slows down instead of falling further behind), and a frame shorter than the interval may not call it at all.
+        double fixedStep = 1.0 / 60.0;
+        int maxFixedSteps = 8;
     };
 
     // How to create the engine, one group per concern. Every field has a sensible default, so `Engine::create({})` works.
@@ -88,6 +93,8 @@ namespace Lens {
         [[nodiscard]] virtual InputSink& inputSink() = 0;
         // What the player can do, by name, and which keys and buttons do it (see Actions). Their bindings are saved in the settings file.
         [[nodiscard]] virtual Actions& actions() = 0;
+        // Rays, overlap tests and moving a character through the colliders of the scene (see Physics).
+        [[nodiscard]] virtual Physics& physics() = 0;
         [[nodiscard]] virtual Window* window() = 0; // null in a headless engine
 
         // --- The frame loop -----------------------------------------------------------------------------------

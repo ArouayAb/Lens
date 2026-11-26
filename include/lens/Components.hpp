@@ -73,6 +73,30 @@ namespace Lens {
         float radius{8.0f};                  // world units; the light has no effect further away
     };
 
+    enum class ColliderShape : uint8_t { Box, Sphere, Capsule };
+
+    // Gives an entity a shape that things can touch: for rays, for overlap tests, for events when things touch, and for a character that is moved and
+    // must not walk through walls (see Physics). It is not drawn, and it has no mass: nothing falls or is pushed (that is rigid bodies, which come later).
+    //
+    // The shape is in the entity's own space, moved by `offset`, and goes where the entity goes: the entity's world place and scale are the shape's (see
+    // Scene::worldMatrix), so a collider on a child follows its parent. A box takes all of the entity's scale; a sphere and a capsule take the largest, so they
+    // stay round.
+    //   Box:     `size` is half of the width, height and depth: the default is the unit cube, the size of the engine's cube mesh.
+    //   Sphere:  `size.x` is the radius.
+    //   Capsule: `size.x` is the radius and `size.y` is half the length of the straight part between the two round ends; it stands along the entity's own Y.
+    struct Collider {
+        ColliderShape shape{ColliderShape::Box};
+        Vec3 size{0.5f, 0.5f, 0.5f};
+        Vec3 offset{0.0f, 0.0f, 0.0f}; // where the middle of the shape is, in the entity's own space
+        // A trigger is passed through: it blocks nothing and rays do not hit it, but it is found by overlap tests and tells the entities that touch it
+        // (Entity::onTriggerEnter). A coin, a door's zone, the area of an explosion.
+        bool trigger{false};
+        // Which group this collider is in, and which groups it looks at, as bits (1 is the first group, 2 the second, 4 the third, ...). Two colliders only
+        // take notice of each other when each is in a group the other looks at; a query only finds the groups its own mask has.
+        uint32_t layer{1};
+        uint32_t mask{0xFFFFFFFFu};
+    };
+
     // The kinds of parts a Scene stores. The Scene works with them by kind (Scene::component, Scene::set, ...), so a new kind (a collider, a rigid body)
     // is one more value here and one more ComponentTraits below, not new functions on Scene. Every kind is a plain struct that can be copied byte by byte.
     enum class ComponentKind : uint32_t {
@@ -81,6 +105,7 @@ namespace Lens {
         Camera,
         DirectionalLight,
         PointLight,
+        Collider,
     };
 
     // Which kind a struct is: ComponentTraits<PointLight>::kind. A type that is not a part has no traits, so `scene.component<Foo>(entity)` does not compile.
@@ -106,6 +131,10 @@ namespace Lens {
     template<>
     struct ComponentTraits<PointLight> {
         static constexpr ComponentKind kind = ComponentKind::PointLight;
+    };
+    template<>
+    struct ComponentTraits<Collider> {
+        static constexpr ComponentKind kind = ComponentKind::Collider;
     };
 
 } // Lens

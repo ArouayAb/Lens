@@ -257,6 +257,20 @@ namespace Lens::Internal {
         scene.flushDestroyed();
     }
 
+    void runFixedUpdates(SceneImpl& scene, int steps)
+    {
+        for (int step = 0; step < steps; ++step) {
+            const std::vector<EntityId> entities = scene.entitiesWithObjects();
+            for (const EntityId entity : entities) {
+                if (!scene.exists(entity)) continue;
+                Entity* object = scene.object(entity);
+                if (object == nullptr || scene.objectNeedsStart(entity)) continue; // not started: onStart comes first, in updateEntities
+                object->onFixedUpdate();
+            }
+        }
+        scene.flushDestroyed();
+    }
+
     // --- Types made known while the program starts ------------------------------------------------------------
 
 } // Lens::Internal

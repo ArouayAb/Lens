@@ -11,6 +11,7 @@ namespace Lens {
 
     class Scene;
     class Assets;
+    class Physics;
 
     // The settings of an entity as written in a scene file: { "type": "Spin", "speed": 90, "axis": [0, 1, 0] }.
     // An entity reads what it needs and falls back to a default for anything missing.
@@ -30,6 +31,8 @@ namespace Lens {
         Assets* assets{nullptr};
         const Input* input{nullptr};
         const Actions* actions{nullptr};
+        Physics* physics{nullptr};
+        double fixedDeltaTime{0.0}; // the length of one fixed step, in seconds
         double deltaTime{0.0}; // seconds since the previous frame
         double time{0.0};      // seconds since the engine started
     };
@@ -56,6 +59,22 @@ namespace Lens {
         virtual void onStart() {}
         // Called every frame.
         virtual void onUpdate() {}
+        // Called zero, one or more times before onUpdate in a frame, at a fixed interval (fixedDeltaTime(), 1/60 s by default; see ClockConfig::fixedStep): as often
+        // as it takes to catch up with the time that has passed, at most a few times a frame. For what has to behave the same at any frame rate. Not called before onStart.
+        virtual void onFixedUpdate() {}
+
+        // What touched this entity's collider, once a frame after every entity has run: this entity and `other` both have colliders that are in each other's
+        // layers (see Collider), and between them at least one is a trigger (for the Trigger hooks) or none is (for the Collision hooks, which report that the
+        // shapes overlap: nothing pushes them apart, except Physics::move for a character). Enter is the first frame they overlap, Stay every frame after, Exit
+        // the first frame they do not (also when `other` was destroyed, in which case it no longer exists). Only pairs where at least one of the entities has an
+        // object are looked at, so scenery that only has colliders costs nothing here.
+        virtual void onTriggerEnter(EntityId /*other*/) {}
+        virtual void onTriggerStay(EntityId /*other*/) {}
+        virtual void onTriggerExit(EntityId /*other*/) {}
+        virtual void onCollisionEnter(EntityId /*other*/) {}
+        virtual void onCollisionStay(EntityId /*other*/) {}
+        virtual void onCollisionExit(EntityId /*other*/) {}
+
         // Called when the entity is removed (destroy(), Scene::destroy, Scene::destroyLater). Not called when the whole engine goes away.
         virtual void onDestroy() {}
 
@@ -72,6 +91,8 @@ namespace Lens {
         [[nodiscard]] const Input& input() const { return *services_->input; }
         [[nodiscard]] const Actions& actions() const { return *services_->actions; } // what the player can do (see Actions)
         [[nodiscard]] double deltaTime() const { return services_->deltaTime; } // seconds since the previous frame
+        [[nodiscard]] double fixedDeltaTime() const { return services_->fixedDeltaTime; } // seconds in a fixed step (for onFixedUpdate)
+        [[nodiscard]] Physics& physics() const { return *services_->physics; } // rays, overlap tests and moving a character (see Physics)
         [[nodiscard]] double time() const { return services_->time; }           // seconds since the engine started
         // Removes this entity once every entity has run this frame (deleting an entity that is still executing would be a crash).
         inline void destroy() const;                                   // defined in Scene.hpp

@@ -26,11 +26,18 @@ TEST_CASE("the keys move the player, and it stops at the wall")
     runFrames(*engine, 2);
     CHECK(engine->scene().transform(game.world().player()).position.x == doctest::Approx(moved.x)); // stopped
 
-    // Far outside: the controller must put it back at the wall.
-    engine->scene().transform(game.world().player()).position.x = 100.0f;
+    // Walking at the wall: the player stops with its edge at the wall's face (the engine's Physics::move), not with its middle.
+    engine->scene().transform(game.world().player()).position.x = 8.0f;
     engine->inputSink().keyEvent(Lens::Key::D, true);
-    runFrames(*engine, 2);
-    CHECK(engine->scene().transform(game.world().player()).position.x == doctest::Approx(9.0f - World::playerRadius));
+    runFrames(*engine, 40);
+    CHECK(engine->scene().transform(game.world().player()).position.x == doctest::Approx(9.0f - World::playerRadius).epsilon(0.002));
+
+    // Pushed into the wall (a diagonal walk along it) it slides: the way along the wall is still free.
+    const float z = engine->scene().transform(game.world().player()).position.z;
+    engine->inputSink().keyEvent(Lens::Key::S, true); // towards the camera: +z, along the east wall
+    runFrames(*engine, 10);
+    CHECK(engine->scene().transform(game.world().player()).position.z > z + 0.1f);
+    CHECK(engine->scene().transform(game.world().player()).position.x == doctest::Approx(9.0f - World::playerRadius).epsilon(0.002));
 }
 
 TEST_CASE("the move direction from the keys is normalized and opposite keys cancel")

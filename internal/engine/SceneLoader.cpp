@@ -2,8 +2,10 @@
 #include "util/Log.hpp"
 
 #include <nlohmann/json.hpp>
+#include <optional>
 #include <stdexcept>
 #include "engine/AssetsImpl.hpp"
+#include "engine/EnumNames.hpp"
 #include "engine/SceneImpl.hpp"
 #include "engine/EntitySystem.hpp"
 #include "platform/ImageIO.hpp"
@@ -107,7 +109,7 @@ namespace Lens::Internal {
         // The settings of an entity's object: every key of its entry that is not one the engine reads itself.
         PropertiesImpl toProperties(const Json& json, const Reader& reader)
         {
-            static const char* const engineKeys[] = {"name", "type", "parent", "transform", "mesh", "material", "camera", "light", "pointLight"};
+            static const char* const engineKeys[] = {"name", "type", "parent", "transform", "mesh", "material", "camera", "light", "pointLight", "collider"};
             PropertiesImpl params;
             for (const auto& [key, value] : json.items()) {
                 if (std::find(std::begin(engineKeys), std::end(engineKeys), key) != std::end(engineKeys)) continue;
@@ -229,6 +231,7 @@ namespace Lens::Internal {
                 if (json.contains("camera")) readCamera(entity, json["camera"]);
                 if (json.contains("light")) readLight(entity, json["light"]);
                 if (json.contains("pointLight")) readPointLight(entity, json["pointLight"]);
+                if (json.contains("collider")) readCollider(entity, json["collider"]);
                 if (json.contains("scripts")) reader.fail("entity '" + name + "' has \"scripts\": scripts are gone, give the entity a \"type\" instead (see docs/entities.md)");
                 if (json.contains("type")) readBehaviour(entity, json);
                 return 1;
@@ -286,6 +289,35 @@ namespace Lens::Internal {
                 light.radius = reader.nonNegative(settings, "radius", light.radius, "pointLight");
                 if (light.radius == 0.0f) reader.fail("pointLight radius must be more than 0");
                 scene.setPointLight(entity, light);
+            }
+
+            // The shape things can touch: "shape" (box, sphere or capsule), "size" (a number, or [x, y, z]; see Collider for what each shape takes), "offset", "trigger", and
+            // "layer" and "mask" as whole numbers (bits).
+            void readCollider(EntityId entity, const Json& settings) const
+            {
+                if (!settings.is_object()) reader.fail("collider must be an object (shape, size, offset, trigger, layer, mask)");
+                Collider collider;
+                if (settings.contains("shape")) {
+                    const std::string name = settings["shape"].is_string() ? settings["shape"].get<std::string>() : std::string{};
+                    const std::optional<ColliderShape> shape = valueOf<ColliderShape>(name);
+                    if (!shape) reader.fail("unknown collider shape '" + name + "' (use " + choicesOf<ColliderShape>(true) + ")");
+                    collider.shape = *shape;
+                }
+                if (settings.contains("size")) {
+                    collider.size = reader.vec3(settings["size"], "collider size");
+                    if (collider.size.x < 0.0f || collider.size.y < 0.0f || collider.size.z < 0.0f) reader.fail("collider size must not be negative");
+                }
+                if (settings.contains("offset")) collider.offset = reader.vec3(settings["offset"], "collider offset");
+                if (settings.contains("trigger")) {
+                    if (!settings["trigger"].is_boolean()) reader.fail("collider trigger must be true or false");
+                    collider.trigger = settings["trigger"].get<bool>();
+                }
+                for (const char* key : {"layer", "mask"}) {
+                    if (!settings.contains(key)) continue;
+                    if (!settings[key].is_number_unsigned()) reader.fail(std::string("collider ") + key + " must be a whole number that is not negative (bits: 1, 2, 4, ...)");
+                    (std::string(key) == "layer" ? collider.layer : collider.mask) = settings[key].get<uint32_t>();
+                }
+                scene.setCollider(entity, collider);
             }
 
             // The object that gives the entity its behaviour: made from the registered type of the entry, with the rest of the entry as its settings.

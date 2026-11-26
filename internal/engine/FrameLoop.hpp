@@ -10,17 +10,36 @@ namespace Lens::Internal {
     class FrameLoop {
     public:
         // With `useFixedTime`, time() is always `fixedTime` (for tests and screenshots, so every run produces the same picture).
-        FrameLoop(bool useFixedTime, double fixedTime) : useFixedTime_(useFixedTime), fixedTime_(fixedTime) {}
+        FrameLoop(bool useFixedTime, double fixedTime, double fixedStep = 1.0 / 60.0, int maxFixedSteps = 8) :
+            useFixedTime_(useFixedTime), fixedTime_(fixedTime), fixedStep_(fixedStep > 0.0 ? fixedStep : 1.0 / 60.0), maxFixedSteps_(maxFixedSteps > 0 ? maxFixedSteps : 1)
+        {
+        }
 
         void requestQuit() { quit_ = true; }
         [[nodiscard]] bool quitRequested() const { return quit_; }
 
-        // A new frame starts: the clock advances. The first frame has a delta time of 0.
+        // A new frame starts: the clock advances. The first frame has a delta time of 0. The time that passed is added to what is owed to the fixed steps.
         void advance()
         {
             deltaTime_ = clock_.tick();
             time_ = useFixedTime_ ? fixedTime_ : clock_.elapsed();
+            owed_ += deltaTime_;
         }
+
+        // How many fixed steps this frame has to run to catch up (at most the most there may be: when more time is owed than that, the rest is let go, so
+        // a game that cannot keep up runs slower instead of spending ever more time catching up). Takes them off what is owed: call it once a frame.
+        [[nodiscard]] int takeFixedSteps()
+        {
+            int steps = static_cast<int>(owed_ / fixedStep_);
+            if (steps > maxFixedSteps_) {
+                steps = maxFixedSteps_;
+                owed_ = 0.0;
+            } else {
+                owed_ -= static_cast<double>(steps) * fixedStep_;
+            }
+            return steps;
+        }
+        [[nodiscard]] double fixedStep() const { return fixedStep_; } // seconds in a fixed step
 
         // The frame is complete.
         void finishFrame() { ++frameCount_; }
@@ -32,6 +51,9 @@ namespace Lens::Internal {
     private:
         bool useFixedTime_;
         double fixedTime_;
+        double fixedStep_;
+        int maxFixedSteps_;
+        double owed_{0.0};  // seconds that have passed and not been given to fixed steps yet
         Clock clock_;
         bool quit_{false};
         double time_{0.0};

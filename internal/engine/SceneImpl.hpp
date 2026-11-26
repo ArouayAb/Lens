@@ -59,6 +59,12 @@ namespace Lens::Internal {
         void setFrame(const Input& input, double deltaTime, double time);
         // The actions the entities see (Entity::actions). Optional: a scene made without them (tests) has none.
         void setActions(const Actions* actions) { services_.actions = actions; }
+        // The physics the entities see (Entity::physics) and the length of a fixed step (Entity::fixedDeltaTime).
+        void setPhysics(Physics* physics, double fixedDeltaTime)
+        {
+            services_.physics = physics;
+            services_.fixedDeltaTime = fixedDeltaTime;
+        }
         void flushDestroyed(); // applies destroyLater()
 
         // --- Scene interface ---------------------------------------------------------------------------------

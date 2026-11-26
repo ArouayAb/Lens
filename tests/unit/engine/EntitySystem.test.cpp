@@ -161,3 +161,57 @@ TEST_CASE("Orbit can also turn the entity while it moves, when it has a spin")
     const Vec3 forward = world.scene.transform(entity).forward();
     CHECK(forward.x == doctest::Approx(-1.0f).epsilon(1e-4));
 }
+
+namespace {
+
+    class Stepper final : public Entity {
+    public:
+        explicit Stepper(std::vector<std::string>* log) : log_(log) {}
+        void onStart() override { log_->push_back("start"); }
+        void onFixedUpdate() override { log_->push_back("fixed"); }
+        void onUpdate() override { log_->push_back("update"); }
+
+    private:
+        std::vector<std::string>* log_;
+    };
+
+} // namespace
+
+TEST_CASE("fixed updates are run for the entities that have started, the number of times asked for")
+{
+    World world;
+    std::vector<std::string> log;
+    world.scene.attach<Stepper>(world.scene.createEntity("Stepper"), &log);
+
+    runFixedUpdates(world.scene, 2);
+    CHECK(log.empty()); // not started yet: onStart comes first, in the frame's update
+
+    world.update(0.016, 0.016);
+    CHECK(log == std::vector<std::string>{"start", "update"});
+    log.clear();
+
+    runFixedUpdates(world.scene, 3);
+    CHECK(log == std::vector<std::string>{"fixed", "fixed", "fixed"});
+    log.clear();
+    runFixedUpdates(world.scene, 0);
+    CHECK(log.empty());
+}
+
+TEST_CASE("an entity that destroys itself in a fixed update is gone after the steps, and the others go on")
+{
+    class Quitter final : public Entity {
+    public:
+        void onFixedUpdate() override { destroy(); }
+    };
+    World world;
+    std::vector<std::string> log;
+    const EntityId quitter = world.scene.createEntity("Quitter");
+    world.scene.attach<Quitter>(quitter);
+    world.scene.attach<Stepper>(world.scene.createEntity("Stepper"), &log);
+    world.update(0.016, 0.016); // both start
+
+    log.clear();
+    runFixedUpdates(world.scene, 2);
+    CHECK_FALSE(world.scene.exists(quitter));
+    CHECK(log == std::vector<std::string>{"fixed", "fixed"});
+}

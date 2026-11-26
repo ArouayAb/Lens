@@ -17,13 +17,12 @@ namespace Collector {
     // more than 1 (diagonals are not faster).
     [[nodiscard]] Lens::Vec2 readMoveDirection(const Lens::Actions& actions, Lens::ActionHandle moveX, Lens::ActionHandle moveY);
 
-    // Moves the player with what the move actions say (keys, stick, d-pad: whatever the player chose), keeps it inside the arena and turns it to face where it goes.
+    // Moves the player with what the move actions say (keys, stick, d-pad: whatever the player chose), along the walls (the engine's Physics::move: the player's
+    // collider is stopped by the walls' colliders and slides along them), and turns it to face where it goes.
     class PlayerController final : public Lens::Entity {
     public:
         struct Config {
             float speed{7.0f};         // units per second
-            float halfExtent{9.0f};    // the arena it must stay in
-            float radius{0.4f};        // so its edge, not its centre, stops at the wall
             float turnRate{14.0f};     // how quickly it turns to face the movement (higher is snappier)
             float groundHeight{0.45f};
             Lens::ActionHandle moveX; // the actions it reads (see Controls)
