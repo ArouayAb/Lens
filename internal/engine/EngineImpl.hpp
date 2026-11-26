@@ -6,6 +6,7 @@
 #include <memory>
 #include <string>
 #include "engine/Bootstrap.hpp"
+#include "util/ThreadGuard.hpp"
 
 namespace Lens::Internal {
 
@@ -55,6 +56,7 @@ namespace Lens::Internal {
     private:
         explicit EngineImpl(Subsystems&& parts);
 
+        ThreadGuard thread_; // every call comes from the thread that made the engine
         Backend backend_;
         std::string gpuName_;
         std::string settingsFile_;

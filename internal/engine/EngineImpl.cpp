@@ -64,11 +64,13 @@ namespace Lens::Internal {
 
     void EngineImpl::setControlHints(const ControlHint* hints, size_t count)
     {
+        thread_.check("Engine::setControlHints");
         tools_->setControlHints(hints, count, settings_->current().developer);
     }
 
     ApplyResult EngineImpl::applySettings(const EngineSettings& wanted)
     {
+        thread_.check("Engine::applySettings");
         ApplyResult result;
         result.applied = guarded(false, [&] {
             result = settings_->apply(wanted);
@@ -80,6 +82,7 @@ namespace Lens::Internal {
 
     bool EngineImpl::saveSettings()
     {
+        thread_.check("Engine::saveSettings");
         return guarded(false, [&] {
             if (settingsFile_.empty()) throw std::runtime_error("saveSettings: there is no settings file (EngineConfig::settingsFile)");
             saveSettingsFile(settingsFile_, settings_->current());
@@ -89,6 +92,7 @@ namespace Lens::Internal {
 
     ApplyResult EngineImpl::loadSettings()
     {
+        thread_.check("Engine::loadSettings");
         ApplyResult result;
         result.applied = guarded(false, [&] {
             if (settingsFile_.empty()) throw std::runtime_error("loadSettings: there is no settings file (EngineConfig::settingsFile)");
@@ -103,6 +107,7 @@ namespace Lens::Internal {
 
     bool EngineImpl::beginFrame()
     {
+        thread_.check("Engine::beginFrame");
         const bool collect = settings_->current().developer.collectStats;
         auto stageStart = std::chrono::steady_clock::now();
 
@@ -132,6 +137,7 @@ namespace Lens::Internal {
 
     void EngineImpl::endFrame()
     {
+        thread_.check("Engine::endFrame");
         const DeveloperSettings& developer = settings_->current().developer;
         DebugDrawImpl& debugShapes = tools_->debug();
         FrameFigures figures;
@@ -155,6 +161,7 @@ namespace Lens::Internal {
 
     bool EngineImpl::registerEntity(const char* name, EntityFactory factory, void* userData)
     {
+        thread_.check("Engine::registerEntity");
         return guarded(false, [&] {
             if (name == nullptr || *name == '\0' || factory == nullptr) throw std::invalid_argument("registerEntity needs a name and a factory");
             entityTypes_->add(name, factory, userData);
@@ -164,6 +171,7 @@ namespace Lens::Internal {
 
     bool EngineImpl::renderToImage(SizeI size, uint8_t* rgba, size_t capacity)
     {
+        thread_.check("Engine::renderToImage");
         return guarded(false, [&] {
             if (size.width <= 0 || size.height <= 0) throw std::invalid_argument("renderToImage needs a size");
             const size_t bytes = rgbaByteCount(static_cast<size_t>(size.width), static_cast<size_t>(size.height));
@@ -190,6 +198,7 @@ namespace Lens::Internal {
 
     bool EngineImpl::renderToFile(SizeI size, const char* pngPath)
     {
+        thread_.check("Engine::renderToFile");
         return guarded(false, [&] {
             if (pngPath == nullptr) throw std::invalid_argument("renderToFile needs a path");
             std::vector<uint8_t> pixels(rgbaByteCount(static_cast<size_t>(std::max(size.width, 0)), static_cast<size_t>(std::max(size.height, 0))));

@@ -90,6 +90,8 @@ Because the library is a binary that users build against with their own compiler
   `release()`, so they are freed by the user's module. The macros `LENS_ENTITY` and `LENS_GAME` register them while the program starts.
 * Build-time checks: every public header must compile on its own and must not include a third-party header.
 
+Threads: every call into Lens comes from the thread that created the engine (see `docs/threading.md`).
+
 Install: `cmake --install build --prefix <dir>` puts `liblens.*`, the headers and a CMake package in `<dir>`;
 users then `find_package(Lens)` and use `lens_add_game` (or link `Lens::lens` for their own `main`), or simply link the library file.
 Known limit for now: the library still links the Vulkan loader (`libvulkan`) at build time, so it must be present on the user's machine.

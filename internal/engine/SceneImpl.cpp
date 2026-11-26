@@ -33,6 +33,7 @@ namespace Lens::Internal {
 
     EntityId SceneImpl::createEntity(const char* name)
     {
+        thread_.check("Scene::createEntity");
         return guarded(NullEntityId, [&] {
             const entt::entity entity = registry_.create();
             registry_.emplace<Name>(entity, Name{textOf(name)});
@@ -43,6 +44,7 @@ namespace Lens::Internal {
 
     void SceneImpl::destroy(EntityId entity)
     {
+        thread_.check("Scene::destroy");
         guardedVoid([&] {
             require(entity, "destroy");
             if (EntityObject* held = registry_.try_get<EntityObject>(toEntt(entity)); held != nullptr && held->object != nullptr && !held->destroying) {
@@ -57,6 +59,7 @@ namespace Lens::Internal {
 
     void SceneImpl::destroyLater(EntityId entity)
     {
+        thread_.check("Scene::destroyLater");
         pendingDestroy_.push_back(entity);
     }
 
@@ -182,6 +185,7 @@ namespace Lens::Internal {
 
     bool SceneImpl::attach(EntityId entity, Entity* object)
     {
+        thread_.check("Scene::attach");
         return attach(entity, object, std::string{});
     }
 
@@ -208,6 +212,7 @@ namespace Lens::Internal {
 
     bool SceneImpl::attach(EntityId entity, const char* type)
     {
+        thread_.check("Scene::attach");
         return guarded(false, [&] {
             require(entity, "attach");
             const std::string typeName = textOf(type);
@@ -219,6 +224,7 @@ namespace Lens::Internal {
 
     EntityId SceneImpl::spawnType(const char* type, const char* name)
     {
+        thread_.check("Scene::spawnType");
         return guarded(NullEntityId, [&] {
             const std::string typeName = textOf(type);
             const PropertiesImpl defaults;
@@ -271,6 +277,7 @@ namespace Lens::Internal {
 
     size_t SceneImpl::instantiate(ModelHandle model, const Transform& root, EntityId* created, size_t capacity)
     {
+        thread_.check("Scene::instantiate");
         return guarded(size_t{0}, [&] {
             const ModelData& data = assets_.model(model);
             const Mat4 rootMatrix = root.matrix();
@@ -290,6 +297,7 @@ namespace Lens::Internal {
 
     long long SceneImpl::loadFile(const char* path)
     {
+        thread_.check("Scene::loadFile");
         return guarded(-1LL, [&] { return static_cast<long long>(loadSceneFile(textOf(path), *this, assets_, types_)); });
     }
 

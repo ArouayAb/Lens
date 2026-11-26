@@ -11,6 +11,7 @@
 #include "engine/Mesh.hpp"
 #include "engine/ModelData.hpp"
 #include "rhi/Device.hpp"
+#include "util/ThreadGuard.hpp"
 
 namespace Lens::Internal {
 
@@ -80,6 +81,7 @@ namespace Lens::Internal {
         ModelPart modelPart(ModelHandle model, size_t index) const override;
 
     private:
+        ThreadGuard thread_; // every call comes from the thread that made the assets
         Rhi::Device& device_;
         std::unique_ptr<Rhi::BindGroupLayout> materialLayout_;
         std::vector<std::unique_ptr<Mesh>> meshes_;

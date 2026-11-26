@@ -5,6 +5,7 @@
 #include <lens/core/Immovable.hpp>
 #include <string>
 #include <vector>
+#include "util/ThreadGuard.hpp"
 
 namespace Lens::Internal {
 
@@ -134,6 +135,7 @@ namespace Lens::Internal {
         template<typename Self>
         static auto& transformOf(Self& self, EntityId entity);
 
+        ThreadGuard thread_; // every call comes from the thread that made the scene
         AssetsImpl& assets_;
         EntityTypeRegistry& types_;
         EntityServices services_;

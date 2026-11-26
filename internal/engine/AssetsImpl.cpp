@@ -135,6 +135,7 @@ namespace Lens::Internal {
     MeshHandle AssetsImpl::createMesh(const Vertex* vertices, size_t vertexCount, const uint32_t* indices, size_t indexCount,
                                       const char* name)
     {
+        thread_.check("Assets::createMesh");
         return guarded(MeshHandle{}, [&] {
             if (vertices == nullptr || indices == nullptr) throw std::invalid_argument("createMesh needs vertices and indices");
             MeshData data;
@@ -147,6 +148,7 @@ namespace Lens::Internal {
     TextureHandle AssetsImpl::createTexture(uint32_t width, uint32_t height, const uint8_t* rgbaPixels, ColorSpace colorSpace, const char* name,
                                             const TextureOptions& options)
     {
+        thread_.check("Assets::createTexture");
         return guarded(TextureHandle{}, [&] {
             if (rgbaPixels == nullptr) throw std::invalid_argument("createTexture needs pixels");
             ImageData image{width, height, {}};
@@ -157,6 +159,7 @@ namespace Lens::Internal {
 
     TextureHandle AssetsImpl::loadTexture(const char* imagePath, ColorSpace colorSpace, const char* name, const TextureOptions& options)
     {
+        thread_.check("Assets::loadTexture");
         return guarded(TextureHandle{}, [&] {
             if (imagePath == nullptr) throw std::invalid_argument("loadTexture needs a path");
             const TextureHandle texture = addTexture(loadImage(imagePath), colorSpace, textOf(name), options);
@@ -167,12 +170,14 @@ namespace Lens::Internal {
 
     MaterialHandle AssetsImpl::createMaterial(const MaterialDesc& description, const char* name)
     {
+        thread_.check("Assets::createMaterial");
         return guarded(MaterialHandle{}, [&] { return addMaterial(description, textOf(name)); });
     }
 
     MaterialHandle AssetsImpl::createMaterial(uint32_t width, uint32_t height, const uint8_t* rgbaPixels, const char* name,
                                               const TextureOptions& options)
     {
+        thread_.check("Assets::createMaterial");
         return guarded(MaterialHandle{}, [&] {
             if (rgbaPixels == nullptr) throw std::invalid_argument("createMaterial needs pixels");
             ImageData image{width, height, {}};
@@ -183,11 +188,13 @@ namespace Lens::Internal {
 
     MaterialHandle AssetsImpl::loadMaterial(const char* imagePath, const char* name, const TextureOptions& options)
     {
+        thread_.check("Assets::loadMaterial");
         return guarded(MaterialHandle{}, [&] { return addMaterial(loadImage(imagePath), textOf(name), options); });
     }
 
     ModelHandle AssetsImpl::loadModel(const char* path)
     {
+        thread_.check("Assets::loadModel");
         return guarded(ModelHandle{}, [&] {
             const ModelHandle model = addModel(importGltf(*this, path));
             LENS_LOG(info, "Model loaded: {} ({} parts)", path, modelPartCount(model));
@@ -254,11 +261,13 @@ namespace Lens::Internal {
 
     EnvironmentHandle AssetsImpl::createSkyEnvironment(const SkyDesc& sky, const char* name)
     {
+        thread_.check("Assets::createSkyEnvironment");
         return guarded(EnvironmentHandle{}, [&] { return addSkyEnvironment(sky, textOf(name)); });
     }
 
     EnvironmentHandle AssetsImpl::loadEnvironment(const char* hdrPath, float intensity, const char* name)
     {
+        thread_.check("Assets::loadEnvironment");
         return guarded(EnvironmentHandle{}, [&] {
             if (hdrPath == nullptr) throw std::invalid_argument("loadEnvironment needs a path");
             const EnvironmentHandle environment = addEnvironment(loadHdrImage(hdrPath), intensity, textOf(name));
