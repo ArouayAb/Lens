@@ -8,6 +8,7 @@
 #include "platform/MacFullscreen.hpp"
 #endif
 #include <string>
+#include "platform/WindowModes.hpp"
 
 namespace Lens::Internal {
 
@@ -19,7 +20,7 @@ namespace Lens::Internal {
 
     // The Window interface on top of GLFW. GLFW is only known in here: the rest of Lens (and your program) sees
     // the Window interface only.
-    class GlfwWindow final : public Window {
+    class GlfwWindow final : public Window, private WindowSystem {
     public:
         // Keyboard and mouse events are sent to `input`, which must outlive the window.
         GlfwWindow(const WindowSettings& settings, InputSink& input);
@@ -41,7 +42,7 @@ namespace Lens::Internal {
         void setTitleSuffix(std::string suffix);
         void resize(SizeI size) override;
         void setMode(WindowMode mode) override;
-        WindowMode mode() const override { return mode_; }
+        WindowMode mode() const override { return modes_.mode(); }
         void requestClose() override { glfwSetWindowShouldClose(window_.get(), GLFW_TRUE); }
         bool closeRequested() const override { return glfwWindowShouldClose(window_.get()) == GLFW_TRUE; }
         void setCursorCaptured(bool captured) override;
@@ -53,24 +54,23 @@ namespace Lens::Internal {
 
         std::unique_ptr<GLFWwindow, DestroyGLFWwindow> window_;
         void showTitle();
-        // Makes the window undecorated and as big as the screen.
-        void applyBorderless();
+
+        // WindowSystem: the GLFW calls the mode changes are made of. Which change to make is WindowModes' business.
+        bool hasScreen() const override;
+        WindowGeometry geometry() const override;
+        void makeWindowed(const WindowGeometry& where) override;
+        void makeBorderless() override;
+        void makeExclusiveFullscreen() override;
+        void restoreDecorated(const WindowGeometry& where) override;
+        bool requestNativeFullscreen(bool on) override;
 
         std::string baseTitle_;
         std::string titleSuffix_;
         std::string shownTitle_;
-        WindowMode mode_{WindowMode::Windowed};
-        // Where and how big the window was while it was windowed, to go back to it.
-        int windowedX_{100};
-        int windowedY_{100};
-        int windowedWidth_{1280};
-        int windowedHeight_{720};
+        WindowModes modes_;
 #if defined(__APPLE__)
-        // Full screen is the native one on macOS. It is asynchronous (the system animates it): mode_ is what is wanted, `transitioning_` says a
-        // change that we started is under way, and the notifications of the system settle it (also when the player uses the green button).
+        // Full screen is the native one on macOS (see WindowModes). Made when the first mode change comes.
         std::unique_ptr<MacFullscreen> nativeFullscreen_;
-        bool transitioning_{false};
-        void nativeFullscreenChanged(bool entered);
 #endif
     };
 
