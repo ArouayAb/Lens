@@ -17,7 +17,11 @@ namespace Lens::Rhi::Vulkan {
             Module(const std::string& shaderName, const char* stage, const std::vector<uint32_t>& spirv)
             {
                 LENS_LOG_BEGIN(debug, "Module::Module", shaderName, stage, spirv);
-                if (spvReflectCreateShaderModule(spirv.size() * sizeof(uint32_t), spirv.data(), &module_) != SPV_REFLECT_RESULT_SUCCESS) {
+                // The reflection library trusts the header of what it is given (it reads past a short buffer), so what is not a SPIR-V module is refused first.
+                constexpr size_t headerWords = 5;
+                constexpr uint32_t magicNumber = 0x07230203;
+                if (spirv.size() < headerWords || spirv[0] != magicNumber
+                    || spvReflectCreateShaderModule(spirv.size() * sizeof(uint32_t), spirv.data(), &module_) != SPV_REFLECT_RESULT_SUCCESS) {
                     throw std::runtime_error(std::format("Shader '{}': the {} shader could not be read for checking", shaderName, stage));
                 }
                 LENS_LOG_END(debug, "Module::Module");

@@ -352,10 +352,10 @@ TEST_CASE("entity types can be attached and spawned by registered name, and an u
 
 TEST_CASE("the engine can ask which entities have objects that are new, and mark them started")
 {
+    int released = 0; // before the world: the world's destructor releases the object, which counts into this
     World world;
     const EntityId none = world.scene.createEntity("None");
     const EntityId entity = world.scene.createEntity("One");
-    int released = 0;
     world.scene.attach(entity, new Probe(&released));
 
     const std::vector<EntityId> withObjects = world.scene.entitiesWithObjects();

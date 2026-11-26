@@ -13,7 +13,9 @@ namespace Lens::Internal {
             LENS_LOG_BEGIN(trace, "acesOf", x);
             x = std::max(x, 0.0f);
             const float mapped = (x * (2.51f * x + 0.03f)) / (x * (2.43f * x + 0.59f) + 0.14f);
-            LENS_RETURN(trace, "acesOf", std::clamp(mapped, 0.0f, 1.0f));
+            // A copy: std::clamp returns a reference, and LENS_RETURN would keep it past the temporaries 0.0f and 1.0f (see docs/logging.md).
+            const float clamped = std::clamp(mapped, 0.0f, 1.0f);
+            LENS_RETURN(trace, "acesOf", clamped);
         }
 
         Vec3 neutral(Vec3 color)

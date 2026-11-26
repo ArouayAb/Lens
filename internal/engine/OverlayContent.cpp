@@ -126,7 +126,8 @@ namespace Lens::Internal {
         LENS_LOG_BEGIN(trace, "overlayFontHeight", contentScale, overlayScale);
         constexpr float defaultPoints = 12.0f;
         const float scale = (std::isnan(contentScale) || contentScale <= 0.0f ? 1.0f : contentScale) * (std::isnan(overlayScale) || overlayScale <= 0.0f ? 1.0f : overlayScale);
-        LENS_RETURN(trace, "overlayFontHeight", std::clamp(static_cast<int>(std::lround(defaultPoints * scale)), 8, 128));
+        const int height = std::clamp(static_cast<int>(std::lround(defaultPoints * scale)), 8, 128); // a copy: see docs/logging.md
+        LENS_RETURN(trace, "overlayFontHeight", height);
     }
 
     void buildOverlay(OverlayBuilder& builder, const StatsCollector& collector, const OverlayInfo& info, const OverlayFont& font)
