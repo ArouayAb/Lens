@@ -13,7 +13,6 @@ namespace Lens::Internal {
 
     Subsystems bootstrap(const EngineConfig& config)
     {
-        LENS_LOG_BEGIN(info, "bootstrap", config);
         Subsystems parts;
         const std::string title = config.window.title != nullptr ? config.window.title : "Lens";
 
@@ -25,6 +24,7 @@ namespace Lens::Internal {
                 loadSettingsFile(parts.settingsFile, wanted);
             } catch (const std::exception& error) {
                 std::clog << "Lens: " << error.what() << "; the settings of the game are used\n"; // a damaged file must not stop the game
+                LENS_LOG(warn, "{}; the settings of the game are used", error.what());
                 wanted = config.settings;
             }
         }
@@ -78,7 +78,6 @@ namespace Lens::Internal {
         parts.tools->refresh(parts.settings->current().developer);
 
         parts.frame = std::make_unique<FrameLoop>(config.clock.fixed, config.clock.fixedTime);
-        LENS_LOG_END(info, "bootstrap");
         return parts;
     }
 

@@ -10,8 +10,8 @@ endif()
 # Test files that are not about one class on purpose: a reference comparison and the like.
 set(NOT_A_CLASS core/GlmReference)
 
-# Sources that have no test file on purpose: the logging only writes lines for a human to read (decided when it was added; see docs/logging.md).
-set(NO_TEST_NEEDED util/Log)
+# Sources that have no test file on purpose (none now).
+set(NO_TEST_NEEDED)
 
 set(wanted "")
 file(GLOB_RECURSE sources RELATIVE ${SOURCE_DIR}/internal ${SOURCE_DIR}/internal/*.cpp ${SOURCE_DIR}/internal/*.hpp ${SOURCE_DIR}/internal/*.mm)

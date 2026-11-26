@@ -11,13 +11,12 @@ namespace Lens::Internal {
         // one of them cannot silently change the meaning.
         Rhi::VsyncMode toRhi(VsyncMode mode)
         {
-            LENS_LOG_BEGIN(debug, "toRhi", mode);
             switch (mode) {
-                case VsyncMode::Off: { LENS_LOG_END(debug, "toRhi", Rhi::VsyncMode::Off); return Rhi::VsyncMode::Off; }
-                case VsyncMode::On: { LENS_LOG_END(debug, "toRhi", Rhi::VsyncMode::On); return Rhi::VsyncMode::On; }
-                case VsyncMode::LowLatency: { LENS_LOG_END(debug, "toRhi", Rhi::VsyncMode::LowLatency); return Rhi::VsyncMode::LowLatency; }
+                case VsyncMode::Off: return Rhi::VsyncMode::Off;
+                case VsyncMode::On: return Rhi::VsyncMode::On;
+                case VsyncMode::LowLatency: return Rhi::VsyncMode::LowLatency;
             }
-            { LENS_LOG_END(debug, "toRhi", Rhi::VsyncMode::On); return Rhi::VsyncMode::On; }
+            return Rhi::VsyncMode::On;
         }
 
     } // namespace
@@ -26,16 +25,13 @@ namespace Lens::Internal {
                                            Rhi::RenderTarget* target, GlfwWindow* window) :
         capabilities_(capabilities), device_(device), target_(target), window_(window)
     {
-        LENS_LOG_BEGIN(info, "SettingsController::SettingsController", wanted, capabilities, target, window);
         bool adjusted = false;
         settings_ = clampSettings(wanted, capabilities_, &adjusted);
         device_.setAnisotropyCeiling(settings_.graphics.anisotropy);
-        LENS_LOG_END(info, "SettingsController::SettingsController");
     }
 
     void SettingsController::putIntoEffect()
     {
-        LENS_LOG_BEGIN(info, "SettingsController::putIntoEffect");
         if (target_) {
             target_->setVsync(toRhi(settings_.graphics.vsync));
         }
@@ -53,12 +49,10 @@ namespace Lens::Internal {
                 window_->resize(settings_.graphics.windowSize);
             }
         }
-        LENS_LOG_END(info, "SettingsController::putIntoEffect");
     }
 
     ApplyResult SettingsController::apply(const EngineSettings& wanted)
     {
-        LENS_LOG_BEGIN(info, "SettingsController::apply", wanted);
         ApplyResult result;
         const EngineSettings limited = clampSettings(wanted, capabilities_, &result.adjusted);
         const GraphicsSettings& before = settings_.graphics;
@@ -86,21 +80,18 @@ namespace Lens::Internal {
         }
         settings_ = limited;
         result.applied = true;
-        LENS_RETURN(info, "SettingsController::apply", result);
+        LENS_LOG(info, "Settings applied{}", result.adjusted ? " (some values were limited to what this machine supports)" : "");
+        return result;
     }
 
     void SettingsController::adoptWindowMode(WindowMode mode)
     {
-        LENS_LOG_BEGIN(debug, "SettingsController::adoptWindowMode", mode);
         settings_.graphics.windowMode = mode;
-        LENS_LOG_END(debug, "SettingsController::adoptWindowMode");
     }
 
     void SettingsController::toggleOverlay()
     {
-        LENS_LOG_BEGIN(debug, "SettingsController::toggleOverlay");
         settings_.developer.overlay = !settings_.developer.overlay;
-        LENS_LOG_END(debug, "SettingsController::toggleOverlay");
     }
 
 } // Lens::Internal

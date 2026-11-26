@@ -10,5 +10,6 @@ captures
 *_settings.json
 build-*/
 
-# The Python environment of tools/ (mise run tools:setup)
+
+# A local Python environment, if you make one
 .venv/

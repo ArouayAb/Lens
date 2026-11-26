@@ -12,7 +12,7 @@ its own CTest test, and every test carries the label of its layer.
 
 Collector, the sample game, follows the same rule: `games/collector/tests/unit/{logic,game}/Foo.test.cpp` tests `games/collector/{logic,game}/Foo.*`.
 
-Tests run with `LENS_LOG=off` (set by CMake), so the function logging of Debug builds (`docs/logging.md`) neither slows them nor fills a file.
+Tests run with `LENS_LOG=off` (set by CMake), so the log of Debug builds (`docs/logging.md`) neither slows them nor fills a file.
 
 ## Running them
 

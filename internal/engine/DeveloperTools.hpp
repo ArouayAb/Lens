@@ -10,7 +10,6 @@
 #include "engine/StatsCollector.hpp"
 #include "platform/GlfwWindow.hpp"
 #include "rhi/RenderTarget.hpp"
-#include "util/Log.hpp"
 
 namespace Lens::Internal {
 

@@ -1,7 +1,6 @@
 #pragma once
 
 #include <vulkan/vulkan_core.h>
-#include "util/Log.hpp"
 #include <memory>
 #include "rhi/vulkan/Allocator.hpp"
 #include "rhi/vulkan/Device.hpp"

@@ -1,5 +1,4 @@
 #include <lens/Api.hpp>
-#include "util/Log.hpp"
 
 #include <string>
 #include "util/Errors.hpp"
@@ -19,23 +18,19 @@ namespace Lens {
 
     const char* version()
     {
-        LENS_LOG_BEGIN(debug, "version");
-        LENS_RETURN(debug, "version", versionText);
+        return versionText;
     }
 
     const char* lastError()
     {
-        LENS_LOG_BEGIN(debug, "lastError");
-        LENS_RETURN(debug, "lastError", lastErrorMessage.c_str());
+        return lastErrorMessage.c_str();
     }
 
     namespace Internal {
 
         void setLastError(const std::string& message)
         {
-            LENS_LOG_BEGIN(debug, "setLastError", message);
             lastErrorMessage = message;
-            LENS_LOG_END(debug, "setLastError");
         }
 
     } // namespace Internal

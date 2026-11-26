@@ -1,5 +1,4 @@
 #include "rhi/vulkan/Instance.hpp"
-#include "util/Log.hpp"
 
 #include <algorithm>
 #include <cstring>
@@ -12,7 +11,6 @@ namespace Lens::Rhi::Vulkan {
 
     Instance::Instance(bool withSurface)
     {
-        LENS_LOG_BEGIN(info, "Instance::Instance", withSurface);
         VkApplicationInfo appInfo{};
         appInfo.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
         appInfo.pApplicationName = "Lens";
@@ -65,14 +63,11 @@ namespace Lens::Rhi::Vulkan {
         }
 
         LENS_VK_CHECK(vkCreateInstance(&createInfo, nullptr, &instance_));
-        LENS_LOG_END(info, "Instance::Instance");
     }
 
     Instance::~Instance()
     {
-        LENS_LOG_BEGIN(info, "Instance::~Instance");
         vkDestroyInstance(instance_, nullptr);
-        LENS_LOG_END(info, "Instance::~Instance");
     }
 
 } // Lens::Rhi::Vulkan

@@ -1,7 +1,6 @@
 #pragma once
 
 #include <vulkan/vulkan_core.h>
-#include "util/Log.hpp"
 #include <vector>
 
 namespace Lens::Rhi::Vulkan {

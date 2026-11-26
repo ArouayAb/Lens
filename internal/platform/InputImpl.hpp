@@ -1,7 +1,6 @@
 #pragma once
 
 #include <array>
-#include "util/Log.hpp"
 #include <lens/Input.hpp>
 
 namespace Lens::Internal {

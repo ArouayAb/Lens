@@ -1,5 +1,4 @@
 #include "engine/Material.hpp"
-#include "util/Log.hpp"
 
 #include <array>
 #include "engine/MaterialUniforms.hpp"
@@ -10,26 +9,23 @@ namespace Lens::Internal {
 
         Rhi::FilterMode toRhi(TextureFilter filter)
         {
-            LENS_LOG_BEGIN(debug, "toRhi", filter);
-            LENS_RETURN(debug, "toRhi", filter == TextureFilter::Nearest ? Rhi::FilterMode::Nearest : Rhi::FilterMode::Linear);
+            return filter == TextureFilter::Nearest ? Rhi::FilterMode::Nearest : Rhi::FilterMode::Linear;
         }
 
         Rhi::WrapMode toRhi(TextureWrap wrap)
         {
-            LENS_LOG_BEGIN(debug, "toRhi", wrap);
             switch (wrap) {
-                case TextureWrap::Repeat: { LENS_LOG_END(debug, "toRhi", Rhi::WrapMode::Repeat); return Rhi::WrapMode::Repeat; }
-                case TextureWrap::Clamp: { LENS_LOG_END(debug, "toRhi", Rhi::WrapMode::ClampToEdge); return Rhi::WrapMode::ClampToEdge; }
-                case TextureWrap::Mirror: { LENS_LOG_END(debug, "toRhi", Rhi::WrapMode::MirroredRepeat); return Rhi::WrapMode::MirroredRepeat; }
+                case TextureWrap::Repeat: return Rhi::WrapMode::Repeat;
+                case TextureWrap::Clamp: return Rhi::WrapMode::ClampToEdge;
+                case TextureWrap::Mirror: return Rhi::WrapMode::MirroredRepeat;
             }
-            { LENS_LOG_END(debug, "toRhi", Rhi::WrapMode::Repeat); return Rhi::WrapMode::Repeat; }
+            return Rhi::WrapMode::Repeat;
         }
 
     } // namespace
 
     Rhi::TextureDesc textureDesc(const ImageData& image, const TextureOptions& options, ColorSpace colorSpace)
     {
-        LENS_LOG_BEGIN(debug, "textureDesc", image, options, colorSpace);
         Rhi::TextureDesc desc;
         desc.width = image.width;
         desc.height = image.height;
@@ -42,12 +38,11 @@ namespace Lens::Internal {
         desc.sampler.wrapU = toRhi(options.wrapU);
         desc.sampler.wrapV = toRhi(options.wrapV);
         desc.sampler.anisotropy = options.anisotropy < 1.0f ? 1.0f : options.anisotropy;
-        { LENS_LOG_END(debug, "textureDesc", desc); return desc; }
+        return desc;
     }
 
     uint64_t textureMemory(const Rhi::Texture& texture)
     {
-        LENS_LOG_BEGIN(debug, "textureMemory", texture);
         // 4 bytes per pixel; every level is half as wide and high as the one before.
         uint64_t total = 0;
         uint64_t width = texture.extent().width;
@@ -57,13 +52,12 @@ namespace Lens::Internal {
             width = width > 1 ? width / 2 : 1;
             height = height > 1 ? height / 2 : 1;
         }
-        { LENS_LOG_END(debug, "textureMemory", total); return total; }
+        return total;
     }
 
     Material::Material(Rhi::Device& device, const Rhi::BindGroupLayout& layout, const MaterialDesc& description, const MaterialTextures& textures) :
         description_(description)
     {
-        LENS_LOG_BEGIN(debug, "Material::Material", device, layout, description, textures);
         // Out-of-range numbers are brought back into range rather than rejected: a slider that overshoots should not break a material.
         const auto unit = [](float value) { return value < 0.0f ? 0.0f : (value > 1.0f ? 1.0f : value); };
         description_.metallic = unit(description_.metallic);
@@ -99,7 +93,6 @@ namespace Lens::Internal {
             {5, nullptr, textures.occlusion},
         }};
         bindGroup_ = device.createBindGroup(layout, {entries.data(), entries.size()});
-        LENS_LOG_END(debug, "Material::Material");
     }
 
 } // Lens::Internal

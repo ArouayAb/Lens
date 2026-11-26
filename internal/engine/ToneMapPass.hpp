@@ -4,7 +4,6 @@
 #include <memory>
 #include "engine/ToneMapping.hpp"
 #include "rhi/Device.hpp"
-#include "util/Log.hpp"
 
 namespace Lens::Internal {
 

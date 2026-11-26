@@ -23,7 +23,6 @@ namespace Lens::Internal {
         assets_(assets),
         samples_(samples)
     {
-        LENS_LOG_BEGIN(info, "Renderer::Renderer", device, target, assets, samples);
         if ((device.sampleCounts() & samples) == 0 || (samples & (samples - 1)) != 0) {
             throw std::invalid_argument("This device cannot anti-alias with " + std::to_string(samples) + " samples");
         }
@@ -69,22 +68,18 @@ namespace Lens::Internal {
         }
         createShadowMap(1); // no shadows yet: a map of one pixel, so that there is something to bind
         createFrameGroups();
-        LENS_LOG_END(info, "Renderer::Renderer");
     }
 
     void Renderer::setSamples(uint32_t samples)
     {
-        LENS_LOG_BEGIN(debug, "Renderer::setSamples", samples);
         if ((device_.sampleCounts() & samples) == 0 || (samples & (samples - 1)) != 0) {
             throw std::invalid_argument("This device cannot anti-alias with " + std::to_string(samples) + " samples");
         }
         samples_ = samples;
-        LENS_LOG_END(debug, "Renderer::setSamples");
     }
 
     void Renderer::createShadowMap(uint32_t resolution)
     {
-        LENS_LOG_BEGIN(debug, "Renderer::createShadowMap", resolution);
         Rhi::RenderTextureDesc desc;
         desc.extent = {resolution, resolution};
         desc.colorFormat = Rhi::Format::Undefined; // only depth
@@ -94,24 +89,20 @@ namespace Lens::Internal {
         // platform, MoltenVK for one.)
         shadowMap_ = device_.createRenderTexture(desc);
         shadowMapNeedsClear_ = true;
-        LENS_LOG_END(debug, "Renderer::createShadowMap");
     }
 
     void Renderer::createFrameGroups()
     {
-        LENS_LOG_BEGIN(debug, "Renderer::createFrameGroups");
         for (FrameResources& frame : frames_) {
             const Rhi::Texture* specular = boundEnvironment_ != nullptr ? &boundEnvironment_->specularCube() : emptyCube_.get();
             const Rhi::Texture* sky = boundEnvironment_ != nullptr ? &boundEnvironment_->skyCube() : emptyCube_.get();
             const Rhi::BindGroupEntry entries[] = {{0, frame.uniforms.get(), nullptr}, {1, nullptr, shadowMap_.get()}, {2, nullptr, specular}, {3, nullptr, sky}};
             frame.bindGroup = device_.createBindGroup(*frameLayout_, entries);
         }
-        LENS_LOG_END(debug, "Renderer::createFrameGroups");
     }
 
     void Renderer::adaptShadowMap()
     {
-        LENS_LOG_BEGIN(debug, "Renderer::adaptShadowMap");
         uint32_t wanted = 1; // no shadows: one pixel
         switch (shadowQuality_) {
             case ShadowQuality::Off: break;
@@ -125,12 +116,10 @@ namespace Lens::Internal {
             createShadowMap(wanted);
             createFrameGroups();
         }
-        LENS_LOG_END(debug, "Renderer::adaptShadowMap");
     }
 
     void Renderer::createSceneTexture()
     {
-        LENS_LOG_BEGIN(debug, "Renderer::createSceneTexture");
         Rhi::RenderTextureDesc desc;
         desc.extent = target_.extent();
         desc.colorFormat = sceneFormat(); // HDR: light is kept as it is, however bright, and the tone mapping pass brings it into 0..1
@@ -138,12 +127,10 @@ namespace Lens::Internal {
         desc.samples = samples_;
         scene_ = device_.createRenderTexture(desc);
         toneMap_->setSource(*scene_);
-        LENS_LOG_END(debug, "Renderer::createSceneTexture");
     }
 
     void Renderer::createPipeline()
     {
-        LENS_LOG_BEGIN(debug, "Renderer::createPipeline");
         pipelineSamples_ = samples_;
         for (const bool blended : {false, true}) {
             for (const bool doubleSided : {false, true}) {
@@ -177,39 +164,35 @@ namespace Lens::Internal {
         sky.bindGroupLayouts = {frameLayout_.get()};
         sky.uniformBlockSizes = {{0, 0, sizeof(FrameUniforms)}};
         skyPipeline_ = device_.createPipeline(sky);
-        LENS_LOG_END(debug, "Renderer::createPipeline");
     }
 
     const Rhi::Pipeline& Renderer::pipelineFor(const Material& material) const noexcept
     {
-        LENS_LOG_BEGIN(trace, "Renderer::pipelineFor", material);
-        LENS_RETURN(trace, "Renderer::pipelineFor", *pipelines_[material.alphaMode() == AlphaMode::Blend][material.doubleSided()]);
+        return *pipelines_[material.alphaMode() == AlphaMode::Blend][material.doubleSided()];
     }
 
     void Renderer::adaptScene()
     {
-        LENS_LOG_BEGIN(debug, "Renderer::adaptScene");
         const Rhi::Extent extent = target_.extent();
         const bool resized = scene_->extent() != extent;
         const bool samplesChanged = samples_ != pipelineSamples_;
         const bool formatChanged = scene_->colorFormat() != sceneFormat();
         if (!resized && !samplesChanged && !formatChanged) {
-            LENS_RETURN_VOID(debug, "Renderer::adaptScene");
+            return;
         }
         // Frames still in flight use the old image and pipelines, so wait before replacing them. The debug lines are made again (with a pipeline for
         // the new image) the next time they are drawn; the overlay draws into the target, which did not change.
         device_.waitIdle();
         createSceneTexture();
+        LENS_LOG(info, "Scene image made again: {}x{}, {} samples, {}", extent.width, extent.height, samples_, hdr_ ? "HDR" : "8 bits");
         if (samplesChanged || formatChanged) {
             createPipeline();
             debug_.reset();
         }
-        LENS_LOG_END(debug, "Renderer::adaptScene");
     }
 
     Camera Renderer::cameraOf(const SceneImpl& scene) const
     {
-        LENS_LOG_BEGIN(trace, "Renderer::cameraOf", scene);
         Camera camera;
         const EntityId cameraEntity = scene.activeCamera();
         if (scene.hasCamera(cameraEntity)) {
@@ -222,12 +205,11 @@ namespace Lens::Internal {
             camera.nearPlane = settings.nearPlane;
             camera.farPlane = settings.farPlane;
         }
-        LENS_RETURN(trace, "Renderer::cameraOf", camera);
+        return camera;
     }
 
     void Renderer::updateUniforms(uint32_t frame, const Camera& camera, const FrameLights& lights, const DirectionalShadow* shadow, const Environment* environment)
     {
-        LENS_LOG_BEGIN(trace, "Renderer::updateUniforms", frame, camera, lights, shadow, environment);
         const Rhi::Extent extent = target_.extent();
         const float aspect = static_cast<float>(extent.width) / static_cast<float>(extent.height);
 
@@ -255,12 +237,10 @@ namespace Lens::Internal {
             }
         }
         frames_[frame].uniforms->write(&uniforms, sizeof(uniforms));
-        LENS_LOG_END(trace, "Renderer::updateUniforms");
     }
 
     RenderStats Renderer::drawFrame(const SceneImpl& scene, const OverlayFrame* overlay, const std::vector<DebugVertex>* debugLines)
     {
-        LENS_LOG_BEGIN(trace, "Renderer::drawFrame", scene, overlay, debugLines);
         using Clock = std::chrono::steady_clock;
         const auto milliseconds = [](Clock::time_point from, Clock::time_point to) {
             return std::chrono::duration<double, std::milli>(to - from).count();
@@ -272,7 +252,7 @@ namespace Lens::Internal {
         const auto acquired = Clock::now();
         stats.acquireMs = milliseconds(start, acquired);
         if (commandList == nullptr) {
-            { LENS_LOG_END(trace, "Renderer::drawFrame", stats); return stats; } // minimized or being resized: skip this frame
+            return stats; // minimized or being resized: skip this frame
         }
 
         adaptScene(); // after beginFrame: the target may have been rebuilt for a new window size
@@ -434,7 +414,7 @@ namespace Lens::Internal {
         stats.recordMs = milliseconds(acquired, recorded);
         target_.endFrame();
         stats.presentMs = milliseconds(recorded, Clock::now());
-        { LENS_LOG_END(trace, "Renderer::drawFrame", stats); return stats; }
+        return stats;
     }
 
 } // Lens::Internal

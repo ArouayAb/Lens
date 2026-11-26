@@ -1,5 +1,4 @@
 #include "rhi/vulkan/Swapchain.hpp"
-#include "util/Log.hpp"
 
 #include <algorithm>
 #include <limits>
@@ -11,63 +10,57 @@ namespace Lens::Rhi::Vulkan {
 
         VkSurfaceFormatKHR chooseSurfaceFormat(const std::vector<VkSurfaceFormatKHR>& available)
         {
-            LENS_LOG_BEGIN(debug, "chooseSurfaceFormat", available);
             for (const auto& format : available) {
                 if (format.format == VK_FORMAT_B8G8R8A8_SRGB && format.colorSpace == VK_COLOR_SPACE_SRGB_NONLINEAR_KHR) {
-                    { LENS_LOG_END(debug, "chooseSurfaceFormat", format); return format; }
+                    return format;
                 }
             }
-            LENS_RETURN(debug, "chooseSurfaceFormat", available.front());
+            return available.front();
         }
 
         bool has(const std::vector<VkPresentModeKHR>& available, VkPresentModeKHR mode)
         {
-            LENS_LOG_BEGIN(debug, "has", available, mode);
-            LENS_RETURN(debug, "has", std::find(available.begin(), available.end(), mode) != available.end());
+            return std::find(available.begin(), available.end(), mode) != available.end();
         }
 
         // Off: show frames immediately (may tear). On: FIFO, classic vsync, always available. LowLatency: MAILBOX, which
         // syncs to the display but replaces waiting frames with the newest one. What is missing becomes On.
         VkPresentModeKHR choosePresentMode(const std::vector<VkPresentModeKHR>& available, Rhi::VsyncMode vsync)
         {
-            LENS_LOG_BEGIN(debug, "choosePresentMode", available, vsync);
             if (vsync == Rhi::VsyncMode::Off && has(available, VK_PRESENT_MODE_IMMEDIATE_KHR)) {
-                { LENS_LOG_END(debug, "choosePresentMode", VK_PRESENT_MODE_IMMEDIATE_KHR); return VK_PRESENT_MODE_IMMEDIATE_KHR; }
+                return VK_PRESENT_MODE_IMMEDIATE_KHR;
             }
             if (vsync == Rhi::VsyncMode::LowLatency && has(available, VK_PRESENT_MODE_MAILBOX_KHR)) {
-                { LENS_LOG_END(debug, "choosePresentMode", VK_PRESENT_MODE_MAILBOX_KHR); return VK_PRESENT_MODE_MAILBOX_KHR; }
+                return VK_PRESENT_MODE_MAILBOX_KHR;
             }
-            { LENS_LOG_END(debug, "choosePresentMode", VK_PRESENT_MODE_FIFO_KHR); return VK_PRESENT_MODE_FIFO_KHR; }
+            return VK_PRESENT_MODE_FIFO_KHR;
         }
 
         VkExtent2D chooseExtent(const VkSurfaceCapabilitiesKHR& capabilities, Rhi::Extent windowSize)
         {
-            LENS_LOG_BEGIN(debug, "chooseExtent", capabilities, windowSize);
             if (capabilities.currentExtent.width != std::numeric_limits<uint32_t>::max()) {
-                LENS_RETURN(debug, "chooseExtent", capabilities.currentExtent); // the platform already told us the size
+                return capabilities.currentExtent; // the platform already told us the size
             }
-            LENS_RETURN(debug, "chooseExtent", VkExtent2D{
+            return VkExtent2D{
                 std::clamp(windowSize.width, capabilities.minImageExtent.width, capabilities.maxImageExtent.width),
                 std::clamp(windowSize.height, capabilities.minImageExtent.height, capabilities.maxImageExtent.height)
-            });
+            };
         }
 
     } // namespace
 
     uint32_t Swapchain::supportedVsyncModes(const std::vector<VkPresentModeKHR>& presentModes)
     {
-        LENS_LOG_BEGIN(debug, "Swapchain::supportedVsyncModes", presentModes);
         uint32_t modes = Rhi::vsyncBit(Rhi::VsyncMode::On);
         if (has(presentModes, VK_PRESENT_MODE_IMMEDIATE_KHR)) modes |= Rhi::vsyncBit(Rhi::VsyncMode::Off);
         if (has(presentModes, VK_PRESENT_MODE_MAILBOX_KHR)) modes |= Rhi::vsyncBit(Rhi::VsyncMode::LowLatency);
-        { LENS_LOG_END(debug, "Swapchain::supportedVsyncModes", modes); return modes; }
+        return modes;
     }
 
     Swapchain::Swapchain(const Surface& surface, const Device& device, Rhi::Extent windowSize, Rhi::VsyncMode vsync,
                          VkSwapchainKHR oldSwapchain) :
         device_(device.handle())
     {
-        LENS_LOG_BEGIN(info, "Swapchain::Swapchain", surface, device, windowSize, vsync, oldSwapchain);
         const auto support = SwapchainSupportDetails::query(device.physical(), surface.handle());
         const VkSurfaceFormatKHR surfaceFormat = chooseSurfaceFormat(support.formats);
 
@@ -112,14 +105,11 @@ namespace Lens::Rhi::Vulkan {
         LENS_VK_CHECK(vkGetSwapchainImagesKHR(device_, swapchain_, &actualCount, nullptr));
         images_.resize(actualCount);
         LENS_VK_CHECK(vkGetSwapchainImagesKHR(device_, swapchain_, &actualCount, images_.data()));
-        LENS_LOG_END(info, "Swapchain::Swapchain");
     }
 
     Swapchain::~Swapchain()
     {
-        LENS_LOG_BEGIN(info, "Swapchain::~Swapchain");
         vkDestroySwapchainKHR(device_, swapchain_, nullptr);
-        LENS_LOG_END(info, "Swapchain::~Swapchain");
     }
 
 } // Lens::Rhi::Vulkan

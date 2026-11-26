@@ -16,22 +16,20 @@ namespace Lens::Internal {
 
         Backend backendFrom(const std::string& name, Backend fallback)
         {
-            LENS_LOG_BEGIN(debug, "backendFrom", name);
-            if (name == "vulkan") LENS_RETURN(debug, "backendFrom", Backend::Vulkan);
-            if (name == "null") LENS_RETURN(debug, "backendFrom", Backend::Null);
-            if (name == "auto") LENS_RETURN(debug, "backendFrom", Backend::Auto);
-            LENS_RETURN(debug, "backendFrom", fallback);
+            if (name == "vulkan") return Backend::Vulkan;
+            if (name == "null") return Backend::Null;
+            if (name == "auto") return Backend::Auto;
+            return fallback;
         }
 
         // Where the player's settings are: the file named on the command line, otherwise the game's file in the user's settings folder. A game that runs
         // without a window (tests, screenshots) neither reads nor writes the player's settings unless a file is named.
         std::string settingsFileFor(const EngineOptions& options, const ProjectConfig& project)
         {
-            LENS_LOG_BEGIN(debug, "settingsFileFor", options, project);
-            if (!options.settingsFile.empty()) LENS_RETURN(debug, "settingsFileFor", options.settingsFile);
-            if (options.headless) LENS_RETURN(debug, "settingsFileFor", std::string{});
+            if (!options.settingsFile.empty()) return options.settingsFile;
+            if (options.headless) return std::string{};
             const std::string name = !project.settingsFile.empty() ? project.settingsFile : settingsFileNameFor(project.title);
-            LENS_RETURN(debug, "settingsFileFor", (userSettingsDirectory() / name).string());
+            return (userSettingsDirectory() / name).string();
         }
 
     } // namespace
@@ -39,13 +37,12 @@ namespace Lens::Internal {
     int runGame(const std::vector<std::string>& arguments, const std::filesystem::path& programPath, std::ostream& out, std::ostream& err,
                 const std::filesystem::path& defaultProject)
     {
-        LENS_LOG_BEGIN(info, "runGame", arguments, programPath, defaultProject);
         ParsedCommandLine command;
         try {
             command = parseCommandLine(arguments);
         } catch (const std::invalid_argument& error) {
             err << error.what() << "\n\n" << engineUsage();
-            LENS_RETURN(info, "runGame", 2);
+            return 2;
         }
         const EngineOptions& options = command.options;
 
@@ -54,7 +51,7 @@ namespace Lens::Internal {
         const std::string usage = engineUsage() + (game != nullptr && *game->usage() != '\0' ? std::string("\nOptions of the game:\n") + game->usage() : std::string());
         if (options.help) {
             out << usage;
-            LENS_RETURN(info, "runGame", 0);
+            return 0;
         }
         {
             std::vector<const char*> words;
@@ -63,7 +60,7 @@ namespace Lens::Internal {
                 const size_t used = game != nullptr ? game->onOption(words.data() + i, words.size() - i) : 0;
                 if (used == 0 || used > words.size() - i) {
                     err << "Unknown option " << words[i] << "\n\n" << usage;
-                    LENS_RETURN(info, "runGame", 2);
+                    return 2;
                 }
                 i += used;
             }
@@ -98,7 +95,7 @@ namespace Lens::Internal {
             struct ReleaseGameFirst {
                 GamePtr& game;
                 ~ReleaseGameFirst() {
-                    LENS_LOG_BEGIN(debug, "runGame::ReleaseGameFirst::~ReleaseGameFirst"); game.reset();  LENS_LOG_END(debug, "runGame::ReleaseGameFirst::~ReleaseGameFirst"); }
+                     game.reset();   }
             } releaseGameFirst{game};
 
             if (options.devtools || options.msaa > 0) {
@@ -119,13 +116,14 @@ namespace Lens::Internal {
                 if (options.frames >= 0 && ++frame >= options.frames) running.requestQuit();
             });
             if (game != nullptr) game->onShutdown();
+            LENS_LOG(info, "The game stopped after {} frames", engine->frameCount());
 
             if (!options.screenshot.empty() && !engine->renderToFile({1280, 720}, options.screenshot.c_str())) throw Error(lastError());
         } catch (const std::exception& error) {
             err << error.what() << '\n';
-            LENS_RETURN(info, "runGame", 1);
+            return 1;
         }
-        LENS_RETURN(info, "runGame", 0);
+        return 0;
     }
 
 } // Lens::Internal
@@ -134,11 +132,10 @@ namespace Lens {
 
     int runApplication(int argc, char** argv, const char* defaultProject)
     {
-        LENS_LOG_BEGIN(info, "runApplication", argc, defaultProject);
         std::vector<std::string> arguments;
         for (int i = 1; i < argc; ++i) arguments.emplace_back(argv[i]);
         const std::filesystem::path program = argc > 0 && argv[0] != nullptr ? std::filesystem::absolute(argv[0]) : std::filesystem::path();
-        LENS_RETURN(info, "runApplication", Internal::runGame(arguments, program, std::cout, std::cerr, defaultProject != nullptr ? std::filesystem::path(defaultProject) : std::filesystem::path()));
+        return Internal::runGame(arguments, program, std::cout, std::cerr, defaultProject != nullptr ? std::filesystem::path(defaultProject) : std::filesystem::path());
     }
 
 } // Lens

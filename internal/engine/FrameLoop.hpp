@@ -2,7 +2,6 @@
 
 #include <cstdint>
 #include "platform/Clock.hpp"
-#include "util/Log.hpp"
 
 namespace Lens::Internal {
 
@@ -19,10 +18,8 @@ namespace Lens::Internal {
         // A new frame starts: the clock advances. The first frame has a delta time of 0.
         void advance()
         {
-            LENS_LOG_BEGIN(trace, "FrameLoop::advance");
             deltaTime_ = clock_.tick();
             time_ = useFixedTime_ ? fixedTime_ : clock_.elapsed();
-            LENS_LOG_END(trace, "FrameLoop::advance");
         }
 
         // The frame is complete.

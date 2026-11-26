@@ -8,7 +8,6 @@
 #include "engine/SphericalHarmonics.hpp"
 #include "platform/ImageIO.hpp"
 #include "rhi/Device.hpp"
-#include "util/Log.hpp"
 
 namespace Lens::Internal {
 

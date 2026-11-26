@@ -1,5 +1,4 @@
 #include "engine/StatsCollector.hpp"
-#include "util/Log.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -10,7 +9,6 @@ namespace Lens::Internal {
 
     void StatsCollector::addFrameTime(double milliseconds)
     {
-        LENS_LOG_BEGIN(trace, "StatsCollector::addFrameTime", milliseconds);
         history_[next_] = milliseconds;
         next_ = (next_ + 1) % historySize;
         count_ = std::min(count_ + 1, historySize);
@@ -30,12 +28,10 @@ namespace Lens::Internal {
         const auto rank = static_cast<size_t>(std::ceil(0.99 * static_cast<double>(count_)));
         frameTime.onePercentLow = sorted[std::min(std::max<size_t>(rank, 1), count_) - 1];
         stats_.fps = frameTime.average > 0.0 ? 1000.0 / frameTime.average : 0.0;
-        LENS_LOG_END(trace, "StatsCollector::addFrameTime");
     }
 
     void StatsCollector::setGpuPasses(const std::vector<Rhi::GpuTiming>& timings)
     {
-        LENS_LOG_BEGIN(trace, "StatsCollector::setGpuPasses", timings);
         const size_t count = std::min(timings.size(), static_cast<size_t>(maxGpuPasses));
         stats_.gpuPassCount = static_cast<uint32_t>(count);
         for (size_t i = 0; i < count; ++i) {
@@ -46,16 +42,14 @@ namespace Lens::Internal {
             pass.name[length] = '\0';
             pass.milliseconds = timings[i].milliseconds;
         }
-        LENS_LOG_END(trace, "StatsCollector::setGpuPasses");
     }
 
     double StatsCollector::historyAt(size_t index) const
     {
-        LENS_LOG_BEGIN(trace, "StatsCollector::historyAt", index);
-        if (index >= count_) { LENS_LOG_END(trace, "StatsCollector::historyAt", 0.0); return 0.0; }
+        if (index >= count_) {  return 0.0; }
         // Oldest first: when the buffer is full the oldest is at `next_`; before that it is at 0.
         const size_t oldest = count_ == historySize ? next_ : 0;
-        LENS_RETURN(trace, "StatsCollector::historyAt", history_[(oldest + index) % historySize]);
+        return history_[(oldest + index) % historySize];
     }
 
 } // Lens::Internal

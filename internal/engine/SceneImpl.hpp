@@ -1,7 +1,6 @@
 #pragma once
 
 #include <entt/entt.hpp>
-#include "util/Log.hpp"
 #include <lens/Scene.hpp>
 #include <lens/core/Immovable.hpp>
 #include <string>
@@ -50,10 +49,8 @@ namespace Lens::Internal {
 
         void release() noexcept
         {
-            LENS_LOG_BEGIN(debug, "EntityObject::release");
             if (object != nullptr) object->release();
             object = nullptr;
-            LENS_LOG_END(debug, "EntityObject::release");
         }
     };
 

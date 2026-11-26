@@ -1,5 +1,4 @@
 #include "rhi/vulkan/EmbeddedShaders.hpp"
-#include "util/Log.hpp"
 
 #include <cstring>
 #include <stdexcept>
@@ -9,7 +8,6 @@ namespace Lens::Rhi::Vulkan {
 
     std::vector<uint32_t> embeddedSpirv(std::string_view name)
     {
-        LENS_LOG_BEGIN(debug, "embeddedSpirv", name);
         std::string known;
         for (size_t i = 0; i < embeddedShaderCount; ++i) {
             const EmbeddedShader& shader = embeddedShaderTable[i];
@@ -19,7 +17,7 @@ namespace Lens::Rhi::Vulkan {
                 }
                 std::vector<uint32_t> words(shader.size / sizeof(uint32_t));
                 std::memcpy(words.data(), shader.data, shader.size);
-                { LENS_LOG_END(debug, "embeddedSpirv", words); return words; }
+                return words;
             }
             known += (known.empty() ? "" : ", ") + std::string(shader.name);
         }

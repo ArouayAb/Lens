@@ -1,5 +1,4 @@
 #include "engine/CommandLine.hpp"
-#include "util/Log.hpp"
 
 #include <stdexcept>
 
@@ -9,7 +8,6 @@ namespace Lens::Internal {
 
         long long toNumber(const std::string& option, const std::string& value)
         {
-            LENS_LOG_BEGIN(debug, "toNumber", option, value);
             size_t used = 0;
             long long number = 0;
             try {
@@ -18,12 +16,11 @@ namespace Lens::Internal {
                 used = 0;
             }
             if (used == 0 || used != value.size()) throw std::invalid_argument(option + " needs a whole number, not '" + value + "'");
-            LENS_RETURN(debug, "toNumber", number);
+            return number;
         }
 
         double toSeconds(const std::string& option, const std::string& value)
         {
-            LENS_LOG_BEGIN(debug, "toSeconds", option, value);
             size_t used = 0;
             double number = 0.0;
             try {
@@ -32,14 +29,13 @@ namespace Lens::Internal {
                 used = 0;
             }
             if (used == 0 || used != value.size()) throw std::invalid_argument(option + " needs a number, not '" + value + "'");
-            LENS_RETURN(debug, "toSeconds", number);
+            return number;
         }
 
     } // namespace
 
     ParsedCommandLine parseCommandLine(const std::vector<std::string>& arguments)
     {
-        LENS_LOG_BEGIN(debug, "parseCommandLine", arguments);
         ParsedCommandLine parsed;
         EngineOptions& options = parsed.options;
 
@@ -85,14 +81,12 @@ namespace Lens::Internal {
             else if (name == "--help" || name == "-h") options.help = true;
             else parsed.rest.push_back(arguments[i]);
         }
-        LENS_LOG_END(debug, "parseCommandLine", parsed.rest);
         return parsed;
     }
 
     std::string engineUsage()
     {
-        LENS_LOG_BEGIN(debug, "engineUsage");
-        LENS_RETURN(debug, "engineUsage", std::string(
+        return std::string(
             "Options of the engine (every Lens program has them):\n"
             "  --project FILE      the project file (default: lens.json next to the program, or in the current folder)\n"
             "  --headless          no window: the game runs without input, until --frames is reached\n"
@@ -103,7 +97,7 @@ namespace Lens::Internal {
             "  --devtools          turn the developer tools on: the overlay, the list of controls, the settings keys\n"
             "  --screenshot FILE   save the last frame as a PNG when done (needs the Vulkan backend)\n"
             "  --fixed-time S      make the time constant, so every run draws the same picture\n"
-            "  --help              this text\n"));
+            "  --help              this text\n");
     }
 
 } // Lens::Internal

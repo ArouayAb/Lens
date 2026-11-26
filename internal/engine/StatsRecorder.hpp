@@ -6,7 +6,6 @@
 #include "engine/StatsCollector.hpp"
 #include "rhi/Device.hpp"
 #include "rhi/RenderTarget.hpp"
-#include "util/Log.hpp"
 
 namespace Lens::Internal {
 

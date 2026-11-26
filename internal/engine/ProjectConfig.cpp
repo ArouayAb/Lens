@@ -1,5 +1,4 @@
 #include "engine/ProjectConfig.hpp"
-#include "util/Log.hpp"
 
 #include <fstream>
 #include <nlohmann/json.hpp>
@@ -23,34 +22,29 @@ namespace Lens::Internal {
         // Only these keys may be in an object; anything else is a typo.
         void allowOnly(const Json& object, const std::string& where, std::initializer_list<const char*> keys, const Fail& fail)
         {
-            LENS_LOG_BEGIN(debug, "allowOnly", where);
             for (const auto& [key, value] : object.items()) {
                 bool known = false;
                 for (const char* allowed : keys) known = known || key == allowed;
                 if (!known) fail("unknown key '" + (where.empty() ? key : where + "." + key) + "'");
             }
-            LENS_LOG_END(debug, "allowOnly");
         }
 
         std::string text(const Json& object, const char* key, const Fail& fail)
         {
-            LENS_LOG_BEGIN(debug, "text", key);
             if (!object[key].is_string()) fail(std::string("'") + key + "' must be a text");
-            LENS_RETURN(debug, "text", object[key].get<std::string>());
+            return object[key].get<std::string>();
         }
 
         bool boolean(const Json& object, const char* key, const Fail& fail)
         {
-            LENS_LOG_BEGIN(debug, "boolean", key);
             if (!object[key].is_boolean()) fail(std::string("'") + key + "' must be true or false");
-            LENS_RETURN(debug, "boolean", object[key].get<bool>());
+            return object[key].get<bool>();
         }
 
     } // namespace
 
     ProjectConfig loadProjectConfig(const std::filesystem::path& file)
     {
-        LENS_LOG_BEGIN(info, "loadProjectConfig", file);
         const Fail fail{file};
         std::ifstream stream(file);
         if (!stream) fail("cannot be opened");
@@ -88,24 +82,23 @@ namespace Lens::Internal {
             if (!root["settings"].is_object()) fail("'settings' must be an object");
             applySettingsJson(root["settings"], config.settings);
         }
-        LENS_RETURN(info, "loadProjectConfig", config);
+        return config;
     }
 
     std::optional<std::filesystem::path> findProjectFile(const std::string& requested, const std::filesystem::path& programDirectory,
                                                          const std::filesystem::path& defaultProject)
     {
-        LENS_LOG_BEGIN(info, "findProjectFile", requested, programDirectory, defaultProject);
         namespace fs = std::filesystem;
         if (!requested.empty()) {
             if (!fs::is_regular_file(requested)) throw std::runtime_error("Project file " + requested + " does not exist");
-            LENS_RETURN(info, "findProjectFile", std::optional<fs::path>(requested));
+            return std::optional<fs::path>(requested);
         }
         for (const fs::path& folder : {programDirectory, fs::current_path()}) {
             const fs::path candidate = folder / "lens.json";
-            if (!folder.empty() && fs::is_regular_file(candidate)) LENS_RETURN(info, "findProjectFile", std::optional<fs::path>(candidate));
+            if (!folder.empty() && fs::is_regular_file(candidate)) return std::optional<fs::path>(candidate);
         }
-        if (!defaultProject.empty() && fs::is_regular_file(defaultProject)) LENS_RETURN(info, "findProjectFile", std::optional<fs::path>(defaultProject));
-        LENS_RETURN(info, "findProjectFile", std::optional<fs::path>());
+        if (!defaultProject.empty() && fs::is_regular_file(defaultProject)) return std::optional<fs::path>(defaultProject);
+        return std::optional<fs::path>();
     }
 
 } // Lens::Internal

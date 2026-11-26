@@ -1,7 +1,6 @@
 #pragma once
 
 #include <lens/core/Math.hpp>
-#include "util/Log.hpp"
 #include <cstdint>
 #include <limits>
 

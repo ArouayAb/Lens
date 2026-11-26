@@ -18,7 +18,7 @@ namespace Lens::Internal {
     // logging the functions are the plain ones, with no extra parameter.
 #if LENS_LOGGING
 #define LENS_GUARD_LOCATION_PARAMETER , std::source_location where = std::source_location::current()
-#define LENS_GUARD_LOG(message) LENS_LOG_CAUGHT(where.function_name(), message)
+#define LENS_GUARD_LOG(message) LENS_LOG(error, "{} failed: {}", where.function_name(), message)
 #else
 #define LENS_GUARD_LOCATION_PARAMETER
 #define LENS_GUARD_LOG(message) ((void)0)

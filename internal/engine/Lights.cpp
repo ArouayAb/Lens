@@ -1,5 +1,4 @@
 #include "engine/Lights.hpp"
-#include "util/Log.hpp"
 
 #include <algorithm>
 #include <vector>
@@ -8,7 +7,6 @@ namespace Lens::Internal {
 
     FrameLights gatherLights(const SceneImpl& scene, const Vec3& cameraPosition)
     {
-        LENS_LOG_BEGIN(trace, "gatherLights", scene, cameraPosition);
         FrameLights lights;
 
         // The directional light: the first one in the scene, or the default sun when there is none.
@@ -45,7 +43,7 @@ namespace Lens::Internal {
         for (uint32_t i = 0; i < lights.pointLightCount; ++i) {
             lights.pointLights[i] = candidates[i].light;
         }
-        { LENS_LOG_END(trace, "gatherLights", lights); return lights; }
+        return lights;
     }
 
 } // Lens::Internal

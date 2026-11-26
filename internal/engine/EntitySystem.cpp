@@ -1,5 +1,4 @@
 #include "engine/EntitySystem.hpp"
-#include "util/Log.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -14,68 +13,60 @@ namespace Lens::Internal {
 
     double PropertiesImpl::number(const char* name, double fallback) const
     {
-        LENS_LOG_BEGIN(debug, "PropertiesImpl::number", name, fallback);
         const auto found = values_.find(name);
         if (found != values_.end()) {
-            if (const double* value = std::get_if<double>(&found->second)) LENS_RETURN(debug, "PropertiesImpl::number", *value);
+            if (const double* value = std::get_if<double>(&found->second)) return *value;
         }
-        { LENS_LOG_END(debug, "PropertiesImpl::number", fallback); return fallback; }
+        return fallback;
     }
 
     Vec3 PropertiesImpl::vec3(const char* name, const Vec3& fallback) const
     {
-        LENS_LOG_BEGIN(debug, "PropertiesImpl::vec3", name, fallback);
         const auto found = values_.find(name);
         if (found != values_.end()) {
-            if (const Vec3* value = std::get_if<Vec3>(&found->second)) LENS_RETURN(debug, "PropertiesImpl::vec3", *value);
+            if (const Vec3* value = std::get_if<Vec3>(&found->second)) return *value;
         }
-        { LENS_LOG_END(debug, "PropertiesImpl::vec3", fallback); return fallback; }
+        return fallback;
     }
 
     const char* PropertiesImpl::text(const char* name, const char* fallback) const
     {
-        LENS_LOG_BEGIN(debug, "PropertiesImpl::text", name, fallback);
         const auto found = values_.find(name);
         if (found != values_.end()) {
-            if (const std::string* value = std::get_if<std::string>(&found->second)) LENS_RETURN(debug, "PropertiesImpl::text", value->c_str());
+            if (const std::string* value = std::get_if<std::string>(&found->second)) return value->c_str();
         }
-        { LENS_LOG_END(debug, "PropertiesImpl::text", fallback); return fallback; }
+        return fallback;
     }
 
     // --- Registry ---------------------------------------------------------------------------------------------
 
     void EntityTypeRegistry::add(const std::string& name, EntityFactory factory, void* userData)
     {
-        LENS_LOG_BEGIN(debug, "EntityTypeRegistry::add", name, factory, userData);
         const std::lock_guard lock(mutex_);
         entries_[name] = {factory, userData};
-        LENS_LOG_END(debug, "EntityTypeRegistry::add");
     }
 
     bool EntityTypeRegistry::find(const std::string& name, Entry& entry) const
     {
-        LENS_LOG_BEGIN(debug, "EntityTypeRegistry::find", name);
         {
             const std::lock_guard lock(mutex_);
             const auto found = entries_.find(name);
             if (found != entries_.end()) {
                 entry = found->second;
-                LENS_RETURN(debug, "EntityTypeRegistry::find", true);
+                return true;
             }
         }
-        LENS_RETURN(debug, "EntityTypeRegistry::find", fallback_ != nullptr && fallback_->find(name, entry));
+        return fallback_ != nullptr && fallback_->find(name, entry);
     }
 
     bool EntityTypeRegistry::has(const std::string& name) const
     {
-        LENS_LOG_BEGIN(debug, "EntityTypeRegistry::has", name);
         Entry entry{};
-        LENS_RETURN(debug, "EntityTypeRegistry::has", find(name, entry));
+        return find(name, entry);
     }
 
     std::vector<std::string> EntityTypeRegistry::names() const
     {
-        LENS_LOG_BEGIN(debug, "EntityTypeRegistry::names");
         std::vector<std::string> result = fallback_ != nullptr ? fallback_->names() : std::vector<std::string>{};
         {
             const std::lock_guard lock(mutex_);
@@ -84,12 +75,11 @@ namespace Lens::Internal {
             }
         }
         std::sort(result.begin(), result.end());
-        { LENS_LOG_END(debug, "EntityTypeRegistry::names", result); return result; }
+        return result;
     }
 
     Entity* EntityTypeRegistry::create(const std::string& name, const Properties& properties) const
     {
-        LENS_LOG_BEGIN(debug, "EntityTypeRegistry::create", name, properties);
         Entry entry{};
         if (!find(name, entry)) {
             std::string known;
@@ -98,14 +88,13 @@ namespace Lens::Internal {
         }
         Entity* object = entry.factory(properties, entry.userData);
         if (object == nullptr) throw std::runtime_error("The factory of entity type '" + name + "' returned nothing");
-        { LENS_LOG_END(debug, "EntityTypeRegistry::create", object); return object; }
+        return object;
     }
 
     EntityTypeRegistry& globalEntityTypes()
     {
-        LENS_LOG_BEGIN(debug, "globalEntityTypes");
         static EntityTypeRegistry registry; // made on first use, so a registration before main() finds it ready
-        LENS_RETURN(debug, "globalEntityTypes", registry);
+        return registry;
     }
 
     // --- The entity types that come with the engine ----------------------------------------------------------------
@@ -121,19 +110,15 @@ namespace Lens::Internal {
                 axis_(normalize(params.vec3("axis", {0.0f, 1.0f, 0.0f}))),
                 degreesPerSecond_(static_cast<float>(params.number("speed", 45.0)))
             {
-                LENS_LOG_BEGIN(trace, "Spin::Spin", params);
-                LENS_LOG_END(trace, "Spin::Spin");
             }
 
             void onStart() override {
-                LENS_LOG_BEGIN(trace, "Spin::onStart"); start_ = transform().rotation;  LENS_LOG_END(trace, "Spin::onStart"); }
+                 start_ = transform().rotation;   }
 
             void onUpdate() override
             {
-                LENS_LOG_BEGIN(trace, "Spin::onUpdate");
                 const Angle turned = Angle::degrees(degreesPerSecond_ * static_cast<float>(time()));
                 transform().rotation = Quat::angleAxis(turned, axis_) * start_;
-                LENS_LOG_END(trace, "Spin::onUpdate");
             }
 
         private:
@@ -155,13 +140,10 @@ namespace Lens::Internal {
                 bob_(static_cast<float>(params.number("bob", 0.0))),
                 spinDegreesPerSecond_(static_cast<float>(params.number("spin", 0.0)))
             {
-                LENS_LOG_BEGIN(trace, "Orbit::Orbit", params);
-                LENS_LOG_END(trace, "Orbit::Orbit");
             }
 
             void onUpdate() override
             {
-                LENS_LOG_BEGIN(trace, "Orbit::onUpdate");
                 const auto t = static_cast<float>(time());
                 const Angle angle = Angle::degrees(degreesPerSecond_ * t + phaseDegrees_);
                 Transform& transform = this->transform();
@@ -169,7 +151,6 @@ namespace Lens::Internal {
                 if (spinDegreesPerSecond_ != 0.0f) {
                     transform.rotation = Quat::angleAxis(Angle::degrees(spinDegreesPerSecond_ * t), Vec3::unitY());
                 }
-                LENS_LOG_END(trace, "Orbit::onUpdate");
             }
 
         private:
@@ -190,23 +171,18 @@ namespace Lens::Internal {
                 moveSpeed_(static_cast<float>(params.number("moveSpeed", 3.0))),
                 lookSensitivity_(Angle::degrees(static_cast<float>(params.number("lookSensitivity", 0.1))))
             {
-                LENS_LOG_BEGIN(trace, "FlyCamera::FlyCamera", params);
-                LENS_LOG_END(trace, "FlyCamera::FlyCamera");
             }
 
             void onStart() override
             {
-                LENS_LOG_BEGIN(trace, "FlyCamera::onStart");
                 // Recover yaw and pitch from the direction the camera already faces.
                 const Vec3 forward = transform().forward();
                 yaw_ = Angle::radians(std::atan2(-forward.x, -forward.z));
                 pitch_ = Angle::radians(std::asin(std::clamp(forward.y, -1.0f, 1.0f)));
-                LENS_LOG_END(trace, "FlyCamera::onStart");
             }
 
             void onUpdate() override
             {
-                LENS_LOG_BEGIN(trace, "FlyCamera::onUpdate");
                 const Input& input = this->input();
                 Transform& transform = this->transform();
 
@@ -231,7 +207,6 @@ namespace Lens::Internal {
                     const float boost = input.isDown(Key::LeftShift) ? 3.0f : 1.0f;
                     transform.position += normalize(direction) * (moveSpeed_ * boost * static_cast<float>(deltaTime()));
                 }
-                LENS_LOG_END(trace, "FlyCamera::onUpdate");
             }
 
         private:
@@ -244,27 +219,22 @@ namespace Lens::Internal {
         template<typename T>
         void registerBuiltin(EntityTypeRegistry& registry, const char* name)
         {
-            LENS_LOG_BEGIN(debug, "registerBuiltin", name);
             registry.add(name, &detail::makeEntity<T>, nullptr);
-            LENS_LOG_END(debug, "registerBuiltin");
         }
 
     } // namespace
 
     void registerBuiltinEntities(EntityTypeRegistry& registry)
     {
-        LENS_LOG_BEGIN(debug, "registerBuiltinEntities", registry);
         registerBuiltin<Spin>(registry, "Spin");
         registerBuiltin<Orbit>(registry, "Orbit");
         registerBuiltin<FlyCamera>(registry, "FlyCamera");
-        LENS_LOG_END(debug, "registerBuiltinEntities");
     }
 
     // --- Running the hooks ------------------------------------------------------------------------------------
 
     void updateEntities(SceneImpl& scene, AssetsImpl& /*assets*/, const Input& input, double deltaTime, double time)
     {
-        LENS_LOG_BEGIN(trace, "updateEntities", scene, input, deltaTime, time);
         scene.setFrame(input, deltaTime, time);
 
         // Work on a copy of the list: hooks may create or destroy entities while it is being walked.
@@ -284,7 +254,6 @@ namespace Lens::Internal {
         }
 
         scene.flushDestroyed();
-        LENS_LOG_END(trace, "updateEntities");
     }
 
     // --- Types made known while the program starts ------------------------------------------------------------
@@ -295,13 +264,12 @@ namespace Lens {
 
     bool registerEntityType(const char* name, EntityFactory factory, void* userData)
     {
-        LENS_LOG_BEGIN(debug, "registerEntityType", name, factory, userData);
         if (name == nullptr || *name == '\0' || factory == nullptr) {
             Internal::setLastError("registerEntityType needs a name and a factory");
-            LENS_RETURN(debug, "registerEntityType", false);
+            return false;
         }
         Internal::globalEntityTypes().add(name, factory, userData);
-        LENS_RETURN(debug, "registerEntityType", true);
+        return true;
     }
 
 } // Lens

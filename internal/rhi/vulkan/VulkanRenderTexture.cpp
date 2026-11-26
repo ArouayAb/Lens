@@ -1,5 +1,4 @@
 #include "rhi/vulkan/VulkanRenderTexture.hpp"
-#include "util/Log.hpp"
 
 #include <stdexcept>
 #include "rhi/vulkan/VkUtils.hpp"
@@ -11,19 +10,17 @@ namespace Lens::Rhi::Vulkan {
 
         VkFilter filterOf(FilterMode mode)
         {
-            LENS_LOG_BEGIN(trace, "filterOf", mode);
-            LENS_RETURN(trace, "filterOf", mode == FilterMode::Nearest ? VK_FILTER_NEAREST : VK_FILTER_LINEAR);
+            return mode == FilterMode::Nearest ? VK_FILTER_NEAREST : VK_FILTER_LINEAR;
         }
 
         VkSamplerAddressMode addressOf(WrapMode mode)
         {
-            LENS_LOG_BEGIN(trace, "addressOf", mode);
             switch (mode) {
-                case WrapMode::Repeat: { LENS_LOG_END(trace, "addressOf", VK_SAMPLER_ADDRESS_MODE_REPEAT); return VK_SAMPLER_ADDRESS_MODE_REPEAT; }
-                case WrapMode::ClampToEdge: { LENS_LOG_END(trace, "addressOf", VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE); return VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE; }
-                case WrapMode::MirroredRepeat: { LENS_LOG_END(trace, "addressOf", VK_SAMPLER_ADDRESS_MODE_MIRRORED_REPEAT); return VK_SAMPLER_ADDRESS_MODE_MIRRORED_REPEAT; }
+                case WrapMode::Repeat: return VK_SAMPLER_ADDRESS_MODE_REPEAT;
+                case WrapMode::ClampToEdge: return VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+                case WrapMode::MirroredRepeat: return VK_SAMPLER_ADDRESS_MODE_MIRRORED_REPEAT;
             }
-            { LENS_LOG_END(trace, "addressOf", VK_SAMPLER_ADDRESS_MODE_REPEAT); return VK_SAMPLER_ADDRESS_MODE_REPEAT; }
+            return VK_SAMPLER_ADDRESS_MODE_REPEAT;
         }
 
     } // namespace
@@ -31,7 +28,6 @@ namespace Lens::Rhi::Vulkan {
     VulkanRenderTexture::VulkanRenderTexture(const Allocator& allocator, const Device& device, const RenderTextureDesc& desc) :
         device_(device.handle()), desc_(desc)
     {
-        LENS_LOG_BEGIN(debug, "VulkanRenderTexture::VulkanRenderTexture", allocator, device, desc);
         if (desc.extent.width == 0 || desc.extent.height == 0) throw std::invalid_argument("A render texture needs a size");
         const bool depthOnly = desc.colorFormat == Format::Undefined;
         if (!depthOnly && desc.colorFormat != Format::Rgba16Float && desc.colorFormat != Format::Rgba8Unorm && desc.colorFormat != Format::Rgba8Srgb) {
@@ -102,15 +98,12 @@ namespace Lens::Rhi::Vulkan {
         samplerInfo.maxAnisotropy = 1.0f;
         samplerInfo.maxLod = static_cast<float>(desc.mipLevels); // every level (a shader picks one with a number between them)
         LENS_VK_CHECK(vkCreateSampler(device_, &samplerInfo, nullptr, &sampler_));
-        LENS_LOG_END(debug, "VulkanRenderTexture::VulkanRenderTexture");
     }
 
     VulkanRenderTexture::~VulkanRenderTexture()
     {
-        LENS_LOG_BEGIN(debug, "VulkanRenderTexture::~VulkanRenderTexture");
         for (const VkImageView view : faceViews_) vkDestroyImageView(device_, view, nullptr);
         if (sampler_ != VK_NULL_HANDLE) vkDestroySampler(device_, sampler_, nullptr);
-        LENS_LOG_END(debug, "VulkanRenderTexture::~VulkanRenderTexture");
     }
 
 } // Lens::Rhi::Vulkan

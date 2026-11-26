@@ -2,7 +2,6 @@
 
 #include <vulkan/vulkan_core.h>
 #include "rhi/Resources.hpp"
-#include "util/Log.hpp"
 #include "rhi/vulkan/Allocator.hpp"
 #include "rhi/vulkan/Device.hpp"
 #include "rhi/vulkan/Image.hpp"

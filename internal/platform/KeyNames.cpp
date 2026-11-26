@@ -1,5 +1,4 @@
 #include "platform/KeyNames.hpp"
-#include "util/Log.hpp"
 
 #include <algorithm>
 #include <array>
@@ -21,30 +20,27 @@ namespace Lens::Internal {
 
         std::string lower(std::string_view text)
         {
-            LENS_LOG_BEGIN(debug, "lower", text);
             std::string result(text);
             std::transform(result.begin(), result.end(), result.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-            { LENS_LOG_END(debug, "lower", result); return result; }
+            return result;
         }
 
     } // namespace
 
     std::string keyName(Key key)
     {
-        LENS_LOG_BEGIN(trace, "keyName", key);
-        LENS_RETURN(trace, "keyName", key == Key::Count ? "none" : names[static_cast<size_t>(key)]);
+        return key == Key::Count ? "none" : names[static_cast<size_t>(key)];
     }
 
     Key keyFromName(std::string_view name)
     {
-        LENS_LOG_BEGIN(debug, "keyFromName", name);
         const std::string wanted = lower(name);
         for (size_t i = 0; i < names.size(); ++i) {
             if (lower(names[i]) == wanted) {
-                LENS_RETURN(debug, "keyFromName", static_cast<Key>(i));
+                return static_cast<Key>(i);
             }
         }
-        { LENS_LOG_END(debug, "keyFromName", Key::Count); return Key::Count; }
+        return Key::Count;
     }
 
 } // Lens::Internal

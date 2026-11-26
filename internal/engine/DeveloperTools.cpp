@@ -1,5 +1,4 @@
 #include "engine/DeveloperTools.hpp"
-#include "util/Log.hpp"
 
 #include <format>
 #include "platform/KeyNames.hpp"
@@ -10,14 +9,11 @@ namespace Lens::Internal {
                                    OverlayInfo info) :
         stats_(stats), window_(window), target_(target), title_(std::move(title)), info_(std::move(info))
     {
-        LENS_LOG_BEGIN(info, "DeveloperTools::DeveloperTools", window, target, title);
         info_.vsync = "ON";
-        LENS_LOG_END(info, "DeveloperTools::DeveloperTools");
     }
 
     void DeveloperTools::setControlHints(const ControlHint* hints, size_t count, const DeveloperSettings& developer)
     {
-        LENS_LOG_BEGIN(debug, "DeveloperTools::setControlHints", hints, count, developer);
         hints_.clear();
         if (hints != nullptr) {
             for (size_t i = 0; i < count; ++i) {
@@ -25,12 +21,10 @@ namespace Lens::Internal {
             }
         }
         refresh(developer);
-        LENS_LOG_END(debug, "DeveloperTools::setControlHints");
     }
 
     void DeveloperTools::refresh(const DeveloperSettings& developer)
     {
-        LENS_LOG_BEGIN(debug, "DeveloperTools::refresh", developer);
         // Debug drawing is a developer tool too: it follows the master switch (and its own setting), and is dropped quickly when off.
         debug_.setEnabled(developer.enabled && developer.debugDraw);
 
@@ -47,19 +41,15 @@ namespace Lens::Internal {
         if (window_) {
             window_->setTitleSuffix(controlsTitleSuffix(entries));
         }
-        LENS_LOG_END(debug, "DeveloperTools::refresh");
     }
 
     bool DeveloperTools::overlayKeyPressed(const DeveloperSettings& developer, const Input& input) const
     {
-        LENS_LOG_BEGIN(trace, "DeveloperTools::overlayKeyPressed", developer);
-        LENS_RETURN(trace, "DeveloperTools::overlayKeyPressed",
-                    developer.enabled && developer.overlayKey != Key::Count && input.wasPressed(developer.overlayKey));
+        return developer.enabled && developer.overlayKey != Key::Count && input.wasPressed(developer.overlayKey);
     }
 
     void DeveloperTools::frameStarted(double deltaSeconds, const DeveloperSettings& developer)
     {
-        LENS_LOG_BEGIN(trace, "DeveloperTools::frameStarted", deltaSeconds, developer);
         if (developer.frameRateInTitle && window_) {
             ++framesThisSecond_;
             secondTimer_ += deltaSeconds;
@@ -70,14 +60,12 @@ namespace Lens::Internal {
                 secondTimer_ = 0.0;
             }
         }
-        LENS_LOG_END(trace, "DeveloperTools::frameStarted");
     }
 
     const OverlayFrame* DeveloperTools::overlayFrame(const DeveloperSettings& developer)
     {
-        LENS_LOG_BEGIN(trace, "DeveloperTools::overlayFrame", developer);
         if (!developer.enabled || !developer.overlay) {
-            LENS_RETURN(trace, "DeveloperTools::overlayFrame", static_cast<const OverlayFrame*>(nullptr));
+            return static_cast<const OverlayFrame*>(nullptr);
         }
         const char* vsync = "ON";
         if (target_) {
@@ -92,7 +80,7 @@ namespace Lens::Internal {
         // A picture without a window (renderToImage in a headless engine) has a density of 1.
         frame_ = {&stats_, &info_, window_ ? window_->contentScale() : 1.0f, developer.overlayScale};
         const OverlayFrame* result = &frame_;
-        LENS_RETURN(trace, "DeveloperTools::overlayFrame", result);
+        return result;
     }
 
 } // Lens::Internal

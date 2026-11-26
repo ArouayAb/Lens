@@ -1,7 +1,6 @@
 #pragma once
 
 #include <lens/core/Immovable.hpp>
-#include "util/Log.hpp"
 #include "rhi/Types.hpp"
 #include <cstdint>
 #include <string>

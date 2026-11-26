@@ -1,7 +1,6 @@
 #pragma once
 
 #include <lens/Entity.hpp>
-#include "util/Log.hpp"
 #include <map>
 #include <mutex>
 #include <string>

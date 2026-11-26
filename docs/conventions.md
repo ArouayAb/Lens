@@ -64,5 +64,5 @@ layer needs: the math types above, plain data types (`Vertex`, `MeshData`, `Imag
 
 ## Logging
 
-Every function of `internal/` logs its start (with its arguments) and its end (with its result) at `trace`, `debug` or `info`, in Debug builds only; see `docs/logging.md`.
-New code gets its macros from `tools/instrument_logging.py` (see `docs/logging.md`). The end is always the last thing a function does.
+The engine logs what is worth knowing about afterwards (a device chosen, a file loaded, settings applied, a caught error) with `LENS_LOG(level, "text {}", values)`,
+in Debug builds only; see `docs/logging.md`. It does not trace every call: for that, use a debugger or a profiler.

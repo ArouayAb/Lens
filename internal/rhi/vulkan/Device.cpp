@@ -1,5 +1,4 @@
 #include "rhi/vulkan/Device.hpp"
-#include "util/Log.hpp"
 
 #include <cstring>
 #include <set>
@@ -14,7 +13,6 @@ namespace Lens::Rhi::Vulkan {
         instance_(instance.handle()),
         surface_(surface)
     {
-        LENS_LOG_BEGIN(info, "Device::Device", instance, surface);
         pickPhysicalDevice();
         createLogicalDevice();
 
@@ -34,70 +32,58 @@ namespace Lens::Rhi::Vulkan {
             timestampValidBits_ = families[families_.graphics].timestampValidBits;
         }
         timestampPeriod_ = properties.limits.timestampPeriod;
-        LENS_LOG_END(info, "Device::Device");
     }
 
     Device::~Device()
     {
-        LENS_LOG_BEGIN(info, "Device::~Device");
         vkDestroyCommandPool(device_, transientPool_, nullptr);
         vkDestroyDevice(device_, nullptr);
-        LENS_LOG_END(info, "Device::~Device");
     }
 
     void Device::beginLabel(VkCommandBuffer commandBuffer, const char* name) const
     {
-        LENS_LOG_BEGIN(debug, "Device::beginLabel", commandBuffer, name);
         if (beginLabel_ != nullptr) {
             VkDebugUtilsLabelEXT label{};
             label.sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_LABEL_EXT;
             label.pLabelName = name;
             beginLabel_(commandBuffer, &label);
         }
-        LENS_LOG_END(debug, "Device::beginLabel");
     }
 
     void Device::endLabel(VkCommandBuffer commandBuffer) const
     {
-        LENS_LOG_BEGIN(debug, "Device::endLabel", commandBuffer);
         if (endLabel_ != nullptr) {
             endLabel_(commandBuffer);
         }
-        LENS_LOG_END(debug, "Device::endLabel");
     }
 
     uint32_t Device::sampleCounts() const
     {
-        LENS_LOG_BEGIN(debug, "Device::sampleCounts");
         VkPhysicalDeviceProperties properties;
         vkGetPhysicalDeviceProperties(physical_, &properties);
         // The values of the Vulkan flags are the counts themselves. 16 and more is not worth the memory here.
         const VkSampleCountFlags both = properties.limits.framebufferColorSampleCounts & properties.limits.framebufferDepthSampleCounts;
-        LENS_RETURN(debug, "Device::sampleCounts", (both & (VK_SAMPLE_COUNT_2_BIT | VK_SAMPLE_COUNT_4_BIT | VK_SAMPLE_COUNT_8_BIT)) | 1u);
+        return (both & (VK_SAMPLE_COUNT_2_BIT | VK_SAMPLE_COUNT_4_BIT | VK_SAMPLE_COUNT_8_BIT)) | 1u;
     }
 
     bool Device::canGenerateMipmaps(VkFormat format) const
     {
-        LENS_LOG_BEGIN(debug, "Device::canGenerateMipmaps", format);
         VkFormatProperties properties;
         vkGetPhysicalDeviceFormatProperties(physical_, format, &properties);
         constexpr VkFormatFeatureFlags needed = VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT |
                                                 VK_FORMAT_FEATURE_BLIT_SRC_BIT | VK_FORMAT_FEATURE_BLIT_DST_BIT;
-        LENS_RETURN(debug, "Device::canGenerateMipmaps", (properties.optimalTilingFeatures & needed) == needed);
+        return (properties.optimalTilingFeatures & needed) == needed;
     }
 
     void Device::waitIdle() const
     {
-        LENS_LOG_BEGIN(debug, "Device::waitIdle");
         LENS_VK_CHECK(vkDeviceWaitIdle(device_));
-        LENS_LOG_END(debug, "Device::waitIdle");
     }
 
     bool Device::isSuitable(VkPhysicalDevice candidate) const
     {
-        LENS_LOG_BEGIN(debug, "Device::isSuitable", candidate);
         if (!findQueueFamilies(candidate, surface_) || !utils::supportsDeviceExtensions(candidate, surface_ != VK_NULL_HANDLE)) {
-            { LENS_LOG_END(debug, "Device::isSuitable", false); return false; }
+            return false;
         }
 
         // We draw with dynamic rendering (no render pass objects) and use the newer barrier API.
@@ -108,22 +94,21 @@ namespace Lens::Rhi::Vulkan {
         features2.pNext = &features13;
         vkGetPhysicalDeviceFeatures2(candidate, &features2);
         if (features13.dynamicRendering != VK_TRUE || features13.synchronization2 != VK_TRUE) {
-            { LENS_LOG_END(debug, "Device::isSuitable", false); return false; }
+            return false;
         }
 
         // The depth buffer format must be usable as a depth attachment.
         VkFormatProperties depthProperties;
         vkGetPhysicalDeviceFormatProperties(candidate, VK_FORMAT_D32_SFLOAT, &depthProperties);
         if ((depthProperties.optimalTilingFeatures & VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT) == 0) {
-            { LENS_LOG_END(debug, "Device::isSuitable", false); return false; }
+            return false;
         }
 
-        LENS_RETURN(debug, "Device::isSuitable", surface_ == VK_NULL_HANDLE || SwapchainSupportDetails::query(candidate, surface_).adequate());
+        return surface_ == VK_NULL_HANDLE || SwapchainSupportDetails::query(candidate, surface_).adequate();
     }
 
     void Device::pickPhysicalDevice()
     {
-        LENS_LOG_BEGIN(debug, "Device::pickPhysicalDevice");
         uint32_t count = 0;
         LENS_VK_CHECK(vkEnumeratePhysicalDevices(instance_, &count, nullptr));
         if (count == 0) {
@@ -154,12 +139,10 @@ namespace Lens::Rhi::Vulkan {
         }
 
         families_ = *findQueueFamilies(physical_, surface_);
-        LENS_LOG_END(debug, "Device::pickPhysicalDevice");
     }
 
     void Device::createLogicalDevice()
     {
-        LENS_LOG_BEGIN(debug, "Device::createLogicalDevice");
         const std::set<uint32_t> uniqueFamilies{families_.graphics, families_.present};
         const float priority = 1.0f;
 
@@ -227,12 +210,10 @@ namespace Lens::Rhi::Vulkan {
         poolInfo.queueFamilyIndex = families_.graphics;
         poolInfo.flags = VK_COMMAND_POOL_CREATE_TRANSIENT_BIT; // short-lived command buffers
         LENS_VK_CHECK(vkCreateCommandPool(device_, &poolInfo, nullptr, &transientPool_));
-        LENS_LOG_END(debug, "Device::createLogicalDevice");
     }
 
     void Device::immediateSubmit(const std::function<void(VkCommandBuffer)>& record) const
     {
-        LENS_LOG_BEGIN(debug, "Device::immediateSubmit", record);
         VkCommandBufferAllocateInfo allocInfo{};
         allocInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
         allocInfo.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
@@ -249,10 +230,8 @@ namespace Lens::Rhi::Vulkan {
             VkFence& fence;
             ~Cleanup()
             {
-                LENS_LOG_BEGIN(debug, "Device::immediateSubmit::Cleanup::~Cleanup");
                 vkDestroyFence(device.device_, fence, nullptr);
                 vkFreeCommandBuffers(device.device_, device.transientPool_, 1, &commandBuffer);
-                LENS_LOG_END(debug, "Device::immediateSubmit::Cleanup::~Cleanup");
             }
         } cleanup{*this, commandBuffer, fence};
 
@@ -273,7 +252,6 @@ namespace Lens::Rhi::Vulkan {
         submitInfo.pCommandBuffers = &commandBuffer;
         LENS_VK_CHECK(vkQueueSubmit(graphicsQueue_, 1, &submitInfo, fence));
         LENS_VK_CHECK(vkWaitForFences(device_, 1, &fence, VK_TRUE, UINT64_MAX));
-        LENS_LOG_END(debug, "Device::immediateSubmit");
     }
 
 } // Lens::Rhi::Vulkan

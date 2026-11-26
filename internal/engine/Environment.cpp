@@ -1,5 +1,4 @@
 #include "engine/Environment.hpp"
-#include "util/Log.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -14,7 +13,6 @@ namespace Lens::Internal {
         // down, with the middle of the picture towards -z... as the shader reads it: see envequirect.frag).
         Vec3 pictureRadiance(const HdrImage& image, float intensity, const Vec3& direction)
         {
-            LENS_LOG_BEGIN(trace, "pictureRadiance", image, intensity, direction);
             constexpr float pi = 3.14159265358979f;
             const float longitude = std::atan2(direction.z, direction.x);
             const float latitude = std::asin(std::clamp(direction.y, -1.0f, 1.0f));
@@ -23,14 +21,13 @@ namespace Lens::Internal {
             const auto x = std::min(static_cast<uint32_t>(u * static_cast<float>(image.width)), image.width - 1);
             const auto y = std::min(static_cast<uint32_t>(v * static_cast<float>(image.height)), image.height - 1);
             const size_t at = (static_cast<size_t>(y) * image.width + x) * 3;
-            LENS_RETURN(trace, "pictureRadiance", Vec3(image.rgb[at], image.rgb[at + 1], image.rgb[at + 2]) * intensity);
+            return Vec3(image.rgb[at], image.rgb[at + 1], image.rgb[at + 2]) * intensity;
         }
 
     } // namespace
 
     void Environment::makeCubes()
     {
-        LENS_LOG_BEGIN(debug, "Environment::makeCubes");
         Rhi::RenderTextureDesc desc;
         desc.cube = true;
         desc.colorFormat = Rhi::Format::Rgba16Float;
@@ -46,22 +43,18 @@ namespace Lens::Internal {
             specular += side * side;
         }
         bytes_ += 8ull * 6ull * (static_cast<uint64_t>(environmentSkySize) * environmentSkySize + specular);
-        LENS_LOG_END(debug, "Environment::makeCubes");
     }
 
     Environment::Environment(Rhi::Device& device, const SkyDesc& sky, std::string name) :
         device_(device), name_(std::move(name)), sky_(sky), intensity_(sky.intensity)
     {
-        LENS_LOG_BEGIN(info, "Environment::Environment", device, sky, name);
         sh_ = projectSky([&](const Vec3& direction) { return skyRadiance(sky, direction); });
         makeCubes();
-        LENS_LOG_END(info, "Environment::Environment");
     }
 
     Environment::Environment(Rhi::Device& device, const HdrImage& image, float intensity, std::string name) :
         device_(device), name_(std::move(name)), intensity_(intensity)
     {
-        LENS_LOG_BEGIN(info, "Environment::Environment", device, image, intensity, name);
         if (image.width == 0 || image.height == 0 || image.rgb.size() != static_cast<size_t>(image.width) * image.height * 3) {
             throw std::invalid_argument("An environment picture needs a size and three numbers a pixel");
         }
@@ -78,7 +71,6 @@ namespace Lens::Internal {
         equirect_ = device.createTexture(desc, bytes.data());
         bytes_ += static_cast<uint64_t>(image.width) * image.height * 4;
         makeCubes();
-        LENS_LOG_END(info, "Environment::Environment");
     }
 
 } // Lens::Internal

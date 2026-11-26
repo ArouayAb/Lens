@@ -1,5 +1,4 @@
 #include "platform/ProcessInfo.hpp"
-#include "util/Log.hpp"
 
 #if defined(__APPLE__)
 #include <mach/mach.h>
@@ -21,20 +20,18 @@ namespace Lens::Internal {
 
         double seconds(const timeval& time)
         {
-            LENS_LOG_BEGIN(debug, "seconds", time);
-            LENS_RETURN(debug, "seconds", static_cast<double>(time.tv_sec) + static_cast<double>(time.tv_usec) * 1e-6);
+            return static_cast<double>(time.tv_sec) + static_cast<double>(time.tv_usec) * 1e-6;
         }
 
     } // namespace
 
     double processCpuSeconds()
     {
-        LENS_LOG_BEGIN(debug, "processCpuSeconds");
         rusage usage{};
         if (getrusage(RUSAGE_SELF, &usage) != 0) {
-            { LENS_LOG_END(debug, "processCpuSeconds", 0.0); return 0.0; }
+            return 0.0;
         }
-        LENS_RETURN(debug, "processCpuSeconds", seconds(usage.ru_utime) + seconds(usage.ru_stime));
+        return seconds(usage.ru_utime) + seconds(usage.ru_stime);
     }
 #endif
 
@@ -42,13 +39,12 @@ namespace Lens::Internal {
 
     uint64_t processMemoryBytes()
     {
-        LENS_LOG_BEGIN(debug, "processMemoryBytes");
         mach_task_basic_info info{};
         mach_msg_type_number_t count = MACH_TASK_BASIC_INFO_COUNT;
         if (task_info(mach_task_self(), MACH_TASK_BASIC_INFO, reinterpret_cast<task_info_t>(&info), &count) != KERN_SUCCESS) {
-            { LENS_LOG_END(debug, "processMemoryBytes", 0); return 0; }
+            return 0;
         }
-        LENS_RETURN(debug, "processMemoryBytes", info.resident_size);
+        return info.resident_size;
     }
 
 #elif defined(__linux__)

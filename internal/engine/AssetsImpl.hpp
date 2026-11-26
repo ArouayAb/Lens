@@ -1,7 +1,6 @@
 #pragma once
 
 #include <lens/Assets.hpp>
-#include "util/Log.hpp"
 #include <lens/core/Immovable.hpp>
 #include <memory>
 #include <string>

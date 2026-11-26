@@ -1,4 +1,4 @@
-// The log: spdlog behind the few functions of Log.hpp. Only compiled in when logging is on (LENS_LOGGING).
+// The log: spdlog behind the two functions of Log.hpp. Only compiled in when logging is on (LENS_LOGGING).
 #include "util/Log.hpp"
 
 #if LENS_LOGGING
@@ -13,9 +13,6 @@
 #include <cstdlib>
 #include <filesystem>
 #include <mutex>
-#if defined(__GNUC__) || defined(__clang__)
-#include <cxxabi.h>
-#endif
 
 namespace Lens::Internal::Log {
 
@@ -116,22 +113,7 @@ namespace Lens::Internal::Log {
             return *instance;
         }
 
-        thread_local int depth = 0; // how deep the calls are, to indent the lines
-
     } // namespace
-
-    std::string typeName(const std::type_info& type)
-    {
-#if defined(__GNUC__) || defined(__clang__)
-        int status = 0;
-        char* readable = abi::__cxa_demangle(type.name(), nullptr, nullptr, &status);
-        std::string result = status == 0 && readable != nullptr ? readable : type.name();
-        std::free(readable);
-        return result;
-#else
-        return type.name(); // MSVC already gives readable names
-#endif
-    }
 
     bool enabled(Level level) noexcept
     {
@@ -143,42 +125,6 @@ namespace Lens::Internal::Log {
         try {
             Sinks& log = sinks();
             if (log.logger) log.logger->log(toSpdlog(level), "{}", text);
-        } catch (...) {
-        }
-    }
-
-    void begin(Level level, std::string_view function, const std::function<std::string()>& arguments) noexcept
-    {
-        try {
-            const std::string line = std::string(static_cast<size_t>(std::min(depth, 24)) * 2, ' ') + "> " + std::string(function) + "(" + arguments() + ")";
-            ++depth;
-            write(level, line);
-        } catch (...) {
-        }
-    }
-
-    void end(Level level, std::string_view function, const std::function<std::string()>& result) noexcept
-    {
-        try {
-            depth = std::max(depth - 1, 0);
-            write(level, std::string(static_cast<size_t>(std::min(depth, 24)) * 2, ' ') + "< " + std::string(function) + " -> " + result());
-        } catch (...) {
-        }
-    }
-
-    void end(Level level, std::string_view function) noexcept
-    {
-        try {
-            depth = std::max(depth - 1, 0);
-            write(level, std::string(static_cast<size_t>(std::min(depth, 24)) * 2, ' ') + "< " + std::string(function));
-        } catch (...) {
-        }
-    }
-
-    void caught(std::string_view function, std::string_view message) noexcept
-    {
-        try {
-            write(Level::error, std::string("! ") + std::string(function) + " failed: " + std::string(message));
         } catch (...) {
         }
     }

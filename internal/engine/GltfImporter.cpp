@@ -1,7 +1,6 @@
 // The one translation unit that contains the cgltf implementation.
 #define CGLTF_IMPLEMENTATION
 #include <cgltf.h>
-#include "util/Log.hpp"
 
 #include "engine/GltfImporter.hpp"
 
@@ -21,42 +20,38 @@ namespace Lens::Internal {
         struct GltfData {
             cgltf_data* data{nullptr};
             ~GltfData() {
-                LENS_LOG_BEGIN(debug, "GltfData::~GltfData"); cgltf_free(data);  LENS_LOG_END(debug, "GltfData::~GltfData"); }
+                 cgltf_free(data);   }
         };
 
         void expectSuccess(cgltf_result result, const std::filesystem::path& path, const char* step)
         {
-            LENS_LOG_BEGIN(debug, "expectSuccess", result, path, step);
             if (result != cgltf_result_success) {
                 throw std::runtime_error("glTF import of " + path.string() + " failed while " + step +
                                          " (cgltf result " + std::to_string(static_cast<int>(result)) + ")");
             }
-            LENS_LOG_END(debug, "expectSuccess");
         }
 
         const cgltf_accessor* findAttribute(const cgltf_primitive& primitive, cgltf_attribute_type type)
         {
-            LENS_LOG_BEGIN(debug, "findAttribute", primitive, type);
             for (cgltf_size i = 0; i < primitive.attributes_count; ++i) {
                 const cgltf_attribute& attribute = primitive.attributes[i];
                 if (attribute.type == type && attribute.index == 0) {
-                    LENS_RETURN(debug, "findAttribute", attribute.data);
+                    return attribute.data;
                 }
             }
-            { LENS_LOG_END(debug, "findAttribute", nullptr); return nullptr; }
+            return nullptr;
         }
 
         // Reads one triangle primitive. Returns nothing for primitives we cannot draw.
         std::optional<MeshData> readPrimitive(const cgltf_primitive& primitive)
         {
-            LENS_LOG_BEGIN(debug, "readPrimitive", primitive);
             if (primitive.type != cgltf_primitive_type_triangles) {
                 std::clog << "glTF: skipping a primitive that is not a triangle list\n";
-                LENS_RETURN(debug, "readPrimitive", std::nullopt);
+                return std::nullopt;
             }
             const cgltf_accessor* positions = findAttribute(primitive, cgltf_attribute_type_position);
             if (positions == nullptr) {
-                LENS_RETURN(debug, "readPrimitive", std::nullopt);
+                return std::nullopt;
             }
             const cgltf_accessor* normals = findAttribute(primitive, cgltf_attribute_type_normal);
             const cgltf_accessor* uvs = findAttribute(primitive, cgltf_attribute_type_texcoord);
@@ -100,17 +95,16 @@ namespace Lens::Internal {
                     vertex.normal = length(vertex.normal) > 0.0f ? normalize(vertex.normal) : Vec3{0.0f, 1.0f, 0.0f};
                 }
             }
-            { LENS_LOG_END(debug, "readPrimitive", mesh); return mesh; }
+            return mesh;
         }
 
         // How the file wants a texture sampled (filtered and wrapped), as texture options.
         // glTF uses OpenGL's numbers: 9728 nearest, 9729 linear, 9984-9987 mipmapped variants; 33071 clamp, 33648 mirror, 10497 repeat.
         TextureOptions readTextureOptions(const cgltf_texture* texture)
         {
-            LENS_LOG_BEGIN(debug, "readTextureOptions", texture);
             TextureOptions options;
             if (texture == nullptr || texture->sampler == nullptr) {
-                { LENS_LOG_END(debug, "readTextureOptions", options); return options; }
+                return options;
             }
             const cgltf_sampler& sampler = *texture->sampler;
             if (sampler.mag_filter == 9728) options.filter = TextureFilter::Nearest;
@@ -123,15 +117,14 @@ namespace Lens::Internal {
             };
             options.wrapU = wrap(sampler.wrap_s);
             options.wrapV = wrap(sampler.wrap_t);
-            { LENS_LOG_END(debug, "readTextureOptions", options); return options; }
+            return options;
         }
 
         ImageData readImage(const cgltf_image& image, const std::filesystem::path& directory)
         {
-            LENS_LOG_BEGIN(debug, "readImage", image, directory);
             if (image.buffer_view != nullptr) { // embedded in a .glb
                 const auto* bytes = static_cast<const uint8_t*>(cgltf_buffer_view_data(image.buffer_view));
-                LENS_RETURN(debug, "readImage", loadImageFromMemory({bytes, image.buffer_view->size}));
+                return loadImageFromMemory({bytes, image.buffer_view->size});
             }
             if (image.uri != nullptr) {
                 const std::string uri = image.uri;
@@ -140,7 +133,7 @@ namespace Lens::Internal {
                 }
                 std::string decoded = uri;
                 cgltf_decode_uri(decoded.data()); // turns %20 and friends back into characters
-                LENS_RETURN(debug, "readImage", loadImage(directory / decoded.c_str()));
+                return loadImage(directory / decoded.c_str());
             }
             throw std::runtime_error("A glTF image has neither a file nor embedded data");
         }
@@ -150,23 +143,20 @@ namespace Lens::Internal {
         class TextureCache {
         public:
             TextureCache(AssetsImpl& assets, const std::filesystem::path& directory) : assets_(assets), directory_(directory) {
-                LENS_LOG_BEGIN(debug, "TextureCache::TextureCache", assets, directory);
-                LENS_LOG_END(debug, "TextureCache::TextureCache");
             }
 
             TextureHandle get(const cgltf_texture* texture, ColorSpace colorSpace)
             {
-                LENS_LOG_BEGIN(debug, "TextureCache::get", texture, colorSpace);
                 if (texture == nullptr || texture->image == nullptr) {
-                    LENS_RETURN(debug, "TextureCache::get", TextureHandle{});
+                    return TextureHandle{};
                 }
                 const auto key = std::make_pair(texture, colorSpace);
                 if (const auto found = uploaded_.find(key); found != uploaded_.end()) {
-                    LENS_RETURN(debug, "TextureCache::get", found->second);
+                    return found->second;
                 }
                 const TextureHandle handle = assets_.addTexture(readImage(*texture->image, directory_), colorSpace, {}, readTextureOptions(texture));
                 uploaded_[key] = handle;
-                { LENS_LOG_END(debug, "TextureCache::get", handle); return handle; }
+                return handle;
             }
 
         private:
@@ -180,10 +170,9 @@ namespace Lens::Internal {
         // environment to reflect).
         MaterialDesc readMaterial(const cgltf_material* material, TextureCache& textures)
         {
-            LENS_LOG_BEGIN(debug, "readMaterial", material, textures);
             MaterialDesc desc;
             if (material == nullptr) {
-                { LENS_LOG_END(debug, "readMaterial", desc); return desc; }
+                return desc;
             }
             if (material->has_pbr_metallic_roughness) {
                 const cgltf_pbr_metallic_roughness& pbr = material->pbr_metallic_roughness;
@@ -208,14 +197,13 @@ namespace Lens::Internal {
             }
             desc.alphaCutoff = material->alpha_cutoff;
             desc.doubleSided = material->double_sided != 0;
-            { LENS_LOG_END(debug, "readMaterial", desc); return desc; }
+            return desc;
         }
 
     } // namespace
 
     ModelData importGltf(AssetsImpl& assets, const std::filesystem::path& path)
     {
-        LENS_LOG_BEGIN(info, "importGltf", assets, path);
         cgltf_options options{};
         GltfData file;
         expectSuccess(cgltf_parse_file(&options, path.string().c_str(), &file.data), path, "reading the file");
@@ -267,7 +255,7 @@ namespace Lens::Internal {
                 model.parts.push_back(ModelPartData{std::move(name), meshHandle, materialHandle, transform});
             }
         }
-        { LENS_LOG_END(info, "importGltf", model); return model; }
+        return model;
     }
 
 } // Lens::Internal

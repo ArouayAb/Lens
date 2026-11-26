@@ -1,5 +1,4 @@
 #include "engine/EnvironmentBuilder.hpp"
-#include "util/Log.hpp"
 
 #include <algorithm>
 
@@ -7,15 +6,12 @@ namespace Lens::Internal {
 
     EnvironmentBuilder::EnvironmentBuilder(Rhi::Device& device) : device_(device)
     {
-        LENS_LOG_BEGIN(debug, "EnvironmentBuilder::EnvironmentBuilder", device);
         layout_ = device.createBindGroupLayout({{{0, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment}}});
         // The pipelines are made when first needed (most scenes have no environment, and most that have one use only one kind of sky).
-        LENS_LOG_END(debug, "EnvironmentBuilder::EnvironmentBuilder");
     }
 
     std::unique_ptr<Rhi::Pipeline> EnvironmentBuilder::makePipeline(const char* shader, uint32_t pushSize, bool withTexture) const
     {
-        LENS_LOG_BEGIN(debug, "EnvironmentBuilder::makePipeline", shader, pushSize, withTexture);
         Rhi::PipelineDesc desc;
         desc.shader = shader;
         desc.colorFormat = Rhi::Format::Rgba16Float;
@@ -27,14 +23,13 @@ namespace Lens::Internal {
         if (withTexture) desc.bindGroupLayouts = {layout_.get()};
         desc.pushConstantSize = pushSize;
         desc.pushConstantStages = Rhi::ShaderStage::Fragment;
-        LENS_RETURN(debug, "EnvironmentBuilder::makePipeline", device_.createPipeline(desc));
+        return device_.createPipeline(desc);
     }
 
     void EnvironmentBuilder::build(Environment& environment, Rhi::CommandList& commandList)
     {
-        LENS_LOG_BEGIN(debug, "EnvironmentBuilder::build", environment, commandList);
         if (environment.built()) {
-            LENS_RETURN_VOID(debug, "EnvironmentBuilder::build");
+            return;
         }
         commandList.beginRegion("Environment");
 
@@ -90,17 +85,14 @@ namespace Lens::Internal {
         }
         commandList.endRegion();
         environment.markBuilt();
-        LENS_LOG_END(debug, "EnvironmentBuilder::build");
     }
 
     void EnvironmentBuilder::clear(Rhi::RenderTexture& cube, Rhi::CommandList& commandList)
     {
-        LENS_LOG_BEGIN(debug, "EnvironmentBuilder::clear", cube, commandList);
         for (uint32_t face = 0; face < 6; ++face) {
             commandList.beginRendering(cube, face, 0, {{0.0f, 0.0f, 0.0f, 1.0f}, 1.0f});
             commandList.endRendering();
         }
-        LENS_LOG_END(debug, "EnvironmentBuilder::clear");
     }
 
 } // Lens::Internal

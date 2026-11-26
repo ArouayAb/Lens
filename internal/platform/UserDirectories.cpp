@@ -1,5 +1,4 @@
 #include "platform/UserDirectories.hpp"
-#include "util/Log.hpp"
 
 #include <cctype>
 #include <cstdlib>
@@ -8,7 +7,6 @@ namespace Lens::Internal {
 
     std::filesystem::path userSettingsDirectory()
     {
-        LENS_LOG_BEGIN(debug, "userSettingsDirectory");
         namespace fs = std::filesystem;
         const auto fromEnvironment = [](const char* name) {
             const char* value = std::getenv(name);
@@ -26,12 +24,11 @@ namespace Lens::Internal {
 #endif
         std::error_code error;
         fs::create_directories(folder, error); // if this fails, saving reports it; loading just finds no file
-        LENS_RETURN(debug, "userSettingsDirectory", folder);
+        return folder;
     }
 
     std::string settingsFileNameFor(const std::string& title)
     {
-        LENS_LOG_BEGIN(debug, "settingsFileNameFor", title);
         std::string name;
         for (const char c : title) {
             const auto byte = static_cast<unsigned char>(c);
@@ -41,7 +38,7 @@ namespace Lens::Internal {
         while (!name.empty() && name.back() == '_') name.pop_back();
         if (name.empty()) name = "lens";
         name += "_settings.json";
-        LENS_RETURN(debug, "settingsFileNameFor", name);
+        return name;
     }
 
 } // Lens::Internal

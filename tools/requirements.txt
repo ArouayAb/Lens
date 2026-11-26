@@ -1,3 +1,0 @@
-# The Python packages the tools need, pinned. Install them into .venv (see tools/README.md).
-# Only instrument_logging.py needs anything: the asset generators use nothing but Python's standard library.
-libclang==18.1.1

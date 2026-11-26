@@ -1,7 +1,6 @@
 #pragma once
 
 #include <vulkan/vulkan_core.h>
-#include "util/Log.hpp"
 #include <span>
 #include "rhi/vulkan/Device.hpp"
 #include "rhi/vulkan/VkUtils.hpp"

@@ -1,5 +1,4 @@
 #include "engine/OverlayContent.hpp"
-#include "util/Log.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -14,46 +13,38 @@ namespace Lens::Internal {
         // A frame time is good under 17 ms (60 frames a second), acceptable under 34 ms (30), bad beyond.
         OverlayColor frameTimeColor(double milliseconds)
         {
-            LENS_LOG_BEGIN(debug, "frameTimeColor", milliseconds);
-            if (milliseconds <= 17.0) LENS_RETURN(debug, "frameTimeColor", OverlayColor{90, 200, 100, 255});
-            if (milliseconds <= 34.0) LENS_RETURN(debug, "frameTimeColor", OverlayColor{235, 200, 70, 255});
-            LENS_RETURN(debug, "frameTimeColor", OverlayColor{230, 80, 70, 255});
+            if (milliseconds <= 17.0) return OverlayColor{90, 200, 100, 255};
+            if (milliseconds <= 34.0) return OverlayColor{235, 200, 70, 255};
+            return OverlayColor{230, 80, 70, 255};
         }
 
     } // namespace
 
     void OverlayBuilder::quad(float x, float y, float width, float height, float u0, float v0, float u1, float v1, OverlayColor color)
     {
-        LENS_LOG_BEGIN(trace, "OverlayBuilder::quad", x, y, width, height, u0, v0, u1, v1, color);
         vertices_.push_back({x, y, u0, v0, color.r, color.g, color.b, color.a});
         vertices_.push_back({x + width, y, u1, v0, color.r, color.g, color.b, color.a});
         vertices_.push_back({x + width, y + height, u1, v1, color.r, color.g, color.b, color.a});
         vertices_.push_back({x, y + height, u0, v1, color.r, color.g, color.b, color.a});
-        LENS_LOG_END(trace, "OverlayBuilder::quad");
     }
 
     void OverlayBuilder::atlasQuad(float x, float y, const BakedGlyph& rect, const OverlayFont& font, OverlayColor color)
     {
-        LENS_LOG_BEGIN(trace, "OverlayBuilder::atlasQuad", x, y, rect, font, color);
         const auto width = static_cast<float>(font.atlas().width);
         const auto height = static_cast<float>(font.atlas().height);
         quad(x, y, rect.x1 - rect.x0, rect.y1 - rect.y0, rect.x0 / width, rect.y0 / height, rect.x1 / width, rect.y1 / height, color);
-        LENS_LOG_END(trace, "OverlayBuilder::atlasQuad");
     }
 
     void OverlayBuilder::rect(float x, float y, float width, float height, OverlayColor color, const OverlayFont& font)
     {
-        LENS_LOG_BEGIN(trace, "OverlayBuilder::rect", x, y, width, height, color, font);
         const BakedGlyph solid = font.solid();
         const auto atlasWidth = static_cast<float>(font.atlas().width);
         const auto atlasHeight = static_cast<float>(font.atlas().height);
         quad(x, y, width, height, solid.x0 / atlasWidth, solid.y0 / atlasHeight, solid.x1 / atlasWidth, solid.y1 / atlasHeight, color);
-        LENS_LOG_END(trace, "OverlayBuilder::rect");
     }
 
     void OverlayBuilder::text(float x, float y, const OverlayFont& font, std::string_view text, OverlayColor color)
     {
-        LENS_LOG_BEGIN(trace, "OverlayBuilder::text", x, y, font, text, color);
         const float baseline = std::round(y + font.ascent());
         float pen = x; // the advance may be a fraction of a pixel; each letter is rounded on its own, so spacing stays even
         for (const char character : text) {
@@ -64,31 +55,27 @@ namespace Lens::Internal {
             }
             pen += font.advance();
         }
-        LENS_LOG_END(trace, "OverlayBuilder::text");
     }
 
     std::string formatBytes(uint64_t bytes)
     {
-        LENS_LOG_BEGIN(trace, "formatBytes", bytes);
         constexpr double kilo = 1024.0;
         const auto value = static_cast<double>(bytes);
-        if (value < kilo) LENS_RETURN(trace, "formatBytes", std::format("{} B", bytes));
-        if (value < kilo * kilo) LENS_RETURN(trace, "formatBytes", std::format("{:.1f} KB", value / kilo));
-        if (value < kilo * kilo * kilo) LENS_RETURN(trace, "formatBytes", std::format("{:.1f} MB", value / (kilo * kilo)));
-        LENS_RETURN(trace, "formatBytes", std::format("{:.2f} GB", value / (kilo * kilo * kilo)));
+        if (value < kilo) return std::format("{} B", bytes);
+        if (value < kilo * kilo) return std::format("{:.1f} KB", value / kilo);
+        if (value < kilo * kilo * kilo) return std::format("{:.1f} MB", value / (kilo * kilo));
+        return std::format("{:.2f} GB", value / (kilo * kilo * kilo));
     }
 
     std::string formatCount(uint64_t count)
     {
-        LENS_LOG_BEGIN(trace, "formatCount", count);
-        if (count < 1000) LENS_RETURN(trace, "formatCount", std::format("{}", count));
-        if (count < 1'000'000) LENS_RETURN(trace, "formatCount", std::format("{:.1f}K", static_cast<double>(count) / 1000.0));
-        LENS_RETURN(trace, "formatCount", std::format("{:.1f}M", static_cast<double>(count) / 1'000'000.0));
+        if (count < 1000) return std::format("{}", count);
+        if (count < 1'000'000) return std::format("{:.1f}K", static_cast<double>(count) / 1000.0);
+        return std::format("{:.1f}M", static_cast<double>(count) / 1'000'000.0);
     }
 
     std::vector<std::string> overlayLines(const EngineStats& stats, const OverlayInfo& info)
     {
-        LENS_LOG_BEGIN(trace, "overlayLines", stats, info);
         const FrameTimeStats& frame = stats.frameTime;
         const StageTimes& stages = stats.stages;
         const MemoryStats& memory = stats.memory;
@@ -118,21 +105,19 @@ namespace Lens::Internal {
         }
         lines.push_back(std::format("  meshes {} | textures {}", formatBytes(memory.meshBytes), formatBytes(memory.textureBytes)));
         lines.push_back(std::format("process {} | cpu {:.2f} cores", formatBytes(memory.process), stats.cpuLoad));
-        { LENS_LOG_END(trace, "overlayLines", lines); return lines; }
+        return lines;
     }
 
     int overlayFontHeight(float contentScale, float overlayScale)
     {
-        LENS_LOG_BEGIN(trace, "overlayFontHeight", contentScale, overlayScale);
         constexpr float defaultPoints = 12.0f;
         const float scale = (std::isnan(contentScale) || contentScale <= 0.0f ? 1.0f : contentScale) * (std::isnan(overlayScale) || overlayScale <= 0.0f ? 1.0f : overlayScale);
-        const int height = std::clamp(static_cast<int>(std::lround(defaultPoints * scale)), 8, 128); // a copy: see docs/logging.md
-        LENS_RETURN(trace, "overlayFontHeight", height);
+        const int height = std::clamp(static_cast<int>(std::lround(defaultPoints * scale)), 8, 128);
+        return height;
     }
 
     void buildOverlay(OverlayBuilder& builder, const StatsCollector& collector, const OverlayInfo& info, const OverlayFont& font)
     {
-        LENS_LOG_BEGIN(trace, "buildOverlay", builder, collector, info, font);
         const std::vector<std::string> lines = overlayLines(collector.stats(), info);
         const float lineHeight = font.lineHeight();
         const float padding = std::round(lineHeight * 0.5f);
@@ -183,7 +168,6 @@ namespace Lens::Internal {
             builder.text(textLeft, y, font, line, {150, 190, 230, 255});
             y += lineHeight;
         }
-        LENS_LOG_END(trace, "buildOverlay");
     }
 
 } // Lens::Internal

@@ -1,7 +1,6 @@
 #pragma once
 
 #include "rhi/Resources.hpp"
-#include "util/Log.hpp"
 #include "rhi/vulkan/Allocator.hpp"
 #include "rhi/vulkan/Buffer.hpp"
 #include "rhi/vulkan/Descriptors.hpp"

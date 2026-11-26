@@ -2,7 +2,6 @@
 #define STB_IMAGE_IMPLEMENTATION
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #include <stb_image.h>
-#include "util/Log.hpp"
 #include <stb_image_write.h>
 
 #include "platform/ImageIO.hpp"
@@ -17,7 +16,6 @@ namespace Lens {
 
     ImageData loadImage(const std::filesystem::path& path)
     {
-        LENS_LOG_BEGIN(debug, "loadImage", path);
         int width = 0;
         int height = 0;
         int channels = 0;
@@ -31,12 +29,11 @@ namespace Lens {
         image.height = static_cast<uint32_t>(height);
         image.pixels.assign(data, data + static_cast<size_t>(width) * static_cast<size_t>(height) * 4);
         stbi_image_free(data);
-        { LENS_LOG_END(debug, "loadImage", image); return image; }
+        return image;
     }
 
     ImageData loadImageFromMemory(std::span<const uint8_t> bytes)
     {
-        LENS_LOG_BEGIN(debug, "loadImageFromMemory", bytes);
         int width = 0;
         int height = 0;
         int channels = 0;
@@ -49,12 +46,11 @@ namespace Lens {
         image.height = static_cast<uint32_t>(height);
         image.pixels.assign(data, data + static_cast<size_t>(width) * static_cast<size_t>(height) * 4);
         stbi_image_free(data);
-        { LENS_LOG_END(debug, "loadImageFromMemory", image); return image; }
+        return image;
     }
 
     HdrImage loadHdrImage(const std::filesystem::path& path)
     {
-        LENS_LOG_BEGIN(debug, "loadHdrImage", path);
         int width = 0;
         int height = 0;
         int channels = 0;
@@ -67,12 +63,11 @@ namespace Lens {
         image.height = static_cast<uint32_t>(height);
         image.rgb.assign(pixels, pixels + static_cast<size_t>(width) * static_cast<size_t>(height) * 3);
         stbi_image_free(pixels);
-        LENS_RETURN(debug, "loadHdrImage", image);
+        return image;
     }
 
     std::vector<uint8_t> encodeRgbe(const HdrImage& image)
     {
-        LENS_LOG_BEGIN(debug, "encodeRgbe", image);
         const size_t count = static_cast<size_t>(image.width) * image.height;
         std::vector<uint8_t> bytes(count * 4, 0);
         for (size_t i = 0; i < count; ++i) {
@@ -88,27 +83,24 @@ namespace Lens {
             bytes[i * 4 + 2] = static_cast<uint8_t>(std::max(b, 0.0f) * scale);
             bytes[i * 4 + 3] = static_cast<uint8_t>(exponent + 128);
         }
-        LENS_RETURN(debug, "encodeRgbe", bytes);
+        return bytes;
     }
 
     void savePng(const std::filesystem::path& path, const ImageData& image)
     {
-        LENS_LOG_BEGIN(debug, "savePng", path, image);
         const int stride = static_cast<int>(image.width) * 4;
         const int ok = stbi_write_png(path.string().c_str(), static_cast<int>(image.width), static_cast<int>(image.height),
                                       4, image.pixels.data(), stride);
         if (ok == 0) {
             throw std::runtime_error("Failed to write " + path.string());
         }
-        LENS_LOG_END(debug, "savePng");
     }
 
     void saveImage(const std::filesystem::path& path, const ImageData& image)
     {
-        LENS_LOG_BEGIN(debug, "saveImage", path, image);
         if (path.extension() != ".ppm") {
             savePng(path, image);
-            LENS_RETURN_VOID(debug, "saveImage");
+            return;
         }
 
         std::ofstream file(path, std::ios::binary);
@@ -119,7 +111,6 @@ namespace Lens {
         for (size_t i = 0; i < image.pixels.size(); i += 4) { // drop the alpha channel
             file.write(reinterpret_cast<const char*>(&image.pixels[i]), 3);
         }
-        LENS_LOG_END(debug, "saveImage");
     }
 
 } // Lens
