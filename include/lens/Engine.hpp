@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <lens/Api.hpp>
 #include <lens/Assets.hpp>
+#include <lens/Canvas.hpp>
 #include <lens/DebugDraw.hpp>
 #include <lens/Error.hpp>
 #include <lens/Input.hpp>
@@ -145,6 +146,9 @@ namespace Lens {
         // Lines and shapes drawn for one frame, for seeing what the game is doing (see DebugDraw). Does nothing unless the developer
         // tools are enabled.
         [[nodiscard]] virtual DebugDraw& debug() = 0;
+
+        // Text and rectangles drawn on top of the game for one frame: scores, bars, messages (see Canvas).
+        [[nodiscard]] virtual Canvas& canvas() = 0;
 
         // --- Controls shown by the developer tools ----------------------------------------------------------------
         // Tells the engine what the game's controls are. While the developer tools are enabled (settings().developer.enabled) the engine

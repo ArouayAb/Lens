@@ -1,6 +1,6 @@
 # Threads
 
-**Every call into Lens must come from the thread that created the engine.** That is `Engine`, `Scene`, `Assets`, `Input`, `Window`, `DebugDraw`, the
+**Every call into Lens must come from the thread that created the engine.** That is `Engine`, `Scene`, `Assets`, `Input`, `Window`, `DebugDraw`, `Canvas`, the
 entities' hooks (the engine calls them from the frame loop, on that thread) and the objects you get from them. Nothing in Lens is thread-safe, and nothing
 runs a thread of its own that calls your code.
 

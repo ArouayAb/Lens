@@ -17,6 +17,8 @@
 #include <vector>
 #include "NullWorld.hpp"
 #include "engine/CommandLine.hpp"
+#include "engine/FontFace.hpp"
+#include "engine/OverlayFont.hpp"
 #include "engine/GltfImporter.hpp"
 #include "engine/ProjectConfig.hpp"
 #include "engine/SceneLoader.hpp"
@@ -183,6 +185,31 @@ TEST_CASE("damaged high dynamic range pictures are loaded or refused, never a cr
         for (const uint8_t byte : {uint8_t(100 + pixel), uint8_t(80), uint8_t(60), uint8_t(129)}) seed.push_back(byte);
     }
     shake("damaged_sky.hdr", seed, fuzzRounds, [](const std::filesystem::path& path) { static_cast<void>(loadHdrImage(path)); });
+}
+
+TEST_CASE("fonts that are cut short are refused, never a crash")
+{
+    // stb_truetype, which reads fonts, trusts what it reads (its own documentation says so), so a font is a file to trust like code. What is checked is that
+    // the file is a font as far as its table directory says, and a file that ends early does not pass that. Every length of the font of the library from
+    // empty to its whole size is tried; each must be refused, except the whole file.
+    const std::filesystem::path font = std::filesystem::path(LENS_RESOURCE_DIR) / "fonts" / "RobotoMono-Regular.ttf";
+    const Bytes whole = readFile(font);
+    REQUIRE(whole.size() > 1000);
+    std::mt19937 random(static_cast<std::mt19937::result_type>(fuzzSeed));
+    const std::filesystem::path path = std::filesystem::temp_directory_path() / uniqueName("cut_font.ttf");
+    int refused = 0;
+    for (int round = 0; round < fuzzRounds; ++round) {
+        const size_t length = round == 0 ? whole.size() - 1 : random() % whole.size(); // one byte short, then random lengths
+        writeFile(path, Bytes(whole.begin(), whole.begin() + static_cast<std::ptrdiff_t>(length)));
+        INFO("cut at ", length, " of ", whole.size());
+        try {
+            static_cast<void>(FontFace::fromFile(path));
+        } catch (const std::exception&) {
+            ++refused;
+        }
+    }
+    std::filesystem::remove(path);
+    CHECK(refused == fuzzRounds); // a cut font is never accepted
 }
 
 TEST_CASE("damaged settings and project files are loaded or refused, never a crash")

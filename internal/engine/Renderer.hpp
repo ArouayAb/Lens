@@ -6,6 +6,7 @@
 #include <vector>
 #include "engine/AssetsImpl.hpp"
 #include "engine/CameraMath.hpp"
+#include "engine/CanvasImpl.hpp"
 #include "engine/DebugRenderer.hpp"
 #include "engine/Environment.hpp"
 #include "engine/EnvironmentBuilder.hpp"
@@ -42,6 +43,13 @@ namespace Lens::Internal {
         float overlayScale{1.0f}; // the user's size setting
     };
 
+    // The game's canvas for a frame: what was drawn, and how many pixels one screen unit is on the picture it is drawn on (the pixel density of the window's
+    // screen; for a picture of another size, the scale that fits the canvas in it). Pass nullptr to drawFrame for no canvas.
+    struct CanvasFrame {
+        const CanvasImpl* canvas{nullptr};
+        float pixelsPerUnit{1.0f};
+    };
+
     // Draws a scene into a render target: every entity with a Transform and a MeshRenderer, seen through the
     // scene's active camera and lit by its directional light. It only knows the rhi interface, never a graphics API.
     //
@@ -51,7 +59,7 @@ namespace Lens::Internal {
     //   Scene         the meshes and the debug lines, drawn in HDR (16-bit floats, so light brighter than 1 is kept) into a render texture of the
     //                 size of the target, anti-aliased with the renderer's sample count
     //   Tone mapping  that image read, with the exposure and a tone curve, into the target
-    //   Overlay       the developer overlay, on top, in the target's own (8-bit) colours, so it is never tone mapped
+    //   Overlay       the game's canvas (text, rectangles), then the developer overlay on top of it, in the target's own (8-bit) colours, so it is never tone mapped
     // The renderer owns the anti-aliasing (the targets only present), and makes the scene image again when the target changes size.
     class Renderer final : public RenderSettingsSink, Immovable {
     public:
@@ -67,8 +75,9 @@ namespace Lens::Internal {
         // Draws and presents one frame. Does nothing (and returns only the waiting time) if the target cannot be drawn to
         // right now.
         // With an overlay frame, the developer overlay is drawn over the scene; with debug lines, those are drawn into the scene (before the
-        // overlay). Neither is counted in the statistics.
-        RenderStats drawFrame(const SceneImpl& scene, const OverlayFrame* overlay = nullptr, const std::vector<DebugVertex>* debugLines = nullptr);
+        // overlay); with a canvas, its text and rectangles are drawn over the scene and under the overlay. None of them is counted in the statistics.
+        RenderStats drawFrame(const SceneImpl& scene, const OverlayFrame* overlay = nullptr, const std::vector<DebugVertex>* debugLines = nullptr,
+                              const CanvasFrame* canvas = nullptr);
 
     private:
         // What each frame in flight owns: its uniform buffer and the bind group that points to it.

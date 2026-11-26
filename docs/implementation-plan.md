@@ -201,7 +201,7 @@ validation-clean.
 A world-matrix pass runs after scripts and before rendering (dirty flags, parents before children through a depth ordering). Destroying a parent destroys its children.
 glTF import keeps the node hierarchy (an option still flattens it). The renderer uses world matrices. Tests: parenting maths, cascade destroy, reparent with keepWorld.
 
-**12.2 Text and HUD.** `stb_truetype` bakes an ASCII glyph atlas at startup from a small font embedded in the library (open licence, recorded in the docs).
+**12.2 Text and HUD (done; see `canvas.md` and `poc-decisions.md`: glyphs are baked per font and size on demand, not once at startup, and a `UiPass` is the overlay pass).** `stb_truetype` bakes an ASCII glyph atlas at startup from a small font embedded in the library (open licence, recorded in the docs).
 An immediate-mode canvas [API]: `engine->canvas().text(x, y, size, color, "...")`, `rect(...)`, cleared every frame. A `UiPass` after tone mapping draws batched quads
 (dynamic vertex buffer, alpha blend, orthographic projection in pixels, DPI scale from framebuffer vs window size). Dev tools T3 (overlay) and T5 (inspection) are built on it.
 Tests: text width metrics, golden image of a text line.

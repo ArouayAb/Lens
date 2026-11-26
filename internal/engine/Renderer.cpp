@@ -7,6 +7,7 @@
 #include <stdexcept>
 #include <string>
 #include "engine/CameraMath.hpp"
+#include "engine/CanvasLayout.hpp"
 
 namespace Lens::Internal {
 
@@ -19,6 +20,9 @@ namespace Lens::Internal {
                 throw std::invalid_argument("This device cannot anti-alias with " + std::to_string(samples) + " samples");
             }
         }
+
+        // Of the rectangles of the overlay renderer, this many are kept for the developer overlay (it needs about 800).
+        constexpr size_t overlayReserve = 1024;
 
     } // namespace
 
@@ -134,7 +138,7 @@ namespace Lens::Internal {
         frames_[frame].uniforms->write(&uniforms, sizeof(uniforms));
     }
 
-    RenderStats Renderer::drawFrame(const SceneImpl& scene, const OverlayFrame* overlay, const std::vector<DebugVertex>* debugLines)
+    RenderStats Renderer::drawFrame(const SceneImpl& scene, const OverlayFrame* overlay, const std::vector<DebugVertex>* debugLines, const CanvasFrame* canvas)
     {
         using Clock = std::chrono::steady_clock;
         const auto milliseconds = [](Clock::time_point from, Clock::time_point to) {
@@ -182,12 +186,35 @@ namespace Lens::Internal {
         toneMap_->draw(*commandList, settings_.hdr ? settings_.exposureStops : 0.0f, settings_.hdr ? settings_.toneMapper : ToneMapper::Linear);
         commandList->endRegion();
 
-        // The overlay goes last, so it is on top of everything, and is not tone mapped.
-        if (overlay != nullptr && overlay->collector != nullptr && overlay->info != nullptr) {
+        // The canvas and the overlay go last, so they are on top of everything, and are not tone mapped. The canvas is under the overlay.
+        const bool drawCanvas = canvas != nullptr && canvas->canvas != nullptr && !canvas->canvas->items().empty();
+        const bool drawOverlay = overlay != nullptr && overlay->collector != nullptr && overlay->info != nullptr;
+        if (drawCanvas || drawOverlay) {
             if (!overlay_) overlay_ = std::make_unique<OverlayRenderer>(device_, target_);
+            FontBank& bank = assets_.fontBank();
+
+            // Every font and size the frame uses goes into the atlas first (it may be made again, which waits for the GPU), then everything is laid out.
+            std::vector<const OverlayFont*> fonts;
+            const OverlayFont* overlayFont = nullptr;
+            if (drawOverlay) {
+                overlayFont = &bank.font(FontFace::builtIn(), overlayFontHeight(overlay->contentScale, overlay->overlayScale));
+                fonts.push_back(overlayFont);
+            }
+            if (drawCanvas) {
+                for (const OverlayFont* font : canvasFonts(canvas->canvas->items(), canvas->pixelsPerUnit, bank)) fonts.push_back(font);
+            }
+            overlay_->prepare(fonts);
+
             overlayBuilder_.clear();
-            buildOverlay(overlayBuilder_, *overlay->collector, *overlay->info,
-                         overlay_->font(overlayFontHeight(overlay->contentScale, overlay->overlayScale)));
+            if (drawCanvas) {
+                buildCanvas(overlayBuilder_, canvas->canvas->items(), canvas->pixelsPerUnit, bank, [&](const OverlayFont& font) { return overlay_->sheet(font); });
+                overlayBuilder_.truncate(OverlayRenderer::maxQuads - overlayReserve); // what the overlay needs is never taken by the canvas
+            }
+            if (drawOverlay) {
+                if (const GlyphSheet sheet = overlay_->sheet(*overlayFont); sheet.font != nullptr) {
+                    buildOverlay(overlayBuilder_, *overlay->collector, *overlay->info, sheet);
+                }
+            }
             commandList->beginRegion("Overlay");
             overlay_->draw(*commandList, frame, target_.extent(), overlayBuilder_);
             commandList->endRegion();

@@ -59,6 +59,7 @@ namespace Lens::Internal {
         parts.settings = std::make_unique<SettingsController>(wanted, capabilities, *parts.device, parts.target.get(), parts.window.get());
 
         parts.assets = std::make_unique<AssetsImpl>(*parts.device);
+        parts.canvas = std::make_unique<CanvasImpl>(*parts.assets);
         parts.entityTypes = std::make_unique<EntityTypeRegistry>(&globalEntityTypes());
         registerBuiltinEntities(*parts.entityTypes);
         parts.scene = std::make_unique<SceneImpl>(*parts.assets, *parts.entityTypes);

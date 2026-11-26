@@ -7,7 +7,7 @@ namespace Lens::Internal {
 
     OverlayRenderer::OverlayRenderer(Rhi::Device& device, const Rhi::RenderTarget& target) : device_(device)
     {
-        // The font texture itself comes later (see font()): its size depends on the size of the picture.
+        // The font texture itself comes later (see prepare()): it depends on which fonts and sizes the frame uses.
         layout_ = device.createBindGroupLayout({{{0, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment}}});
 
         // Position and texture coordinates as two floats each, then the colour as four bytes: 20 bytes per vertex.
@@ -44,32 +44,77 @@ namespace Lens::Internal {
         }
     }
 
-    const OverlayFont& OverlayRenderer::font(int height)
+    void OverlayRenderer::prepare(const std::vector<const OverlayFont*>& fonts)
     {
-        if (font_ && font_->pixelHeight() == height) {
-            return *font_;
+        const auto has = [&](uint64_t id) {
+            return std::any_of(members_.begin(), members_.end(), [&](const Member& member) { return member.id == id; });
+        };
+        std::vector<Member> added;
+        for (const OverlayFont* font : fonts) {
+            if (has(font->id()) || std::any_of(added.begin(), added.end(), [&](const Member& member) { return member.id == font->id(); })) continue;
+            added.push_back({font->id(), font->atlas(), 0.0f});
+        }
+        if (added.empty() && atlasGroup_) return; // everything is in already
+
+        // The new fonts first, then what the atlas had, as long as it fits.
+        std::vector<Member> all = std::move(added);
+        for (Member& old : members_) all.push_back(std::move(old));
+        rebuild(std::move(all));
+    }
+
+    void OverlayRenderer::rebuild(std::vector<Member> members)
+    {
+        // Frames in flight may still read the old atlas: wait before replacing it.
+        device_.waitIdle();
+        atlasGroup_.reset();
+        atlas_.reset();
+
+        uint32_t width = 1;
+        uint32_t height = 0;
+        std::vector<Member> kept;
+        for (Member& member : members) {
+            if (height + member.picture.height > maxAtlasHeight) continue; // does not fit: this font is not drawn
+            member.y = static_cast<float>(height);
+            height += member.picture.height;
+            width = std::max(width, member.picture.width);
+            kept.push_back(std::move(member));
+        }
+        members_ = std::move(kept);
+        if (members_.empty()) {
+            atlasWidth_ = atlasHeight_ = 1.0f;
+            return;
         }
 
-        // A new size: the old atlas may still be in use by frames in flight, so wait before replacing it.
-        if (font_) {
-            device_.waitIdle();
-            atlasGroup_.reset();
-            atlas_.reset();
+        ImageData combined{width, height, std::vector<uint8_t>(static_cast<size_t>(width) * height * 4, 0)};
+        for (const Member& member : members_) {
+            for (uint32_t row = 0; row < member.picture.height; ++row) {
+                const uint8_t* from = member.picture.pixels.data() + static_cast<size_t>(row) * member.picture.width * 4;
+                uint8_t* to = combined.pixels.data() + (static_cast<size_t>(member.y) + row) * width * 4;
+                std::copy(from, from + static_cast<size_t>(member.picture.width) * 4, to);
+            }
         }
-        font_ = std::make_unique<OverlayFont>(height);
+        atlasWidth_ = static_cast<float>(width);
+        atlasHeight_ = static_cast<float>(height);
 
         // The letters are drawn one atlas pixel to one screen pixel, so a nearest filter keeps them exactly as baked.
-        const ImageData& atlas = font_->atlas();
-        Rhi::TextureDesc desc{atlas.width, atlas.height, Rhi::Format::Rgba8Srgb, 1, {}};
+        Rhi::TextureDesc desc{width, height, Rhi::Format::Rgba8Srgb, 1, {}};
         desc.sampler.filter = Rhi::FilterMode::Nearest;
         desc.sampler.mipFilter = Rhi::FilterMode::Nearest;
         desc.sampler.wrapU = Rhi::WrapMode::ClampToEdge;
         desc.sampler.wrapV = Rhi::WrapMode::ClampToEdge;
         desc.sampler.anisotropy = 1.0f;
-        atlas_ = device_.createTexture(desc, atlas.pixels.data());
+        atlas_ = device_.createTexture(desc, combined.pixels.data());
         const Rhi::BindGroupEntry entry{0, nullptr, atlas_.get()};
         atlasGroup_ = device_.createBindGroup(*layout_, {&entry, 1});
-        return *font_;
+        ++atlasBuilds_;
+    }
+
+    GlyphSheet OverlayRenderer::sheet(const OverlayFont& font) const
+    {
+        for (const Member& member : members_) {
+            if (member.id == font.id()) return GlyphSheet(font, 0.0f, member.y, atlasWidth_, atlasHeight_);
+        }
+        return {};
     }
 
     uint32_t OverlayRenderer::draw(Rhi::CommandList& commandList, uint32_t frame, Rhi::Extent screen, const OverlayBuilder& overlay)

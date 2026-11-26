@@ -489,3 +489,72 @@ TEST_CASE("a material or a mesh that was released is not found by the renderer's
     CHECK(&assets.materialOrDefault(material) == &assets.material(assets.defaultMaterial()));
     CHECK(&assets.materialOrDefault(MaterialHandle{}) == &assets.material(assets.defaultMaterial()));
 }
+
+// --- Fonts ---------------------------------------------------------------------------------------------------
+
+TEST_CASE("a font is loaded from a file, found by name, shared by loads of the same file, and gone when every reference is released")
+{
+    Rhi::Null::NullDevice device;
+    AssetsImpl assets(device);
+    const std::string file = std::string(LENS_RESOURCE_DIR) + "/fonts/RobotoMono-Regular.ttf";
+
+    const FontHandle first = assets.loadFont(file.c_str(), "mono");
+    REQUIRE(first.valid());
+    CHECK(assets.fontCount() == 1);
+    CHECK(assets.findFont("mono") == first);
+    CHECK_FALSE(assets.findFont("other").valid());
+    CHECK(assets.fontOrDefault(first) != FontFace::builtIn()); // the loaded font, not the engine's
+
+    const FontHandle again = assets.loadFont(file.c_str(), nullptr); // the same file: the same font, one more reference
+    CHECK(again == first);
+    CHECK(assets.fontCount() == 1);
+
+    CHECK(assets.release(first));
+    CHECK(assets.fontOrDefault(first) != FontFace::builtIn()); // one reference is left
+    CHECK(assets.release(first));
+    CHECK(assets.fontCount() == 0);
+    CHECK(assets.fontOrDefault(first) == FontFace::builtIn()); // gone: the engine's font
+    CHECK_FALSE(assets.findFont("mono").valid());
+    setLastError("");
+    CHECK_FALSE(assets.release(first)); // a third time is reported
+    CHECK_FALSE(std::string(lastError()).empty());
+}
+
+TEST_CASE("a font that is not there or is not a font is reported, a name is used once, and the engine's font needs no handle")
+{
+    Rhi::Null::NullDevice device;
+    AssetsImpl assets(device);
+    setLastError("");
+    CHECK_FALSE(assets.loadFont("/definitely/not/here.ttf").valid());
+    CHECK_FALSE(std::string(lastError()).empty());
+
+    const auto junk = writeTempFile("lens_assets_junk.ttf", std::string(200, 'x'));
+    setLastError("");
+    CHECK_FALSE(assets.loadFont(junk.string().c_str()).valid());
+    CHECK(std::string(lastError()).find("could not be read") != std::string::npos);
+    std::filesystem::remove(junk);
+    CHECK_FALSE(assets.loadFont(nullptr).valid());
+    CHECK(assets.fontCount() == 0);
+
+    CHECK(assets.fontOrDefault(FontHandle{}) == FontFace::builtIn());
+
+    const std::string file = std::string(LENS_RESOURCE_DIR) + "/fonts/RobotoMono-Regular.ttf";
+    REQUIRE(assets.loadFont(file.c_str(), "taken").valid());
+    const auto copy = std::filesystem::temp_directory_path() / "lens_assets_copy.ttf";
+    std::filesystem::copy_file(file, copy, std::filesystem::copy_options::overwrite_existing);
+    setLastError("");
+    CHECK_FALSE(assets.loadFont(copy.string().c_str(), "taken").valid()); // another file, the same name
+    CHECK(std::string(lastError()).find("taken") != std::string::npos);
+    std::filesystem::remove(copy);
+}
+
+TEST_CASE("the baked sizes of the fonts are kept between frames, and dropped when they pile up and are not used")
+{
+    Rhi::Null::NullDevice device;
+    AssetsImpl assets(device);
+    for (int height = 10; height < 10 + static_cast<int>(FontBank::keepAtMost) + 4; ++height) assets.fontBank().font(FontFace::builtIn(), height);
+    CHECK(assets.fontBank().size() == FontBank::keepAtMost + 4);
+    assets.frameFinished(1, 2); // a frame is over: those used in it stay...
+    assets.frameFinished(2, 2); // ...and a frame in which they were not used lets the extra ones go
+    CHECK(assets.fontBank().size() == FontBank::keepAtMost);
+}

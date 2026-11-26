@@ -216,7 +216,28 @@ namespace Lens::Internal {
         return environment;
     }
 
+    FontHandle AssetsImpl::addFont(std::shared_ptr<const FontFace> face, const std::string& name, const std::string& key)
+    {
+        requireFreeName(fonts_, name, "font");
+        return fonts_.add(std::make_unique<FontData>(FontData{name, std::move(face)}), name, key);
+    }
+
+    FontHandle AssetsImpl::fontFromFile(const std::filesystem::path& path, const std::string& name)
+    {
+        const std::string key = fileKey("font", path, {});
+        if (const FontHandle found = fonts_.byKey(key); found.valid()) return reuse(fonts_, found);
+        const FontHandle font = addFont(FontFace::fromFile(path), name, key);
+        LENS_LOG(info, "Font loaded: {}", path.string());
+        return font;
+    }
+
     // --- Looking assets up ------------------------------------------------------------------------------------
+
+    std::shared_ptr<const FontFace> AssetsImpl::fontOrDefault(FontHandle handle) const noexcept
+    {
+        const FontData* found = fonts_.find(handle);
+        return found != nullptr ? found->face : FontFace::builtIn();
+    }
 
     const Mesh& AssetsImpl::mesh(MeshHandle handle) const
     {
@@ -303,6 +324,13 @@ namespace Lens::Internal {
         if (released.last) retire(std::move(released.last));
     }
 
+    void AssetsImpl::dropFont(FontHandle handle)
+    {
+        auto released = fonts_.release(handle);
+        if (!released.found) throw std::invalid_argument("release: the font was never loaded, or is released already, or is not of these assets");
+        // Nothing waits for the GPU: the pictures of a font live in the overlay renderer's atlas, and text that still uses the font keeps its face alive.
+    }
+
     void AssetsImpl::requireReleasable(bool builtIn)
     {
         if (builtIn) throw std::invalid_argument("release: this asset is built in (every engine has it) and cannot be released");
@@ -311,6 +339,7 @@ namespace Lens::Internal {
     void AssetsImpl::frameFinished(uint64_t frame, uint32_t framesInFlight)
     {
         frame_ = frame;
+        fontBank_.nextFrame();
         // Frames that began before the release may still be drawing with the asset; once more frames than that have finished, nothing is.
         std::erase_if(retired_, [&](const Retired& retired) { return retired.frame + framesInFlight + 1 <= frame; });
     }
@@ -402,6 +431,21 @@ namespace Lens::Internal {
         });
     }
 
+    FontHandle AssetsImpl::loadFont(const char* ttfPath, const char* name)
+    {
+        thread_.check("Assets::loadFont");
+        return guarded(FontHandle{}, [&] {
+            if (ttfPath == nullptr) throw std::invalid_argument("loadFont needs a path");
+            return fontFromFile(ttfPath, textOf(name));
+        });
+    }
+
+    bool AssetsImpl::release(FontHandle handle)
+    {
+        thread_.check("Assets::release");
+        return guarded(false, [&] { dropFont(handle); return true; });
+    }
+
     bool AssetsImpl::release(MeshHandle handle)
     {
         thread_.check("Assets::release");
@@ -436,6 +480,7 @@ namespace Lens::Internal {
     MaterialHandle AssetsImpl::findMaterial(const char* name) const { return materials_.byName(textOf(name)); }
     TextureHandle AssetsImpl::findTexture(const char* name) const { return textures_.byName(textOf(name)); }
     EnvironmentHandle AssetsImpl::findEnvironment(const char* name) const { return environments_.byName(textOf(name)); }
+    FontHandle AssetsImpl::findFont(const char* name) const { return fonts_.byName(textOf(name)); }
 
     size_t AssetsImpl::modelPartCount(ModelHandle handle) const
     {

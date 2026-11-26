@@ -10,6 +10,7 @@ namespace Collector {
 
         // Frames can take very long (a window being dragged); do not let the rules jump with them.
         constexpr float longestFrame = 0.1f;
+        constexpr float noticeSeconds = 3.0f; // how long the sentence about a settings key stays on the screen
 
         // How fast the player flashes while protected, in flashes per second.
         constexpr float flashRate = 8.0f;
@@ -51,6 +52,7 @@ namespace Collector {
         if (!rules_.isPlaying()) {
             showState();
             drawDebugShapes();
+            drawHud(deltaTime);
             return;
         }
 
@@ -59,6 +61,21 @@ namespace Collector {
         checkHazards();
         showState();
         drawDebugShapes();
+        drawHud(deltaTime);
+    }
+
+    void Round::drawHud(float deltaTime)
+    {
+        Lens::Canvas& canvas = engine_.canvas();
+        const HudLayout hud = layoutHud(rules_, canvas.size());
+        for (const HudRect& rect : hud.rects) canvas.rect(rect.area, rect.color);
+        for (const HudText& text : hud.texts) canvas.text(text.position, text.text, text.style);
+
+        noticeLeft_ -= deltaTime;
+        if (noticeLeft_ > 0.0f && !shownNotice_.empty()) {
+            const HudText notice = layoutNotice(shownNotice_, canvas.size());
+            canvas.text(notice.position, notice.text, notice.style);
+        }
     }
 
     void Round::handleKeys()
@@ -71,6 +88,8 @@ namespace Collector {
             restart();
         }
         if (std::string notice = settingsKeys_.update(); !notice.empty()) {
+            shownNotice_ = notice;
+            noticeLeft_ = noticeSeconds;
             notice_ = std::move(notice);
         }
     }
@@ -136,14 +155,7 @@ namespace Collector {
         }
         world_.setPlayerControlled(rules_.isPlaying());
 
-        // The status text only changes a few times a second; set the title only when it did.
-        std::string status = formatStatus(rules_);
-        if (status != status_) {
-            status_ = std::move(status);
-            if (Lens::Window* window = engine_.window()) {
-                window->setTitle(status_.c_str());
-            }
-        }
+        status_ = formatStatus(rules_); // for the console and tests; the player reads the HUD
     }
 
 } // Collector

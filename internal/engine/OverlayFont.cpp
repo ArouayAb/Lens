@@ -1,29 +1,36 @@
 #include "engine/OverlayFont.hpp"
 
+#include <stdexcept>
+
+// stb_truetype checks nothing it reads, and ends the program with assert() where it notices damaged glyph data. A damaged font is an error the game can
+// report, so those places throw instead (they are all in this file, inside C++ code; what stb had allocated at that moment is lost).
+#define STBTT_assert(condition) \
+    do { if (!(condition)) throw std::runtime_error("the font has damaged glyph data"); } while (false)
 #define STB_TRUETYPE_IMPLEMENTATION
 #include <stb_truetype.h>
 
+#include <atomic>
 #include <cmath>
-#include <stdexcept>
 #include <vector>
 
-// The font file, embedded by cmake/EmbedBinary.cmake.
-namespace Lens::Internal {
-    extern const unsigned char embeddedFontData[];
-    extern const unsigned long embeddedFontDataSize;
-}
-
 namespace Lens::Internal {
 
-    OverlayFont::OverlayFont(int pixelHeight) : pixelHeight_(pixelHeight)
+    OverlayFont::OverlayFont(int pixelHeight) : OverlayFont(FontFace::builtIn(), pixelHeight)
     {
+    }
+
+    OverlayFont::OverlayFont(std::shared_ptr<const FontFace> face, int pixelHeight) : face_(std::move(face)), pixelHeight_(pixelHeight)
+    {
+        static std::atomic<uint64_t> next{1};
+        id_ = next.fetch_add(1);
         if (pixelHeight < 4) {
-            throw std::invalid_argument("The overlay font needs a size of at least 4 pixels");
+            throw std::invalid_argument("A font needs a size of at least 4 pixels");
         }
+        if (!face_) throw std::invalid_argument("A font needs a face");
 
         stbtt_fontinfo info;
-        if (stbtt_InitFont(&info, embeddedFontData, stbtt_GetFontOffsetForIndex(embeddedFontData, 0)) == 0) {
-            throw std::runtime_error("The overlay font inside the library could not be read");
+        if (stbtt_InitFont(&info, face_->data(), face_->offset()) == 0) {
+            throw std::runtime_error("The font '" + face_->name() + "' could not be read");
         }
 
         // Metrics, scaled to the pixel size.
@@ -41,10 +48,10 @@ namespace Lens::Internal {
         int size = 64;
         for (;; size *= 2) {
             alpha.assign(static_cast<size_t>(size) * static_cast<size_t>(size), 0);
-            const int usedRows = stbtt_BakeFontBitmap(embeddedFontData, 0, static_cast<float>(pixelHeight), alpha.data(), size, size,
+            const int usedRows = stbtt_BakeFontBitmap(face_->data(), face_->offset(), static_cast<float>(pixelHeight), alpha.data(), size, size,
                                                       firstCharacter, characterCount, baked.data());
             if (usedRows > 0 && usedRows + 4 <= size) break; // all characters fit, and 4 free rows are left at the bottom
-            if (size >= 4096) throw std::runtime_error("The overlay font does not fit in an atlas");
+            if (size >= 4096) throw std::runtime_error("The font '" + face_->name() + "' does not fit in an atlas at this size");
         }
 
         // A 4 x 4 block of solid pixels in the bottom right corner, for rectangles.
@@ -78,7 +85,12 @@ namespace Lens::Internal {
 
     float OverlayFont::textWidth(std::string_view text) const
     {
-        return static_cast<float>(text.size()) * advance_;
+        float width = 0.0f;
+        for (const char character : text) {
+            const BakedGlyph* found = glyph(character);
+            width += found != nullptr ? found->advance : advance_;
+        }
+        return width;
     }
 
 } // Lens::Internal

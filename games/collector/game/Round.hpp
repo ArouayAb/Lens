@@ -38,8 +38,8 @@ namespace Collector {
         [[nodiscard]] const World& world() const { return world_; }
         [[nodiscard]] const std::string& status() const { return status_; }
 
-        // A sentence about the last thing a settings key did ("Vsync: off"), until it is taken. The game cannot print on
-        // screen (the engine has no text for games yet), so main writes it to the console.
+        // A sentence about the last thing a settings key did ("Vsync: off"), until it is taken: main writes it to the console. The same sentence is shown
+        // on the screen for a few seconds.
         [[nodiscard]] std::string takeNotice() { return std::exchange(notice_, {}); }
 
     private:
@@ -48,6 +48,7 @@ namespace Collector {
         void checkHazards();
         void showState();
         void drawDebugShapes();
+        void drawHud(float deltaTime);
 
         Lens::Engine& engine_;
         RoundConfig config_;
@@ -58,6 +59,8 @@ namespace Collector {
         SettingsKeys settingsKeys_;
         std::string status_;
         std::string notice_;
+        std::string shownNotice_; // what the screen shows at the bottom...
+        float noticeLeft_{0.0f};  // ...and for how many more seconds
     };
 
 } // Collector

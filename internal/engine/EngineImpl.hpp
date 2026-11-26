@@ -46,6 +46,7 @@ namespace Lens::Internal {
 
         void setControlHints(const ControlHint* hints, size_t count) override;
         DebugDraw& debug() override { return tools_->debug(); }
+        Canvas& canvas() override { return *canvas_; }
 
         Backend backend() const override { return backend_; }
         const char* gpuName() const override { return gpuName_.c_str(); }
@@ -55,6 +56,9 @@ namespace Lens::Internal {
 
     private:
         explicit EngineImpl(Subsystems&& parts);
+
+        // The canvas is told how big its screen is: the window, or without one the size the settings ask for.
+        void updateCanvasScreen();
 
         ThreadGuard thread_; // every call comes from the thread that made the engine
         Backend backend_;
@@ -67,6 +71,7 @@ namespace Lens::Internal {
         std::unique_ptr<Rhi::RenderTarget> target_; // only with a window
         std::unique_ptr<SettingsController> settings_;
         std::unique_ptr<AssetsImpl> assets_;
+        std::unique_ptr<CanvasImpl> canvas_;
         std::unique_ptr<EntityTypeRegistry> entityTypes_;
         std::unique_ptr<SceneImpl> scene_;
         std::unique_ptr<Renderer> renderer_;

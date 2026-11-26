@@ -4,8 +4,9 @@ A small game written only against the public Lens API (`<lens/lens.hpp>` and the
 check that the engine is usable by someone who is not the engine, and as an example of how to structure a game.
 
 **Play:** collect every coin before the time runs out, and keep away from the red cubes (three lives).
-`W A S D` or the arrow keys move, `R` starts a new round (with the next level), `Escape` quits. The status line is in the
-window title, because Lens has no text rendering yet.
+`W A S D` or the arrow keys move, `R` starts a new round (with the next level), `Escape` quits. The coins, lives and time are on a bar
+across the top of the screen (the engine's canvas, see `docs/canvas.md`), and at the end of a round the result and what to press are in the middle. What a
+settings key did is written at the bottom left for a few seconds, and on the console.
 
 **Developer tools** are off unless you start with `--devtools` (or set `"developer": {"enabled": true}` in the settings file). While they are on the engine
 shows the overlay, adds the list of the game's controls to the end of the window title and lists them in the overlay, and these settings keys work
@@ -52,7 +53,7 @@ logic/    plain C++, no engine: knows nothing about Lens except the header-only 
   Level      builds a level (coin and hazard positions) from a seed; same seed, same level
   Collision  circle overlap on the ground plane, arena clamping, ping-pong
   Random     small deterministic generator
-  Hud        turns the rules into the status text
+  Hud        turns the rules into what is on the screen (the bar, the result, the notice) and into the status text
 game/     everything that talks to the engine
   Palette    the meshes and materials, created once; the floor and wall materials (colour, normal, roughness, occlusion pictures) and the models of the coin, hazard and player come from assets/
   Behaviours (Entity classes): PlayerController, Spinner, Patrol, ChaseCamera (one job each, no game rules)

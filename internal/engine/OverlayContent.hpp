@@ -30,17 +30,20 @@ namespace Lens::Internal {
         void clear() { vertices_.clear(); }
 
         // A flat rectangle; needs the font only for the position of its solid block in the atlas.
-        void rect(float x, float y, float width, float height, OverlayColor color, const OverlayFont& font);
+        void rect(float x, float y, float width, float height, OverlayColor color, const GlyphSheet& font);
         // Draws `text` with the top left of its line at (x, y), in this font (letters are drawn one atlas pixel to one
-        // screen pixel, at whole-pixel positions, so they stay crisp). Characters the font does not have are left blank.
-        void text(float x, float y, const OverlayFont& font, std::string_view text, OverlayColor color);
+        // screen pixel, at whole-pixel positions, so they stay crisp). Characters the font does not have are left blank. A new line starts under the last,
+        // one line height lower.
+        void text(float x, float y, const GlyphSheet& font, std::string_view text, OverlayColor color);
 
         [[nodiscard]] const std::vector<OverlayVertex>& vertices() const { return vertices_; }
         [[nodiscard]] size_t quadCount() const { return vertices_.size() / 4; }
+        // Keeps the first `quads` rectangles and drops the rest.
+        void truncate(size_t quads) { if (quads * 4 < vertices_.size()) vertices_.resize(quads * 4); }
 
     private:
         void quad(float x, float y, float width, float height, float u0, float v0, float u1, float v1, OverlayColor color);
-        void atlasQuad(float x, float y, const BakedGlyph& rect, const OverlayFont& font, OverlayColor color);
+        void atlasQuad(float x, float y, const BakedGlyph& rect, const GlyphSheet& font, OverlayColor color);
 
         std::vector<OverlayVertex> vertices_;
     };
@@ -72,6 +75,6 @@ namespace Lens::Internal {
 
     // Lays out the whole overlay (a translucent panel, the text and the frame-time graph) with this font. The panel sits in the
     // top left corner of the picture.
-    void buildOverlay(OverlayBuilder& builder, const StatsCollector& collector, const OverlayInfo& info, const OverlayFont& font);
+    void buildOverlay(OverlayBuilder& builder, const StatsCollector& collector, const OverlayInfo& info, const GlyphSheet& sheet);
 
 } // Lens::Internal

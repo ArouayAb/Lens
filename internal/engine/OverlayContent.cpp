@@ -35,32 +35,36 @@ namespace Lens::Internal {
         vertices_.push_back({x, y + height, u0, v1, color.r, color.g, color.b, color.a});
     }
 
-    void OverlayBuilder::atlasQuad(float x, float y, const BakedGlyph& rect, const OverlayFont& font, OverlayColor color)
+    void OverlayBuilder::atlasQuad(float x, float y, const BakedGlyph& rect, const GlyphSheet& sheet, OverlayColor color)
     {
-        const auto width = static_cast<float>(font.atlas().width);
-        const auto height = static_cast<float>(font.atlas().height);
-        quad(x, y, rect.x1 - rect.x0, rect.y1 - rect.y0, rect.x0 / width, rect.y0 / height, rect.x1 / width, rect.y1 / height, color);
+        quad(x, y, rect.x1 - rect.x0, rect.y1 - rect.y0, (sheet.x + rect.x0) / sheet.width, (sheet.y + rect.y0) / sheet.height,
+             (sheet.x + rect.x1) / sheet.width, (sheet.y + rect.y1) / sheet.height, color);
     }
 
-    void OverlayBuilder::rect(float x, float y, float width, float height, OverlayColor color, const OverlayFont& font)
+    void OverlayBuilder::rect(float x, float y, float width, float height, OverlayColor color, const GlyphSheet& sheet)
     {
-        const BakedGlyph solid = font.solid();
-        const auto atlasWidth = static_cast<float>(font.atlas().width);
-        const auto atlasHeight = static_cast<float>(font.atlas().height);
-        quad(x, y, width, height, solid.x0 / atlasWidth, solid.y0 / atlasHeight, solid.x1 / atlasWidth, solid.y1 / atlasHeight, color);
+        const BakedGlyph solid = sheet.font->solid();
+        quad(x, y, width, height, (sheet.x + solid.x0) / sheet.width, (sheet.y + solid.y0) / sheet.height, (sheet.x + solid.x1) / sheet.width,
+             (sheet.y + solid.y1) / sheet.height, color);
     }
 
-    void OverlayBuilder::text(float x, float y, const OverlayFont& font, std::string_view text, OverlayColor color)
+    void OverlayBuilder::text(float x, float y, const GlyphSheet& sheet, std::string_view text, OverlayColor color)
     {
-        const float baseline = std::round(y + font.ascent());
+        const OverlayFont& font = *sheet.font;
+        float lineTop = y;
         float pen = x; // the advance may be a fraction of a pixel; each letter is rounded on its own, so spacing stays even
         for (const char character : text) {
+            if (character == '\n') {
+                lineTop += font.lineHeight();
+                pen = x;
+                continue;
+            }
             const BakedGlyph* glyph = font.glyph(character);
             // A letter's picture sits at a whole-pixel position, so one atlas pixel lands on exactly one screen pixel.
             if (glyph != nullptr && glyph->x1 > glyph->x0 && glyph->y1 > glyph->y0) {
-                atlasQuad(std::round(pen + glyph->xOffset), baseline + std::round(glyph->yOffset), *glyph, font, color);
+                atlasQuad(std::round(pen + glyph->xOffset), std::round(lineTop + font.ascent()) + std::round(glyph->yOffset), *glyph, sheet, color);
             }
-            pen += font.advance();
+            pen += glyph != nullptr ? glyph->advance : font.advance();
         }
     }
 
@@ -125,8 +129,9 @@ namespace Lens::Internal {
         return height;
     }
 
-    void buildOverlay(OverlayBuilder& builder, const StatsCollector& collector, const OverlayInfo& info, const OverlayFont& font)
+    void buildOverlay(OverlayBuilder& builder, const StatsCollector& collector, const OverlayInfo& info, const GlyphSheet& sheet)
     {
+        const OverlayFont& font = *sheet.font;
         const std::vector<std::string> lines = overlayLines(collector.stats(), info);
         const float lineHeight = font.lineHeight();
         const float padding = std::round(lineHeight * 0.5f);
@@ -144,14 +149,14 @@ namespace Lens::Internal {
         const float panelWidth = contentWidth + 2.0f * padding;
         const float controlsHeight = info.controls.empty() ? 0.0f : lineHeight * 0.5f + static_cast<float>(info.controls.size()) * lineHeight;
         const float panelHeight = static_cast<float>(lines.size()) * lineHeight + graphHeight + lineHeight * 0.25f + controlsHeight + 2.0f * padding;
-        builder.rect(margin, margin, panelWidth, panelHeight, {0, 0, 0, 170}, font);
+        builder.rect(margin, margin, panelWidth, panelHeight, {0, 0, 0, 170}, sheet);
 
         const float textLeft = margin + padding;
         float y = margin + padding;
         const OverlayColor textColor{235, 235, 235, 255};
 
         for (size_t i = 0; i < lines.size(); ++i) {
-            builder.text(textLeft, y, font, lines[i], textColor);
+            builder.text(textLeft, y, sheet, lines[i], textColor);
             y += lineHeight;
 
             if (i + 1 == overlayGraphAfter) { // the frame-time graph, between the two groups of lines
@@ -161,11 +166,11 @@ namespace Lens::Internal {
                     return static_cast<float>(std::min(ms, fullScaleMs) / fullScaleMs) * graphHeight;
                 };
                 // A thin line at 60 FPS (16.7 ms), so it is easy to see which frames made it.
-                builder.rect(textLeft, graphBottom - barHeight(targetFrameMilliseconds), graphWidth, 1.0f, {120, 120, 120, 200}, font);
+                builder.rect(textLeft, graphBottom - barHeight(targetFrameMilliseconds), graphWidth, 1.0f, {120, 120, 120, 200}, sheet);
                 for (size_t bar = 0; bar < collector.historyCount(); ++bar) {
                     const double ms = collector.historyAt(bar);
                     const float height = std::max(barHeight(ms), 1.0f);
-                    builder.rect(textLeft + static_cast<float>(bar) * barWidth, graphBottom - height, barWidth, height, frameTimeColor(ms), font);
+                    builder.rect(textLeft + static_cast<float>(bar) * barWidth, graphBottom - height, barWidth, height, frameTimeColor(ms), sheet);
                 }
                 y = graphBottom + lineHeight * 0.25f;
             }
@@ -174,7 +179,7 @@ namespace Lens::Internal {
         // The controls, set apart from the numbers and in another colour.
         y += lineHeight * 0.5f;
         for (const std::string& line : info.controls) {
-            builder.text(textLeft, y, font, line, {150, 190, 230, 255});
+            builder.text(textLeft, y, sheet, line, {150, 190, 230, 255});
             y += lineHeight;
         }
     }

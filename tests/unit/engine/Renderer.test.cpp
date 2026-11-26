@@ -389,3 +389,56 @@ TEST_CASE("changing the scene's environment binds the other one, and none binds 
     world.scene.setEnvironment({});
     CHECK_NOTHROW(world.renderer.drawFrame(world.scene));
 }
+
+TEST_CASE("the renderer draws the canvas as one 2D draw with its font atlas made once, and a new size makes it again")
+{
+    NullWorld world;
+    CanvasImpl canvas(world.assets);
+    const CanvasFrame frame{&canvas, 1.0f};
+    world.renderer.drawFrame(world.scene);
+    const auto before = world.device.stats();
+
+    // An empty canvas costs nothing.
+    world.renderer.drawFrame(world.scene, nullptr, nullptr, &frame);
+    CHECK(world.device.stats().draws == before.draws + 3 + 1);
+    CHECK(world.device.stats().textures == before.textures);
+
+    canvas.text({10, 10}, "Score 12", {.size = 20.0f});
+    canvas.rect({0, 0, 100, 4}, Color::red());
+    world.renderer.drawFrame(world.scene, nullptr, nullptr, &frame);
+    const auto first = world.device.stats();
+    CHECK(first.draws == before.draws + (3 + 1) + (3 + 1 + 1)); // the canvas is one draw, text and rectangles together
+    CHECK(first.textures == before.textures + 1);               // the atlas
+    CHECK(first.pipelines == before.pipelines + 1);              // the 2D pipeline, made the first time
+
+    world.renderer.drawFrame(world.scene, nullptr, nullptr, &frame); // the same canvas again: the atlas and pipeline stay
+    CHECK(world.device.stats().textures == first.textures);
+    CHECK(world.device.stats().pipelines == first.pipelines);
+
+    canvas.clear();
+    canvas.text({10, 10}, "Bigger", {.size = 40.0f}); // a size that is new
+    world.renderer.drawFrame(world.scene, nullptr, nullptr, &frame);
+    CHECK(world.device.stats().textures == first.textures + 1);
+    canvas.clear();
+    canvas.text({10, 10}, "Score", {.size = 20.0f}); // an old one is still in the atlas
+    world.renderer.drawFrame(world.scene, nullptr, nullptr, &frame);
+    CHECK(world.device.stats().textures == first.textures + 1);
+}
+
+TEST_CASE("the canvas and the developer overlay are drawn together in one draw, and the canvas cannot take the overlay's room")
+{
+    NullWorld world;
+    CanvasImpl canvas(world.assets);
+    StatsCollector collector;
+    const OverlayInfo info{"0.1.0", "Null device", "NULL", "ON", {}};
+    const OverlayFrame overlay{&collector, &info};
+    const CanvasFrame frame{&canvas, 1.0f};
+    for (size_t i = 0; i < CanvasImpl::maxItems; ++i) canvas.text({0, 0}, "XXXXXXXXXXXXXXXX", {.size = 10.0f}); // far more letters than the budget
+
+    const auto before = world.device.stats();
+    world.renderer.drawFrame(world.scene, &overlay, nullptr, &frame);
+    CHECK(world.device.stats().draws == before.draws + (3 + 1) + 1); // one draw for both
+    const size_t quads = (world.device.stats().indices - before.indices - 3 * 36) / 6; // what is left of the indices once the three cubes are taken off
+    CHECK(quads <= OverlayRenderer::maxQuads);
+    CHECK(quads > OverlayRenderer::maxQuads - 1024 + 100); // the canvas used all of its room, and the overlay's panel and text came after it
+}

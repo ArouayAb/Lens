@@ -224,3 +224,48 @@ TEST_CASE("the overlay shows the GPU times when there are some")
     stats.gpuPasses[1].milliseconds = 0.31;
     CHECK(hasGpuLine() == "gpu Frame 0.97 | Scene 0.31 ms");
 }
+
+TEST_CASE("a font that is part of a bigger atlas is read at its place: coordinates move by where it starts and divide by the size of the atlas")
+{
+    const OverlayFont font(14);
+    OverlayBuilder alone;
+    alone.text(0.0f, 0.0f, font, "M", {});
+    OverlayBuilder placed;
+    const float width = static_cast<float>(font.atlas().width);
+    const float height = static_cast<float>(font.atlas().height);
+    placed.text(0.0f, 0.0f, GlyphSheet(font, 0.0f, height, width, height * 2.0f), "M", {}); // the second picture of two, stacked
+    REQUIRE(alone.quadCount() == 1);
+    REQUIRE(placed.quadCount() == 1);
+    CHECK(placed.vertices()[0].u == doctest::Approx(alone.vertices()[0].u));                       // the same column
+    CHECK(placed.vertices()[0].v == doctest::Approx(0.5f + alone.vertices()[0].v / 2.0f));         // half way down, and half as tall
+    CHECK(placed.vertices()[0].x == alone.vertices()[0].x);                                        // where it is drawn does not change
+
+    OverlayBuilder block;
+    block.rect(0, 0, 4, 4, {}, GlyphSheet(font, 0.0f, height, width, height * 2.0f));
+    CHECK(block.vertices()[0].v > 0.5f); // the solid block of the second picture
+}
+
+TEST_CASE("a new line in a text starts the next line under the first, one line height lower")
+{
+    const OverlayFont font(16);
+    OverlayBuilder builder;
+    builder.text(10.0f, 20.0f, font, "MM\nM", {});
+    REQUIRE(builder.quadCount() == 3);
+    const auto& v = builder.vertices();
+    CHECK(v[8].x == doctest::Approx(v[0].x));                                          // the third letter starts where the first did
+    CHECK(v[8].y - v[0].y == doctest::Approx(font.lineHeight()).scale(10.0));          // one line lower
+    CHECK(v[4].x > v[0].x);                                                            // and the second is next to the first
+}
+
+TEST_CASE("the rectangles of a builder can be cut back")
+{
+    const OverlayFont font(12);
+    OverlayBuilder builder;
+    for (int i = 0; i < 10; ++i) builder.rect(0, 0, 1, 1, {}, font);
+    builder.truncate(20);
+    CHECK(builder.quadCount() == 10); // nothing to cut
+    builder.truncate(4);
+    CHECK(builder.quadCount() == 4);
+    builder.truncate(0);
+    CHECK(builder.quadCount() == 0);
+}

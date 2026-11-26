@@ -124,6 +124,10 @@ namespace Lens {
         // its light. Invalid handle, and Lens::lastError(), if the file cannot be read.
         virtual EnvironmentHandle loadEnvironment(const char* hdrPath, float intensity, const char* name) = 0;
 
+        // A font for the canvas (Canvas, TextStyle::font) from a TrueType file (.ttf). `name` is optional. Letters from space to ~ (plain ASCII) are drawn.
+        // Invalid handle, and Lens::lastError(), if the file cannot be read. The engine has a font of its own (a monospace one) that text uses without one.
+        virtual FontHandle loadFont(const char* ttfPath, const char* name) = 0;
+
         // Gives back what you made or loaded (one reference; see above). The memory is freed when the GPU is done with it, a few frames later. False, and
         // Lens::lastError() says why, for a handle that finds nothing or an asset that is built in.
         virtual bool release(MeshHandle mesh) = 0;
@@ -131,10 +135,12 @@ namespace Lens {
         virtual bool release(MaterialHandle material) = 0;
         virtual bool release(ModelHandle model) = 0;
         virtual bool release(EnvironmentHandle environment) = 0;
+        virtual bool release(FontHandle font) = 0; // text already written with it this frame is still drawn
         [[nodiscard]] virtual MeshHandle findMesh(const char* name) const = 0;
         [[nodiscard]] virtual MaterialHandle findMaterial(const char* name) const = 0;
         [[nodiscard]] virtual TextureHandle findTexture(const char* name) const = 0;
         [[nodiscard]] virtual EnvironmentHandle findEnvironment(const char* name) const = 0;
+        [[nodiscard]] virtual FontHandle findFont(const char* name) const = 0;
 
         // The meshes of a model (what modelPart lists), and how many entities Scene::instantiate makes for it: the root, a node for every node of the file
         // and one more for each mesh of a node that has several.
@@ -178,6 +184,10 @@ namespace Lens {
         MaterialHandle loadMaterial(const char* imagePath, const char* name = nullptr)
         {
             return loadMaterial(imagePath, name, TextureOptions{});
+        }
+        FontHandle loadFont(const char* ttfPath)
+        {
+            return loadFont(ttfPath, nullptr);
         }
 
     protected:

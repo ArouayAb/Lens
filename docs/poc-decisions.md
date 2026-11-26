@@ -21,6 +21,7 @@ read the code and the other documents in this folder (`conventions.md`, `entitie
 | The library prints "Swapchain recreated" to standard output | It is a log line. A few messages the player must see (a missing Vulkan driver, a damaged settings file) still go to standard error. |
 | The version is written in several places | In `include/lens/Api.hpp` only; CMake and `Lens::version()` follow it. |
 | A model is placed as one entity per part, flat, and Collector keeps its parts in place with an `Attached` entity ("there is no parent and child yet") | There is a hierarchy (12.1): a model is a root entity with its nodes below it, and `Attached` is gone. |
+| The engine has no text for games; Collector's HUD is the window title | There is a canvas (12.2): text and rectangles, Collector draws a HUD with it, and the title keeps the project's name. |
 | Windows and Linux "have not run any of this" | Still true. Windows is a tracked, low-priority goal (see the roadmap); nothing was run on Linux. |
 
 ## Backend hardening
@@ -816,3 +817,36 @@ what was left out on purpose:
   move the root, and picking a coin up destroys it with everything below.
 - **Not done, on purpose:** a world-matrix cache, hierarchy changes during `forEach`, cameras that inherit scale (a camera under a scaled parent uses the rotation and position
   of the world matrix only), directional lights that rotate with their parent, and `lens_inspect` printing a tree (it prints the parent of each entity).
+
+## Text and HUD: the canvas (12.2, 2026-11-26)
+
+- **A public `Canvas`, immediate, like `DebugDraw`** (`engine->canvas()`): `rect`, `text`, `measure`, `size`. It records what the game draws; the renderer draws it in the
+  overlay's 2D pass, before the developer overlay, and the canvas is cleared when the next frame begins. Alternative: a retained scene of widgets; not done, because a
+  game's HUD changes every frame anyway and a retained tree adds ownership and update rules for no gain at this size.
+- **Cleared at the start of the next frame, not at the end of the frame.** The first version cleared in `endFrame`, as the debug shapes are, and Collector's `--screenshot`
+  (made after the last frame) had no HUD. Clearing when a frame *begins* (after the check that the engine is quitting, so the last `beginFrame`, which returns false, does
+  not clear it either) keeps the last frame's canvas for a picture made after it. The debug shapes still have the old behaviour; they would have the same problem.
+- **Screen units, not pixels.** Layout is in the window's units, and the engine multiplies by the pixel density (`contentScale`) when it bakes and draws, so a HUD is the
+  same size on a Retina screen and an ordinary one. In an engine without a window a unit is a pixel and the screen is the size the settings ask for (at least 160: the
+  settings clamp the window size). A picture made with `renderToImage` fits the canvas to the picture (`min` of the two ratios, top left anchored): a screenshot of a
+  window-sized picture is exact, one of another size is a scaled copy. Alternative: draw the canvas in picture pixels; rejected, because a game lays its HUD out once.
+- **Fonts: every size on demand, one atlas.** `FontFace` is a checked TrueType file (shared, immutable, an id of its own), `OverlayFont` is one face baked at one pixel
+  height (the class the overlay already had, now for any face, with an advance per character so proportional fonts work), `FontBank` keeps the bakes (at most 32 kept
+  while unused), and `OverlayRenderer` stacks the pictures of every font in use in one texture, so a frame is still one draw. Needing a new size makes the atlas again
+  (a `waitIdle`, once per new size); a size that animates every frame would make it every frame, so sizes are whole pixels and capped at 256. The atlas keeps what it had,
+  as far as it fits in 8192 pixels, so alternating between sizes does not rebuild. A font that does not fit is not drawn. Alternatives: a glyph cache that packs letters
+  as they are first drawn (needs a texture update in the rendering interface, which does not exist), or signed-distance-field text (one bake for all sizes, but soft
+  corners and a shader; not needed for HUD sizes).
+- **`Assets::loadFont` and `FontHandle`**, with the other assets' rules (shared by file, `release`, names, `find`). A released font does not break text: a canvas item holds
+  the face it was written with, and a handle that finds nothing is the engine's font. The default is Roboto Mono, which is monospace; there is no proportional font in
+  the library (the only licensed font in the repository), so a game that wants one loads it.
+- **Fonts are trusted like code.** `stb_truetype` reads whatever it is given and `assert`s on damaged glyph data (a bug report, not a defence: its README says it is not for
+  hostile fonts). Changes: the assert is redefined to throw, so damaged glyph data that is noticed is an error; `FontFace` checks the table directory before stb sees the
+  font (every table inside the file, the tables letters need present), which refuses cut-off and obviously damaged files. A font damaged *inside* a glyph or in the
+  cmap is not caught: a mutation test of the font (like the other loaders have) crashed on its first run and was replaced by one that cuts the file short at every length.
+  Writing a validator for the whole glyph format was judged out of proportion for a file the game's author chooses.
+- **Collector's HUD** is a pure layout (`layoutHud`, `layoutNotice`: tested without an engine) drawn by `Round::drawHud`: a bar with coins, lives and time, a dimmed screen
+  with the result, and the sentence about the last settings key at the bottom for three seconds. The window title keeps the project's name; the status string stays for
+  the console and the tests.
+- **Not done, on purpose:** images and icons on the canvas (the natural next step: the draw would batch by texture), lines, rounded rectangles and borders, text that wraps or
+  is clipped to a width, characters beyond ASCII, kerning, and a layout or widget system (buttons and menus wait for the input work in 12.3).

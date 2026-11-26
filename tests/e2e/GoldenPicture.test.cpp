@@ -42,3 +42,37 @@ TEST_CASE("the demo scene looks like the golden picture")
     CHECK(difference.sameSize);
     CHECK(isCloseEnough(difference));
 }
+
+TEST_CASE("Collector's picture has its HUD on top: the coins in gold at the top left, and the time at the top right")
+{
+    const fs::path picture = Programs::scratchFile("collector_hud.png");
+    const ProcessResult drawn = runProcess(Programs::collector, {"--headless", "--frames", "5", "--screenshot", picture.string()});
+    REQUIRE(drawn.started);
+    if (drawn.exitCode != 0) {
+        if (Programs::looksLikeNoGpu(drawn.output)) {
+            MESSAGE("No usable GPU, test skipped: ", drawn.output);
+            return;
+        }
+        FAIL("lens_collector failed: " << drawn.output);
+    }
+    REQUIRE(fs::exists(picture));
+
+    const Lens::ImageData image = Lens::loadImage(picture);
+    REQUIRE(image.width > 400);
+    const auto at = [&](uint32_t x, uint32_t y) { return &image.pixels[(static_cast<size_t>(y) * image.width + x) * 4]; };
+    // The text is gold (255, 200, 60) on a dimmed bar; count the gold pixels in the left third of the bar and bright ones in its right third.
+    int gold = 0;
+    int bright = 0;
+    for (uint32_t y = 0; y < 48; ++y) {
+        for (uint32_t x = 0; x < image.width / 3; ++x) {
+            const uint8_t* pixel = at(x, y);
+            if (pixel[0] > 220 && pixel[1] > 150 && pixel[1] < 230 && pixel[2] < 120) ++gold;
+        }
+        for (uint32_t x = image.width * 2 / 3; x < image.width; ++x) {
+            const uint8_t* pixel = at(x, y);
+            if (pixel[0] > 200 && pixel[1] > 200 && pixel[2] > 200) ++bright;
+        }
+    }
+    CHECK(gold > 40);
+    CHECK(bright > 40);
+}

@@ -4,6 +4,7 @@
 #include <memory>
 #include <string>
 #include "engine/AssetsImpl.hpp"
+#include "engine/CanvasImpl.hpp"
 #include "engine/DeveloperTools.hpp"
 #include "engine/FrameLoop.hpp"
 #include "engine/Renderer.hpp"
@@ -28,6 +29,7 @@ namespace Lens::Internal {
         std::unique_ptr<Rhi::RenderTarget> target; // the window's; null in a headless engine
         std::unique_ptr<SettingsController> settings;
         std::unique_ptr<AssetsImpl> assets;
+        std::unique_ptr<CanvasImpl> canvas;
         std::unique_ptr<EntityTypeRegistry> entityTypes;
         std::unique_ptr<SceneImpl> scene;
         std::unique_ptr<Renderer> renderer; // only with a window

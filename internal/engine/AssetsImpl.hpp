@@ -8,6 +8,8 @@
 #include <vector>
 #include "engine/AssetPool.hpp"
 #include "engine/Environment.hpp"
+#include "engine/FontBank.hpp"
+#include "engine/FontFace.hpp"
 #include "engine/Material.hpp"
 #include "engine/Mesh.hpp"
 #include "engine/ModelData.hpp"
@@ -16,7 +18,13 @@
 
 namespace Lens::Internal {
 
-    // Owns the meshes, textures, materials, models and environments. The functions without an Assets-interface signature are for the engine's own use
+    // A font a game loaded: its name and the font itself, which text keeps using even if the asset is released first.
+    struct FontData {
+        std::string name;
+        std::shared_ptr<const FontFace> face;
+    };
+
+    // Owns the meshes, textures, materials, models, environments and fonts. The functions without an Assets-interface signature are for the engine's own use
     // and throw on failure; the interface functions catch and report through Lens::lastError(). The device must outlive the assets.
     //
     // How long things live: everything made has one reference, the maker's, and `release` gives it back. A material also holds a reference to each of its
@@ -38,12 +46,14 @@ namespace Lens::Internal {
         ModelHandle addModel(ModelData model, const std::string& key = {});
         EnvironmentHandle addSkyEnvironment(const SkyDesc& sky, const std::string& name = {});
         EnvironmentHandle addEnvironment(const HdrImage& image, float intensity, const std::string& name = {}, const std::string& key = {});
+        FontHandle addFont(std::shared_ptr<const FontFace> face, const std::string& name = {}, const std::string& key = {});
 
         // From files, shared: the same file with the same options is loaded once. Every call is one reference, to be released.
         TextureHandle textureFromFile(const std::filesystem::path& path, ColorSpace colorSpace, const std::string& name, const TextureOptions& options);
         MaterialHandle materialFromFile(const std::filesystem::path& path, const std::string& name, const TextureOptions& options);
         ModelHandle modelFromFile(const std::filesystem::path& path);
         EnvironmentHandle environmentFromFile(const std::filesystem::path& path, float intensity, const std::string& name);
+        FontHandle fontFromFile(const std::filesystem::path& path, const std::string& name);
 
         // One reference less (see above). Throw for a handle that finds nothing, and for the assets every engine has (they cannot be released).
         void dropMesh(MeshHandle handle);
@@ -51,6 +61,7 @@ namespace Lens::Internal {
         void dropMaterial(MaterialHandle handle);
         void dropModel(ModelHandle handle);
         void dropEnvironment(EnvironmentHandle handle);
+        void dropFont(FontHandle handle);
 
         // The assets, or an exception for a handle that finds nothing (never set, released, or from other assets).
         [[nodiscard]] const Mesh& mesh(MeshHandle handle) const;
@@ -63,6 +74,12 @@ namespace Lens::Internal {
         [[nodiscard]] const Material& materialOrDefault(MaterialHandle handle) const noexcept;
         // The environment, or null for a handle that finds nothing.
         [[nodiscard]] Environment* environment(EnvironmentHandle handle) const noexcept { return environments_.find(handle); }
+
+        // The font of the handle; the font of the library for a handle that was not set or finds nothing (a released font, a font of other assets).
+        [[nodiscard]] std::shared_ptr<const FontFace> fontOrDefault(FontHandle handle) const noexcept;
+        // The baked sizes of the fonts, kept between frames (it is a cache: it changes what is baked, not what is true).
+        [[nodiscard]] FontBank& fontBank() const noexcept { return fontBank_; }
+        [[nodiscard]] size_t fontCount() const noexcept { return fonts_.size(); }
 
         [[nodiscard]] const Rhi::BindGroupLayout& materialLayout() const noexcept { return *materialLayout_; }
         [[nodiscard]] MaterialHandle defaultMaterial() const noexcept { return white_; }
@@ -101,6 +118,8 @@ namespace Lens::Internal {
         ModelHandle loadModel(const char* path) override;
         EnvironmentHandle createSkyEnvironment(const SkyDesc& sky, const char* name) override;
         EnvironmentHandle loadEnvironment(const char* hdrPath, float intensity, const char* name) override;
+        FontHandle loadFont(const char* ttfPath, const char* name) override;
+        using Assets::loadFont;
         using Assets::createSkyEnvironment;
         using Assets::loadEnvironment;
 
@@ -109,11 +128,13 @@ namespace Lens::Internal {
         bool release(MaterialHandle handle) override;
         bool release(ModelHandle handle) override;
         bool release(EnvironmentHandle handle) override;
+        bool release(FontHandle handle) override;
 
         MeshHandle findMesh(const char* name) const override;
         MaterialHandle findMaterial(const char* name) const override;
         TextureHandle findTexture(const char* name) const override;
         EnvironmentHandle findEnvironment(const char* name) const override;
+        FontHandle findFont(const char* name) const override;
         size_t modelPartCount(ModelHandle model) const override;
         size_t modelEntityCount(ModelHandle model) const override;
         ModelPart modelPart(ModelHandle model, size_t index) const override;
@@ -137,6 +158,7 @@ namespace Lens::Internal {
         [[nodiscard]] bool isBuiltIn(TextureHandle handle) const noexcept { return handle == plainColor_ || handle == plainData_ || handle == plainNormal_ || handle == checkerTexture_; }
         [[nodiscard]] bool isBuiltIn(ModelHandle) const noexcept { return false; }
         [[nodiscard]] bool isBuiltIn(EnvironmentHandle) const noexcept { return false; }
+        [[nodiscard]] bool isBuiltIn(FontHandle) const noexcept { return false; }
 
         Rhi::Device& device_;
         ThreadGuard thread_; // every call comes from the thread that made the assets
@@ -146,6 +168,8 @@ namespace Lens::Internal {
         AssetPool<MaterialTag, Material> materials_;
         AssetPool<ModelTag, ModelData> models_;
         AssetPool<EnvironmentTag, Environment> environments_;
+        AssetPool<FontTag, FontData> fonts_;
+        mutable FontBank fontBank_;
         std::vector<Retired> retired_;
         uint64_t frame_{0};
         uint64_t meshBytes_{0};

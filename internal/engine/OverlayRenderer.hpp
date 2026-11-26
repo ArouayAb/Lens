@@ -9,28 +9,47 @@
 
 namespace Lens::Internal {
 
-    // Draws the overlay's rectangles (see OverlayBuilder) over a picture, with a pipeline of its own: 2D, no depth test,
-    // alpha blending. It owns the font (baked at a size that fits the picture), a vertex buffer for each frame in flight
-    // and one shared index buffer. The device must outlive it.
+    // Draws the 2D rectangles of a frame (see OverlayBuilder): the game's canvas and the developer overlay. It has a pipeline of its own (2D, no depth test,
+    // alpha blending), one texture atlas that holds the pictures of every font and size in use (so a frame is one draw), a vertex buffer for each frame
+    // in flight and one shared index buffer. The device must outlive it.
     class OverlayRenderer : Immovable {
     public:
         // More rectangles than this are left out (a panel of text and a graph needs about 800).
-        static constexpr uint32_t maxQuads = 2048;
+        static constexpr uint32_t maxQuads = 8192;
+        // The atlas is never taller than this many pixels (every GPU can make textures of this size); fonts that do not fit are not drawn.
+        static constexpr uint32_t maxAtlasHeight = 8192;
 
         OverlayRenderer(Rhi::Device& device, const Rhi::RenderTarget& target);
 
-        // The font at this pixel height, baked (and uploaded) the first time and again whenever the height changes, which is rare
-        // now that it depends on the screen's pixel density and the user's overlay scale and not on the size of the window
-        // (it happens when the window moves to another screen or the scale is changed). Waits for the GPU to replace the old one.
-        const OverlayFont& font(int pixelHeight);
+        // Makes sure the atlas holds the pictures of these fonts. If one is not there, the atlas is made again with the new ones and the old ones it had (as many as
+        // fit), which waits for the GPU: it happens when a size is used for the first time, which is rare. The fonts only have to live through this call.
+        void prepare(const std::vector<const OverlayFont*>& fonts);
+
+        // Where the picture of a font is in the atlas. A sheet with no font if prepare did not get this one in (it did not fit).
+        [[nodiscard]] GlyphSheet sheet(const OverlayFont& font) const;
 
         // Records the draw into a command list that is inside beginRendering. `frame` is RenderTarget::frameIndex().
         // Returns how many rectangles were drawn.
         uint32_t draw(Rhi::CommandList& commandList, uint32_t frame, Rhi::Extent screen, const OverlayBuilder& overlay);
 
+        // How many times the atlas was made (for tests and the statistics).
+        [[nodiscard]] uint32_t atlasBuilds() const noexcept { return atlasBuilds_; }
+
     private:
+        // One font's picture inside the atlas: copied when the font was put in, so the atlas can be made again without the font.
+        struct Member {
+            uint64_t id;
+            ImageData picture;
+            float y{0.0f}; // where it starts: the pictures are stacked
+        };
+
+        void rebuild(std::vector<Member> members);
+
         Rhi::Device& device_;
-        std::unique_ptr<OverlayFont> font_;
+        std::vector<Member> members_;
+        float atlasWidth_{1.0f};
+        float atlasHeight_{1.0f};
+        uint32_t atlasBuilds_{0};
         std::unique_ptr<Rhi::Texture> atlas_;
         std::unique_ptr<Rhi::BindGroupLayout> layout_;
         std::unique_ptr<Rhi::BindGroup> atlasGroup_;

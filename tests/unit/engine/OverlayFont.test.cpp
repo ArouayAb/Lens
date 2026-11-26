@@ -2,6 +2,7 @@
 #include <doctest/doctest.h>
 
 #include "engine/OverlayContent.hpp"
+#include <stdexcept>
 #include "engine/OverlayFont.hpp"
 
 using namespace Lens;
@@ -70,4 +71,25 @@ TEST_CASE("the font atlas holds smooth letter pictures and a solid block")
     for (int y = static_cast<int>(solid.y0); y < static_cast<int>(solid.y1); ++y) {
         for (int x = static_cast<int>(solid.x0); x < static_cast<int>(solid.x1); ++x) CHECK(alphaAt(x, y) == 255);
     }
+}
+
+TEST_CASE("a font can be baked from any face, has an id of its own, and a size that is too small or a missing face is refused")
+{
+    const auto face = FontFace::builtIn();
+    const OverlayFont first(face, 18);
+    const OverlayFont second(face, 18);
+    CHECK(first.face() == face);
+    CHECK(first.id() != second.id()); // two bakes are two fonts, even of the same size
+    CHECK(first.advance() == doctest::Approx(OverlayFont(18).advance()));
+    CHECK_THROWS_AS(OverlayFont(face, 3), std::invalid_argument);
+    CHECK_THROWS_AS(OverlayFont(std::shared_ptr<const FontFace>{}, 16), std::invalid_argument);
+}
+
+TEST_CASE("the width of a text adds up the advances of its characters, and a character without a picture counts as a 0")
+{
+    const OverlayFont font(16);
+    CHECK(font.textWidth("") == 0.0f);
+    CHECK(font.textWidth("a") == doctest::Approx(font.glyph('a')->advance));
+    CHECK(font.textWidth("a\xE9") == doctest::Approx(font.glyph('a')->advance + font.advance())); // e with an accent: not in the font
+    CHECK(font.textWidth("ab") == doctest::Approx(font.glyph('a')->advance + font.glyph('b')->advance));
 }

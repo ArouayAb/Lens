@@ -44,6 +44,7 @@ namespace Lens::Internal {
         target_(std::move(parts.target)),
         settings_(std::move(parts.settings)),
         assets_(std::move(parts.assets)),
+        canvas_(std::move(parts.canvas)),
         entityTypes_(std::move(parts.entityTypes)),
         scene_(std::move(parts.scene)),
         renderer_(std::move(parts.renderer)),
@@ -51,8 +52,20 @@ namespace Lens::Internal {
         tools_(std::move(parts.tools)),
         frame_(std::move(parts.frame))
     {
+        updateCanvasScreen();
         LENS_LOG(info, "Engine {} created: {} backend, GPU \"{}\"{}", version(), backend_ == Backend::Vulkan ? "Vulkan" : "null", gpuName_,
                  window_ ? ", with a window" : ", headless");
+    }
+
+    void EngineImpl::updateCanvasScreen()
+    {
+        if (window_) {
+            const SizeI size = window_->size();
+            canvas_->setScreen({static_cast<float>(size.width), static_cast<float>(size.height)}, window_->contentScale());
+        } else {
+            const SizeI size = settings_->current().graphics.windowSize; // nothing to look at: the size a window would have, a unit is a pixel
+            canvas_->setScreen({static_cast<float>(size.width), static_cast<float>(size.height)}, 1.0f);
+        }
     }
 
     EngineImpl::~EngineImpl()
@@ -108,6 +121,7 @@ namespace Lens::Internal {
     bool EngineImpl::beginFrame()
     {
         thread_.check("Engine::beginFrame");
+        updateCanvasScreen(); // the window may have been resized or moved to another screen since the last frame
         const bool collect = settings_->current().developer.collectStats;
         auto stageStart = std::chrono::steady_clock::now();
 
@@ -129,6 +143,10 @@ namespace Lens::Internal {
         }
         tools_->frameStarted(frame_->deltaTime(), settings_->current().developer);
 
+        // What was drawn on the canvas in the last frame was shown by it, and stays until a frame begins (so a picture made after the last frame has
+        // it, and a frame that does not happen, because the engine is quitting, does not take it away).
+        canvas_->clear();
+
         stageStart = std::chrono::steady_clock::now();
         guardedVoid([&] { updateEntities(*scene_, *assets_, *input_, frame_->deltaTime(), frame_->time()); });
         if (collect) stats_->setEntitiesTime(millisecondsSince(stageStart));
@@ -142,7 +160,8 @@ namespace Lens::Internal {
         DebugDrawImpl& debugShapes = tools_->debug();
         FrameFigures figures;
         guardedVoid([&] {
-            if (renderer_) figures.drawn = renderer_->drawFrame(*scene_, tools_->overlayFrame(developer), debugShapes.enabled() ? &debugShapes.vertices() : nullptr);
+            const CanvasFrame canvasFrame{canvas_.get(), canvas_->pixelsPerUnit()};
+            if (renderer_) figures.drawn = renderer_->drawFrame(*scene_, tools_->overlayFrame(developer), debugShapes.enabled() ? &debugShapes.vertices() : nullptr, &canvasFrame);
         });
         input_->newFrame();
         tools_->frameFinished();
@@ -183,7 +202,14 @@ namespace Lens::Internal {
             ImageData image;
             {
                 Renderer renderer(*device_, *target, *assets_, renderSettingsFrom(settings_->current().graphics)); // a picture looks like the window
-                renderer.drawFrame(*scene_, tools_->overlayFrame(settings_->current().developer), tools_->debug().enabled() ? &tools_->debug().vertices() : nullptr);
+                // The canvas is shown at the size that fits it in the picture (the same as the window's when the picture has the window's size).
+                const Size screen = canvas_->size();
+                const float fit = screen.width > 0.0f && screen.height > 0.0f
+                                          ? std::min(static_cast<float>(size.width) / screen.width, static_cast<float>(size.height) / screen.height)
+                                          : 1.0f;
+                const CanvasFrame canvasFrame{canvas_.get(), fit};
+                renderer.drawFrame(*scene_, tools_->overlayFrame(settings_->current().developer), tools_->debug().enabled() ? &tools_->debug().vertices() : nullptr,
+                                   &canvasFrame);
                 // readback() waits for the GPU, so the renderer's resources are not destroyed while still in use.
                 image = target->readback();
             }

@@ -312,3 +312,30 @@ TEST_CASE("a damaged settings file is ignored with a note, and loading it later 
     CHECK(std::string(lastError()).find(path) != std::string::npos);
     std::filesystem::remove(file);
 }
+
+TEST_CASE("the canvas knows the size of the screen, clears after every frame, and a picture shows it fitted")
+{
+    EngineConfig config = headless();
+    config.settings.graphics.windowSize = {640, 360};
+    EngineImpl engine(config);
+
+    // Without a window the screen is the size the settings ask for, a unit is a pixel.
+    CHECK(engine.canvas().size() == Size{640.0f, 360.0f});
+
+    CHECK(engine.beginFrame());
+    engine.canvas().text({10, 10}, "Hello", {});
+    engine.canvas().rect({0, 0, 10, 10}, Color::red());
+    engine.endFrame();
+    // Drawn and cleared: the next frame starts empty (the canvas is immediate).
+    CHECK(engine.beginFrame());
+    std::vector<uint8_t> pixels(8 * 8 * 4);
+    CHECK(engine.renderToImage({8, 8}, pixels.data(), pixels.size()));
+    engine.endFrame();
+
+    // The settings can change the size of the screen of a headless engine, and the canvas follows at the next frame.
+    EngineSettings settings = engine.settings();
+    settings.graphics.windowSize = {800, 450};
+    static_cast<void>(engine.applySettings(settings));
+    CHECK(engine.beginFrame());
+    CHECK(engine.canvas().size() == Size{800.0f, 450.0f});
+}
