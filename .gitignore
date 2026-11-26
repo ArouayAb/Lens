@@ -13,3 +13,6 @@ build-*/
 
 # A local Python environment, if you make one
 .venv/
+
+# State written by editor tooling
+.omc/

@@ -62,6 +62,43 @@ layer needs: the math types above, plain data types (`Vertex`, `MeshData`, `Imag
 `makeCube` / `makeCheckerboard`) and tiny utilities (`Immovable`). Reading image files needs stb and so lives in
 `platform`; entities and components live in `engine`.
 
+## Code practices
+
+How code is written in Lens, and why. Most of these were found the hard way (see `poc-decisions.md`, "Audit and refactoring").
+
+**Structure**
+* Layers: `include/lens/` is the public API (abstract interfaces, plain types); `internal/engine`, `internal/rhi` (rendering interface, with `vulkan/` and `null/`),
+  `internal/platform`, `internal/util` are private. The renderer only knows the `rhi` interface. A class depends on the smallest interface it needs
+  (`SettingsController` takes a `Window*` and a `RenderSettingsSink`, not GLFW and the renderer).
+* Namespaces: `Lens` (public), `Lens::Internal`, `Lens::Rhi`. "Lens" is capitalized in text and in the namespace; lowercase only for the executable, targets and file names.
+* One responsibility per class. A frame is a list of passes (`ShadowPass`, `ScenePass`, ...); a new render setting is a field of `RenderSettings`.
+* Ownership is unique (`unique_ptr`, `Immovable`); members are declared in dependency order, so they are destroyed in the opposite order.
+* A thing the user can name has one table, in one place: names of an enumeration in files (`EnumNames.hpp`), the settings that are written to the settings file
+  (`graphicsFields` and `developerFields` in `SettingsImpl.cpp`), the parts an entity can have (`ComponentKind`). Add a value there, not another `switch`.
+
+**Errors and the public boundary**
+* Exceptions are used inside Lens and never cross the library boundary: every function of a public interface runs its body through `guarded()` /
+  `guardedVoid()` (`util/Errors.hpp`), which turns an exception into a return value and a message for `Lens::lastError()`.
+* Input that comes from a file is not trusted. A loader either loads a file or throws a message that names the file; it never reads outside what it was given.
+  A new loader gets a case in `tests/integration/LoaderRobustness.test.cpp`.
+* Every call into the engine comes from the thread that made it (`threading.md`); entry points that change something call `thread_.check(...)`.
+* Handles carry a generation, and what you make or load you release (`assets.md`). Code that draws must cope with a handle that finds nothing (skip it, never throw).
+
+**Small things**
+* No bare numbers with a meaning: give them a name next to where they are used (`goodFrameMilliseconds`, `glClampToEdge`, `bytesPerPixel`).
+* Use the helpers that exist instead of writing the expression again: `textOf(const char*)` (`util/Text.hpp`), `rgbaByteCount(w, h)` (`util/Pixels.hpp`),
+  `readJsonFile` (`util/JsonFile.hpp`), `Lens::pi` (`core/Angle.hpp`).
+* A function that does several jobs in a row is split by job (a scene file reader has one method per kind of entry). Aim for a function you can read on one screen.
+* Comments say why, in plain words; they do not repeat the code. A comment that names the old way of doing something is deleted, not kept.
+* `std::clamp`, `std::min` and `std::max` return references: put the result in a local before returning it through a macro or binding it to `auto&&`.
+* A number read from a file into a C enum is read as a number first (an out-of-range enum value is undefined behaviour).
+
+**Tests**
+* Every file under `internal/` has a unit test file at the same place (`cmake/CheckTestFiles.cmake` fails otherwise). Test behaviour with real values, and start a bug fix with a failing test.
+* Before a commit: `ctest --preset debug`, `cmake --workflow --preset release` (warnings are errors) and `cmake --workflow --preset sanitize` (AddressSanitizer and UndefinedBehaviorSanitizer) pass.
+* The window tests are not in those runs, because they flash the screen. Run `ctest --preset window` (or `mise run test window`) after touching windows, the swapchain, or what a program prints.
+* New state machines are written against an interface and tested with a recording fake (see `WindowModes`), so the awkward orders of events are tests and not guesses.
+
 ## Logging
 
 The engine logs what is worth knowing about afterwards (a device chosen, a file loaded, settings applied, a caught error) with `LENS_LOG(level, "text {}", values)`,
