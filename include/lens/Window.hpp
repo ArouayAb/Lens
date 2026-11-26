@@ -24,6 +24,7 @@ namespace Lens {
         // The title as it is shown: what setTitle was given, plus what the engine adds to it (the list of controls while the
         // developer tools are enabled). The pointer stays valid until the title next changes.
         [[nodiscard]] virtual const char* title() const = 0;
+        // Sets the size of the window when it is windowed. In another mode the size is kept, and the window gets it when it goes back to Windowed.
         virtual void resize(SizeI size) = 0;
 
         // Switches between windowed, borderless and fullscreen. Going back to Windowed restores the size and place the

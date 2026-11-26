@@ -53,7 +53,7 @@ namespace Lens::Internal {
     //   Tone mapping  that image read, with the exposure and a tone curve, into the target
     //   Overlay       the developer overlay, on top, in the target's own (8-bit) colours, so it is never tone mapped
     // The renderer owns the anti-aliasing (the targets only present), and makes the scene image again when the target changes size.
-    class Renderer : Immovable {
+    class Renderer final : public RenderSettingsSink, Immovable {
     public:
         // The device, target and assets must outlive the renderer. The settings: see RenderSettings; the sample count must be one the device supports (see
         // Device::sampleCounts), or this throws.
@@ -61,7 +61,7 @@ namespace Lens::Internal {
 
         // Changes how the renderer draws, as a whole. Takes effect at the start of the next frame: the scene image, the pipelines and the shadow map are made
         // again then, if the new settings need it. Throws, and changes nothing, for a sample count the device does not support.
-        void setSettings(const RenderSettings& settings);
+        void setSettings(const RenderSettings& settings) override;
         [[nodiscard]] const RenderSettings& settings() const noexcept { return settings_; }
 
         // Draws and presents one frame. Does nothing (and returns only the waiting time) if the target cannot be drawn to

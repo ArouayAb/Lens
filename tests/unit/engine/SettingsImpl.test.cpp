@@ -176,6 +176,76 @@ TEST_CASE("settings survive a trip through a file")
     CHECK_FALSE(loaded.graphics.environment);
 }
 
+TEST_CASE("every setting is written to the file and read back from it, none is left out of either")
+{
+    // Every value differs from its default, so a setting that is only read, or only written, or in neither, shows as a value that did not come back.
+    EngineSettings original;
+    original.graphics.vsync = VsyncMode::Off;
+    original.graphics.windowMode = WindowMode::Fullscreen;
+    original.graphics.windowSize = {800, 600};
+    original.graphics.anisotropy = 2.0f;
+    original.graphics.msaa = 4;
+    original.graphics.exposure = 2.5f;
+    original.graphics.toneMapper = ToneMapper::Reinhard;
+    original.graphics.hdr = false;
+    original.graphics.shadows = ShadowQuality::Low;
+    original.graphics.environment = false;
+    original.developer.enabled = true;
+    original.developer.collectStats = false;
+    original.developer.overlay = false;
+    original.developer.debugDraw = false;
+    original.developer.frameRateInTitle = true;
+    original.developer.overlayKey = Key::Count; // "none" is an answer too
+    original.developer.overlayScale = 1.5f;
+
+    const auto path = settingsPath("lens_settings_every_field.json");
+    saveSettingsFile(path, original);
+    EngineSettings loaded;
+    loadSettingsFile(path, loaded);
+    std::filesystem::remove(path);
+
+    CHECK(loaded.graphics.vsync == original.graphics.vsync);
+    CHECK(loaded.graphics.windowMode == original.graphics.windowMode);
+    CHECK(loaded.graphics.windowSize == original.graphics.windowSize);
+    CHECK(loaded.graphics.anisotropy == doctest::Approx(original.graphics.anisotropy));
+    CHECK(loaded.graphics.msaa == original.graphics.msaa);
+    CHECK(loaded.graphics.exposure == doctest::Approx(original.graphics.exposure));
+    CHECK(loaded.graphics.toneMapper == original.graphics.toneMapper);
+    CHECK(loaded.graphics.hdr == original.graphics.hdr);
+    CHECK(loaded.graphics.shadows == original.graphics.shadows);
+    CHECK(loaded.graphics.environment == original.graphics.environment);
+    CHECK(loaded.developer.enabled == original.developer.enabled);
+    CHECK(loaded.developer.collectStats == original.developer.collectStats);
+    CHECK(loaded.developer.overlay == original.developer.overlay);
+    CHECK(loaded.developer.debugDraw == original.developer.debugDraw);
+    CHECK(loaded.developer.frameRateInTitle == original.developer.frameRateInTitle);
+    CHECK(loaded.developer.overlayKey == original.developer.overlayKey);
+    CHECK(loaded.developer.overlayScale == doctest::Approx(original.developer.overlayScale));
+}
+
+TEST_CASE("a value of the wrong kind, or a key that is not a key, keeps the setting as it was")
+{
+    EngineSettings settings;
+    settings.developer.overlayKey = Key::F9;
+    settings.graphics.msaa = 4;
+    const auto path = settingsPath("lens_settings_wrong_kinds.json");
+    {
+        std::ofstream file(path);
+        file << R"({ "graphics": { "msaa": "four", "windowSize": [1, "x"], "hdr": 1, "exposure": "bright", "vsync": 2 },
+                     "developer": { "overlayKey": "NotAKey", "overlayScale": true } })";
+    }
+    loadSettingsFile(path, settings);
+    std::filesystem::remove(path);
+
+    CHECK(settings.graphics.msaa == 4);
+    CHECK(settings.graphics.windowSize == SizeI{1280, 720});
+    CHECK(settings.graphics.hdr);
+    CHECK(settings.graphics.exposure == doctest::Approx(0.0f));
+    CHECK(settings.graphics.vsync == VsyncMode::On);
+    CHECK(settings.developer.overlayKey == Key::F9);
+    CHECK(settings.developer.overlayScale == doctest::Approx(1.0f));
+}
+
 TEST_CASE("every shadow quality has a name in the file and is read back, an unknown name is ignored, and a quality that does not exist becomes Medium")
 {
     for (const ShadowQuality quality : {ShadowQuality::Off, ShadowQuality::Low, ShadowQuality::Medium, ShadowQuality::High}) {

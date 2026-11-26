@@ -196,3 +196,155 @@ TEST_CASE("the overlay key flips the overlay setting, and nothing else")
     controller->toggleOverlay();
     CHECK(controller->current().developer.overlay == before.developer.overlay);
 }
+
+// --- With a window and a renderer that are only what the controller needs of them -------------------------------------
+
+namespace {
+
+    // A window that remembers what it was told, so the window logic of the controller can be seen without a screen.
+    class FakeWindow final : public Window {
+    public:
+        SizeI size() const override { return size_; }
+        SizeI framebufferSize() const override { return size_; }
+        float contentScale() const override { return 1.0f; }
+        void setTitle(const char*) override {}
+        const char* title() const override { return ""; }
+        void resize(SizeI size) override { size_ = size; ++resizes; }
+        void setMode(WindowMode mode) override { mode_ = mode; ++modeChanges; }
+        WindowMode mode() const override { return mode_; }
+        void requestClose() override {}
+        bool closeRequested() const override { return false; }
+        void setCursorCaptured(bool) override {}
+
+        int resizes{0};
+        int modeChanges{0};
+
+    private:
+        SizeI size_{1280, 720};
+        WindowMode mode_{WindowMode::Windowed};
+    };
+
+    // A renderer that remembers its settings, and can refuse them.
+    class FakeRenderer final : public RenderSettingsSink {
+    public:
+        void setSettings(const RenderSettings& settings) override
+        {
+            if (refuse) throw std::invalid_argument("refused");
+            last = settings;
+            ++calls;
+        }
+        RenderSettings last;
+        int calls{0};
+        bool refuse{false};
+    };
+
+    // The capabilities of a machine with a window that can do every mode (the fixture's null device has none of them).
+    Capabilities windowedCapabilities(const Capabilities& base)
+    {
+        Capabilities capabilities = base;
+        capabilities.windowModes = 0b111;
+        return capabilities;
+    }
+
+} // namespace
+
+TEST_CASE("the window is put into its mode and size when the settings are put into effect")
+{
+    Fixture fixture;
+    FakeWindow window;
+    EngineSettings wanted;
+    wanted.graphics.windowSize = {800, 600};
+    SettingsController controller(wanted, windowedCapabilities(fixture.capabilities), *fixture.device, fixture.target.get(), &window);
+
+    controller.putIntoEffect();
+    CHECK(window.modeChanges == 1);
+    CHECK(window.size() == SizeI{800, 600});
+}
+
+TEST_CASE("changing only the window size resizes the window and leaves its mode alone, and a size that did not change does nothing")
+{
+    Fixture fixture;
+    FakeWindow window;
+    SettingsController controller({}, windowedCapabilities(fixture.capabilities), *fixture.device, fixture.target.get(), &window);
+    controller.putIntoEffect();
+    const int modeChanges = window.modeChanges;
+    const int resizes = window.resizes;
+
+    EngineSettings wanted = controller.current();
+    wanted.graphics.windowSize = {1024, 768};
+    CHECK(controller.apply(wanted).applied);
+    CHECK(window.size() == SizeI{1024, 768});
+    CHECK(window.resizes == resizes + 1);
+    CHECK(window.modeChanges == modeChanges);
+
+    CHECK(controller.apply(wanted).applied); // the same again
+    CHECK(window.resizes == resizes + 1);
+}
+
+TEST_CASE("a size asked for while the window is not windowed is the size it has when it is windowed again")
+{
+    Fixture fixture;
+    FakeWindow window;
+    SettingsController controller({}, windowedCapabilities(fixture.capabilities), *fixture.device, fixture.target.get(), &window);
+    controller.putIntoEffect();
+    const int resizes = window.resizes;
+
+    EngineSettings wanted = controller.current();
+    wanted.graphics.windowMode = WindowMode::Borderless;
+    wanted.graphics.windowSize = {640, 480}; // changes too, but the window is not windowed any more: it keeps the size for later
+    CHECK(controller.apply(wanted).applied);
+    CHECK(window.mode() == WindowMode::Borderless);
+    CHECK(window.resizes == resizes + 1);
+
+    wanted.graphics.windowMode = WindowMode::Windowed;
+    CHECK(controller.apply(wanted).applied);
+    CHECK(window.mode() == WindowMode::Windowed);
+    CHECK(window.size() == SizeI{640, 480}); // back to windowed: the size that was asked for meanwhile
+}
+
+TEST_CASE("the renderer is given all its settings in one call, with each change")
+{
+    Fixture fixture;
+    FakeRenderer renderer;
+    SettingsController controller({}, fixture.capabilities, *fixture.device, fixture.target.get(), nullptr);
+    controller.setRenderer(&renderer);
+
+    controller.putIntoEffect();
+    CHECK(renderer.calls == 1);
+
+    EngineSettings wanted = controller.current();
+    wanted.graphics.exposure = 1.5f;
+    wanted.graphics.hdr = false;
+    CHECK(controller.apply(wanted).applied);
+    CHECK(renderer.calls == 2);
+    CHECK(renderer.last == renderSettingsFrom(controller.current().graphics));
+    CHECK(renderer.last.exposureStops == doctest::Approx(1.5f));
+    CHECK_FALSE(renderer.last.hdr);
+}
+
+TEST_CASE("when the renderer refuses the settings, the ones in force stay as they were")
+{
+    Fixture fixture;
+    FakeRenderer renderer;
+    SettingsController controller({}, fixture.capabilities, *fixture.device, fixture.target.get(), nullptr);
+    controller.setRenderer(&renderer);
+    controller.putIntoEffect();
+    const float exposureBefore = controller.current().graphics.exposure;
+
+    renderer.refuse = true;
+    EngineSettings wanted = controller.current();
+    wanted.graphics.exposure = 3.0f;
+    CHECK_THROWS_AS(static_cast<void>(controller.apply(wanted)), std::invalid_argument);
+    CHECK(controller.current().graphics.exposure == exposureBefore);
+}
+
+TEST_CASE("a controller without a window or a renderer (a headless engine) puts settings into effect without them")
+{
+    Fixture fixture;
+    SettingsController controller({}, fixture.capabilities, *fixture.device, nullptr, nullptr);
+    CHECK_NOTHROW(controller.putIntoEffect());
+
+    EngineSettings wanted = controller.current();
+    wanted.graphics.windowMode = WindowMode::Borderless;
+    CHECK(controller.apply(wanted).applied);
+}

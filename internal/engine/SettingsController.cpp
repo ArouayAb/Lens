@@ -22,7 +22,7 @@ namespace Lens::Internal {
     } // namespace
 
     SettingsController::SettingsController(const EngineSettings& wanted, const Capabilities& capabilities, Rhi::Device& device,
-                                           Rhi::RenderTarget* target, GlfwWindow* window) :
+                                           Rhi::RenderTarget* target, Window* window) :
         capabilities_(capabilities), device_(device), target_(target), window_(window)
     {
         settings_ = clampSettings(wanted, capabilities_, nullptr);
@@ -49,7 +49,8 @@ namespace Lens::Internal {
         }
         if (window_) {
             if (changed(&GraphicsSettings::windowMode)) window_->setMode(after.windowMode);
-            if (after.windowMode == WindowMode::Windowed && changed(&GraphicsSettings::windowSize)) window_->resize(after.windowSize);
+            // Also while the window is not windowed: it keeps the size for when it is again (see Window::resize).
+            if (changed(&GraphicsSettings::windowSize)) window_->resize(after.windowSize);
         }
         // Not the first time: the constructor already set the ceiling, before any texture existed, and setting it again waits for the GPU.
         if (before != nullptr && changed(&GraphicsSettings::anisotropy)) {

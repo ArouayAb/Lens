@@ -17,6 +17,14 @@ namespace Lens::Internal {
         friend bool operator==(const RenderSettings&, const RenderSettings&) = default;
     };
 
+    // Whatever draws and can be told how: the one thing the settings controller needs of the renderer. (The Renderer is one; a test can use another.)
+    class RenderSettingsSink {
+    public:
+        virtual ~RenderSettingsSink() = default;
+        // Takes effect at the start of the next frame. Throws, and changes nothing, for a sample count the device does not support.
+        virtual void setSettings(const RenderSettings& settings) = 0;
+    };
+
     // The renderer's settings for the graphics settings of the engine.
     [[nodiscard]] inline RenderSettings renderSettingsFrom(const GraphicsSettings& graphics)
     {

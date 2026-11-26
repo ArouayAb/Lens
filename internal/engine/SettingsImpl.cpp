@@ -6,6 +6,8 @@
 #include <nlohmann/json.hpp>
 #include <stdexcept>
 #include <string>
+#include <type_traits>
+#include <tuple>
 #include <optional>
 #include "engine/EnumNames.hpp"
 #include "platform/KeyNames.hpp"
@@ -18,44 +20,114 @@ namespace Lens::Internal {
 
         using Json = nlohmann::json;
 
-        // Reads an enumeration written as one of its names. Changes `value` only if the JSON has a usable entry for `key`: anything else keeps what was there.
-        template<typename Enum>
-        void readEnum(const Json& object, const char* key, Enum& value)
+        // How each kind of setting is written in the file, and read back. A reader changes the value only if the JSON has a usable entry: anything else
+        // keeps what was there, so a file may hold only some settings and old files keep working when settings are added.
+        bool readValue(const Json& entry, bool& value)
         {
-            if (!object.contains(key) || !object[key].is_string()) return;
-            if (const std::optional<Enum> found = valueOf<Enum>(object[key].get<std::string>())) value = *found;
+            if (!entry.is_boolean()) return false;
+            value = entry.get<bool>();
+            return true;
         }
 
-        void readBool(const Json& object, const char* key, bool& value)
+        bool readValue(const Json& entry, int& value)
         {
-            if (object.contains(key) && object[key].is_boolean()) value = object[key].get<bool>();
+            if (!entry.is_number_integer()) return false;
+            value = entry.get<int>();
+            return true;
         }
 
-        void readFloat(const Json& object, const char* key, float& value)
+        bool readValue(const Json& entry, float& value)
         {
-            if (object.contains(key) && object[key].is_number()) value = object[key].get<float>();
+            if (!entry.is_number()) return false;
+            value = entry.get<float>();
+            return true;
         }
 
-        void readInt(const Json& object, const char* key, int& value)
+        bool readValue(const Json& entry, SizeI& value)
         {
-            if (object.contains(key) && object[key].is_number_integer()) value = object[key].get<int>();
+            if (!entry.is_array() || entry.size() != 2 || !entry[0].is_number() || !entry[1].is_number()) return false;
+            value = {entry[0].get<int>(), entry[1].get<int>()};
+            return true;
         }
 
-        void readSize(const Json& object, const char* key, SizeI& value)
+        bool readValue(const Json& entry, Key& value)
         {
-            if (!object.contains(key)) return;
-            const Json& entry = object[key];
-            if (entry.is_array() && entry.size() == 2 && entry[0].is_number() && entry[1].is_number()) {
-                value = {entry[0].get<int>(), entry[1].get<int>()};
-            }
-        }
-
-        void readKey(const Json& object, const char* key, Key& value)
-        {
-            if (!object.contains(key) || !object[key].is_string()) return;
-            const std::string name = object[key].get<std::string>();
+            if (!entry.is_string()) return false;
+            const std::string name = entry.get<std::string>();
             const Key found = keyFromName(name);
-            if (found != Key::Count || keyName(Key::Count) == name) value = found; // "none" is a valid answer
+            if (found == Key::Count && name != keyName(Key::Count)) return false; // not a key, and not "none" either
+            value = found;
+            return true;
+        }
+
+        // An enumeration is written as one of its names (see EnumNames.hpp).
+        template<typename Enum>
+        requires std::is_enum_v<Enum>
+        bool readValue(const Json& entry, Enum& value)
+        {
+            if (!entry.is_string()) return false;
+            const std::optional<Enum> found = valueOf<Enum>(entry.get<std::string>());
+            if (found) value = *found;
+            return found.has_value();
+        }
+
+        Json writeValue(bool value) { return value; }
+        Json writeValue(int value) { return value; }
+        Json writeValue(float value) { return value; }
+        Json writeValue(const SizeI& value) { return Json::array({value.width, value.height}); }
+        Json writeValue(Key value) { return keyName(value); }
+        template<typename Enum>
+        requires std::is_enum_v<Enum> && (!std::is_same_v<Enum, Key>)
+        Json writeValue(Enum value) { return nameOf(value); }
+
+        // One setting of a section of the settings: its name in the file, and which member of the section holds it.
+        template<typename Section, typename Value>
+        struct Field {
+            const char* key;
+            Value Section::* member;
+        };
+
+        // Every setting that is written to the settings file and read from it, by section. This is the only list: a setting that is in it is read and
+        // written, and one that is not is neither. (The limits a value is brought into are clampSettings', since they depend on what the machine can do.)
+        constexpr auto graphicsFields = std::make_tuple(
+            Field{"vsync", &GraphicsSettings::vsync},
+            Field{"windowMode", &GraphicsSettings::windowMode},
+            Field{"windowSize", &GraphicsSettings::windowSize},
+            Field{"anisotropy", &GraphicsSettings::anisotropy},
+            Field{"msaa", &GraphicsSettings::msaa},
+            Field{"exposure", &GraphicsSettings::exposure},
+            Field{"toneMapper", &GraphicsSettings::toneMapper},
+            Field{"hdr", &GraphicsSettings::hdr},
+            Field{"shadows", &GraphicsSettings::shadows},
+            Field{"environment", &GraphicsSettings::environment});
+
+        constexpr auto developerFields = std::make_tuple(
+            Field{"enabled", &DeveloperSettings::enabled},
+            Field{"collectStats", &DeveloperSettings::collectStats},
+            Field{"overlay", &DeveloperSettings::overlay},
+            Field{"debugDraw", &DeveloperSettings::debugDraw},
+            Field{"frameRateInTitle", &DeveloperSettings::frameRateInTitle},
+            Field{"overlayKey", &DeveloperSettings::overlayKey},
+            Field{"overlayScale", &DeveloperSettings::overlayScale});
+
+        template<typename Section, typename Fields>
+        void readSection(const Json& root, const char* name, Section& section, const Fields& fields)
+        {
+            if (!root.contains(name) || !root[name].is_object()) return;
+            const Json& object = root[name];
+            std::apply([&](const auto&... field) {
+                (([&] {
+                    if (object.contains(field.key)) readValue(object[field.key], section.*field.member);
+                })(), ...);
+            }, fields);
+        }
+
+        template<typename Section, typename Fields>
+        Json writeSection(const Section& section, const Fields& fields)
+        {
+            Json object = Json::object();
+            std::apply([&](const auto&... field) { ((object[field.key] = writeValue(section.*field.member)), ...); }, fields);
+            return object;
         }
 
     } // namespace
@@ -116,56 +188,16 @@ namespace Lens::Internal {
 
     void applySettingsJson(const nlohmann::json& root, EngineSettings& settings)
     {
-        if (root.contains("graphics") && root["graphics"].is_object()) {
-            const Json& graphics = root["graphics"];
-            readEnum(graphics, "vsync", settings.graphics.vsync);
-            readEnum(graphics, "windowMode", settings.graphics.windowMode);
-            readSize(graphics, "windowSize", settings.graphics.windowSize);
-            readFloat(graphics, "anisotropy", settings.graphics.anisotropy);
-            readInt(graphics, "msaa", settings.graphics.msaa);
-            readFloat(graphics, "exposure", settings.graphics.exposure);
-            readEnum(graphics, "toneMapper", settings.graphics.toneMapper);
-            readBool(graphics, "hdr", settings.graphics.hdr);
-            readEnum(graphics, "shadows", settings.graphics.shadows);
-            readBool(graphics, "environment", settings.graphics.environment);
-        }
-        if (root.contains("developer") && root["developer"].is_object()) {
-            const Json& developer = root["developer"];
-            readBool(developer, "enabled", settings.developer.enabled);
-            readBool(developer, "collectStats", settings.developer.collectStats);
-            readBool(developer, "overlay", settings.developer.overlay);
-            readBool(developer, "debugDraw", settings.developer.debugDraw);
-            readBool(developer, "frameRateInTitle", settings.developer.frameRateInTitle);
-            readKey(developer, "overlayKey", settings.developer.overlayKey);
-            readFloat(developer, "overlayScale", settings.developer.overlayScale);
-        }
+        readSection(root, "graphics", settings.graphics, graphicsFields);
+        readSection(root, "developer", settings.developer, developerFields);
     }
 
     void saveSettingsFile(const std::filesystem::path& path, const EngineSettings& settings)
     {
         Json root;
         root["version"] = settingsFileVersion;
-        root["graphics"] = {
-            {"vsync", nameOf(settings.graphics.vsync)},
-            {"windowMode", nameOf(settings.graphics.windowMode)},
-            {"windowSize", {settings.graphics.windowSize.width, settings.graphics.windowSize.height}},
-            {"anisotropy", settings.graphics.anisotropy},
-            {"msaa", settings.graphics.msaa},
-            {"exposure", settings.graphics.exposure},
-            {"toneMapper", nameOf(settings.graphics.toneMapper)},
-            {"hdr", settings.graphics.hdr},
-            {"shadows", nameOf(settings.graphics.shadows)},
-            {"environment", settings.graphics.environment},
-        };
-        root["developer"] = {
-            {"enabled", settings.developer.enabled},
-            {"collectStats", settings.developer.collectStats},
-            {"overlay", settings.developer.overlay},
-            {"debugDraw", settings.developer.debugDraw},
-            {"frameRateInTitle", settings.developer.frameRateInTitle},
-            {"overlayKey", keyName(settings.developer.overlayKey)},
-            {"overlayScale", settings.developer.overlayScale},
-        };
+        root["graphics"] = writeSection(settings.graphics, graphicsFields);
+        root["developer"] = writeSection(settings.developer, developerFields);
 
         std::ofstream file(path);
         if (!file) {

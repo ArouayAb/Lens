@@ -1,8 +1,8 @@
 #pragma once
 
 #include <lens/Settings.hpp>
-#include "engine/Renderer.hpp"
-#include "platform/GlfwWindow.hpp"
+#include <lens/Window.hpp>
+#include "engine/RenderSettings.hpp"
 #include "rhi/Device.hpp"
 #include "rhi/RenderTarget.hpp"
 
@@ -18,14 +18,14 @@ namespace Lens::Internal {
         // Limits `wanted` to `capabilities`, and sets the device's anisotropy ceiling at once, so the first textures are made with it.
         // Nothing else is put into effect until putIntoEffect(): the renderer is made in between.
         SettingsController(const EngineSettings& wanted, const Capabilities& capabilities, Rhi::Device& device, Rhi::RenderTarget* target,
-                           GlfwWindow* window);
+                           Window* window);
 
         [[nodiscard]] const EngineSettings& current() const { return settings_; }
         [[nodiscard]] const Capabilities& capabilities() const { return capabilities_; }
 
         // The renderer, once it exists (it is made after the assets, which are made after this controller). Anti-aliasing and the look of the picture
         // belong to it. Null in a headless engine. It must outlive this controller or be set to null first.
-        void setRenderer(Renderer* renderer) { renderer_ = renderer; }
+        void setRenderer(RenderSettingsSink* renderer) { renderer_ = renderer; }
 
         // Puts every setting into effect: vsync, anti-aliasing, window mode and size.
         void putIntoEffect();
@@ -47,8 +47,8 @@ namespace Lens::Internal {
         Capabilities capabilities_;
         Rhi::Device& device_;
         Rhi::RenderTarget* target_;
-        GlfwWindow* window_;
-        Renderer* renderer_{nullptr};
+        Window* window_;
+        RenderSettingsSink* renderer_{nullptr};
     };
 
 } // Lens::Internal
