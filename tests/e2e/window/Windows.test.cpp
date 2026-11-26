@@ -29,11 +29,12 @@ TEST_CASE("Collector goes through all its settings keys")
 
 TEST_CASE("the demo resizes its window and the swapchain follows")
 {
-    const ProcessResult result = runProcess(Programs::demo, {"--selftest"});
+    // The swapchain says it was made again in the log: ask for it on the console (info and up), where the test can read it.
+    const ProcessResult result = runProcess(Programs::demo, {"--selftest"}, {{"LENS_LOG_CONSOLE", "info"}});
     INFO(result.output);
     REQUIRE(result.started);
     CHECK(result.exitCode == 0);
-    CHECK(matches(result.output, "Swapchain recreated")); // the resize reached the swapchain
+    CHECK(matches(result.output, "Swapchain recreated for [0-9]+x[0-9]+")); // the resize reached the swapchain
     CHECK(matches(result.output, "Selftest finished"));
     CHECK_FALSE(Programs::hasValidationMessage(result.output));
 }
