@@ -4,6 +4,8 @@
 
 #include "engine/GltfImporter.hpp"
 
+#include <cstdint>
+#include <cstring>
 #include <iostream>
 #include "engine/AssetsImpl.hpp"
 #include "platform/ImageIO.hpp"
@@ -47,6 +49,19 @@ namespace Lens::Internal {
             return nullptr;
         }
 
+        // The glTF rule that an accessor's data starts at a multiple of the size of one of its numbers, and steps by one: cgltf reads the numbers as they are
+        // (a float from the address of four bytes), which is undefined behaviour when the file broke the rule, so a file that does is refused.
+        void requireAligned(const cgltf_accessor* accessor, const char* what)
+        {
+            if (accessor == nullptr || accessor->is_sparse || accessor->buffer_view == nullptr) return;
+            const cgltf_size size = cgltf_component_size(accessor->component_type);
+            const uint8_t* data = cgltf_buffer_view_data(accessor->buffer_view);
+            if (size == 0 || data == nullptr) throw std::runtime_error(std::string("glTF: the ") + what + " has no readable data");
+            if ((reinterpret_cast<std::uintptr_t>(data) + accessor->offset) % size != 0 || accessor->stride % size != 0) {
+                throw std::runtime_error(std::string("glTF: the ") + what + " does not start at a multiple of the size of its numbers (the file is damaged)");
+            }
+        }
+
         // Reads one triangle primitive. Returns nothing for primitives we cannot draw.
         std::optional<MeshData> readPrimitive(const cgltf_primitive& primitive)
         {
@@ -61,6 +76,11 @@ namespace Lens::Internal {
             const cgltf_accessor* normals = findAttribute(primitive, cgltf_attribute_type_normal);
             const cgltf_accessor* uvs = findAttribute(primitive, cgltf_attribute_type_texcoord);
             const cgltf_accessor* tangents = findAttribute(primitive, cgltf_attribute_type_tangent);
+            requireAligned(positions, "positions");
+            requireAligned(normals, "normals");
+            requireAligned(uvs, "texture coordinates");
+            requireAligned(tangents, "tangents");
+            requireAligned(primitive.indices, "indices");
 
             MeshData mesh;
             mesh.vertices.resize(positions->count);
@@ -82,6 +102,10 @@ namespace Lens::Internal {
                 }
             } else {
                 for (uint32_t i = 0; i < mesh.vertices.size(); ++i) mesh.indices.push_back(i);
+            }
+
+            for (const uint32_t index : mesh.indices) {
+                if (index >= mesh.vertices.size()) throw std::runtime_error("glTF: an index points past the last vertex (the file is damaged)");
             }
 
             // Files without normals get smooth normals averaged from the triangles around each vertex.
@@ -112,8 +136,14 @@ namespace Lens::Internal {
                 return options;
             }
             const cgltf_sampler& sampler = *texture->sampler;
-            if (sampler.mag_filter == glNearest) options.filter = TextureFilter::Nearest;
-            if (sampler.min_filter == glNearest || sampler.min_filter == glLinear) options.mipmaps = false; // the file asked for no mip levels
+            // The filters are C enums, but the file can hold any number: read them as numbers, since loading a value that is not an enumerator is undefined.
+            const auto number = [](const auto& field) {
+                int value = 0;
+                std::memcpy(&value, &field, sizeof(value));
+                return value;
+            };
+            if (number(sampler.mag_filter) == glNearest) options.filter = TextureFilter::Nearest;
+            if (number(sampler.min_filter) == glNearest || number(sampler.min_filter) == glLinear) options.mipmaps = false; // the file asked for no mip levels
 
             const auto wrap = [](cgltf_int mode) {
                 if (mode == glClampToEdge) return TextureWrap::Clamp;
@@ -220,6 +250,8 @@ namespace Lens::Internal {
         GltfData file;
         expectSuccess(cgltf_parse_file(&options, path.string().c_str(), &file.data), path, "reading the file");
         expectSuccess(cgltf_load_buffers(&options, file.data, path.string().c_str()), path, "loading its buffers");
+        // Before cgltf looks at the data itself (validating reads the indices): a file that breaks the alignment rule is refused here.
+        for (cgltf_size i = 0; i < file.data->accessors_count; ++i) requireAligned(&file.data->accessors[i], "an accessor");
         expectSuccess(cgltf_validate(file.data), path, "validating it");
 
         const std::filesystem::path directory = path.parent_path();
