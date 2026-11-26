@@ -206,7 +206,7 @@ An immediate-mode canvas [API]: `engine->canvas().text(x, y, size, color, "...")
 (dynamic vertex buffer, alpha blend, orthographic projection in pixels, DPI scale from framebuffer vs window size). Dev tools T3 (overlay) and T5 (inspection) are built on it.
 Tests: text width metrics, golden image of a text line.
 
-**12.3 Input.** Gamepad through GLFW's gamepad API; `Input::gamepad(i)` (buttons, axes with dead zones, connected state); `InputSink` gets gamepad events so tests can simulate one.
+**12.3 (done; see `input.md` and `poc-decisions.md`) Input.** Gamepad through GLFW's gamepad API; `Input::gamepad(i)` (buttons, axes with dead zones, connected state); `InputSink` gets gamepad events so tests can simulate one.
 An action map [API]: `bind("jump", Key::Space)`, `isActionDown("jump")`, `actionValue("move.x")`; bindings are saved in the settings' input section. Text-input characters for UI.
 
 **12.4 Physics level 1 (queries).** Components `Collider { shape (box, sphere, capsule), size, offset, isTrigger, layer, mask }`. An internal `PhysicsWorld` with a broad phase (dynamic AABB tree)

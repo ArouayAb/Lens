@@ -2,7 +2,9 @@
 
 #include <lens/Settings.hpp>
 #include <lens/Window.hpp>
+#include "engine/ActionsImpl.hpp"
 #include "engine/RenderSettings.hpp"
+#include "platform/InputImpl.hpp"
 #include "rhi/Device.hpp"
 #include "rhi/RenderTarget.hpp"
 
@@ -27,7 +29,10 @@ namespace Lens::Internal {
         // belong to it. Null in a headless engine. It must outlive this controller or be set to null first.
         void setRenderer(RenderSettingsSink* renderer) { renderer_ = renderer; }
 
-        // Puts every setting into effect: vsync, anti-aliasing, window mode and size.
+        // The input and the actions, which the mouse and gamepad settings are for. They must outlive this controller or be set to null first.
+        void setInput(InputImpl* input, ActionsImpl* actions) { input_ = input; actions_ = actions; }
+
+        // Puts every setting into effect: vsync, anti-aliasing, window mode and size, the mouse and the gamepad.
         void putIntoEffect();
 
         // Limits `wanted` to the capabilities and puts into effect what differs from the current settings. `adjusted` tells whether anything
@@ -42,6 +47,7 @@ namespace Lens::Internal {
 
     private:
         void pushGraphics(const GraphicsSettings* before, const GraphicsSettings& after);
+        void pushInput(const InputSettings& input);
 
         EngineSettings settings_;
         Capabilities capabilities_;
@@ -49,6 +55,8 @@ namespace Lens::Internal {
         Rhi::RenderTarget* target_;
         Window* window_;
         RenderSettingsSink* renderer_{nullptr};
+        InputImpl* input_{nullptr};
+        ActionsImpl* actions_{nullptr};
     };
 
 } // Lens::Internal

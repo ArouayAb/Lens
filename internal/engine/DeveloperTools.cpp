@@ -22,6 +22,12 @@ namespace Lens::Internal {
         refresh(developer);
     }
 
+    void DeveloperTools::setActionHints(std::vector<ControlHintEntry> hints, const DeveloperSettings& developer)
+    {
+        actionHints_ = std::move(hints);
+        refresh(developer);
+    }
+
     void DeveloperTools::refresh(const DeveloperSettings& developer)
     {
         // Debug drawing is a developer tool too: it follows the master switch (and its own setting), and is dropped quickly when off.
@@ -33,6 +39,7 @@ namespace Lens::Internal {
             if (developer.overlayKey != Key::Count) {
                 entries.push_back({keyName(developer.overlayKey), "overlay"});
             }
+            entries.insert(entries.end(), actionHints_.begin(), actionHints_.end());
             entries.insert(entries.end(), hints_.begin(), hints_.end());
         }
         constexpr size_t overlayLineWidth = 46; // about as wide as the widest line of numbers

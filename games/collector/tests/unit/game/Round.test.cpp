@@ -82,6 +82,7 @@ TEST_CASE("losing all the lives ends the game and R starts a new round with a ne
 
     // R is pressed: the engine's input is fed through the sink, as the window would.
     engine->inputSink().keyEvent(Lens::Key::R, true);
+    REQUIRE(engine->beginFrame()); // a frame starts, and the actions are worked out from what came in
     game.update(0.016f);
 
     CHECK(game.rules().phase() == Phase::Playing);
@@ -125,7 +126,9 @@ TEST_CASE("Escape asks the engine to quit")
     engine->endFrame();
 
     engine->inputSink().keyEvent(Lens::Key::Escape, true);
+    REQUIRE(engine->beginFrame());
     game.update(0.016f);
+    engine->endFrame();
     CHECK_FALSE(engine->beginFrame());
 }
 

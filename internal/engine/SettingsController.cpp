@@ -32,6 +32,13 @@ namespace Lens::Internal {
     void SettingsController::putIntoEffect()
     {
         pushGraphics(nullptr, settings_.graphics);
+        pushInput(settings_.input);
+    }
+
+    void SettingsController::pushInput(const InputSettings& input)
+    {
+        if (input_) input_->setGamepadDeadZone(input.gamepadDeadZone);
+        if (actions_) actions_->setMouse(input.mouseSensitivity, input.invertY);
     }
 
     // One path for the first time and for every change: `before` is what is in effect now, or null the first time, when everything is "changed". The
@@ -63,6 +70,7 @@ namespace Lens::Internal {
         ApplyResult result;
         const EngineSettings limited = clampSettings(wanted, capabilities_, &result.adjusted);
         pushGraphics(&settings_.graphics, limited.graphics); // if this throws, the settings in force are left as they were
+        pushInput(limited.input);
         settings_ = limited;
         result.applied = true;
         LENS_LOG(info, "Settings applied{}", result.adjusted ? " (some values were limited to what this machine supports)" : "");

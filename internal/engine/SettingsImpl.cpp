@@ -9,6 +9,7 @@
 #include <type_traits>
 #include <tuple>
 #include <optional>
+#include "engine/ActionsImpl.hpp"
 #include "engine/EnumNames.hpp"
 #include "platform/KeyNames.hpp"
 #include "util/Errors.hpp"
@@ -101,6 +102,11 @@ namespace Lens::Internal {
             Field{"shadows", &GraphicsSettings::shadows},
             Field{"environment", &GraphicsSettings::environment});
 
+        constexpr auto inputFields = std::make_tuple(
+            Field{"mouseSensitivity", &InputSettings::mouseSensitivity},
+            Field{"invertY", &InputSettings::invertY},
+            Field{"gamepadDeadZone", &InputSettings::gamepadDeadZone});
+
         constexpr auto developerFields = std::make_tuple(
             Field{"enabled", &DeveloperSettings::enabled},
             Field{"collectStats", &DeveloperSettings::collectStats},
@@ -170,6 +176,9 @@ namespace Lens::Internal {
         if (!isKnown(graphics.toneMapper)) fix(graphics.toneMapper, EnumNames<ToneMapper>::fallback);
         if (!isKnown(graphics.shadows)) fix(graphics.shadows, EnumNames<ShadowQuality>::fallback);
 
+        limit(result.input.mouseSensitivity, minimumMouseSensitivity, maximumMouseSensitivity, 1.0f);
+        limit(result.input.gamepadDeadZone, 0.0f, maximumGamepadDeadZone, 0.15f);
+
         limit(result.developer.overlayScale, minimumOverlayScale, maximumOverlayScale, 1.0f);
         if (static_cast<size_t>(result.developer.overlayKey) > static_cast<size_t>(Key::Count)) fix(result.developer.overlayKey, Key::Count);
 
@@ -177,26 +186,32 @@ namespace Lens::Internal {
         return result;
     }
 
-    void loadSettingsFile(const std::filesystem::path& path, EngineSettings& settings)
+    void loadSettingsFile(const std::filesystem::path& path, EngineSettings& settings, ActionsImpl* actions)
     {
         const Json root = readJsonFile(path, [&](const std::string& problem) {
             throw std::runtime_error("Settings file " + path.string() + " " + problem);
         });
 
         applySettingsJson(root, settings);
+        if (actions != nullptr && root.contains("input") && root["input"].is_object() && root["input"].contains("bindings")) {
+            actions->applyOverrides(root["input"]["bindings"]);
+        }
     }
 
     void applySettingsJson(const nlohmann::json& root, EngineSettings& settings)
     {
         readSection(root, "graphics", settings.graphics, graphicsFields);
+        readSection(root, "input", settings.input, inputFields);
         readSection(root, "developer", settings.developer, developerFields);
     }
 
-    void saveSettingsFile(const std::filesystem::path& path, const EngineSettings& settings)
+    void saveSettingsFile(const std::filesystem::path& path, const EngineSettings& settings, const ActionsImpl* actions)
     {
         Json root;
         root["version"] = settingsFileVersion;
         root["graphics"] = writeSection(settings.graphics, graphicsFields);
+        root["input"] = writeSection(settings.input, inputFields);
+        if (actions != nullptr) root["input"]["bindings"] = actions->overrides();
         root["developer"] = writeSection(settings.developer, developerFields);
 
         std::ofstream file(path);

@@ -14,6 +14,7 @@ lens_enable_warnings(collector_logic)
 add_library(collector_game STATIC
     game/Behaviours.cpp
     game/CollectorGame.cpp
+    game/Controls.cpp
     game/Round.cpp
     game/Palette.cpp
     game/SettingsKeys.cpp

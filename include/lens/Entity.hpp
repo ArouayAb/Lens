@@ -1,5 +1,6 @@
 #pragma once
 
+#include <lens/Actions.hpp>
 #include <lens/Api.hpp>
 #include <lens/Components.hpp>
 #include <lens/Handles.hpp>
@@ -28,6 +29,7 @@ namespace Lens {
         Scene* scene{nullptr};
         Assets* assets{nullptr};
         const Input* input{nullptr};
+        const Actions* actions{nullptr};
         double deltaTime{0.0}; // seconds since the previous frame
         double time{0.0};      // seconds since the engine started
     };
@@ -68,6 +70,7 @@ namespace Lens {
         [[nodiscard]] Scene& scene() const { return *services_->scene; }
         [[nodiscard]] Assets& assets() const { return *services_->assets; }
         [[nodiscard]] const Input& input() const { return *services_->input; }
+        [[nodiscard]] const Actions& actions() const { return *services_->actions; } // what the player can do (see Actions)
         [[nodiscard]] double deltaTime() const { return services_->deltaTime; } // seconds since the previous frame
         [[nodiscard]] double time() const { return services_->time; }           // seconds since the engine started
         // Removes this entity once every entity has run this frame (deleting an entity that is still executing would be a crash).

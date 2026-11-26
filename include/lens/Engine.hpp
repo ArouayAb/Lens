@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <lens/Api.hpp>
 #include <lens/Assets.hpp>
+#include <lens/Actions.hpp>
 #include <lens/Canvas.hpp>
 #include <lens/DebugDraw.hpp>
 #include <lens/Error.hpp>
@@ -85,6 +86,8 @@ namespace Lens {
         [[nodiscard]] virtual Assets& assets() = 0;
         [[nodiscard]] virtual Input& input() = 0;
         [[nodiscard]] virtual InputSink& inputSink() = 0;
+        // What the player can do, by name, and which keys and buttons do it (see Actions). Their bindings are saved in the settings file.
+        [[nodiscard]] virtual Actions& actions() = 0;
         [[nodiscard]] virtual Window* window() = 0; // null in a headless engine
 
         // --- The frame loop -----------------------------------------------------------------------------------

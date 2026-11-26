@@ -78,7 +78,7 @@ Today `EngineConfig` is only what is needed to *create* the engine (title, windo
 - **Change notification:** the game can ask what changed after `applySettings` (for example "needs restart").
 - **Kept separate from `EngineConfig`:** creation-time choices stay in `EngineConfig`; anything the player may change at run
   time lives in `EngineSettings`.
-- Version 1 (11.2) holds the graphics section and the save/load mechanism; input bindings arrive with 12.3 and audio with 12.6.
+- Version 1 (11.2) holds the graphics section and the save/load mechanism; input (mouse, gamepad, bindings) arrived with 12.3 and audio comes with 12.6.
 
 ## Developer tools (a track that runs through phases 11 and 12)
 Tools to see what the engine is doing, so graphics and physics work can be measured instead of guessed.
@@ -106,7 +106,7 @@ Physics is built in three levels, all of them, one after the other.
 |---|---|---|
 | 12.1 | **(done)** **Scene hierarchy**: parent/child transforms (`Scene::setParent`, `parent`, `children`, `worldMatrix`, `worldTransform`), destroying a parent destroys its children, imported glTF nodes keep their hierarchy under one root entity, scene files have `"parent"` | Colliders and attachments need world transforms. Collector's `Attached` workaround is gone; `lens_inspect` shows parents |
 | 12.2 | **(done)** **Text and HUD for games:** a public immediate-mode canvas (`engine->canvas()`: text, rectangles, `measure`, any size, alignment, new lines, fonts from .ttf files with `Assets::loadFont`) on top of the overlay's 2D pass, in screen units that follow the window and its pixel density | The overlay (11.2) already has the 2D pipeline and an embedded anti-aliased font (Roboto Mono, baked with stb_truetype); Collector has a HUD (coins, lives, time, the result of a round, a line about the last settings key); the window title no longer carries its status |
-| 12.3 | **Input:** gamepad, cursor capture, more keys, action bindings (the input section of the settings): named actions, bindings saved in the settings file and rebindable, a game able to override them through settings. The control hints of 11.2 (`setControlHints`, shown by the dev tools) will come from these bindings | |
+| 12.3 | **(done)** **Input:** gamepads (up to 4, GLFW's controller database), more keys and the side mouse buttons, **actions** (`engine->actions()`: buttons and axes with default bindings, rebinding at run time, the player's choices saved in the settings file), the `input` settings (mouse sensitivity, invert Y, gamepad dead zone), and the list of controls made from the actions | See `docs/input.md`. Collector's movement, restart and quit are actions (keys, left stick, d-pad). Cursor capture existed already |
 | 12.4 | **Physics level 1: queries.** Colliders (box, sphere, capsule), `raycast`, overlap tests | Our own code. Collector's hand-written circles move to the engine API |
 | 12.5 | **Physics level 2: collision and kinematic movement.** Contact and trigger events for scripts, a character controller that slides along walls | Introduces the **fixed time step** in the frame loop |
 | 12.6 | **Audio** (an existing library, hidden behind the API), with the audio settings | |

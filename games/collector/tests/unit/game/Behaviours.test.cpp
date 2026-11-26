@@ -2,6 +2,7 @@
 #include <doctest/doctest.h>
 
 #include "game/Behaviours.hpp"
+#include "game/Controls.hpp"
 
 #include "CollectorSupport.hpp"
 
@@ -35,12 +36,17 @@ TEST_CASE("the keys move the player, and it stops at the wall")
 TEST_CASE("the move direction from the keys is normalized and opposite keys cancel")
 {
     auto engine = makeEngine();
+    const Controls controls = defineControls(engine->actions());
     Lens::InputSink& sink = engine->inputSink();
-    CHECK(Lens::length(readMoveDirection(engine->input())) == 0.0f);
+    const auto direction = [&] {
+        runFrames(*engine, 1); // the actions are worked out at the start of a frame
+        return readMoveDirection(engine->actions(), controls.moveX, controls.moveY);
+    };
+    CHECK(Lens::length(direction()) == 0.0f);
 
     sink.keyEvent(Lens::Key::W, true);
     sink.keyEvent(Lens::Key::D, true);
-    const Lens::Vec2 diagonal = readMoveDirection(engine->input());
+    const Lens::Vec2 diagonal = direction();
     CHECK(Lens::length(diagonal) == doctest::Approx(1.0f)); // not faster on the diagonal
     CHECK(diagonal.y < 0.0f);                               // W is away from the camera (-Z)
     CHECK(diagonal.x > 0.0f);
@@ -48,7 +54,33 @@ TEST_CASE("the move direction from the keys is normalized and opposite keys canc
     sink.keyEvent(Lens::Key::S, true); // W and S together
     sink.keyEvent(Lens::Key::W, true);
     sink.keyEvent(Lens::Key::D, false);
-    CHECK(Lens::length(readMoveDirection(engine->input())) == 0.0f);
+    CHECK(Lens::length(direction()) == 0.0f);
+}
+
+TEST_CASE("the player can also be moved with the left stick and the d-pad, and a little stick drift does nothing")
+{
+    auto engine = makeEngine();
+    const Controls controls = defineControls(engine->actions());
+    Lens::InputSink& sink = engine->inputSink();
+    const auto direction = [&] {
+        runFrames(*engine, 1);
+        return readMoveDirection(engine->actions(), controls.moveX, controls.moveY);
+    };
+
+    sink.gamepadAxisEvent(0, Lens::GamepadAxis::LeftX, 0.05f); // a stick that does not rest at the middle
+    CHECK(Lens::length(direction()) == 0.0f);
+
+    sink.gamepadAxisEvent(0, Lens::GamepadAxis::LeftX, 1.0f);
+    sink.gamepadAxisEvent(0, Lens::GamepadAxis::LeftY, -1.0f); // up on the stick is away from you
+    const Lens::Vec2 pushed = direction();
+    CHECK(pushed.x > 0.0f);
+    CHECK(pushed.y < 0.0f);
+    CHECK(Lens::length(pushed) == doctest::Approx(1.0f));
+
+    sink.gamepadAxisEvent(0, Lens::GamepadAxis::LeftX, 0.0f);
+    sink.gamepadAxisEvent(0, Lens::GamepadAxis::LeftY, 0.0f);
+    sink.gamepadButtonEvent(0, Lens::GamepadButton::DpadLeft, true);
+    CHECK(direction().x < 0.0f);
 }
 
 TEST_CASE("hazards and coins move on their own while frames pass")

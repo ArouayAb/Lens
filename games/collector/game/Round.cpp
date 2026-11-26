@@ -23,13 +23,13 @@ namespace Collector {
         seed_(config.seed),
         palette_(Palette::create(engine.assets(), config.assetDir)),
         rules_(config.rules),
+        controls_(defineControls(engine.actions())),
         world_(engine, palette_),
         settingsKeys_(engine)
     {
-        // Tell the engine what the controls are. It shows them in the window title and the overlay, but only while the developer tools
-        // are enabled (the game does not have to check).
+        // Tell the engine what the settings keys are. The controls of the player come from the actions (see Controls). The engine shows both in the window
+        // title and the overlay, but only while the developer tools are enabled (the game does not have to check).
         const Lens::ControlHint hints[] = {
-            {"W A S D", "move"}, {"R", "new round"}, {"Esc", "quit"},
             {"3", "vsync"}, {"4", "window mode"}, {"5", "anisotropy"}, {"6", "overlay size"}, {"7", "msaa"}, {"1", "shadows"}, {"2", "hdr"}, {"F6", "environment"}, {"8", "exposure"}, {"0", "tone mapping"}, {"9", "debug shapes"}, {"F5", "save settings"}, {"F9", "load settings"},
         };
         engine_.setControlHints(hints);
@@ -80,11 +80,11 @@ namespace Collector {
 
     void Round::handleKeys()
     {
-        const Lens::Input& input = engine_.input();
-        if (input.wasPressed(Lens::Key::Escape)) {
+        const Lens::Actions& actions = engine_.actions();
+        if (actions.wasPressed(controls_.quit)) {
             engine_.requestQuit();
         }
-        if (input.wasPressed(Lens::Key::R)) {
+        if (actions.wasPressed(controls_.restart)) {
             restart();
         }
         if (std::string notice = settingsKeys_.update(); !notice.empty()) {

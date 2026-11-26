@@ -3,9 +3,12 @@
 
 #include <filesystem>
 #include <fstream>
+#include <limits>
+#include <nlohmann/json.hpp>
 #include <string>
 #include <lens/Api.hpp>
 #include "util/Errors.hpp"
+#include "engine/ActionsImpl.hpp"
 #include "engine/SettingsImpl.hpp"
 
 using namespace Lens;
@@ -190,6 +193,9 @@ TEST_CASE("every setting is written to the file and read back from it, none is l
     original.graphics.hdr = false;
     original.graphics.shadows = ShadowQuality::Low;
     original.graphics.environment = false;
+    original.input.mouseSensitivity = 2.5f;
+    original.input.invertY = true;
+    original.input.gamepadDeadZone = 0.4f;
     original.developer.enabled = true;
     original.developer.collectStats = false;
     original.developer.overlay = false;
@@ -214,6 +220,9 @@ TEST_CASE("every setting is written to the file and read back from it, none is l
     CHECK(loaded.graphics.hdr == original.graphics.hdr);
     CHECK(loaded.graphics.shadows == original.graphics.shadows);
     CHECK(loaded.graphics.environment == original.graphics.environment);
+    CHECK(loaded.input.mouseSensitivity == doctest::Approx(original.input.mouseSensitivity));
+    CHECK(loaded.input.invertY == original.input.invertY);
+    CHECK(loaded.input.gamepadDeadZone == doctest::Approx(original.input.gamepadDeadZone));
     CHECK(loaded.developer.enabled == original.developer.enabled);
     CHECK(loaded.developer.collectStats == original.developer.collectStats);
     CHECK(loaded.developer.overlay == original.developer.overlay);
@@ -475,5 +484,99 @@ TEST_CASE("every vsync and window mode is written under its own name")
             CHECK(back.graphics.windowMode == mode);
         }
     }
+    std::filesystem::remove(path);
+}
+
+TEST_CASE("the mouse and gamepad settings are brought into their ranges, and a number that is not a number becomes the default")
+{
+    EngineSettings wanted;
+    wanted.input.mouseSensitivity = 1000.0f;
+    wanted.input.gamepadDeadZone = 5.0f;
+    bool adjusted = false;
+    EngineSettings limited = clampSettings(wanted, windowCapabilities(), &adjusted);
+    CHECK(adjusted);
+    CHECK(limited.input.mouseSensitivity == maximumMouseSensitivity);
+    CHECK(limited.input.gamepadDeadZone == maximumGamepadDeadZone);
+
+    wanted.input.mouseSensitivity = -4.0f;
+    wanted.input.gamepadDeadZone = -0.5f;
+    limited = clampSettings(wanted, windowCapabilities(), &adjusted);
+    CHECK(limited.input.mouseSensitivity == minimumMouseSensitivity);
+    CHECK(limited.input.gamepadDeadZone == 0.0f);
+
+    wanted.input.mouseSensitivity = std::numeric_limits<float>::quiet_NaN();
+    wanted.input.gamepadDeadZone = std::numeric_limits<float>::quiet_NaN();
+    limited = clampSettings(wanted, windowCapabilities(), &adjusted);
+    CHECK(limited.input.mouseSensitivity == 1.0f);
+    CHECK(limited.input.gamepadDeadZone == doctest::Approx(0.15f));
+
+    const EngineSettings defaults = clampSettings({}, windowCapabilities(), nullptr); // the defaults are within the ranges
+    CHECK(defaults.input.mouseSensitivity == EngineSettings{}.input.mouseSensitivity);
+    CHECK(defaults.input.gamepadDeadZone == EngineSettings{}.input.gamepadDeadZone);
+}
+
+TEST_CASE("the player's bindings are written in the input section with the settings, and read back into actions")
+{
+    InputImpl input;
+    ActionsImpl actions(input);
+    const ActionHandle jump = actions.define("jump", ActionKind::Button, "Jump", {Key::Space});
+    actions.define("move_x", ActionKind::Axis, "Move", {{Key::D, +1.0f}, {Key::A, -1.0f}});
+    const InputSource mine[] = {InputSource(Key::J), InputSource(GamepadButton::B)};
+    actions.setBindings(jump, mine, 2);
+
+    EngineSettings settings;
+    settings.input.mouseSensitivity = 3.0f;
+    const auto path = settingsPath("lens_settings_bindings.json");
+    saveSettingsFile(path, settings, &actions);
+
+    // The file has the settings and the one binding that differs, and not the one that does not.
+    std::ifstream file(path);
+    const nlohmann::json root = nlohmann::json::parse(file);
+    REQUIRE(root["input"].contains("bindings"));
+    CHECK(root["input"]["bindings"].size() == 1);
+    CHECK(root["input"]["bindings"]["jump"] == nlohmann::json::array({"key:J", "pad:B"}));
+    CHECK(root["input"]["mouseSensitivity"] == 3.0);
+
+    // A game that starts later reads the file first, and defines its actions after: the player's choice wins over the defaults.
+    InputImpl otherInput;
+    ActionsImpl other(otherInput);
+    EngineSettings loaded;
+    loadSettingsFile(path, loaded, &other);
+    std::filesystem::remove(path);
+    CHECK(loaded.input.mouseSensitivity == doctest::Approx(3.0f));
+    const ActionHandle again = other.define("jump", ActionKind::Button, "Jump", {Key::Space});
+    CHECK(other.binding(again, 0) == InputSource(Key::J));
+    CHECK(other.binding(again, 1) == InputSource(GamepadButton::B));
+    const ActionHandle untouched = other.define("move_x", ActionKind::Axis, "Move", {{Key::D, +1.0f}, {Key::A, -1.0f}});
+    CHECK(other.binding(untouched, 0) == InputSource(Key::D, +1.0f)); // not in the file: the game's default
+}
+
+TEST_CASE("a settings file without actions given to it ignores the bindings, and one without bindings changes none")
+{
+    InputImpl input;
+    ActionsImpl actions(input);
+    const ActionHandle jump = actions.define("jump", ActionKind::Button, "Jump", {Key::Space});
+    const auto path = settingsPath("lens_settings_nobindings.json");
+    {
+        std::ofstream file(path);
+        file << R"({ "input": { "mouseSensitivity": 2, "bindings": { "jump": ["key:J"] } } })";
+    }
+    EngineSettings loaded;
+    loadSettingsFile(path, loaded); // no actions: the bindings are not read
+    CHECK(loaded.input.mouseSensitivity == doctest::Approx(2.0f));
+    CHECK(actions.binding(jump, 0) == InputSource(Key::Space));
+
+    {
+        std::ofstream file(path);
+        file << R"({ "input": { "mouseSensitivity": 2 } })";
+    }
+    loadSettingsFile(path, loaded, &actions); // the file says nothing about bindings: they stay
+    CHECK(actions.binding(jump, 0) == InputSource(Key::Space));
+
+    {
+        std::ofstream file(path);
+        file << R"({ "input": { "bindings": 5 } })";
+    }
+    CHECK_NOTHROW(loadSettingsFile(path, loaded, &actions)); // bindings that are not an object: ignored
     std::filesystem::remove(path);
 }

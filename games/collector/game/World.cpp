@@ -176,6 +176,8 @@ namespace Collector {
         controls.halfExtent = layout.halfExtent;
         controls.radius = playerRadius;
         controls.groundHeight = playerHeight;
+        controls.moveX = engine_.actions().find("move_x");
+        controls.moveY = engine_.actions().find("move_y");
         playerController_ = &scene.attach<PlayerController>(player_, controls);
 
         // The coins

@@ -202,3 +202,29 @@ TEST_CASE("the list of controls goes after the window's title while the tools ar
     tools.refresh(off);
     CHECK(std::string(window->title()).find("move") == std::string::npos);
 }
+
+TEST_CASE("the controls of the actions come before the game's hints, replace the ones given before, and go away with the developer tools")
+{
+    StatsCollector stats;
+    DeveloperTools tools(stats, nullptr, nullptr, "Game", someInfo());
+    const ControlHint hints[] = {{"F5", "save settings"}};
+    tools.setControlHints(hints, 1, on());
+    tools.setActionHints({{"A D", "move sideways"}, {"R / Pad Y", "new round"}}, on());
+
+    const std::string shown = joined(tools.overlayFrame(on())->info->controls);
+    CHECK(shown.find("[A D] move sideways") != std::string::npos);
+    CHECK(shown.find("[R / Pad Y] new round") != std::string::npos);
+    CHECK(shown.find("[F5] save settings") != std::string::npos);
+    CHECK(shown.find("move sideways") < shown.find("save settings")); // the actions first
+
+    tools.setActionHints({{"Space", "jump"}}, on()); // what the actions say now, not what they said
+    const std::string later = joined(tools.overlayFrame(on())->info->controls);
+    CHECK(later.find("jump") != std::string::npos);
+    CHECK(later.find("move sideways") == std::string::npos);
+    CHECK(later.find("save settings") != std::string::npos);
+
+    DeveloperSettings off = on();
+    off.enabled = false;
+    tools.setActionHints({{"Space", "jump"}}, off);
+    CHECK(tools.overlayFrame(on())->info->controls.empty());
+}

@@ -57,6 +57,8 @@ namespace Lens::Internal {
         void markObjectStarted(EntityId entity);
         // What the entities' hooks see of the frame (the input, the time).
         void setFrame(const Input& input, double deltaTime, double time);
+        // The actions the entities see (Entity::actions). Optional: a scene made without them (tests) has none.
+        void setActions(const Actions* actions) { services_.actions = actions; }
         void flushDestroyed(); // applies destroyLater()
 
         // --- Scene interface ---------------------------------------------------------------------------------

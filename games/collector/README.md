@@ -4,7 +4,8 @@ A small game written only against the public Lens API (`<lens/lens.hpp>` and the
 check that the engine is usable by someone who is not the engine, and as an example of how to structure a game.
 
 **Play:** collect every coin before the time runs out, and keep away from the red cubes (three lives).
-`W A S D` or the arrow keys move, `R` starts a new round (with the next level), `Escape` quits. The coins, lives and time are on a bar
+`W A S D` or the arrow keys move, `R` starts a new round (with the next level), `Escape` quits. On a gamepad the left stick or the d-pad moves, `Y`
+starts a new round and `Back` quits. These are the game's *actions* (`game/Controls`), so the player can change them: the choices go in the settings file (see `docs/input.md`). The coins, lives and time are on a bar
 across the top of the screen (the engine's canvas, see `docs/canvas.md`), and at the end of a round the result and what to press are in the middle. What a
 settings key did is written at the bottom left for a few seconds, and on the console.
 
@@ -56,6 +57,7 @@ logic/    plain C++, no engine: knows nothing about Lens except the header-only 
   Hud        turns the rules into what is on the screen (the bar, the result, the notice) and into the status text
 game/     everything that talks to the engine
   Palette    the meshes and materials, created once; the floor and wall materials (colour, normal, roughness, occlusion pictures) and the models of the coin, hazard and player come from assets/
+  Controls    the actions of the game (move_x, move_y, restart, quit) with their default keys and gamepad inputs
   Behaviours (Entity classes): PlayerController, Spinner, Patrol, ChaseCamera (one job each, no game rules)
   World      the entities of one round; builds them from a LevelLayout, removes them again
   Round       each frame: watches the world for events, tells the rules, shows the result; R and Escape

@@ -3,6 +3,7 @@
 #include <lens/Engine.hpp>
 #include <memory>
 #include <string>
+#include "engine/ActionsImpl.hpp"
 #include "engine/AssetsImpl.hpp"
 #include "engine/CanvasImpl.hpp"
 #include "engine/DeveloperTools.hpp"
@@ -23,6 +24,7 @@ namespace Lens::Internal {
     // (also when creating one of them fails halfway): a part never outlives what it needs.
     struct Subsystems {
         std::unique_ptr<InputImpl> input;
+        std::unique_ptr<ActionsImpl> actions;
         std::unique_ptr<GlfwWindow> window; // null in a headless engine
         std::unique_ptr<Rhi::Device> device;
         Backend backend{Backend::Null};

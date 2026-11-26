@@ -3,6 +3,7 @@
 #include <GLFW/glfw3.h>
 #include <lens/Input.hpp>
 #include <lens/Window.hpp>
+#include <array>
 #include <memory>
 #if defined(__APPLE__)
 #include "platform/MacFullscreen.hpp"
@@ -22,13 +23,13 @@ namespace Lens::Internal {
     // the Window interface only.
     class GlfwWindow final : public Window, private WindowSystem {
     public:
-        // Keyboard and mouse events are sent to `input`, which must outlive the window.
+        // Keyboard, mouse and gamepad events are sent to `input`, which must outlive the window.
         GlfwWindow(const WindowSettings& settings, InputSink& input);
         ~GlfwWindow();
         GlfwWindow(const GlfwWindow&) = delete;
         GlfwWindow& operator=(const GlfwWindow&) = delete;
 
-        // Processes pending window and input events. Call once per frame.
+        // Processes pending window and input events, and looks at the gamepads (GLFW has no events for them: they are read). Call once per frame.
         void pollEvents();
         [[nodiscard]] GLFWwindow* handle() const noexcept { return window_.get(); }
 
@@ -54,6 +55,10 @@ namespace Lens::Internal {
 
         std::unique_ptr<GLFWwindow, DestroyGLFWwindow> window_;
         void showTitle();
+        void pollGamepads();
+
+        InputSink* input_;
+        std::array<bool, maxGamepads> padPresent_{}; // which pads were plugged in at the last look, to see them come and go
 
         // WindowSystem: the GLFW calls the mode changes are made of. Which change to make is WindowModes' business.
         bool hasScreen() const override;

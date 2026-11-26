@@ -13,21 +13,11 @@ namespace Collector {
             return std::min(static_cast<float>(deltaTime), maxTimeStep);
         }
 
-        bool anyDown(const Lens::Input& input, Lens::Key first, Lens::Key second)
-        {
-            return input.isDown(first) || input.isDown(second);
-        }
-
     } // namespace
 
-    Lens::Vec2 readMoveDirection(const Lens::Input& input)
+    Lens::Vec2 readMoveDirection(const Lens::Actions& actions, Lens::ActionHandle moveX, Lens::ActionHandle moveY)
     {
-        Lens::Vec2 direction;
-        if (anyDown(input, Lens::Key::W, Lens::Key::Up)) direction.y -= 1.0f;
-        if (anyDown(input, Lens::Key::S, Lens::Key::Down)) direction.y += 1.0f;
-        if (anyDown(input, Lens::Key::A, Lens::Key::Left)) direction.x -= 1.0f;
-        if (anyDown(input, Lens::Key::D, Lens::Key::Right)) direction.x += 1.0f;
-        return normalize(direction); // opposite keys cancel out; the zero vector stays zero
+        return actions.vector(moveX, moveY); // opposite keys cancel out; the zero vector stays zero; diagonals are not longer than 1
     }
 
     void PlayerController::onUpdate()
@@ -36,7 +26,7 @@ namespace Collector {
             return;
         }
         const float dt = stepOf(deltaTime());
-        const Lens::Vec2 direction = readMoveDirection(input());
+        const Lens::Vec2 direction = readMoveDirection(actions(), config_.moveX, config_.moveY);
         if (lengthSquared(direction) == 0.0f) {
             return;
         }

@@ -82,8 +82,26 @@ namespace Lens {
         float overlayScale = 1.0f;
     };
 
+    // How the player's hands are read: the mouse and the gamepad. (Which key does what is Actions, which has its own place in the settings file.)
+    inline constexpr float minimumMouseSensitivity = 0.05f;
+    inline constexpr float maximumMouseSensitivity = 20.0f;
+    inline constexpr float maximumGamepadDeadZone = 0.9f;
+
+    struct InputSettings {
+        // How much the mouse moves what is bound to it (an action with Lens::MouseAxis::MoveX or MoveY): the movement in pixels is multiplied by this. 1 is
+        // as it comes; from 0.05 to 20.
+        float mouseSensitivity = 1.0f;
+        // Whether moving the mouse up gives a negative number for MoveY (up on the screen is smaller y) or a positive one: for the players who push the
+        // mouse forward to look down.
+        bool invertY = false;
+        // How far a stick or a trigger has to be moved before it counts, as a share of its whole way, from 0 to 0.9. Takes away the drift of a stick
+        // that does not rest quite at the middle; the rest of the way is stretched to still reach 1 (see Input::axis).
+        float gamepadDeadZone = 0.15f;
+    };
+
     struct EngineSettings {
         GraphicsSettings graphics;
+        InputSettings input;
         DeveloperSettings developer;
     };
 

@@ -5,6 +5,7 @@
 //     #include <lens/lens.hpp>
 //     int main() { auto engine = Lens::Engine::create({.window = {.title = "My game"}}); engine->run(); }
 
+#include <lens/Actions.hpp>
 #include <lens/Api.hpp>
 #include <lens/Application.hpp>
 #include <lens/Assets.hpp>

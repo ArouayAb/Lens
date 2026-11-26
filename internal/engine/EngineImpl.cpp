@@ -39,6 +39,7 @@ namespace Lens::Internal {
         gpuName_(parts.device->name()),
         settingsFile_(std::move(parts.settingsFile)),
         input_(std::move(parts.input)),
+        actions_(std::move(parts.actions)),
         window_(std::move(parts.window)),
         device_(std::move(parts.device)),
         target_(std::move(parts.target)),
@@ -98,7 +99,7 @@ namespace Lens::Internal {
         thread_.check("Engine::saveSettings");
         return guarded(false, [&] {
             if (settingsFile_.empty()) throw std::runtime_error("saveSettings: there is no settings file (EngineConfig::settingsFile)");
-            saveSettingsFile(settingsFile_, settings_->current());
+            saveSettingsFile(settingsFile_, settings_->current(), actions_.get());
             return true;
         });
     }
@@ -110,7 +111,7 @@ namespace Lens::Internal {
         result.applied = guarded(false, [&] {
             if (settingsFile_.empty()) throw std::runtime_error("loadSettings: there is no settings file (EngineConfig::settingsFile)");
             EngineSettings loaded = settings_->current(); // what the file leaves out stays as it is
-            loadSettingsFile(settingsFile_, loaded);
+            loadSettingsFile(settingsFile_, loaded, actions_.get());
             result = settings_->apply(loaded);
             tools_->refresh(settings_->current().developer);
             return true;
@@ -136,6 +137,13 @@ namespace Lens::Internal {
         // The overlay key: the one key the engine reads for itself, and only while the developer tools are enabled.
         if (tools_->overlayKeyPressed(settings_->current().developer, *input_)) settings_->toggleOverlay();
         if (collect) stats_->setEventsTime(millisecondsSince(stageStart));
+
+        // What the actions say this frame, from the input that has come in; the list of controls follows when actions or bindings changed.
+        actions_->update();
+        if (actions_->revision() != actionsRevision_) {
+            actionsRevision_ = actions_->revision();
+            tools_->setActionHints(actions_->controlHints(), settings_->current().developer);
+        }
 
         frame_->advance();
         if (collect && frame_->frameCount() > 0) {

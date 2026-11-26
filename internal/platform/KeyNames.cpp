@@ -16,6 +16,10 @@ namespace Lens::Internal {
             "Space", "Enter", "Escape", "Tab", "Backspace", "Delete", "Insert", "Home", "End", "PageUp", "PageDown",
             "Left", "Right", "Up", "Down",
             "LeftShift", "RightShift", "LeftControl", "RightControl", "LeftAlt", "RightAlt",
+            "Minus", "Equal", "LeftBracket", "RightBracket", "Backslash", "Semicolon", "Apostrophe", "Comma", "Period", "Slash", "GraveAccent",
+            "CapsLock", "ScrollLock", "NumLock", "PrintScreen", "Pause", "Menu", "LeftSuper", "RightSuper",
+            "Kp0", "Kp1", "Kp2", "Kp3", "Kp4", "Kp5", "Kp6", "Kp7", "Kp8", "Kp9", "KpDecimal", "KpDivide", "KpMultiply", "KpSubtract", "KpAdd", "KpEnter", "KpEqual",
+            "F13", "F14", "F15", "F16", "F17", "F18", "F19", "F20", "F21", "F22", "F23", "F24",
         };
 
         std::string lower(std::string_view text)

@@ -348,3 +348,49 @@ TEST_CASE("a controller without a window or a renderer (a headless engine) puts 
     wanted.graphics.windowMode = WindowMode::Borderless;
     CHECK(controller.apply(wanted).applied);
 }
+
+TEST_CASE("the mouse and gamepad settings reach the input and the actions, at the start and with each change")
+{
+    Fixture fixture;
+    InputImpl input;
+    ActionsImpl actions(input);
+    const ActionHandle lookY = actions.define("look_y", ActionKind::Axis, "Look", {{MouseAxis::MoveY, 1.0f}});
+
+    EngineSettings wanted;
+    wanted.input.gamepadDeadZone = 0.3f;
+    wanted.input.mouseSensitivity = 2.0f;
+    wanted.input.invertY = true;
+    const auto controller = fixture.make(wanted);
+    controller->setInput(&input, &actions);
+    controller->putIntoEffect();
+    CHECK(input.gamepadDeadZone() == doctest::Approx(0.3f));
+    input.cursorEvent(0.0, 0.0);
+    input.newFrame();
+    input.cursorEvent(0.0, 5.0);
+    actions.update();
+    CHECK(actions.value(lookY) == doctest::Approx(-10.0f)); // 5 pixels down, twice as sensitive, turned over
+
+    wanted.input.gamepadDeadZone = 0.05f;
+    wanted.input.mouseSensitivity = 1.0f;
+    wanted.input.invertY = false;
+    CHECK(controller->apply(wanted).applied);
+    CHECK(input.gamepadDeadZone() == doctest::Approx(0.05f));
+    actions.update();
+    CHECK(actions.value(lookY) == doctest::Approx(5.0f));
+
+    wanted.input.gamepadDeadZone = 50.0f; // limited, and the limited value is the one in effect
+    const ApplyResult result = controller->apply(wanted);
+    CHECK(result.adjusted);
+    CHECK(input.gamepadDeadZone() == doctest::Approx(maximumGamepadDeadZone));
+    CHECK(controller->current().input.gamepadDeadZone == doctest::Approx(maximumGamepadDeadZone));
+}
+
+TEST_CASE("a controller without input or actions (tests) puts the other settings into effect all the same")
+{
+    Fixture fixture;
+    EngineSettings wanted;
+    wanted.input.mouseSensitivity = 3.0f;
+    const auto controller = fixture.make(wanted);
+    CHECK_NOTHROW(controller->putIntoEffect());
+    CHECK(controller->apply(wanted).applied);
+}

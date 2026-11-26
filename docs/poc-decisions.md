@@ -22,6 +22,7 @@ read the code and the other documents in this folder (`conventions.md`, `entitie
 | The version is written in several places | In `include/lens/Api.hpp` only; CMake and `Lens::version()` follow it. |
 | A model is placed as one entity per part, flat, and Collector keeps its parts in place with an `Attached` entity ("there is no parent and child yet") | There is a hierarchy (12.1): a model is a root entity with its nodes below it, and `Attached` is gone. |
 | The engine has no text for games; Collector's HUD is the window title | There is a canvas (12.2): text and rectangles, Collector draws a HUD with it, and the title keeps the project's name. |
+| Input is the keyboard and the mouse, and "gamepads will come later"; Collector reads W A S D and R directly | Gamepads, actions with rebindable bindings and the input settings exist (12.3); Collector reads actions. |
 | Windows and Linux "have not run any of this" | Still true. Windows is a tracked, low-priority goal (see the roadmap); nothing was run on Linux. |
 
 ## Backend hardening
@@ -850,3 +851,36 @@ what was left out on purpose:
   the console and the tests.
 - **Not done, on purpose:** images and icons on the canvas (the natural next step: the draw would batch by texture), lines, rounded rectangles and borders, text that wraps or
   is clipped to a width, characters beyond ASCII, kerning, and a layout or widget system (buttons and menus wait for the input work in 12.3).
+
+## Input: gamepads and actions (12.3, 2026-11-26)
+
+- **Two layers.** `Input` stays the raw state (now with gamepads, more keys and the side mouse buttons); `Actions` is the layer games use. Alternative: only `Input` with
+  helpers; rejected, because "the player can change the keys" needs a name between the game and the key, and every game would write that layer again.
+- **Gamepads are polled, and arrive through the same sink.** GLFW has no gamepad events, so the window reads `glfwGetGamepadState` for the 4 slots once per frame and sends
+  button and axis events to the `InputSink` (and connect and disconnect when a slot changes). Everything behind the sink (the dead zone, the actions) is then testable
+  without hardware, which is how every test of it works; the GLFW polling itself is only run by hand. Only controllers in GLFW's database count, so a button is always
+  the one the Xbox layout says. Triggers are changed from GLFW's -1 to 1 into 0 to 1. A stick's vertical axis keeps GLFW's direction (up is -1), like a screen position.
+- **The dead zone is the input's**, scaled so the full range is kept, per axis (not radial: a stick that is pushed diagonally keeps both axes, and a radial one would round
+  the corners, which a game can do itself with `Actions::vector`).
+- **Actions are worked out once per frame** at `beginFrame`, from the input that came in, and kept: the same answer wherever in the frame it is asked, and a tap that is over
+  before the frame is read still counts (the input's own edges are used for buttons). Alternative: asking the input each time; rejected, because an axis from a stick, a key
+  and the mouse needs a single place that sums them, and "pressed" needs the last frame's state, which the action must remember anyway. The cost: a game that asks before the
+  first frame gets false, and tests must run a frame (`beginFrame`) after feeding events.
+- **Handles and strings.** `define` returns an `ActionHandle` (an index; actions are never removed, so the generation is always 1), and `find` by name exists for tools. The
+  handle is the fast path and cannot be misspelled after the first use.
+- **An axis adds, within -1 to 1, except the mouse.** Keys, buttons and sticks are bounded together (the d-pad and a key pressed together are not twice as fast); the mouse is
+  a distance in pixels, so bounding it would make mouse-look mean nothing, and it is added on top. A button bound to a trigger or the wheel is down from half way.
+- **Rebinding is a state in the actions** (`startRebind`, then the next press), not a callback: a menu starts it and looks at `rebinding()`. The press that answers is hidden
+  from the actions of that frame (otherwise rebinding "jump" to R would also restart the round), but what is held stays held. A stick held at the start must come back first.
+  For an axis a key keeps the slot's direction, and a stick gets the sign that makes pushing it that way do what the slot does. Escape cancels, so Escape cannot be bound by
+  rebinding (it can with `setBindings`).
+- **The settings file keeps only differences** from the game's defaults, under `input.bindings`, as text (`key:Space`, `padaxis:LeftX+`, `*2.5` for another scale). A game
+  that changes a default is not held to the old one; a binding of an action the game does not have (yet, or any more) is kept and written back, so loading and saving
+  never loses what a player chose. The bindings are not part of the public `EngineSettings` struct (they are a list of unknown length and the struct is plain data); they live
+  with the actions, and `Engine::saveSettings` and `loadSettings` carry them. The free `saveSettings(settings, path)` does not.
+- **Settings:** `input.mouseSensitivity` (0.05 to 20), `invertY`, `gamepadDeadZone` (0 to 0.9), read and written by the one table of fields, limited by `clampSettings`, and put into
+  effect by the `SettingsController` (which was given the input and the actions for it).
+- **The list of controls comes from the actions** that have a description ("A D move sideways"), made again whenever actions or bindings change (a revision number, checked
+  at the start of each frame), shown before the game's own hints. Collector's hint for W A S D, R and Esc is gone from its code.
+- **Not done, on purpose:** text input, key combinations, vibration, touch, and defining actions in `lens.json`. A mutation test of the settings file now covers the bindings
+  too (20,000 damaged files pass).

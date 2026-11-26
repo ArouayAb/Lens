@@ -16,12 +16,16 @@ namespace Lens::Internal {
         Subsystems parts;
         const std::string title = config.window.title != nullptr ? config.window.title : "Lens";
 
+        // The input comes first: the player's bindings in the settings file go to the actions, which wait for the game to define them.
+        parts.input = std::make_unique<InputImpl>();
+        parts.actions = std::make_unique<ActionsImpl>(*parts.input);
+
         // The settings the engine starts with: the game's, with the player's settings file on top of them.
         EngineSettings wanted = config.settings;
         parts.settingsFile = config.settingsFile != nullptr ? config.settingsFile : "";
         if (!parts.settingsFile.empty() && std::filesystem::exists(parts.settingsFile)) {
             try {
-                loadSettingsFile(parts.settingsFile, wanted);
+                loadSettingsFile(parts.settingsFile, wanted, parts.actions.get());
             } catch (const std::exception& error) {
                 std::clog << "Lens: " << error.what() << "; the settings of the game are used\n"; // a damaged file must not stop the game
                 LENS_LOG(warn, "{}; the settings of the game are used", error.what());
@@ -29,7 +33,6 @@ namespace Lens::Internal {
             }
         }
 
-        parts.input = std::make_unique<InputImpl>();
         if (!config.headless) {
             const GraphicsSettings& graphics = wanted.graphics;
             const SizeI size{std::clamp(graphics.windowSize.width, minimumWindowSide, maximumWindowSide),
@@ -63,11 +66,13 @@ namespace Lens::Internal {
         parts.entityTypes = std::make_unique<EntityTypeRegistry>(&globalEntityTypes());
         registerBuiltinEntities(*parts.entityTypes);
         parts.scene = std::make_unique<SceneImpl>(*parts.assets, *parts.entityTypes);
+        parts.scene->setActions(parts.actions.get());
         if (parts.target) {
             parts.renderer = std::make_unique<Renderer>(*parts.device, *parts.target, *parts.assets,
                                                         renderSettingsFrom(parts.settings->current().graphics));
             parts.settings->setRenderer(parts.renderer.get());
         }
+        parts.settings->setInput(parts.input.get(), parts.actions.get());
         parts.settings->putIntoEffect();
 
         parts.stats = std::make_unique<StatsRecorder>(*parts.device);

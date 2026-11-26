@@ -28,6 +28,9 @@ namespace Lens::Internal {
         // The game's list of controls. The engine's own entry (the overlay key) is added when shown.
         void setControlHints(const ControlHint* hints, size_t count, const DeveloperSettings& developer);
 
+        // What the actions say about the controls (their keys and descriptions), shown before the game's own hints. Replaces what was given before.
+        void setActionHints(std::vector<ControlHintEntry> hints, const DeveloperSettings& developer);
+
         // The settings changed: the title suffix, the overlay's controls lines and the debug drawing follow the developer switch.
         void refresh(const DeveloperSettings& developer);
 
@@ -51,6 +54,7 @@ namespace Lens::Internal {
         OverlayInfo info_;
         OverlayFrame frame_;
         std::vector<ControlHintEntry> hints_; // the game's
+        std::vector<ControlHintEntry> actionHints_; // the actions'. They come first: they are the controls of the game itself
         DebugDrawImpl debug_;
         uint64_t framesThisSecond_{0};
         double secondTimer_{0.0};

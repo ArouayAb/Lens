@@ -15,7 +15,9 @@
 #include <random>
 #include <string>
 #include <vector>
+#include <nlohmann/json.hpp>
 #include "NullWorld.hpp"
+#include "engine/ActionsImpl.hpp"
 #include "engine/CommandLine.hpp"
 #include "engine/FontFace.hpp"
 #include "engine/OverlayFont.hpp"
@@ -216,10 +218,17 @@ TEST_CASE("damaged settings and project files are loaded or refused, never a cra
 {
     const std::string settings = R"({ "version": 1, "graphics": { "vsync": "on", "windowMode": "windowed", "windowSize": [1280, 720], "anisotropy": 16,
         "msaa": 4, "exposure": 0.5, "toneMapper": "aces", "hdr": true, "shadows": "medium", "environment": true },
+        "input": { "mouseSensitivity": 1.5, "invertY": false, "gamepadDeadZone": 0.2,
+                   "bindings": { "jump": ["key:Space", "pad:A"], "move_x": ["key:D+", "key:A-", "padaxis:LeftX+", "mouseaxis:MoveX*0.5"], "fire": ["mouse:Left"] } },
         "developer": { "enabled": true, "collectStats": true, "overlay": true, "debugDraw": true, "frameRateInTitle": false, "overlayKey": "F3", "overlayScale": 1.0 } })";
     shake("damaged_settings.json", Bytes(settings.begin(), settings.end()), fuzzRounds, [](const std::filesystem::path& path) {
+        // With actions, so the bindings are read too: a damaged one is skipped, never a crash.
+        InputImpl input;
+        ActionsImpl actions(input);
+        actions.define("jump", ActionKind::Button, "Jump", {Key::Space});
         EngineSettings loaded;
-        loadSettingsFile(path, loaded);
+        loadSettingsFile(path, loaded, &actions);
+        static_cast<void>(actions.overrides());
     });
 
     const std::string project = R"({ "title": "Game", "startupScene": "scenes/start.json", "settingsFile": "game.json", "window": { "resizable": true },

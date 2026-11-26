@@ -25,6 +25,7 @@ namespace Lens::Internal {
         Assets& assets() override { return *assets_; }
         Input& input() override { return *input_; }
         InputSink& inputSink() override { return *input_; }
+        Actions& actions() override { return *actions_; }
         Window* window() override { return window_.get(); }
 
         bool beginFrame() override;
@@ -66,6 +67,7 @@ namespace Lens::Internal {
         std::string settingsFile_;
 
         std::unique_ptr<InputImpl> input_;
+        std::unique_ptr<ActionsImpl> actions_;
         std::unique_ptr<GlfwWindow> window_; // before the device: the device's surface needs the window to exist
         std::unique_ptr<Rhi::Device> device_;
         std::unique_ptr<Rhi::RenderTarget> target_; // only with a window
@@ -78,6 +80,7 @@ namespace Lens::Internal {
         std::unique_ptr<StatsRecorder> stats_;
         std::unique_ptr<DeveloperTools> tools_;
         std::unique_ptr<FrameLoop> frame_;
+        uint64_t actionsRevision_{0}; // the revision of the actions the list of controls was made from
     };
 
 } // Lens::Internal

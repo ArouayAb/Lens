@@ -1,6 +1,7 @@
 #include "platform/GlfwWindow.hpp"
 #include "util/Log.hpp"
 
+#include <array>
 #include <optional>
 #include <stdexcept>
 #include "util/Text.hpp"
@@ -19,6 +20,12 @@ namespace Lens::Internal {
             }
             if (glfwKey >= GLFW_KEY_F1 && glfwKey <= GLFW_KEY_F12) {
                 return static_cast<Key>(static_cast<int>(Key::F1) + (glfwKey - GLFW_KEY_F1));
+            }
+            if (glfwKey >= GLFW_KEY_F13 && glfwKey <= GLFW_KEY_F24) {
+                return static_cast<Key>(static_cast<int>(Key::F13) + (glfwKey - GLFW_KEY_F13));
+            }
+            if (glfwKey >= GLFW_KEY_KP_0 && glfwKey <= GLFW_KEY_KP_9) {
+                return static_cast<Key>(static_cast<int>(Key::Kp0) + (glfwKey - GLFW_KEY_KP_0));
             }
             switch (glfwKey) {
                 case GLFW_KEY_SPACE: return Key::Space;
@@ -42,6 +49,32 @@ namespace Lens::Internal {
                 case GLFW_KEY_RIGHT_CONTROL: return Key::RightControl;
                 case GLFW_KEY_LEFT_ALT: return Key::LeftAlt;
                 case GLFW_KEY_RIGHT_ALT: return Key::RightAlt;
+                case GLFW_KEY_MINUS: return Key::Minus;
+                case GLFW_KEY_EQUAL: return Key::Equal;
+                case GLFW_KEY_LEFT_BRACKET: return Key::LeftBracket;
+                case GLFW_KEY_RIGHT_BRACKET: return Key::RightBracket;
+                case GLFW_KEY_BACKSLASH: return Key::Backslash;
+                case GLFW_KEY_SEMICOLON: return Key::Semicolon;
+                case GLFW_KEY_APOSTROPHE: return Key::Apostrophe;
+                case GLFW_KEY_COMMA: return Key::Comma;
+                case GLFW_KEY_PERIOD: return Key::Period;
+                case GLFW_KEY_SLASH: return Key::Slash;
+                case GLFW_KEY_GRAVE_ACCENT: return Key::GraveAccent;
+                case GLFW_KEY_CAPS_LOCK: return Key::CapsLock;
+                case GLFW_KEY_SCROLL_LOCK: return Key::ScrollLock;
+                case GLFW_KEY_NUM_LOCK: return Key::NumLock;
+                case GLFW_KEY_PRINT_SCREEN: return Key::PrintScreen;
+                case GLFW_KEY_PAUSE: return Key::Pause;
+                case GLFW_KEY_MENU: return Key::Menu;
+                case GLFW_KEY_LEFT_SUPER: return Key::LeftSuper;
+                case GLFW_KEY_RIGHT_SUPER: return Key::RightSuper;
+                case GLFW_KEY_KP_DECIMAL: return Key::KpDecimal;
+                case GLFW_KEY_KP_DIVIDE: return Key::KpDivide;
+                case GLFW_KEY_KP_MULTIPLY: return Key::KpMultiply;
+                case GLFW_KEY_KP_SUBTRACT: return Key::KpSubtract;
+                case GLFW_KEY_KP_ADD: return Key::KpAdd;
+                case GLFW_KEY_KP_ENTER: return Key::KpEnter;
+                case GLFW_KEY_KP_EQUAL: return Key::KpEqual;
                 default: return std::nullopt;
             }
         }
@@ -52,9 +85,21 @@ namespace Lens::Internal {
                 case GLFW_MOUSE_BUTTON_LEFT: return MouseButton::Left;
                 case GLFW_MOUSE_BUTTON_RIGHT: return MouseButton::Right;
                 case GLFW_MOUSE_BUTTON_MIDDLE: return MouseButton::Middle;
+                case GLFW_MOUSE_BUTTON_4: return MouseButton::Extra1;
+                case GLFW_MOUSE_BUTTON_5: return MouseButton::Extra2;
                 default: return std::nullopt;
             }
         }
+
+        // The gamepad buttons GLFW numbers, in the order of GamepadButton.
+        constexpr std::array<int, static_cast<size_t>(GamepadButton::Count)> glfwButtons{
+            GLFW_GAMEPAD_BUTTON_A, GLFW_GAMEPAD_BUTTON_B, GLFW_GAMEPAD_BUTTON_X, GLFW_GAMEPAD_BUTTON_Y,
+            GLFW_GAMEPAD_BUTTON_LEFT_BUMPER, GLFW_GAMEPAD_BUTTON_RIGHT_BUMPER, GLFW_GAMEPAD_BUTTON_BACK, GLFW_GAMEPAD_BUTTON_START, GLFW_GAMEPAD_BUTTON_GUIDE,
+            GLFW_GAMEPAD_BUTTON_LEFT_THUMB, GLFW_GAMEPAD_BUTTON_RIGHT_THUMB,
+            GLFW_GAMEPAD_BUTTON_DPAD_UP, GLFW_GAMEPAD_BUTTON_DPAD_DOWN, GLFW_GAMEPAD_BUTTON_DPAD_LEFT, GLFW_GAMEPAD_BUTTON_DPAD_RIGHT};
+        constexpr std::array<int, static_cast<size_t>(GamepadAxis::Count)> glfwAxes{
+            GLFW_GAMEPAD_AXIS_LEFT_X, GLFW_GAMEPAD_AXIS_LEFT_Y, GLFW_GAMEPAD_AXIS_RIGHT_X, GLFW_GAMEPAD_AXIS_RIGHT_Y,
+            GLFW_GAMEPAD_AXIS_LEFT_TRIGGER, GLFW_GAMEPAD_AXIS_RIGHT_TRIGGER};
 
         InputSink& sinkOf(GLFWwindow* window)
         {
@@ -73,7 +118,7 @@ namespace Lens::Internal {
 
     } // namespace
 
-    GlfwWindow::GlfwWindow(const WindowSettings& settings, InputSink& input) : modes_(*this, hasNativeFullscreen)
+    GlfwWindow::GlfwWindow(const WindowSettings& settings, InputSink& input) : input_(&input), modes_(*this, hasNativeFullscreen)
     {
         if (glfwInit() != GLFW_TRUE) {
             throw std::runtime_error("Failed to initialize GLFW");
@@ -121,6 +166,33 @@ namespace Lens::Internal {
     void GlfwWindow::pollEvents()
     {
         glfwPollEvents();
+        pollGamepads();
+    }
+
+    // GLFW tells nothing about gamepads: they are asked, once per frame, which are plugged in and where their buttons and sticks are. Only controllers that
+    // GLFW has a mapping for (its database has the usual ones) count, so a button is always the one the layout says.
+    void GlfwWindow::pollGamepads()
+    {
+        for (int pad = 0; pad < maxGamepads; ++pad) {
+            const bool present = glfwJoystickIsGamepad(GLFW_JOYSTICK_1 + pad) == GLFW_TRUE;
+            const auto slot = static_cast<size_t>(pad);
+            if (present != padPresent_[slot]) {
+                padPresent_[slot] = present;
+                input_->gamepadEvent(pad, present);
+                LENS_LOG(info, "Gamepad {} {}", pad, present ? "plugged in" : "pulled out");
+            }
+            GLFWgamepadstate state;
+            if (!present || glfwGetGamepadState(GLFW_JOYSTICK_1 + pad, &state) != GLFW_TRUE) continue;
+            for (size_t button = 0; button < glfwButtons.size(); ++button) {
+                input_->gamepadButtonEvent(pad, static_cast<GamepadButton>(button), state.buttons[glfwButtons[button]] == GLFW_PRESS);
+            }
+            for (size_t axis = 0; axis < glfwAxes.size(); ++axis) {
+                float value = state.axes[glfwAxes[axis]];
+                const auto which = static_cast<GamepadAxis>(axis);
+                if (which == GamepadAxis::LeftTrigger || which == GamepadAxis::RightTrigger) value = (value + 1.0f) * 0.5f; // GLFW: -1 at rest, 1 pressed
+                input_->gamepadAxisEvent(pad, which, value);
+            }
+        }
     }
 
     SizeI GlfwWindow::size() const

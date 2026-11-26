@@ -7,6 +7,7 @@
 #include "Level.hpp"
 #include "Palette.hpp"
 #include "Rules.hpp"
+#include "Controls.hpp"
 #include "SettingsKeys.hpp"
 #include "World.hpp"
 
@@ -55,6 +56,7 @@ namespace Collector {
         uint32_t seed_;
         Palette palette_;
         Rules rules_;
+        Controls controls_; // defined before the world is built: the player's controller reads them
         World world_;
         SettingsKeys settingsKeys_;
         std::string status_;
