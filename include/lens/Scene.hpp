@@ -60,28 +60,70 @@ namespace Lens {
         virtual void forEach(EntityCallback callback, void* userData) const = 0;
 
         // --- Parts ------------------------------------------------------------------------------------------
+        // An entity has a Transform, and any of the other kinds of parts in ComponentKind (a mesh to draw, camera settings, a light). They are read and
+        // written by type: scene.component<MeshRenderer>(entity), scene.set(entity, PointLight{...}), scene.has<CameraSettings>(entity), scene.remove<...>.
+        // The functions below are what those use; a new kind of part is a new ComponentKind, not a new function here.
+        //
+        // The part of that kind, or null if the entity does not have one (or does not exist). The pointer stays valid until entities or parts are created
+        // or destroyed.
+        [[nodiscard]] virtual void* findComponent(EntityId entity, ComponentKind kind) = 0;
+        [[nodiscard]] virtual const void* findComponent(EntityId entity, ComponentKind kind) const = 0;
+        // Gives the entity the part (copied from `value`, which points to the struct of that kind), or replaces the one it has. Returns false, and sets
+        // Lens::lastError(), if the entity does not exist.
+        virtual bool putComponent(EntityId entity, ComponentKind kind, const void* value) = 0;
+        // Takes the part away. Returns false if the entity did not have it, or if it is a Transform: every entity has one.
+        virtual bool dropComponent(EntityId entity, ComponentKind kind) = 0;
+
         // Every entity has a Transform. The reference stays valid until entities are created or destroyed.
         [[nodiscard]] virtual Transform& transform(EntityId entity) = 0;
         [[nodiscard]] virtual const Transform& transform(EntityId entity) const = 0;
 
-        virtual void setMesh(EntityId entity, MeshHandle mesh, MaterialHandle material = {}) = 0;
-        [[nodiscard]] virtual bool hasMesh(EntityId entity) const = 0;
-        [[nodiscard]] virtual MeshRenderer meshRenderer(EntityId entity) const = 0;
+        template<typename Part>
+        [[nodiscard]] Part* component(EntityId entity)
+        {
+            return static_cast<Part*>(findComponent(entity, ComponentTraits<Part>::kind));
+        }
+        template<typename Part>
+        [[nodiscard]] const Part* component(EntityId entity) const
+        {
+            return static_cast<const Part*>(findComponent(entity, ComponentTraits<Part>::kind));
+        }
+        template<typename Part>
+        [[nodiscard]] bool has(EntityId entity) const
+        {
+            return findComponent(entity, ComponentTraits<Part>::kind) != nullptr;
+        }
+        template<typename Part>
+        bool set(EntityId entity, const Part& part)
+        {
+            static_assert(std::is_trivially_copyable_v<Part>, "a part is copied byte by byte");
+            return putComponent(entity, ComponentTraits<Part>::kind, &part);
+        }
+        template<typename Part>
+        bool remove(EntityId entity)
+        {
+            return dropComponent(entity, ComponentTraits<Part>::kind);
+        }
 
-        virtual void setCamera(EntityId entity, const CameraSettings& settings) = 0;
-        [[nodiscard]] virtual bool hasCamera(EntityId entity) const = 0;
-        [[nodiscard]] virtual CameraSettings camera(EntityId entity) const = 0;
+        // The usual parts, by name.
+        void setMesh(EntityId entity, MeshHandle mesh, MaterialHandle material = {}) { set(entity, MeshRenderer{mesh, material}); }
+        [[nodiscard]] bool hasMesh(EntityId entity) const { return has<MeshRenderer>(entity); }
+        [[nodiscard]] MeshRenderer meshRenderer(EntityId entity) const { return valueOf<MeshRenderer>(entity); }
+
+        void setCamera(EntityId entity, const CameraSettings& settings) { set(entity, settings); }
+        [[nodiscard]] bool hasCamera(EntityId entity) const { return has<CameraSettings>(entity); }
+        [[nodiscard]] CameraSettings camera(EntityId entity) const { return valueOf<CameraSettings>(entity); }
         // The camera the renderer looks through. The entity needs camera settings.
         virtual void setActiveCamera(EntityId entity) = 0;
         [[nodiscard]] virtual EntityId activeCamera() const = 0;
 
-        virtual void setLight(EntityId entity, const DirectionalLight& light) = 0;
-        [[nodiscard]] virtual bool hasLight(EntityId entity) const = 0;
-        [[nodiscard]] virtual DirectionalLight light(EntityId entity) const = 0;
+        void setLight(EntityId entity, const DirectionalLight& light) { set(entity, light); }
+        [[nodiscard]] bool hasLight(EntityId entity) const { return has<DirectionalLight>(entity); }
+        [[nodiscard]] DirectionalLight light(EntityId entity) const { return valueOf<DirectionalLight>(entity); }
 
-        virtual void setPointLight(EntityId entity, const PointLight& light) = 0;
-        [[nodiscard]] virtual bool hasPointLight(EntityId entity) const = 0;
-        [[nodiscard]] virtual PointLight pointLight(EntityId entity) const = 0;
+        void setPointLight(EntityId entity, const PointLight& light) { set(entity, light); }
+        [[nodiscard]] bool hasPointLight(EntityId entity) const { return has<PointLight>(entity); }
+        [[nodiscard]] PointLight pointLight(EntityId entity) const { return valueOf<PointLight>(entity); }
 
         // Light that reaches every surface from everywhere, so nothing is completely black. A linear colour like the lights' (default 0.25).
         virtual void setAmbient(const Color& color) = 0;
@@ -162,6 +204,15 @@ namespace Lens {
 
     protected:
         ~Scene() = default; // owned by the Engine
+
+    private:
+        // The part of that type, or a default one if there is none.
+        template<typename Part>
+        [[nodiscard]] Part valueOf(EntityId entity) const
+        {
+            const Part* found = component<Part>(entity);
+            return found != nullptr ? *found : Part{};
+        }
     };
 
     // --- Inline definitions that need the complete Scene ------------------------------------------------------

@@ -118,7 +118,7 @@ TEST_CASE("lights of an entity that does not exist are reported, not thrown")
     const EntityId gone = engine->scene().createEntity("Gone");
     engine->scene().destroy(gone);
     engine->scene().setPointLight(gone, PointLight{});
-    CHECK(std::string(lastError()).find("setPointLight") != std::string::npos);
+    CHECK(std::string(lastError()).find("does not exist") != std::string::npos);
     CHECK_FALSE(engine->scene().hasPointLight(gone));
 }
 
@@ -201,4 +201,80 @@ TEST_CASE("several lights add up, and a light with no brightness changes nothing
         scene.transform(lamp).position = {0.0f, 1.0f, 0.0f};
     });
     CHECK(pixelAt(off, 32, 32).r == 0);
+}
+
+TEST_CASE("parts are read and written by type, and a part that is not there is null")
+{
+    auto engine = makeNullEngine();
+    Scene& scene = engine->scene();
+    const EntityId lamp = scene.createEntity("Lamp");
+
+    CHECK_FALSE(scene.has<PointLight>(lamp));
+    CHECK(scene.component<PointLight>(lamp) == nullptr);
+
+    CHECK(scene.set(lamp, PointLight{{1.0f, 0.5f, 0.25f}, 3.0f, 6.0f}));
+    REQUIRE(scene.has<PointLight>(lamp));
+    CHECK(scene.component<PointLight>(lamp)->radius == doctest::Approx(6.0f));
+
+    scene.component<PointLight>(lamp)->radius = 9.0f; // the pointer is the part itself
+    CHECK(scene.pointLight(lamp).radius == doctest::Approx(9.0f));
+
+    CHECK(scene.remove<PointLight>(lamp));
+    CHECK_FALSE(scene.has<PointLight>(lamp));
+    CHECK_FALSE(scene.remove<PointLight>(lamp)); // it was not there any more
+}
+
+TEST_CASE("every entity has a Transform, which cannot be taken away")
+{
+    auto engine = makeNullEngine();
+    Scene& scene = engine->scene();
+    const EntityId thing = scene.createEntity("Thing");
+
+    REQUIRE(scene.has<Transform>(thing));
+    CHECK(scene.component<Transform>(thing) == &scene.transform(thing));
+    CHECK_FALSE(scene.remove<Transform>(thing));
+    CHECK(std::string(lastError()).find("Transform") != std::string::npos);
+    CHECK(scene.has<Transform>(thing));
+}
+
+TEST_CASE("the named functions and the typed ones are the same parts")
+{
+    auto engine = makeNullEngine();
+    Scene& scene = engine->scene();
+    const EntityId camera = scene.createEntity("Camera");
+
+    scene.setCamera(camera, CameraSettings{Angle::degrees(70.0f), 0.2f, 50.0f});
+    REQUIRE(scene.component<CameraSettings>(camera) != nullptr);
+    CHECK(scene.component<CameraSettings>(camera)->farPlane == doctest::Approx(50.0f));
+    CHECK(scene.hasCamera(camera));
+
+    scene.set(camera, CameraSettings{Angle::degrees(40.0f), 0.1f, 10.0f});
+    CHECK(scene.camera(camera).farPlane == doctest::Approx(10.0f));
+}
+
+TEST_CASE("an entity that does not exist has no parts, and none can be given to it")
+{
+    auto engine = makeNullEngine();
+    Scene& scene = engine->scene();
+    const EntityId gone = scene.createEntity("Gone");
+    scene.destroy(gone);
+
+    CHECK(scene.component<Transform>(gone) == nullptr);
+    CHECK_FALSE(scene.has<MeshRenderer>(gone));
+    CHECK_FALSE(scene.set(gone, MeshRenderer{}));
+    CHECK_FALSE(scene.remove<MeshRenderer>(gone));
+    CHECK(scene.component<PointLight>(NullEntityId) == nullptr);
+}
+
+TEST_CASE("taking the camera part away from the active camera leaves the scene without an active camera")
+{
+    auto engine = makeNullEngine();
+    Scene& scene = engine->scene();
+    const EntityId camera = scene.createEntity("Camera");
+    scene.setCamera(camera, CameraSettings{});
+    scene.setActiveCamera(camera);
+    REQUIRE(scene.activeCamera() == camera);
+
+    CHECK(scene.remove<CameraSettings>(camera));
+    CHECK(scene.activeCamera() == NullEntityId);
 }

@@ -13,6 +13,22 @@ them every frame (like Unity and Unreal do).
 The engine does the rest: it reads the command line, finds `lens.json`, creates the window and the graphics, loads the player's settings, loads the
 start scene, runs the frame loop and quits. Run any Lens program with `--help` to see the options it understands.
 
+## Parts, from code
+
+What a scene file calls "mesh", "camera", "light" and "pointLight" are the parts an entity can have; every entity also has a `Transform`. From code they are
+read and written **by type**:
+
+```cpp
+scene.set(lamp, Lens::PointLight{{1, 0.2, 0.1}, 4.0f, 8.0f});         // gives the entity the part, or replaces it
+if (auto* light = scene.component<Lens::PointLight>(lamp)) light->intensity = 8;   // null if the entity has none; the pointer is the part itself
+bool lit = scene.has<Lens::PointLight>(lamp);
+scene.remove<Lens::PointLight>(lamp);                                   // not for Transform: every entity has one
+```
+
+`setMesh`, `setCamera`, `setLight`, `setPointLight` (and the matching `has...` and getters) are the same thing under shorter names. The kinds are
+listed in `ComponentKind` (`lens/Components.hpp`): a new kind of part, such as a collider, is one more value there, not new functions on `Scene`. There is no
+way to add parts of your own: keep your game's state in your `Entity` classes.
+
 ## Scene files
 
 A scene file lists entities. An entity has a name and any of these parts:

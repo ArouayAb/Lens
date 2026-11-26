@@ -82,22 +82,14 @@ namespace Lens::Internal {
         size_t entityCount() const override;
         void forEach(EntityCallback callback, void* userData) const override;
 
+        void* findComponent(EntityId entity, ComponentKind kind) override;
+        const void* findComponent(EntityId entity, ComponentKind kind) const override;
+        bool putComponent(EntityId entity, ComponentKind kind, const void* value) override;
+        bool dropComponent(EntityId entity, ComponentKind kind) override;
         Transform& transform(EntityId entity) override;
         const Transform& transform(EntityId entity) const override;
-        void setMesh(EntityId entity, MeshHandle mesh, MaterialHandle material = {}) override;
-        bool hasMesh(EntityId entity) const override;
-        MeshRenderer meshRenderer(EntityId entity) const override;
-        void setCamera(EntityId entity, const CameraSettings& settings) override;
-        bool hasCamera(EntityId entity) const override;
-        CameraSettings camera(EntityId entity) const override;
         void setActiveCamera(EntityId entity) override;
         EntityId activeCamera() const override { return activeCamera_; }
-        void setLight(EntityId entity, const DirectionalLight& light) override;
-        bool hasLight(EntityId entity) const override;
-        DirectionalLight light(EntityId entity) const override;
-        void setPointLight(EntityId entity, const PointLight& light) override;
-        bool hasPointLight(EntityId entity) const override;
-        PointLight pointLight(EntityId entity) const override;
         void setEnvironment(EnvironmentHandle environment) override { environment_ = environment; }
         EnvironmentHandle environment() const override { return environment_; }
         void setAmbient(const Color& color) override { ambient_ = color; }
@@ -124,13 +116,6 @@ namespace Lens::Internal {
         static entt::entity toEntt(EntityId entity) { return static_cast<entt::entity>(entity.id); }
         void require(EntityId entity, const char* what) const;
 
-        // The parts an entity can have (mesh, camera, light, point light) are all handled the same way; `what` names the public function, for the error.
-        template<typename Part>
-        void setPart(EntityId entity, const Part& part, const char* what);
-        template<typename Part>
-        [[nodiscard]] bool hasPart(EntityId entity) const;
-        template<typename Part>
-        [[nodiscard]] Part getPart(EntityId entity, const char* what) const; // a part the entity does not have is a default one
         // The transform of an entity, for the two overloads of transform(): `Self` is SceneImpl or const SceneImpl.
         template<typename Self>
         static auto& transformOf(Self& self, EntityId entity);

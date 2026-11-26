@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <lens/Handles.hpp>
 #include <lens/core/Color.hpp>
 #include <lens/core/Math.hpp>
@@ -70,6 +71,41 @@ namespace Lens {
         Color color{1.0f, 1.0f, 1.0f};
         float intensity{4.0f};
         float radius{8.0f};                  // world units; the light has no effect further away
+    };
+
+    // The kinds of parts a Scene stores. The Scene works with them by kind (Scene::component, Scene::set, ...), so a new kind (a collider, a rigid body)
+    // is one more value here and one more ComponentTraits below, not new functions on Scene. Every kind is a plain struct that can be copied byte by byte.
+    enum class ComponentKind : uint32_t {
+        Transform,
+        MeshRenderer,
+        Camera,
+        DirectionalLight,
+        PointLight,
+    };
+
+    // Which kind a struct is: ComponentTraits<PointLight>::kind. A type that is not a part has no traits, so `scene.component<Foo>(entity)` does not compile.
+    template<typename Part>
+    struct ComponentTraits;
+
+    template<>
+    struct ComponentTraits<Transform> {
+        static constexpr ComponentKind kind = ComponentKind::Transform;
+    };
+    template<>
+    struct ComponentTraits<MeshRenderer> {
+        static constexpr ComponentKind kind = ComponentKind::MeshRenderer;
+    };
+    template<>
+    struct ComponentTraits<CameraSettings> {
+        static constexpr ComponentKind kind = ComponentKind::Camera;
+    };
+    template<>
+    struct ComponentTraits<DirectionalLight> {
+        static constexpr ComponentKind kind = ComponentKind::DirectionalLight;
+    };
+    template<>
+    struct ComponentTraits<PointLight> {
+        static constexpr ComponentKind kind = ComponentKind::PointLight;
     };
 
 } // Lens

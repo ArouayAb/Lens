@@ -115,28 +115,64 @@ namespace Lens::Internal {
 
     // --- Parts ------------------------------------------------------------------------------------------------
 
-    template<typename Part>
-    void SceneImpl::setPart(EntityId entity, const Part& part, const char* what)
+    namespace {
+
+        // Calls `function` with the struct that belongs to a kind of part (as std::type_identity<Struct>), and returns what it returns.
+        template<typename Result, typename Function>
+        Result visitKind(ComponentKind kind, Result unknownKind, Function&& function)
+        {
+            switch (kind) {
+                case ComponentKind::Transform: return function(std::type_identity<Transform>{});
+                case ComponentKind::MeshRenderer: return function(std::type_identity<MeshRenderer>{});
+                case ComponentKind::Camera: return function(std::type_identity<CameraSettings>{});
+                case ComponentKind::DirectionalLight: return function(std::type_identity<DirectionalLight>{});
+                case ComponentKind::PointLight: return function(std::type_identity<PointLight>{});
+            }
+            return unknownKind;
+        }
+
+    } // namespace
+
+    namespace {
+
+        // The part of a kind, as a pointer to its struct (null if the entity does not exist or does not have one). `Registry` is const or not.
+        template<typename Result, typename Registry>
+        Result findIn(Registry& registry, EntityId entity, ComponentKind kind)
+        {
+            const auto handle = static_cast<entt::entity>(entity.id);
+            if (entity.isNull() || !registry.valid(handle)) return nullptr;
+            return visitKind<Result>(kind, nullptr, [&](auto type) -> Result { return registry.template try_get<typename decltype(type)::type>(handle); });
+        }
+
+    } // namespace
+
+    void* SceneImpl::findComponent(EntityId entity, ComponentKind kind) { return findIn<void*>(registry_, entity, kind); }
+    const void* SceneImpl::findComponent(EntityId entity, ComponentKind kind) const { return findIn<const void*>(registry_, entity, kind); }
+
+    bool SceneImpl::putComponent(EntityId entity, ComponentKind kind, const void* value)
     {
-        guardedVoid([&] {
-            require(entity, what);
-            registry_.emplace_or_replace<Part>(toEntt(entity), part);
+        thread_.check("Scene::putComponent");
+        return guarded(false, [&] {
+            require(entity, "putComponent");
+            if (value == nullptr) throw std::invalid_argument("putComponent needs a value");
+            const bool known = visitKind<bool>(kind, false, [&](auto type) {
+                using Part = typename decltype(type)::type;
+                registry_.emplace_or_replace<Part>(toEntt(entity), *static_cast<const Part*>(value));
+                return true;
+            });
+            if (!known) throw std::invalid_argument("putComponent: unknown kind of part");
+            return true;
         });
     }
 
-    template<typename Part>
-    bool SceneImpl::hasPart(EntityId entity) const
+    bool SceneImpl::dropComponent(EntityId entity, ComponentKind kind)
     {
-        return exists(entity) && registry_.all_of<Part>(toEntt(entity));
-    }
-
-    template<typename Part>
-    Part SceneImpl::getPart(EntityId entity, const char* what) const
-    {
-        return guarded(Part{}, [&] {
-            require(entity, what);
-            const Part* found = registry_.try_get<Part>(toEntt(entity));
-            return found != nullptr ? *found : Part{};
+        thread_.check("Scene::dropComponent");
+        return guarded(false, [&] {
+            require(entity, "dropComponent");
+            if (kind == ComponentKind::Transform) throw std::invalid_argument("dropComponent: every entity has a Transform");
+            if (kind == ComponentKind::Camera && activeCamera_ == entity) activeCamera_ = NullEntityId;
+            return visitKind<bool>(kind, false, [&](auto type) { return registry_.remove<typename decltype(type)::type>(toEntt(entity)) > 0; });
         });
     }
 
@@ -154,32 +190,16 @@ namespace Lens::Internal {
     Transform& SceneImpl::transform(EntityId entity) { return transformOf(*this, entity); }
     const Transform& SceneImpl::transform(EntityId entity) const { return transformOf(*this, entity); }
 
-    void SceneImpl::setMesh(EntityId entity, MeshHandle mesh, MaterialHandle material) { setPart(entity, MeshRenderer{mesh, material}, "setMesh"); }
-    bool SceneImpl::hasMesh(EntityId entity) const { return hasPart<MeshRenderer>(entity); }
-    MeshRenderer SceneImpl::meshRenderer(EntityId entity) const { return getPart<MeshRenderer>(entity, "meshRenderer"); }
-
-    void SceneImpl::setCamera(EntityId entity, const CameraSettings& settings) { setPart(entity, settings, "setCamera"); }
-    bool SceneImpl::hasCamera(EntityId entity) const { return hasPart<CameraSettings>(entity); }
-    CameraSettings SceneImpl::camera(EntityId entity) const { return getPart<CameraSettings>(entity, "camera"); }
-
     void SceneImpl::setActiveCamera(EntityId entity)
     {
         guardedVoid([&] {
             require(entity, "setActiveCamera");
-            if (!hasPart<CameraSettings>(entity)) {
+            if (!has<CameraSettings>(entity)) {
                 throw std::invalid_argument("setActiveCamera: the entity is not a camera (call setCamera first)");
             }
             activeCamera_ = entity;
         });
     }
-
-    void SceneImpl::setLight(EntityId entity, const DirectionalLight& light) { setPart(entity, light, "setLight"); }
-    bool SceneImpl::hasLight(EntityId entity) const { return hasPart<DirectionalLight>(entity); }
-    DirectionalLight SceneImpl::light(EntityId entity) const { return getPart<DirectionalLight>(entity, "light"); }
-
-    void SceneImpl::setPointLight(EntityId entity, const PointLight& light) { setPart(entity, light, "setPointLight"); }
-    bool SceneImpl::hasPointLight(EntityId entity) const { return hasPart<PointLight>(entity); }
-    PointLight SceneImpl::pointLight(EntityId entity) const { return getPart<PointLight>(entity, "pointLight"); }
 
     // --- Behaviour --------------------------------------------------------------------------------------------
 
