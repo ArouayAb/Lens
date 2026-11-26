@@ -12,20 +12,23 @@ namespace Lens::Internal {
 
     namespace {
 
-        // What the scene is cleared to: the colour of the sky, in linear light.
-        constexpr std::array<float, 4> background{0.02f, 0.02f, 0.05f, 1.0f};
+        // A sample count is one of 1, 2, 4 and 8, and one the device can do.
+        void requireSamples(const Rhi::Device& device, uint32_t samples)
+        {
+            if ((device.sampleCounts() & samples) == 0 || (samples & (samples - 1)) != 0) {
+                throw std::invalid_argument("This device cannot anti-alias with " + std::to_string(samples) + " samples");
+            }
+        }
 
     } // namespace
 
-    Renderer::Renderer(Rhi::Device& device, Rhi::RenderTarget& target, const AssetsImpl& assets, uint32_t samples) :
+    Renderer::Renderer(Rhi::Device& device, Rhi::RenderTarget& target, const AssetsImpl& assets, const RenderSettings& settings) :
         device_(device),
         target_(target),
         assets_(assets),
-        samples_(samples)
+        settings_(settings)
     {
-        if ((device.sampleCounts() & samples) == 0 || (samples & (samples - 1)) != 0) {
-            throw std::invalid_argument("This device cannot anti-alias with " + std::to_string(samples) + " samples");
-        }
+        requireSamples(device, settings.samples);
         // Set 0 holds what is the same for the whole frame; set 1 (the material) comes from the assets.
         frameLayout_ = device.createBindGroupLayout({{
             {0, Rhi::BindingType::UniformBuffer, Rhi::ShaderStage::Vertex | Rhi::ShaderStage::Fragment},
@@ -40,23 +43,10 @@ namespace Lens::Internal {
         emptyDesc.colorFormat = Rhi::Format::Rgba16Float;
         emptyDesc.extent = {1, 1};
         emptyCube_ = device.createRenderTexture(emptyDesc);
+        shadowPass_ = std::make_unique<ShadowPass>(device);
+        scenePass_ = std::make_unique<ScenePass>(device, assets, *frameLayout_, target.framesInFlight(), target.extent(), settings_);
         toneMap_ = std::make_unique<ToneMapPass>(device, target);
-        createSceneTexture();
-        createPipeline();
-
-        // The shadow pass draws meshes with only their positions, seen from the sun, and nothing else: no bind groups, no colour.
-        Rhi::PipelineDesc shadowPipeline;
-        shadowPipeline.shader = "shadow";
-        shadowPipeline.colorFormat = Rhi::Format::Undefined;
-        shadowPipeline.depthFormat = Rhi::Format::Depth32Float;
-        shadowPipeline.depthTest = true;
-        shadowPipeline.depthWrite = true;
-        shadowPipeline.cull = Rhi::CullMode::None; // thin and one-sided things cast shadows too
-        shadowPipeline.vertexLayout.stride = sizeof(Vertex);
-        shadowPipeline.vertexLayout.attributes = {{0, Rhi::VertexFormat::Float3, static_cast<uint32_t>(offsetof(Vertex, position))}};
-        shadowPipeline.pushConstantSize = sizeof(ShadowPush);
-        shadowPipeline.pushConstantStages = Rhi::ShaderStage::Vertex;
-        shadowPipeline_ = device.createPipeline(shadowPipeline);
+        toneMap_->setSource(scenePass_->image());
 
         // One uniform buffer per frame in flight, so the CPU can write the next frame's data while the GPU
         // still reads the previous one.
@@ -66,29 +56,13 @@ namespace Lens::Internal {
                     {sizeof(FrameUniforms), Rhi::BufferUsage::Uniform, Rhi::MemoryKind::CpuWritable});
             frames_.push_back(std::move(frame));
         }
-        createShadowMap(1); // no shadows yet: a map of one pixel, so that there is something to bind
         createFrameGroups();
     }
 
-    void Renderer::setSamples(uint32_t samples)
+    void Renderer::setSettings(const RenderSettings& settings)
     {
-        if ((device_.sampleCounts() & samples) == 0 || (samples & (samples - 1)) != 0) {
-            throw std::invalid_argument("This device cannot anti-alias with " + std::to_string(samples) + " samples");
-        }
-        samples_ = samples;
-    }
-
-    void Renderer::createShadowMap(uint32_t resolution)
-    {
-        Rhi::RenderTextureDesc desc;
-        desc.extent = {resolution, resolution};
-        desc.colorFormat = Rhi::Format::Undefined; // only depth
-        desc.depthFormat = Rhi::Format::Depth32Float;
-        desc.sampler = {Rhi::FilterMode::Nearest, Rhi::FilterMode::Nearest, Rhi::WrapMode::ClampToEdge, Rhi::WrapMode::ClampToEdge, 1.0f};
-        // (The shader reads the stored depth with this sampler and compares it itself: the hardware's comparing samplers are not available on every
-        // platform, MoltenVK for one.)
-        shadowMap_ = device_.createRenderTexture(desc);
-        shadowMapNeedsClear_ = true;
+        requireSamples(device_, settings.samples);
+        settings_ = settings;
     }
 
     void Renderer::createFrameGroups()
@@ -96,98 +70,19 @@ namespace Lens::Internal {
         for (FrameResources& frame : frames_) {
             const Rhi::Texture* specular = boundEnvironment_ != nullptr ? &boundEnvironment_->specularCube() : emptyCube_.get();
             const Rhi::Texture* sky = boundEnvironment_ != nullptr ? &boundEnvironment_->skyCube() : emptyCube_.get();
-            const Rhi::BindGroupEntry entries[] = {{0, frame.uniforms.get(), nullptr}, {1, nullptr, shadowMap_.get()}, {2, nullptr, specular}, {3, nullptr, sky}};
+            const Rhi::BindGroupEntry entries[] = {{0, frame.uniforms.get(), nullptr}, {1, nullptr, &shadowPass_->map()}, {2, nullptr, specular}, {3, nullptr, sky}};
             frame.bindGroup = device_.createBindGroup(*frameLayout_, entries);
         }
     }
 
-    void Renderer::adaptShadowMap()
+    void Renderer::adapt(const Environment* environment)
     {
-        uint32_t wanted = 1; // no shadows: one pixel
-        switch (shadowQuality_) {
-            case ShadowQuality::Off: break;
-            case ShadowQuality::Low: wanted = 1024; break;
-            case ShadowQuality::Medium: wanted = 2048; break;
-            case ShadowQuality::High: wanted = 4096; break;
-        }
-        if (shadowMap_->extent().width != wanted) {
-            // Frames in flight still read the old map through their groups: wait before replacing them.
-            device_.waitIdle();
-            createShadowMap(wanted);
+        if (scenePass_->adapt(target_.extent(), settings_)) toneMap_->setSource(scenePass_->image());
+        if (shadowPass_->adapt(settings_.shadows)) createFrameGroups();
+        if (environment != boundEnvironment_) {
+            device_.waitIdle(); // frames in flight still read the cubes the groups point to
+            boundEnvironment_ = environment;
             createFrameGroups();
-        }
-    }
-
-    void Renderer::createSceneTexture()
-    {
-        Rhi::RenderTextureDesc desc;
-        desc.extent = target_.extent();
-        desc.colorFormat = sceneFormat(); // HDR: light is kept as it is, however bright, and the tone mapping pass brings it into 0..1
-        desc.depthFormat = Rhi::Format::Depth32Float;
-        desc.samples = samples_;
-        scene_ = device_.createRenderTexture(desc);
-        toneMap_->setSource(*scene_);
-    }
-
-    void Renderer::createPipeline()
-    {
-        pipelineSamples_ = samples_;
-        for (const bool blended : {false, true}) {
-            for (const bool doubleSided : {false, true}) {
-                pipelines_[blended][doubleSided] = device_.createPipeline({
-                    .shader = "mesh",
-                    .colorFormat = scene_->colorFormat(),
-                    .depthFormat = scene_->depthFormat(),
-                    .depthTest = true,
-                    .depthWrite = !blended, // what is seen through glass must not be hidden by the glass
-                    .cull = doubleSided ? Rhi::CullMode::None : Rhi::CullMode::Back,
-                    .blend = blended ? Rhi::BlendMode::Alpha : Rhi::BlendMode::None,
-                    .samples = pipelineSamples_,
-                    .bindGroupLayouts = {frameLayout_.get(), &assets_.materialLayout()},
-                    // Checked against the blocks in the shaders when the pipeline is made.
-                    .uniformBlockSizes = {{0, 0, sizeof(FrameUniforms)}, {1, 0, sizeof(MaterialUniforms)}},
-                    .pushConstantSize = sizeof(MeshPushConstants),
-                    .pushConstantStages = Rhi::ShaderStage::Vertex,
-                });
-            }
-        }
-        // The background: one triangle at the far end of the depth range, so it shows wherever nothing nearer was drawn.
-        Rhi::PipelineDesc sky;
-        sky.shader = "sky";
-        sky.colorFormat = scene_->colorFormat();
-        sky.depthFormat = scene_->depthFormat();
-        sky.depthTest = true;
-        sky.depthWrite = false;
-        sky.cull = Rhi::CullMode::None;
-        sky.vertexLayout.none = true;
-        sky.samples = pipelineSamples_;
-        sky.bindGroupLayouts = {frameLayout_.get()};
-        sky.uniformBlockSizes = {{0, 0, sizeof(FrameUniforms)}};
-        skyPipeline_ = device_.createPipeline(sky);
-    }
-
-    const Rhi::Pipeline& Renderer::pipelineFor(const Material& material) const noexcept
-    {
-        return *pipelines_[material.alphaMode() == AlphaMode::Blend][material.doubleSided()];
-    }
-
-    void Renderer::adaptScene()
-    {
-        const Rhi::Extent extent = target_.extent();
-        const bool resized = scene_->extent() != extent;
-        const bool samplesChanged = samples_ != pipelineSamples_;
-        const bool formatChanged = scene_->colorFormat() != sceneFormat();
-        if (!resized && !samplesChanged && !formatChanged) {
-            return;
-        }
-        // Frames still in flight use the old image and pipelines, so wait before replacing them. The debug lines are made again (with a pipeline for
-        // the new image) the next time they are drawn; the overlay draws into the target, which did not change.
-        device_.waitIdle();
-        createSceneTexture();
-        LENS_LOG(info, "Scene image made again: {}x{}, {} samples, {}", extent.width, extent.height, samples_, hdr_ ? "HDR" : "8 bits");
-        if (samplesChanged || formatChanged) {
-            createPipeline();
-            debug_.reset();
         }
     }
 
@@ -225,7 +120,7 @@ namespace Lens::Internal {
         }
         if (shadow != nullptr) {
             uniforms.lightViewProjection = shadow->viewProjection;
-            uniforms.shadowParams = {1.0f, 1.0f / static_cast<float>(shadowMap_->extent().width), shadow->depthBias, shadow->normalOffset};
+            uniforms.shadowParams = {1.0f, 1.0f / static_cast<float>(shadowPass_->map().extent().width), shadow->depthBias, shadow->normalOffset};
         }
         uniforms.cameraPosition = {camera.position.x, camera.position.y, camera.position.z, 1.0f};
         uniforms.inverseViewProjection = (uniforms.projection * uniforms.view).inverse();
@@ -255,42 +150,14 @@ namespace Lens::Internal {
             return stats; // minimized or being resized: skip this frame
         }
 
-        adaptScene(); // after beginFrame: the target may have been rebuilt for a new window size
-        adaptShadowMap();
-        Environment* environment = environmentLighting_ ? assets_.environment(scene.environment()) : nullptr;
-        if (environment != boundEnvironment_) {
-            device_.waitIdle(); // frames in flight still read the cubes the groups point to
-            boundEnvironment_ = environment;
-            createFrameGroups();
-        }
+        Environment* environment = settings_.environmentLighting ? assets_.environment(scene.environment()) : nullptr;
+        adapt(environment);
         const uint32_t frame = target_.frameIndex();
         const Camera camera = cameraOf(scene);
-        const Vec3 cameraPosition = camera.position;
         const FrameLights lights = gatherLights(scene, camera.position);
 
-        // The shadow casters: everything drawn that is not see-through, and the box around them, which the sun's view is fitted to.
-        struct Caster {
-            const Transform* transform;
-            const Mesh* mesh;
-        };
-        std::vector<Caster> casters;
-        Bounds casterBounds;
-        if (shadowQuality_ != ShadowQuality::Off) {
-            for (const auto [entity, transform, renderer] : scene.registry().view<const Transform, const MeshRenderer>().each()) {
-                const Mesh* mesh = assets_.tryMesh(renderer.mesh); // null for a mesh that was released: that entity is not drawn
-                if (mesh == nullptr) continue;
-                if (assets_.materialOrDefault(renderer.material).alphaMode() == AlphaMode::Blend) continue;
-                casterBounds.include(transformBounds(mesh->boundsMin(), mesh->boundsMax(), transform.matrix()));
-                casters.push_back({&transform, mesh});
-            }
-        }
-        const bool sunShines = lights.lightColor.x + lights.lightColor.y + lights.lightColor.z > 0.0f;
-        DirectionalShadow shadow;
-        const bool shadowsOn = shadowQuality_ != ShadowQuality::Off && sunShines && !casterBounds.empty();
-        if (shadowsOn) {
-            shadow = fitDirectionalShadow(casterBounds, {lights.lightDirection.x, lights.lightDirection.y, lights.lightDirection.z}, shadowMap_->extent().width);
-        }
-        updateUniforms(frame, camera, lights, shadowsOn ? &shadow : nullptr, environment);
+        shadowPass_->prepare(settings_.shadows, scene, assets_, lights);
+        updateUniforms(frame, camera, lights, shadowPass_->shadow(), environment);
 
         // Named regions: capture tools show them, and the GPU time of each is measured. "Frame" is all of it.
         commandList->beginRegion("Frame");
@@ -302,99 +169,17 @@ namespace Lens::Internal {
         }
         if (environment != nullptr) environmentBuilder_->build(*environment, *commandList);
 
-        // The shadow map: with shadows on it is drawn every frame (cleared to "nothing in the way", then the casters); without, the one-pixel
-        // map is cleared once, so that it can be read like a real one.
-        if (shadowQuality_ != ShadowQuality::Off || shadowMapNeedsClear_) {
-            commandList->beginRegion("Shadows");
-            commandList->beginRendering(*shadowMap_, {{0.0f, 0.0f, 0.0f, 1.0f}, 1.0f});
-            if (shadowsOn) {
-                commandList->setPipeline(*shadowPipeline_);
-                for (const Caster& caster : casters) {
-                    const ShadowPush push{shadow.viewProjection * caster.transform->matrix()};
-                    commandList->pushConstants(&push, sizeof(push));
-                    caster.mesh->draw(*commandList);
-                }
-            }
-            commandList->endRendering();
-            commandList->endRegion();
-            shadowMapNeedsClear_ = false;
-        }
+        shadowPass_->record(*commandList, settings_.shadows);
 
-        commandList->beginRegion("Scene");
-        commandList->beginRendering(*scene_, {background, 1.0f});
-
-        // Draw everything that has a place and a mesh. The depth buffer sorts out what hides what, so the order of the opaque objects does not
-        // matter. Blended ones are drawn afterwards, farthest first, because each needs what is behind it already on the screen.
-        // State is only set again when it changes.
-        const Rhi::Pipeline* boundPipeline = nullptr;
-        const Rhi::BindGroup* boundMaterial = nullptr;
-        struct Blended {
-            const Transform* transform;
-            const Mesh* mesh;
-            const Material* material;
-            float distance;
-        };
-        std::vector<Blended> blended;
-
-        const auto draw = [&](const Transform& transform, const Mesh& mesh, const Material& material) {
-            const Rhi::Pipeline& pipeline = pipelineFor(material);
-            if (&pipeline != boundPipeline) {
-                commandList->setPipeline(pipeline);
-                commandList->setBindGroup(0, *frames_[frame].bindGroup);
-                boundPipeline = &pipeline;
-                boundMaterial = nullptr; // the bind groups are compatible, but binding again is cheap and keeps the rule simple
-            }
-            if (&material.bindGroup() != boundMaterial) {
-                commandList->setBindGroup(1, material.bindGroup());
-                boundMaterial = &material.bindGroup();
-            }
-            const MeshPushConstants push{transform.matrix()};
-            commandList->pushConstants(&push, sizeof(push));
-            mesh.draw(*commandList);
-            ++stats.drawCalls;
-            stats.triangles += mesh.indexCount() / 3;
-        };
-
-        for (const auto [entity, transform, renderer] : scene.registry().view<const Transform, const MeshRenderer>().each()) {
-            const Mesh* mesh = assets_.tryMesh(renderer.mesh); // null for a mesh that was released: that entity is not drawn
-            if (mesh == nullptr) {
-                continue;
-            }
-            const Material& material = assets_.materialOrDefault(renderer.material);
-            if (material.alphaMode() == AlphaMode::Blend) {
-                blended.push_back({&transform, mesh, &material, length(transform.position - cameraPosition)});
-            } else {
-                draw(transform, *mesh, material);
-            }
-        }
-        // The sky, behind everything opaque; what is seen through glass is the sky too, so it comes before the blended ones.
-        if (environment != nullptr) {
-            commandList->setPipeline(*skyPipeline_);
-            commandList->setBindGroup(0, *frames_[frame].bindGroup);
-            commandList->draw(3);
-            boundPipeline = nullptr;
-            boundMaterial = nullptr;
-        }
-        std::stable_sort(blended.begin(), blended.end(), [](const Blended& a, const Blended& b) { return a.distance > b.distance; });
-        for (const Blended& item : blended) {
-            draw(*item.transform, *item.mesh, *item.material);
-        }
-
-        // Debug lines, in the world: after the scene, so they are tested against its depth (and tone mapped with it).
-        if (debugLines != nullptr && debugLines->size() >= 2) {
-            if (!debug_) debug_ = std::make_unique<DebugRenderer>(device_, *scene_, target_.framesInFlight(), *frameLayout_);
-            commandList->beginRegion("Debug lines");
-            debug_->draw(*commandList, frame, *debugLines, *frames_[frame].bindGroup);
-            commandList->endRegion();
-        }
-        commandList->endRendering(); // the scene image is now readable
-        commandList->endRegion();    // Scene
+        const ScenePass::Drawn drawn = scenePass_->record(*commandList, scene, {frame, *frames_[frame].bindGroup, camera.position, environment != nullptr, debugLines});
+        stats.drawCalls = drawn.drawCalls;
+        stats.triangles = drawn.triangles;
 
         // The picture: the scene image through the exposure and the tone curve, into the target.
         commandList->beginRegion("Tone mapping");
-        commandList->beginRendering({background, 1.0f}); // the triangle covers all of it; the null backend, which draws nothing, shows this colour
+        commandList->beginRendering({backgroundColor, 1.0f}); // the triangle covers all of it; the null backend, which draws nothing, shows this colour
         // Without HDR the scene image is 8 bits: whatever is above 1 is already gone, so there is nothing for a curve or an exposure to work on.
-        toneMap_->draw(*commandList, hdr_ ? exposureStops_ : 0.0f, hdr_ ? toneMapper_ : ToneMapper::Linear);
+        toneMap_->draw(*commandList, settings_.hdr ? settings_.exposureStops : 0.0f, settings_.hdr ? settings_.toneMapper : ToneMapper::Linear);
         commandList->endRegion();
 
         // The overlay goes last, so it is on top of everything, and is not tone mapped.

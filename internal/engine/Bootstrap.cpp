@@ -64,7 +64,7 @@ namespace Lens::Internal {
         parts.scene = std::make_unique<SceneImpl>(*parts.assets, *parts.entityTypes);
         if (parts.target) {
             parts.renderer = std::make_unique<Renderer>(*parts.device, *parts.target, *parts.assets,
-                                                        static_cast<uint32_t>(parts.settings->current().graphics.msaa));
+                                                        renderSettingsFrom(parts.settings->current().graphics));
             parts.settings->setRenderer(parts.renderer.get());
         }
         parts.settings->putIntoEffect();

@@ -14,6 +14,15 @@
 
 namespace LensTest {
 
+    // Changes some of a renderer's settings and leaves the rest as they are: changeSettings(renderer, [](RenderSettings& s) { s.hdr = false; }).
+    template<typename Change>
+    void changeSettings(Lens::Internal::Renderer& renderer, Change change)
+    {
+        Lens::Internal::RenderSettings settings = renderer.settings();
+        change(settings);
+        renderer.setSettings(settings);
+    }
+
     using namespace Lens;
     using namespace Lens::Internal;
 

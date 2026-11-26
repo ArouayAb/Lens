@@ -45,12 +45,7 @@ namespace Lens::Internal {
             target_->setVsync(toRhi(after.vsync));
         }
         if (renderer_) {
-            if (changed(&GraphicsSettings::msaa)) renderer_->setSamples(static_cast<uint32_t>(after.msaa)); // the scene image is made again at the start of the next frame
-            renderer_->setExposure(after.exposure);
-            renderer_->setToneMapper(after.toneMapper);
-            renderer_->setHdr(after.hdr);
-            renderer_->setShadowQuality(after.shadows);
-            renderer_->setEnvironmentLighting(after.environment);
+            renderer_->setSettings(renderSettingsFrom(after)); // the scene image is made again at the start of the next frame, if the new settings need it
         }
         if (window_) {
             if (changed(&GraphicsSettings::windowMode)) window_->setMode(after.windowMode);

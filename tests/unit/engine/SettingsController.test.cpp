@@ -58,11 +58,11 @@ TEST_CASE("nothing reaches the target or the renderer until putIntoEffect, and t
     wanted.graphics.msaa = 4;
     const auto controller = fixture.make(wanted);
     CHECK(fixture.target->vsync() == Rhi::VsyncMode::On); // the target's own default
-    CHECK(fixture.renderer.samples() == 1);
+    CHECK(fixture.renderer.settings().samples == 1);
 
     controller->putIntoEffect();
     CHECK(fixture.target->vsync() == Rhi::VsyncMode::LowLatency);
-    CHECK(fixture.renderer.samples() == 4);
+    CHECK(fixture.renderer.settings().samples == 4);
 }
 
 TEST_CASE("applying settings changes the target and the renderer, limits what the machine cannot do, and says so")
@@ -79,7 +79,7 @@ TEST_CASE("applying settings changes the target and the renderer, limits what th
     CHECK_FALSE(result.adjusted);
     CHECK(controller->current().graphics.vsync == VsyncMode::Off);
     CHECK(fixture.target->vsync() == Rhi::VsyncMode::Off);
-    CHECK(fixture.renderer.samples() == 8);
+    CHECK(fixture.renderer.settings().samples == 8);
 
     wanted.graphics.anisotropy = 999.0f;
     wanted.graphics.msaa = 3;
@@ -88,7 +88,7 @@ TEST_CASE("applying settings changes the target and the renderer, limits what th
     CHECK(result.adjusted);
     CHECK(controller->current().graphics.anisotropy == fixture.capabilities.maxAnisotropy);
     CHECK(controller->current().graphics.msaa == 2);
-    CHECK(fixture.renderer.samples() == 2);
+    CHECK(fixture.renderer.settings().samples == 2);
 }
 
 TEST_CASE("the exposure and the tone mapper reach the renderer with putIntoEffect and with apply")
@@ -98,23 +98,23 @@ TEST_CASE("the exposure and the tone mapper reach the renderer with putIntoEffec
     wanted.graphics.exposure = 1.0f;
     wanted.graphics.toneMapper = ToneMapper::Reinhard;
     const auto controller = fixture.make(wanted);
-    CHECK(fixture.renderer.exposure() == 0.0f);                 // the renderer's own defaults, until the settings are put into effect
-    CHECK(fixture.renderer.toneMapper() == ToneMapper::Aces);
+    CHECK(fixture.renderer.settings().exposureStops == 0.0f);                 // the renderer's own defaults, until the settings are put into effect
+    CHECK(fixture.renderer.settings().toneMapper == ToneMapper::Aces);
 
     controller->putIntoEffect();
-    CHECK(fixture.renderer.exposure() == 1.0f);
-    CHECK(fixture.renderer.toneMapper() == ToneMapper::Reinhard);
+    CHECK(fixture.renderer.settings().exposureStops == 1.0f);
+    CHECK(fixture.renderer.settings().toneMapper == ToneMapper::Reinhard);
 
     wanted.graphics.exposure = -2.0f;
     wanted.graphics.toneMapper = ToneMapper::Neutral;
     CHECK(controller->apply(wanted).applied);
-    CHECK(fixture.renderer.exposure() == -2.0f);
-    CHECK(fixture.renderer.toneMapper() == ToneMapper::Neutral);
+    CHECK(fixture.renderer.settings().exposureStops == -2.0f);
+    CHECK(fixture.renderer.settings().toneMapper == ToneMapper::Neutral);
 
     wanted.graphics.exposure = 99.0f; // limited before it gets there
     const ApplyResult result = controller->apply(wanted);
     CHECK(result.adjusted);
-    CHECK(fixture.renderer.exposure() == maximumExposure);
+    CHECK(fixture.renderer.settings().exposureStops == maximumExposure);
 }
 
 TEST_CASE("the HDR switch reaches the renderer with putIntoEffect and with apply")
@@ -123,13 +123,13 @@ TEST_CASE("the HDR switch reaches the renderer with putIntoEffect and with apply
     EngineSettings wanted;
     wanted.graphics.hdr = false;
     const auto controller = fixture.make(wanted);
-    CHECK(fixture.renderer.hdr()); // until the settings are put into effect
+    CHECK(fixture.renderer.settings().hdr); // until the settings are put into effect
     controller->putIntoEffect();
-    CHECK_FALSE(fixture.renderer.hdr());
+    CHECK_FALSE(fixture.renderer.settings().hdr);
 
     wanted.graphics.hdr = true;
     CHECK(controller->apply(wanted).applied);
-    CHECK(fixture.renderer.hdr());
+    CHECK(fixture.renderer.settings().hdr);
 }
 
 TEST_CASE("the shadow quality reaches the renderer with putIntoEffect and with apply")
@@ -138,13 +138,13 @@ TEST_CASE("the shadow quality reaches the renderer with putIntoEffect and with a
     EngineSettings wanted;
     wanted.graphics.shadows = ShadowQuality::High;
     const auto controller = fixture.make(wanted);
-    CHECK(fixture.renderer.shadowQuality() == ShadowQuality::Off); // the renderer's own default, until the settings are put into effect
+    CHECK(fixture.renderer.settings().shadows == ShadowQuality::Off); // the renderer's own default, until the settings are put into effect
     controller->putIntoEffect();
-    CHECK(fixture.renderer.shadowQuality() == ShadowQuality::High);
+    CHECK(fixture.renderer.settings().shadows == ShadowQuality::High);
 
     wanted.graphics.shadows = ShadowQuality::Low;
     CHECK(controller->apply(wanted).applied);
-    CHECK(fixture.renderer.shadowQuality() == ShadowQuality::Low);
+    CHECK(fixture.renderer.settings().shadows == ShadowQuality::Low);
 }
 
 TEST_CASE("the environment switch reaches the renderer with putIntoEffect and with apply")
@@ -154,11 +154,11 @@ TEST_CASE("the environment switch reaches the renderer with putIntoEffect and wi
     wanted.graphics.environment = false;
     const auto controller = fixture.make(wanted);
     controller->putIntoEffect();
-    CHECK_FALSE(fixture.renderer.environmentLighting());
+    CHECK_FALSE(fixture.renderer.settings().environmentLighting);
 
     wanted.graphics.environment = true;
     CHECK(controller->apply(wanted).applied);
-    CHECK(fixture.renderer.environmentLighting());
+    CHECK(fixture.renderer.settings().environmentLighting);
 }
 
 TEST_CASE("applying the settings that are already current changes nothing")

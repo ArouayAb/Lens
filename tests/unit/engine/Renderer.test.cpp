@@ -150,11 +150,11 @@ TEST_CASE("the renderer makes its pipelines again when the target's anti-aliasin
     renderer.drawFrame(scene);
     CHECK(device.stats().pipelines == pipelines); // nothing is made again while nothing changes
 
-    renderer.setSamples(4);
+    changeSettings(renderer, [](RenderSettings& s) { s.samples = 4; });
     CHECK_NOTHROW(renderer.drawFrame(scene));     // would throw if the pipelines still had one sample
     CHECK(device.stats().pipelines == pipelines + 5); // the four mesh pipelines and the sky are made again; the overlay and tone mapping draw into the target
     CHECK(device.stats().lastRenderTextureSamples == 4);
-    CHECK(renderer.samples() == 4);
+    CHECK(renderer.settings().samples == 4);
 
     // The overlay draws into the target, which is never anti-aliased: it keeps working when the scene's count changes.
     StatsCollector collector;
@@ -162,11 +162,11 @@ TEST_CASE("the renderer makes its pipelines again when the target's anti-aliasin
     const OverlayInfo info{"0.1.0", "Null", "NULL", "ON", {}};
     const OverlayFrame frame{&collector, &info};
     CHECK_NOTHROW(renderer.drawFrame(scene, &frame));
-    renderer.setSamples(2);
+    changeSettings(renderer, [](RenderSettings& s) { s.samples = 2; });
     CHECK_NOTHROW(renderer.drawFrame(scene, &frame)); // the scene pipelines are made for 2 samples, the overlay still for 1
     CHECK(device.stats().lastRenderTextureSamples == 2);
-    CHECK_THROWS_AS(renderer.setSamples(3), std::invalid_argument);
-    CHECK(renderer.samples() == 2); // a refused change leaves it as it was
+    CHECK_THROWS_AS(changeSettings(renderer, [](RenderSettings& s) { s.samples = 3; }), std::invalid_argument);
+    CHECK(renderer.settings().samples == 2); // a refused change leaves it as it was
 }
 
 TEST_CASE("with shadows on, the casters are drawn from the sun into a shadow map of the size of the quality, every frame")
@@ -175,8 +175,8 @@ TEST_CASE("with shadows on, the casters are drawn from the sun into a shadow map
     world.renderer.drawFrame(world.scene); // without shadows: the three objects and the tone mapping
     const Rhi::Null::NullStats off = world.device.stats();
 
-    world.renderer.setShadowQuality(ShadowQuality::Medium);
-    CHECK(world.renderer.shadowQuality() == ShadowQuality::Medium);
+    changeSettings(world.renderer, [](RenderSettings& s) { s.shadows = ShadowQuality::Medium; });
+    CHECK(world.renderer.settings().shadows == ShadowQuality::Medium);
     world.renderer.drawFrame(world.scene);
     Rhi::Null::NullStats now = world.device.stats();
     CHECK(now.draws - off.draws == 3 + 3 + 1);                    // the three casters, the three objects, the tone mapping
@@ -192,12 +192,12 @@ TEST_CASE("with shadows on, the casters are drawn from the sun into a shadow map
     CHECK(world.device.stats().draws - now.draws == 7);
     now = world.device.stats();
 
-    world.renderer.setShadowQuality(ShadowQuality::Low);              // a new quality: a map of another size
+    changeSettings(world.renderer, [](RenderSettings& s) { s.shadows = ShadowQuality::Low; });              // a new quality: a map of another size
     world.renderer.drawFrame(world.scene);
     CHECK(world.device.stats().renderTextures == now.renderTextures + 1);
     now = world.device.stats();
 
-    world.renderer.setShadowQuality(ShadowQuality::Off);              // back to the one-pixel map, cleared once
+    changeSettings(world.renderer, [](RenderSettings& s) { s.shadows = ShadowQuality::Off; });              // back to the one-pixel map, cleared once
     world.renderer.drawFrame(world.scene);
     CHECK(world.device.stats().renderTextures == now.renderTextures + 1);
     CHECK(world.device.stats().draws - now.draws == 3 + 1);            // no casters are drawn
@@ -211,10 +211,10 @@ TEST_CASE("the shadow map takes the memory of its quality, and gives it back whe
     NullWorld world;
     world.renderer.drawFrame(world.scene);
     const size_t withoutShadows = world.device.stats().bytesInUse;
-    world.renderer.setShadowQuality(ShadowQuality::High);
+    changeSettings(world.renderer, [](RenderSettings& s) { s.shadows = ShadowQuality::High; });
     world.renderer.drawFrame(world.scene);
     CHECK(world.device.stats().bytesInUse - withoutShadows == (4096u * 4096u - 1u) * 4u); // depth only: four bytes a pixel
-    world.renderer.setShadowQuality(ShadowQuality::Off);
+    changeSettings(world.renderer, [](RenderSettings& s) { s.shadows = ShadowQuality::Off; });
     world.renderer.drawFrame(world.scene);
     CHECK(world.device.stats().bytesInUse == withoutShadows);
 }
@@ -222,7 +222,7 @@ TEST_CASE("the shadow map takes the memory of its quality, and gives it back whe
 TEST_CASE("things that are see-through do not cast shadows, and without a sun there is a shadow pass but nothing in it")
 {
     NullWorld world;
-    world.renderer.setShadowQuality(ShadowQuality::Low);
+    changeSettings(world.renderer, [](RenderSettings& s) { s.shadows = ShadowQuality::Low; });
     MaterialDesc glass;
     glass.alphaMode = AlphaMode::Blend;
     glass.baseColor = {1.0f, 1.0f, 1.0f, 0.5f};
@@ -252,7 +252,7 @@ TEST_CASE("an engine-wide check: a scene with no meshes has nothing to cast, and
     EntityTypeRegistry registry;
     SceneImpl scene(assets, registry);
     Renderer renderer(device, *target, assets);
-    renderer.setShadowQuality(ShadowQuality::Medium);
+    changeSettings(renderer, [](RenderSettings& s) { s.shadows = ShadowQuality::Medium; });
     CHECK_NOTHROW(renderer.drawFrame(scene));
     CHECK(device.stats().draws == 1); // the tone mapping's triangle
 }
@@ -265,7 +265,7 @@ TEST_CASE("without HDR the scene is drawn into an 8-bit image, and into a float 
     const size_t renderTextures = world.device.stats().renderTextures;
     const size_t pipelines = world.device.stats().pipelines;
 
-    world.renderer.setHdr(false);
+    changeSettings(world.renderer, [](RenderSettings& s) { s.hdr = false; });
     CHECK(world.device.stats().lastRenderTextureFormat == Rhi::Format::Rgba16Float); // not before the next frame
     CHECK_NOTHROW(world.renderer.drawFrame(world.scene));                           // would throw if the pipelines still wrote floats
     CHECK(world.device.stats().lastRenderTextureFormat == Rhi::Format::Rgba8Srgb);
@@ -275,7 +275,7 @@ TEST_CASE("without HDR the scene is drawn into an 8-bit image, and into a float 
     world.renderer.drawFrame(world.scene);
     CHECK(world.device.stats().renderTextures == renderTextures + 1); // and only once
 
-    world.renderer.setHdr(true);
+    changeSettings(world.renderer, [](RenderSettings& s) { s.hdr = true; });
     world.renderer.drawFrame(world.scene);
     CHECK(world.device.stats().lastRenderTextureFormat == Rhi::Format::Rgba16Float);
 }
@@ -287,7 +287,7 @@ TEST_CASE("the debug lines follow the scene image when the HDR switch changes it
     debug.setEnabled(true);
     debug.axes(Transform{});
     world.renderer.drawFrame(world.scene, nullptr, &debug.vertices());
-    world.renderer.setHdr(false);
+    changeSettings(world.renderer, [](RenderSettings& s) { s.hdr = false; });
     CHECK_NOTHROW(world.renderer.drawFrame(world.scene, nullptr, &debug.vertices())); // the debug pipeline is made again for the new format
 }
 
@@ -364,14 +364,14 @@ TEST_CASE("the environment lighting can be switched off, and then the environmen
 {
     NullWorld world;
     world.scene.setEnvironment(world.assets.addSkyEnvironment(SkyDesc{}, "sky"));
-    world.renderer.setEnvironmentLighting(false);
-    CHECK_FALSE(world.renderer.environmentLighting());
+    changeSettings(world.renderer, [](RenderSettings& s) { s.environmentLighting = false; });
+    CHECK_FALSE(world.renderer.settings().environmentLighting);
     const auto before = world.device.stats();
     world.renderer.drawFrame(world.scene);
     CHECK(world.device.stats().draws == before.draws + 3 + 1); // no sky and no cubes
     CHECK_FALSE(world.assets.environment(world.scene.environment())->built());
 
-    world.renderer.setEnvironmentLighting(true);
+    changeSettings(world.renderer, [](RenderSettings& s) { s.environmentLighting = true; });
     world.renderer.drawFrame(world.scene);
     CHECK(world.assets.environment(world.scene.environment())->built());
 }
