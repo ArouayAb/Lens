@@ -100,6 +100,8 @@ namespace Lens::Internal {
         void setPointLight(EntityId entity, const PointLight& light) override;
         bool hasPointLight(EntityId entity) const override;
         PointLight pointLight(EntityId entity) const override;
+        void setEnvironment(EnvironmentHandle environment) override { environment_ = environment; }
+        EnvironmentHandle environment() const override { return environment_; }
         void setAmbient(const Color& color) override { ambient_ = color; }
         Color ambient() const override { return ambient_; }
 
@@ -129,6 +131,7 @@ namespace Lens::Internal {
         EntityServices services_;
         entt::registry registry_;
         Color ambient_{0.25f, 0.25f, 0.25f};
+        EnvironmentHandle environment_;
         EntityId activeCamera_{NullEntityId};
         std::vector<EntityId> pendingDestroy_;
     };

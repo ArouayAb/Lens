@@ -111,6 +111,7 @@ TEST_CASE("a render texture from another backend is refused by the Vulkan comman
         Format colorFormat() const noexcept override { return Format::Rgba16Float; }
         Format depthFormat() const noexcept override { return Format::Undefined; }
         uint32_t samples() const noexcept override { return 1; }
+        bool isCube() const noexcept override { return false; }
     } foreign;
     CommandList* commands = target->beginFrame();
     REQUIRE(commands != nullptr);
@@ -162,3 +163,67 @@ TEST_CASE("a frame can draw depth into a shadow map and read it through a bind g
     }
     CHECK_NOTHROW(static_cast<void>(target->readback())); // waits for the GPU: the layout changes of a depth texture were valid
 }
+
+TEST_CASE("a cube texture has a cube view, a view for every face and mip level, and a sampler that blends between levels")
+{
+    REQUIRE_GPU(gpu);
+    RenderTextureDesc desc;
+    desc.extent = {32, 32};
+    desc.cube = true;
+    desc.mipLevels = 4;
+    const VulkanRenderTexture cube(gpu->allocator, gpu->device, desc);
+    CHECK(cube.isCube());
+    CHECK(cube.mipLevels() == 4);
+    CHECK(cube.sampler() != VK_NULL_HANDLE);
+    for (uint32_t face = 0; face < 6; ++face) {
+        for (uint32_t mip = 0; mip < 4; ++mip) CHECK(cube.faceView(face, mip) != VK_NULL_HANDLE);
+    }
+    CHECK_THROWS_AS(static_cast<void>(cube.faceView(6, 0)), std::out_of_range);
+}
+
+TEST_CASE("a cube texture is refused with a depth buffer, with a rectangle, with several samples or with too many levels")
+{
+    REQUIRE_GPU(gpu);
+    const auto make = [&](auto change) {
+        RenderTextureDesc desc;
+        desc.extent = {16, 16};
+        desc.cube = true;
+        change(desc);
+        return std::make_unique<VulkanRenderTexture>(gpu->allocator, gpu->device, desc);
+    };
+    CHECK_NOTHROW(static_cast<void>(make([](RenderTextureDesc&) {})));
+    CHECK_THROWS_AS(static_cast<void>(make([](RenderTextureDesc& d) { d.depthFormat = Format::Depth32Float; })), std::invalid_argument);
+    CHECK_THROWS_AS(static_cast<void>(make([](RenderTextureDesc& d) { d.extent = {16, 8}; })), std::invalid_argument);
+    CHECK_THROWS_AS(static_cast<void>(make([](RenderTextureDesc& d) { d.mipLevels = 9; })), std::invalid_argument);
+    CHECK_THROWS_AS(static_cast<void>(make([](RenderTextureDesc& d) { d.cube = false; d.mipLevels = 2; })), std::invalid_argument);
+}
+
+TEST_CASE("a frame can draw every face and mip level of a cube, and then read it through a bind group, on a real GPU")
+{
+    REQUIRE_VULKAN_DEVICE(device);
+    auto target = device->createOffscreenTarget({16, 16});
+    RenderTextureDesc desc;
+    desc.extent = {16, 16};
+    desc.cube = true;
+    desc.mipLevels = 3;
+    const auto cube = device->createRenderTexture(desc);
+    const auto layout = device->createBindGroupLayout({{{0, BindingType::SampledTexture, ShaderStage::Fragment}}});
+    const BindGroupEntry entry{0, nullptr, cube.get()};
+    CHECK_NOTHROW(static_cast<void>(device->createBindGroup(*layout, {&entry, 1})));
+
+    for (int frame = 0; frame < 2; ++frame) { // the second frame draws over what the first one left readable
+        CommandList* commands = target->beginFrame();
+        REQUIRE(commands != nullptr);
+        for (uint32_t face = 0; face < 6; ++face) {
+            for (uint32_t mip = 0; mip < 3; ++mip) {
+                commands->beginRendering(*cube, face, mip, {{static_cast<float>(face), 0.5f, 0.25f, 1.0f}, 1.0f});
+                commands->endRendering();
+            }
+        }
+        commands->beginRendering({{0.0f, 0.0f, 0.0f, 1.0f}, 1.0f});
+        commands->endRendering();
+        target->endFrame();
+    }
+    CHECK_NOTHROW(static_cast<void>(target->readback())); // waits for the GPU: the layout changes of every face and level were valid
+}
+

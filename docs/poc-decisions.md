@@ -696,3 +696,26 @@ changes (it waits for the GPU first). Collector key `2`, testbed `F7`.
 - **Not done, on purpose:** cascades (a big world gets one map for all of it, so shadows get blurry; the fit is the whole scene, not the part the camera sees), shadows of point lights,
   alpha-cut shadows (a masked material casts a solid shadow), soft shadows by distance (the blur is a fixed block), and a shadow map that is not recreated on the quality change in the
   middle of a frame in flight (it waits for the GPU, which can show as a hitch). The default look changed again (shadows are on): the golden picture was regenerated.
+
+## Image-based lighting (11.9, 2026-11-26)
+
+**Opt-in.** A scene has no environment until it calls `Scene::setEnvironment` (or its scene file has an `"environment"` key); then nothing in the old pictures changes (the golden picture stayed as it was).
+`graphics.environment` (default on) is the player's switch: off, the environment is ignored as if the scene had none (the ambient colour lights things, the background is the plain colour). Collector sets
+a sky and has key `F6`.
+
+**What an environment is.** `Environment` (internal) = where it comes from (`SkyDesc` colours, or a picture), the nine spherical-harmonic numbers of its light for surfaces (worked out on the CPU when it is
+made: `projectSky` on a 64-row grid, band factors and 1/pi folded in, so the shader only sums nine products), and two cube render textures on the GPU (Rgba16Float): the sky (256, drawn as the background and
+read to blur) and the blurred copy (128 with 6 levels, one per roughness from 0 to 1).
+- **Built once on the GPU.** `EnvironmentBuilder` draws it as passes the first frame that has the environment in the scene: the six faces of the sky (a procedural shader `envsky`, or `envequirect` turning
+  the picture into the cube), then every face of every level of the blurred cube (`envprefilter`: GGX importance sampling with 128 well spread samples, the very brightest light cut at 64 so one bright spot
+  does not speckle a level). Each pass draws one full-screen triangle with no vertex data. A scene with no environment binds a 1 by 1 black cube, cleared once, so the groups are always complete.
+- **The sun is not in the sky.** The sun is the scene's directional light; the sky has only an optional soft haze (`sunGlowStrength`, a power-8 lobe) so that the two do not count the sun twice.
+- **Pictures** are uploaded as they are in the file (RGBE, four bytes a pixel, in an `Rgba8Unorm` texture read without blending) and turned back into light in the shader, blending the four nearest pixels there;
+  the CPU reads the same bytes for the nine numbers. Only the format of stb's `stbi_loadf` is read (Radiance .hdr).
+- **Lookups in `mesh.frag`:** the diffuse part is the nine numbers times the diffuse colour; the shiny part is the blurred cube at the reflection direction, at level `roughness * lastLevel`, times the same
+  environment term as before. The cube is declared in `mesh.frag` only (the reflection check counts any declared binding as used); the skybox cube in `sky.frag` only. Frame uniforms grew to 512 + 32 * 16
+  bytes (camera position, environment parameters, the inverse view-projection for the background, nine numbers).
+- **The background** is a triangle drawn after the opaque meshes, at the far end of the depth range, so it shows wherever nothing nearer was drawn, and before the blended ones.
+- **Faces:** the cube face directions are the graphics APIs' table (+X, -X, +Y, -Y, +Z, -Z); a test looks up, level and down, and four directions of a picture, in real pictures.
+- **Not done, on purpose:** a roughness-dependent environment BRDF lookup (the same approximation as the ambient one is used), box or local reflections, rotating or switching environments at run time with
+  a blend, reading anything but Radiance .hdr (EXR), and drawing the sun as a disc. The cubes are not freed when no scene uses them (they live as long as the assets).

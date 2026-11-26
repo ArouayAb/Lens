@@ -87,6 +87,11 @@ namespace Lens {
         virtual void setAmbient(const Color& color) = 0;
         [[nodiscard]] virtual Color ambient() const = 0;
 
+        // The sky around the scene (see Assets::createSkyEnvironment): it lights everything, shiny things reflect it and it is the background. Without
+        // one (the default) the scene has only its ambient light and a flat background colour. An invalid handle takes it away again.
+        virtual void setEnvironment(EnvironmentHandle environment) = 0;
+        [[nodiscard]] virtual EnvironmentHandle environment() const = 0;
+
         // --- Behaviour: objects of your Entity classes -----------------------------------------------------
         // Gives an entity its behaviour; the scene takes ownership. An entity has at most one object. If it cannot be attached (the entity does not
         // exist, or already has an object) the object is released at once and false is returned; Lens::lastError() says why. See also the templates below.

@@ -243,4 +243,53 @@ namespace Lens::Internal {
         }));
     }
 
+    // --- Environments -----------------------------------------------------------------------------------------
+
+    EnvironmentHandle AssetsImpl::addSkyEnvironment(const SkyDesc& sky, const std::string& name)
+    {
+        LENS_LOG_BEGIN(debug, "AssetsImpl::addSkyEnvironment", sky, name);
+        environments_.push_back(std::make_unique<Environment>(device_, sky, name));
+        const EnvironmentHandle handle{static_cast<uint32_t>(environments_.size() - 1)};
+        if (!name.empty()) environmentNames_[name] = handle;
+        LENS_RETURN(debug, "AssetsImpl::addSkyEnvironment", handle);
+    }
+
+    EnvironmentHandle AssetsImpl::addEnvironment(const HdrImage& image, float intensity, const std::string& name)
+    {
+        LENS_LOG_BEGIN(debug, "AssetsImpl::addEnvironment", image, intensity, name);
+        environments_.push_back(std::make_unique<Environment>(device_, image, intensity, name));
+        const EnvironmentHandle handle{static_cast<uint32_t>(environments_.size() - 1)};
+        if (!name.empty()) environmentNames_[name] = handle;
+        LENS_RETURN(debug, "AssetsImpl::addEnvironment", handle);
+    }
+
+    Environment* AssetsImpl::environment(EnvironmentHandle handle) const noexcept
+    {
+        LENS_LOG_BEGIN(trace, "AssetsImpl::environment", handle);
+        Environment* found = handle.valid() && handle.index < environments_.size() ? environments_[handle.index].get() : nullptr;
+        LENS_RETURN(trace, "AssetsImpl::environment", found);
+    }
+
+    EnvironmentHandle AssetsImpl::createSkyEnvironment(const SkyDesc& sky, const char* name)
+    {
+        LENS_LOG_BEGIN(debug, "AssetsImpl::createSkyEnvironment", sky, name);
+        LENS_RETURN(debug, "AssetsImpl::createSkyEnvironment", guarded(EnvironmentHandle{}, [&] { return addSkyEnvironment(sky, name != nullptr ? name : ""); }));
+    }
+
+    EnvironmentHandle AssetsImpl::loadEnvironment(const char* hdrPath, float intensity, const char* name)
+    {
+        LENS_LOG_BEGIN(debug, "AssetsImpl::loadEnvironment", hdrPath, intensity, name);
+        LENS_RETURN(debug, "AssetsImpl::loadEnvironment", guarded(EnvironmentHandle{}, [&] {
+            if (hdrPath == nullptr) throw std::invalid_argument("loadEnvironment needs a path");
+            return addEnvironment(loadHdrImage(hdrPath), intensity, name != nullptr ? name : "");
+        }));
+    }
+
+    EnvironmentHandle AssetsImpl::findEnvironment(const char* name) const
+    {
+        LENS_LOG_BEGIN(debug, "AssetsImpl::findEnvironment", name);
+        const auto found = environmentNames_.find(name != nullptr ? name : "");
+        LENS_RETURN(debug, "AssetsImpl::findEnvironment", found != environmentNames_.end() ? found->second : EnvironmentHandle{});
+    }
+
 } // Lens::Internal

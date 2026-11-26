@@ -247,6 +247,7 @@ namespace Lens::Internal {
             readToneMapper(graphics, "toneMapper", settings.graphics.toneMapper);
             readBool(graphics, "hdr", settings.graphics.hdr);
             readShadowQuality(graphics, "shadows", settings.graphics.shadows);
+            readBool(graphics, "environment", settings.graphics.environment);
         }
         if (root.contains("developer") && root["developer"].is_object()) {
             const Json& developer = root["developer"];
@@ -276,6 +277,7 @@ namespace Lens::Internal {
             {"toneMapper", toneMapperName(settings.graphics.toneMapper)},
             {"hdr", settings.graphics.hdr},
             {"shadows", shadowQualityName(settings.graphics.shadows)},
+            {"environment", settings.graphics.environment},
         };
         root["developer"] = {
             {"enabled", settings.developer.enabled},

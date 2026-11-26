@@ -55,6 +55,9 @@ A scene file lists entities. An entity has a name and any of these parts:
   that reaches everything. Colours are `[red, green, blue]` in linear light (1 is full brightness; more is allowed), not sRGB. What is left out keeps
   its default. At most 16 point lights are drawn at a time (the ones closest to the camera). The defaults (sun 0.75, ambient 0.25) give a surface
   facing the sun full brightness.
+* **Environment (the sky, opt-in).** `"environment": { "sky": { "zenith": [r, g, b], "horizon": [...], "ground": [...], "sunDirection": [x, y, z], "sunGlow": [...], "sunGlowStrength": 0,
+  "intensity": 1 } }` (every key optional) or `"environment": { "file": "sky.hdr", "intensity": 1 }` (an equirectangular Radiance picture next to the scene file). It lights the scene from all
+  around, shiny things reflect it and it is the background. Without the key a scene has none.
 * Paths are relative to the scene file. Comments (`//`) are allowed.
 * **`"type"`** gives the entity the behaviour of an Entity class, by name (see below). Every other key that the engine does not read itself (`name`, `transform`, `mesh`,
   `material`, `camera`, `light`, `pointLight` are the engine's) goes to the object as a setting: a number, a text or `[x, y, z]`.

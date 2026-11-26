@@ -8,6 +8,8 @@
 #include "engine/AssetsImpl.hpp"
 #include "engine/CameraMath.hpp"
 #include "engine/DebugRenderer.hpp"
+#include "engine/Environment.hpp"
+#include "engine/EnvironmentBuilder.hpp"
 #include "engine/FrameUniforms.hpp"
 #include "engine/MaterialUniforms.hpp"
 #include "engine/Lights.hpp"
@@ -47,6 +49,7 @@ namespace Lens::Internal {
     // scene's active camera and lit by its directional light. It only knows the rhi interface, never a graphics API.
     //
     // A frame is a list of passes, in this order:
+    //   Environment   (once for each environment a scene uses, the first frame that has it) the sky and its blurred copies, into cube textures
     //   Shadows       (when they are on) the meshes that cast shadows, seen from the sun, into a depth texture: the shadow map
     //   Scene         the meshes and the debug lines, drawn in HDR (16-bit floats, so light brighter than 1 is kept) into a render texture of the
     //                 size of the target, anti-aliased with the renderer's sample count
@@ -73,6 +76,10 @@ namespace Lens::Internal {
         // How good the shadows of the sun are (Off: none, and no pass for them). Takes effect at the start of the next frame.
         void setShadowQuality(ShadowQuality quality) noexcept { shadowQuality_ = quality; }
         [[nodiscard]] ShadowQuality shadowQuality() const noexcept { return shadowQuality_; }
+        // Whether the scene's environment, if it has one, lights things and is the background. Off, it is ignored as if the scene had none (the
+        // ambient colour of its light lights things, and the background is a plain colour). Takes effect at the start of the next frame.
+        void setEnvironmentLighting(bool on) noexcept { environmentLighting_ = on; }
+        [[nodiscard]] bool environmentLighting() const noexcept { return environmentLighting_; }
         [[nodiscard]] float exposure() const noexcept { return exposureStops_; }
         [[nodiscard]] ToneMapper toneMapper() const noexcept { return toneMapper_; }
 
@@ -97,9 +104,10 @@ namespace Lens::Internal {
         // The camera of the scene (its active camera entity, or a default viewpoint when there is none).
         [[nodiscard]] Camera cameraOf(const SceneImpl& scene) const;
         // Writes the frame's uniforms. `shadow` is what the sun's shadow map was fitted with, or null when nothing is in shadow.
-        void updateUniforms(uint32_t frame, const Camera& camera, const FrameLights& lights, const DirectionalShadow* shadow);
+        void updateUniforms(uint32_t frame, const Camera& camera, const FrameLights& lights, const DirectionalShadow* shadow, const Environment* environment);
         // The depth texture of the shadow map and the groups that hold it. A map of the size of the quality, or 1 by 1 without shadows.
         void createShadowMap(uint32_t resolution);
+        // The groups of the frames: the uniforms, the shadow map and the two cubes of `boundEnvironment_` (or an empty cube when it is null).
         void createFrameGroups();
         void adaptShadowMap();
         // The scene image, and the pipelines that draw into it, are made for one size, one sample count and one format. When any changes, they are made again.
@@ -126,6 +134,13 @@ namespace Lens::Internal {
         std::unique_ptr<Rhi::RenderTexture> shadowMap_;  // depth only
         std::unique_ptr<Rhi::Pipeline> shadowPipeline_;  // draws meshes into it, with no colour
         bool shadowMapNeedsClear_{true};                 // a map that is not drawn every frame (no shadows) is cleared once, so it can be read
+        // The scene's environment: the cubes bound in the frame groups (an empty one without), and the drawing of the cubes.
+        std::unique_ptr<EnvironmentBuilder> environmentBuilder_;
+        std::unique_ptr<Rhi::RenderTexture> emptyCube_;  // one pixel, black, per face
+        bool emptyCubeNeedsClear_{true};
+        const Environment* boundEnvironment_{nullptr};
+        bool environmentLighting_{true};
+        std::unique_ptr<Rhi::Pipeline> skyPipeline_;     // the background
         std::vector<FrameResources> frames_;
         std::unique_ptr<DebugRenderer> debug_;     // made the first time debug lines are drawn
         std::unique_ptr<OverlayRenderer> overlay_; // made the first time an overlay is drawn

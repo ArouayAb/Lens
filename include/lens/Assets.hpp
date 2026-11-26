@@ -67,6 +67,18 @@ namespace Lens {
         Mat4 transform;           // placement inside the model
     };
 
+    // A sky made by the engine, for a scene's environment: a gradient from the colour at the horizon up to the colour at the top, and down to the
+    // colour of the ground, with an optional warm glow towards the sun. Colours are linear light, and can be brighter than 1.
+    struct SkyDesc {
+        Color zenith{0.25f, 0.45f, 0.85f};  // straight up
+        Color horizon{0.75f, 0.85f, 0.95f}; // all around at eye level
+        Color ground{0.25f, 0.22f, 0.2f};   // straight down (what is below the horizon)
+        Vec3 sunDirection{-0.5f, -1.0f, -0.3f}; // the way the sun's light travels (as DirectionalLight::direction): the glow is on the opposite side
+        Color sunGlow{1.0f, 0.85f, 0.6f};   // the colour of the glow around the sun
+        float sunGlowStrength{0.0f};        // how bright it is (0: none). It is a soft haze, not the sun itself: the sun is the scene's directional light
+        float intensity{1.0f};              // multiplies all the light of the sky
+    };
+
     // Everything loaded from files or created in code: meshes, materials and models live on the GPU as long as the
     // Engine lives. You refer to them with handles. Functions that can fail return an invalid handle (or false) and
     // Lens::lastError() says why.
@@ -96,9 +108,18 @@ namespace Lens {
         // A glTF 2.0 file (.gltf with its files next to it, or a single .glb). Place it with Scene::instantiate.
         virtual ModelHandle loadModel(const char* path) = 0;
 
+        // An environment: the sky around a scene (Scene::setEnvironment), which lights what it surrounds, is reflected by shiny things (metals above
+        // all, which have nothing else to show) and is drawn as the background. Opt-in: a scene has none until it sets one. This one is made by the
+        // engine from a few colours...
+        virtual EnvironmentHandle createSkyEnvironment(const SkyDesc& sky, const char* name) = 0;
+        // ...and this one is a picture of the whole sky as an equirectangular Radiance .hdr file (twice as wide as it is high). `intensity` multiplies
+        // its light. Invalid handle, and Lens::lastError(), if the file cannot be read.
+        virtual EnvironmentHandle loadEnvironment(const char* hdrPath, float intensity, const char* name) = 0;
+
         [[nodiscard]] virtual MeshHandle findMesh(const char* name) const = 0;
         [[nodiscard]] virtual MaterialHandle findMaterial(const char* name) const = 0;
         [[nodiscard]] virtual TextureHandle findTexture(const char* name) const = 0;
+        [[nodiscard]] virtual EnvironmentHandle findEnvironment(const char* name) const = 0;
 
         [[nodiscard]] virtual size_t modelPartCount(ModelHandle model) const = 0;
         [[nodiscard]] virtual ModelPart modelPart(ModelHandle model, size_t index) const = 0;
@@ -127,6 +148,14 @@ namespace Lens {
         MaterialHandle createMaterial(const ImageData& image, const char* name = nullptr, const TextureOptions& options = {})
         {
             return createMaterial(image.width, image.height, image.pixels.data(), name, options);
+        }
+        EnvironmentHandle createSkyEnvironment(const SkyDesc& sky = {})
+        {
+            return createSkyEnvironment(sky, nullptr);
+        }
+        EnvironmentHandle loadEnvironment(const char* hdrPath, float intensity = 1.0f)
+        {
+            return loadEnvironment(hdrPath, intensity, nullptr);
         }
         MaterialHandle loadMaterial(const char* imagePath, const char* name = nullptr)
         {

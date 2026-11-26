@@ -135,6 +135,33 @@ TEST_CASE("a scene file that is not JSON is reported with the file name")
                          doctest::Contains("cannot be opened"), std::runtime_error);
 }
 
+TEST_CASE("a scene file can give the scene a sky made of colours, and leaves the rest of the sky as it is by default")
+{
+    Loading loading;
+    loading.load(R"({ "environment": { "sky": { "zenith": [0, 0, 1], "sunGlowStrength": 2, "intensity": 0.5 } } })");
+    const Environment* environment = loading.assets.environment(loading.scene.environment());
+    REQUIRE(environment != nullptr);
+    REQUIRE(environment->sky().has_value());
+    CHECK(environment->sky()->zenith.b == doctest::Approx(1.0f));
+    CHECK(environment->sky()->sunGlowStrength == doctest::Approx(2.0f));
+    CHECK(environment->sky()->intensity == doctest::Approx(0.5f));
+    CHECK(environment->sky()->horizon.r == doctest::Approx(SkyDesc{}.horizon.r)); // left out: the default
+
+    Loading without;
+    without.load(R"({ "entities": [ { "name": "A" } ] })");
+    CHECK_FALSE(without.scene.environment().valid()); // opt-in
+}
+
+TEST_CASE("a scene file's environment needs exactly one of a sky and a file, and its numbers must make sense")
+{
+    Loading loading;
+    CHECK_THROWS_WITH_AS(static_cast<void>(loading.load(R"({ "environment": {} })")), doctest::Contains("one of"), std::runtime_error);
+    CHECK_THROWS_WITH_AS(static_cast<void>(loading.load(R"({ "environment": { "sky": {}, "file": "x.hdr" } })")), doctest::Contains("one of"), std::runtime_error);
+    CHECK_THROWS_WITH_AS(static_cast<void>(loading.load(R"({ "environment": { "sky": { "zenith": [1, 2] } } })")), doctest::Contains("environment zenith"), std::runtime_error);
+    CHECK_THROWS_WITH_AS(static_cast<void>(loading.load(R"({ "environment": { "sky": { "intensity": -1 } } })")), doctest::Contains("must not be negative"), std::runtime_error);
+    CHECK_THROWS_WITH_AS(static_cast<void>(loading.load(R"({ "environment": 3 })")), doctest::Contains("must be an object"), std::runtime_error);
+}
+
 TEST_CASE("comments are allowed in a scene file")
 {
     Loading loading;

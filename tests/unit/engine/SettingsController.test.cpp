@@ -147,6 +147,20 @@ TEST_CASE("the shadow quality reaches the renderer with putIntoEffect and with a
     CHECK(fixture.renderer.shadowQuality() == ShadowQuality::Low);
 }
 
+TEST_CASE("the environment switch reaches the renderer with putIntoEffect and with apply")
+{
+    Fixture fixture;
+    EngineSettings wanted;
+    wanted.graphics.environment = false;
+    const auto controller = fixture.make(wanted);
+    controller->putIntoEffect();
+    CHECK_FALSE(fixture.renderer.environmentLighting());
+
+    wanted.graphics.environment = true;
+    CHECK(controller->apply(wanted).applied);
+    CHECK(fixture.renderer.environmentLighting());
+}
+
 TEST_CASE("applying the settings that are already current changes nothing")
 {
     Fixture fixture;

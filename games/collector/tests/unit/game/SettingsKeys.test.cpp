@@ -89,6 +89,16 @@ TEST_CASE("key 2 turns HDR off and on")
     CHECK(engine->settings().graphics.hdr);
 }
 
+TEST_CASE("key F6 turns the environment off and on")
+{
+    auto engine = makeEngine();
+    SettingsKeys keys(*engine);
+    REQUIRE(engine->settings().graphics.environment);
+    CHECK(pressSettingsKey(*engine, keys, Lens::Key::F6) == "Environment (sky lighting and background): off");
+    CHECK_FALSE(engine->settings().graphics.environment);
+    CHECK(pressSettingsKey(*engine, keys, Lens::Key::F6) == "Environment (sky lighting and background): on");
+}
+
 TEST_CASE("key 9 shows and hides the debug shapes")
 {
     auto engine = makeEngine();

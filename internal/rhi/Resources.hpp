@@ -78,6 +78,13 @@ namespace Lens::Rhi {
         // Anti-aliasing of the drawing (1, 2, 4 or 8 samples per pixel; Device::sampleCounts says which). What shaders read is always the averaged
         // image, one sample per pixel. Pipelines that draw into the texture must be made for the same count.
         uint32_t samples{1};
+        // A cube texture: six square faces (the sky around a scene), read in a shader with a direction instead of a position. Needs a colour format,
+        // one sample, no depth and a square extent. Each face and mip level is drawn into by its own pass (beginRendering(texture, face, mip, ...)),
+        // and the texture can be read once all of them were.
+        bool cube{false};
+        // How many mip levels, each half the size of the one before (1 = no mipmaps). Only for cube textures: an environment keeps one blurrier level
+        // for every roughness. At most the full chain of the extent.
+        uint32_t mipLevels{1};
         // How it is read: linear and clamped by default, so a full-screen pass does not wrap around the edges.
         SamplerDesc sampler{FilterMode::Linear, FilterMode::Nearest, WrapMode::ClampToEdge, WrapMode::ClampToEdge, 1.0f};
     };
@@ -87,6 +94,7 @@ namespace Lens::Rhi {
         [[nodiscard]] virtual Format colorFormat() const noexcept = 0;
         [[nodiscard]] virtual Format depthFormat() const noexcept = 0;
         [[nodiscard]] virtual uint32_t samples() const noexcept = 0;
+        [[nodiscard]] virtual bool isCube() const noexcept = 0;
     };
 
     // --- Bind groups: how shaders reach buffers and textures ---------------------------------------

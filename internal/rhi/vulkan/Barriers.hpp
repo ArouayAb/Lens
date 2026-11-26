@@ -17,6 +17,8 @@ namespace Lens::Rhi::Vulkan {
         VkAccessFlags2 dstAccess{VK_ACCESS_2_NONE};                // its memory accesses that need the data
         uint32_t baseMipLevel{0};                                  // which mip levels the change applies to
         uint32_t levelCount{1};
+        uint32_t baseArrayLayer{0};                                // which layers (the faces of a cube)
+        uint32_t layerCount{1};
     };
 
     void transitionImage(VkCommandBuffer commandBuffer, const ImageBarrier& barrier);

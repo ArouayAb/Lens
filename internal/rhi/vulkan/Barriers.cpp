@@ -20,7 +20,8 @@ namespace Lens::Rhi::Vulkan {
         imageBarrier.subresourceRange.aspectMask = barrier.aspect;
         imageBarrier.subresourceRange.baseMipLevel = barrier.baseMipLevel;
         imageBarrier.subresourceRange.levelCount = barrier.levelCount;
-        imageBarrier.subresourceRange.layerCount = 1;
+        imageBarrier.subresourceRange.baseArrayLayer = barrier.baseArrayLayer;
+        imageBarrier.subresourceRange.layerCount = barrier.layerCount;
 
         VkDependencyInfo dependency{};
         dependency.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;

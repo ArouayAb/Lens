@@ -82,8 +82,17 @@ namespace Lens::Rhi::Null {
         // backends would reject (reading it while it is drawn into, reading it before anything was drawn) is an error here too.
         struct RenderTextureState {
             bool alive{true};
-            bool drawnInto{false}; // some pass has drawn into it and ended
-            bool beingDrawn{false}; // a pass is drawing into it now
+            bool beingDrawn{false};     // a pass is drawing into it now
+            std::vector<bool> drawn;    // for every part (the one image, or every face and mip level of a cube): a pass has drawn into it and ended
+            // Readable once every part was drawn into.
+            [[nodiscard]] bool ready() const
+            {
+                LENS_LOG_BEGIN(debug, "RenderTextureState::ready");
+                for (const bool part : drawn) {
+                    if (!part) return false;
+                }
+                return !drawn.empty();
+            }
         };
 
         class NullRenderTexture final : public Rhi::RenderTexture {
@@ -95,6 +104,15 @@ namespace Lens::Rhi::Null {
                 const size_t colorBytes = desc.colorFormat == Format::Undefined ? 0 : (desc.colorFormat == Format::Rgba16Float ? 8 : 4);
                 bytes_ = pixels * colorBytes * (desc.samples > 1 ? 1 + desc.samples : 1); // the image that is read, and the multisampled one
                 if (desc.depthFormat != Format::Undefined) bytes_ += pixels * 4 * desc.samples;
+                if (desc.cube) {
+                    bytes_ = 0;
+                    uint32_t side = desc.extent.width;
+                    for (uint32_t level = 0; level < desc.mipLevels; ++level) {
+                        bytes_ += static_cast<size_t>(side) * side * colorBytes * 6;
+                        side = side > 1 ? side / 2 : 1;
+                    }
+                }
+                state_->drawn.assign(desc.cube ? static_cast<size_t>(6) * desc.mipLevels : 1, false);
                 bytesInUse_ += bytes_;
                 LENS_LOG_END(debug, "NullRenderTexture::NullRenderTexture");
             }
@@ -108,7 +126,9 @@ namespace Lens::Rhi::Null {
             [[nodiscard]] Extent extent() const noexcept override {
                 LENS_LOG_BEGIN(debug, "NullRenderTexture::extent"); LENS_RETURN(debug, "NullRenderTexture::extent", desc_.extent); }
             [[nodiscard]] uint32_t mipLevels() const noexcept override {
-                LENS_LOG_BEGIN(debug, "NullRenderTexture::mipLevels"); { LENS_LOG_END(debug, "NullRenderTexture::mipLevels", 1); return 1; } }
+                LENS_LOG_BEGIN(debug, "NullRenderTexture::mipLevels"); LENS_RETURN(debug, "NullRenderTexture::mipLevels", desc_.mipLevels); }
+            [[nodiscard]] bool isCube() const noexcept override {
+                LENS_LOG_BEGIN(debug, "NullRenderTexture::isCube"); LENS_RETURN(debug, "NullRenderTexture::isCube", desc_.cube); }
             [[nodiscard]] Format colorFormat() const noexcept override {
                 LENS_LOG_BEGIN(debug, "NullRenderTexture::colorFormat"); LENS_RETURN(debug, "NullRenderTexture::colorFormat", desc_.colorFormat); }
             [[nodiscard]] Format depthFormat() const noexcept override {
@@ -238,7 +258,9 @@ namespace Lens::Rhi::Null {
                 if (rendering_) throw std::logic_error("beginRendering called twice");
                 const auto* texture = dynamic_cast<const NullRenderTexture*>(&target);
                 if (texture == nullptr) throw std::invalid_argument("A render texture from a different backend");
+                if (texture->isCube()) throw std::invalid_argument("A cube texture is drawn into one face and mip level at a time");
                 (void)desc;
+                passPart_ = 0;
                 rendering_ = true;
                 targetSamples_ = texture->samples();
                 stats_.lastRenderTextureSamples = targetSamples_;
@@ -252,6 +274,32 @@ namespace Lens::Rhi::Null {
                 LENS_LOG_END(trace, "NullCommandList::beginRendering");
             }
 
+            void beginRendering(Rhi::RenderTexture& target, uint32_t face, uint32_t mip, const RenderingDesc& desc) override
+            {
+                LENS_LOG_BEGIN(trace, "NullCommandList::beginRendering", target, face, mip, desc);
+                const auto* texture = dynamic_cast<const NullRenderTexture*>(&target);
+                if (texture == nullptr) throw std::invalid_argument("A render texture from a different backend");
+                if (!texture->isCube()) {
+                    if (face != 0 || mip != 0) throw std::invalid_argument("Only a cube texture has faces and mip levels");
+                    beginRendering(target, desc);
+                    LENS_RETURN_VOID(trace, "NullCommandList::beginRendering");
+                }
+                if (face >= 6 || mip >= texture->mipLevels()) throw std::invalid_argument("A cube texture has six faces, and the mip levels it was made with");
+                if (rendering_) throw std::logic_error("beginRendering called twice");
+                rendering_ = true;
+                targetSamples_ = 1;
+                stats_.lastRenderTextureSamples = 1;
+                stats_.lastRenderTextureFormat = texture->colorFormat();
+                passTexture_ = texture;
+                passState_ = texture->state();
+                passState_->beingDrawn = true;
+                passPart_ = static_cast<size_t>(face) * texture->mipLevels() + mip;
+                pipelineSet_ = false;
+                ++stats_.renderPasses;
+                ++stats_.renderTexturePasses;
+                LENS_LOG_END(trace, "NullCommandList::beginRendering");
+            }
+
             void endRendering() override
             {
                 LENS_LOG_BEGIN(trace, "NullCommandList::endRendering");
@@ -259,7 +307,7 @@ namespace Lens::Rhi::Null {
                 rendering_ = false;
                 if (passState_) {
                     passState_->beingDrawn = false;
-                    passState_->drawnInto = true; // readable by the passes that follow
+                    passState_->drawn[passPart_] = true; // readable by the passes that follow, once every part is
                     passState_.reset();
                 }
                 passTexture_ = nullptr;
@@ -295,7 +343,7 @@ namespace Lens::Rhi::Null {
                     for (const std::shared_ptr<RenderTextureState>& texture : nullGroup->renderTextures()) {
                         if (!texture->alive) throw std::logic_error("A bind group holds a render texture that no longer exists");
                         if (texture->beingDrawn) throw std::logic_error("A render texture cannot be read in the pass that draws into it");
-                        if (!texture->drawnInto) throw std::logic_error("A render texture was read before anything was drawn into it");
+                        if (!texture->ready()) throw std::logic_error("A render texture was read before anything was drawn into it");
                     }
                 }
                 ++stats_.bindGroupBinds;
@@ -351,6 +399,7 @@ namespace Lens::Rhi::Null {
             uint32_t targetSamples_{1}; // of whatever the open pass draws into
             const NullRenderTexture* passTexture_{nullptr};
             std::shared_ptr<RenderTextureState> passState_;
+            size_t passPart_{0}; // which part of the render texture the open pass draws into
             int openRegions_{0};
             std::vector<std::string> regions_;
             bool rendering_{false};
@@ -496,6 +545,14 @@ namespace Lens::Rhi::Null {
             throw std::invalid_argument("A render texture's depth format must be Depth32Float, or Undefined for none");
         }
         requireSupportedSamples(desc.samples);
+        if (desc.cube) {
+            if (depthOnly || desc.depthFormat != Format::Undefined || desc.samples != 1) throw std::invalid_argument("A cube texture needs a colour format, one sample and no depth");
+            if (desc.extent.width != desc.extent.height) throw std::invalid_argument("The faces of a cube texture are square");
+        }
+        if (desc.mipLevels == 0 || desc.mipLevels > fullMipChain(desc.extent.width, desc.extent.height)) {
+            throw std::invalid_argument("A render texture cannot have more mip levels than a full chain");
+        }
+        if (desc.mipLevels > 1 && !desc.cube) throw std::invalid_argument("Only a cube texture has mip levels");
         ++stats_.renderTextures;
         LENS_RETURN(debug, "NullDevice::createRenderTexture", std::make_unique<NullRenderTexture>(desc, stats_.bytesInUse));
     }

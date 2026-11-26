@@ -7,6 +7,7 @@
 #include <string>
 #include <unordered_map>
 #include <vector>
+#include "engine/Environment.hpp"
 #include "engine/Material.hpp"
 #include "engine/Mesh.hpp"
 #include "engine/ModelData.hpp"
@@ -28,11 +29,16 @@ namespace Lens::Internal {
         // The simple material: a colour picture, sRGB, rough, not metallic.
         MaterialHandle addMaterial(const ImageData& baseColor, const std::string& name = {}, const TextureOptions& options = {});
         ModelHandle addModel(ModelData model);
+        EnvironmentHandle addSkyEnvironment(const SkyDesc& sky, const std::string& name = {});
+        EnvironmentHandle addEnvironment(const HdrImage& image, float intensity, const std::string& name = {});
 
         [[nodiscard]] const Mesh& mesh(MeshHandle handle) const;
         [[nodiscard]] const Material& material(MaterialHandle handle) const;
         [[nodiscard]] const Rhi::Texture& texture(TextureHandle handle) const;
         [[nodiscard]] const ModelData& model(ModelHandle handle) const;
+        // The environment, or null for an invalid handle or one that is not these assets'.
+        [[nodiscard]] Environment* environment(EnvironmentHandle handle) const noexcept;
+        [[nodiscard]] size_t environmentCount() const noexcept { return environments_.size(); }
         [[nodiscard]] const Rhi::BindGroupLayout& materialLayout() const noexcept { return *materialLayout_; }
         [[nodiscard]] MaterialHandle defaultMaterial() const noexcept { return white_; }
         [[nodiscard]] size_t meshCount() const noexcept { return meshes_.size(); }
@@ -62,10 +68,15 @@ namespace Lens::Internal {
         using Assets::createMaterial; // keeps the inline overloads of the interface visible
         using Assets::loadMaterial;
         ModelHandle loadModel(const char* path) override;
+        EnvironmentHandle createSkyEnvironment(const SkyDesc& sky, const char* name) override;
+        EnvironmentHandle loadEnvironment(const char* hdrPath, float intensity, const char* name) override;
+        using Assets::createSkyEnvironment;
+        using Assets::loadEnvironment;
 
         MeshHandle findMesh(const char* name) const override;
         MaterialHandle findMaterial(const char* name) const override;
         TextureHandle findTexture(const char* name) const override;
+        EnvironmentHandle findEnvironment(const char* name) const override;
         size_t modelPartCount(ModelHandle model) const override;
         ModelPart modelPart(ModelHandle model, size_t index) const override;
 
@@ -76,6 +87,8 @@ namespace Lens::Internal {
         std::vector<std::unique_ptr<Rhi::Texture>> textures_;
         std::vector<std::unique_ptr<Material>> materials_;
         std::vector<ModelData> models_;
+        std::vector<std::unique_ptr<Environment>> environments_;
+        std::unordered_map<std::string, EnvironmentHandle> environmentNames_;
         std::unordered_map<std::string, MeshHandle> meshNames_;
         std::unordered_map<std::string, MaterialHandle> materialNames_;
         std::unordered_map<std::string, TextureHandle> textureNames_;

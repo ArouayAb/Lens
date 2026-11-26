@@ -7,6 +7,7 @@
 #include "rhi/vulkan/Device.hpp"
 #include "rhi/vulkan/Image.hpp"
 #include <memory>
+#include <vector>
 
 namespace Lens::Rhi::Vulkan {
 
@@ -20,10 +21,11 @@ namespace Lens::Rhi::Vulkan {
         ~VulkanRenderTexture() override;
 
         [[nodiscard]] Rhi::Extent extent() const noexcept override { return desc_.extent; }
-        [[nodiscard]] uint32_t mipLevels() const noexcept override { return 1; }
+        [[nodiscard]] uint32_t mipLevels() const noexcept override { return desc_.mipLevels; }
         [[nodiscard]] Rhi::Format colorFormat() const noexcept override { return desc_.colorFormat; }
         [[nodiscard]] Rhi::Format depthFormat() const noexcept override { return desc_.depthFormat; }
         [[nodiscard]] uint32_t samples() const noexcept override { return desc_.samples; }
+        [[nodiscard]] bool isCube() const noexcept override { return desc_.cube; }
 
         // The image shaders read: the colour image, or the depth image of a depth texture.
         [[nodiscard]] const Image& readImage() const noexcept { return color_ ? *color_ : *depth_; }
@@ -33,6 +35,8 @@ namespace Lens::Rhi::Vulkan {
         [[nodiscard]] const Image* multisampled() const noexcept { return multisampled_.get(); }
         [[nodiscard]] const Image* depth() const noexcept { return depth_.get(); }
         [[nodiscard]] VkSampler sampler() const noexcept { return sampler_; }
+        // A view of one face and mip level of a cube texture, to draw into it.
+        [[nodiscard]] VkImageView faceView(uint32_t face, uint32_t mip) const { return faceViews_.at(static_cast<size_t>(face) * desc_.mipLevels + mip); }
 
     private:
         VkDevice device_;
@@ -41,6 +45,7 @@ namespace Lens::Rhi::Vulkan {
         std::unique_ptr<Image> multisampled_;
         std::unique_ptr<Image> depth_;
         VkSampler sampler_{VK_NULL_HANDLE};
+        std::vector<VkImageView> faceViews_; // cube textures: [face * mipLevels + mip]
     };
 
 } // Lens::Rhi::Vulkan

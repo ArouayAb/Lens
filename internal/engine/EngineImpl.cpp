@@ -192,6 +192,7 @@ namespace Lens::Internal {
                 renderer.setToneMapper(settings_->current().graphics.toneMapper);
                 renderer.setHdr(settings_->current().graphics.hdr);
                 renderer.setShadowQuality(settings_->current().graphics.shadows);
+                renderer.setEnvironmentLighting(settings_->current().graphics.environment);
                 renderer.drawFrame(*scene_, tools_->overlayFrame(settings_->current().developer), tools_->debug().enabled() ? &tools_->debug().vertices() : nullptr);
                 // readback() waits for the GPU, so the renderer's resources are not destroyed while still in use.
                 image = target->readback();

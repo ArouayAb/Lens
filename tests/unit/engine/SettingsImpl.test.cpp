@@ -152,6 +152,7 @@ TEST_CASE("settings survive a trip through a file")
     original.graphics.toneMapper = ToneMapper::Neutral;
     original.graphics.hdr = false;
     original.graphics.shadows = ShadowQuality::High;
+    original.graphics.environment = false;
 
     const auto path = settingsPath("lens_settings_roundtrip.json");
     saveSettingsFile(path, original);
@@ -172,6 +173,7 @@ TEST_CASE("settings survive a trip through a file")
     CHECK(loaded.graphics.toneMapper == ToneMapper::Neutral);
     CHECK_FALSE(loaded.graphics.hdr);
     CHECK(loaded.graphics.shadows == ShadowQuality::High);
+    CHECK_FALSE(loaded.graphics.environment);
 }
 
 TEST_CASE("every shadow quality has a name in the file and is read back, an unknown name is ignored, and a quality that does not exist becomes Medium")

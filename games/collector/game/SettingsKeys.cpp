@@ -127,6 +127,11 @@ namespace Collector {
             engine_.applySettings(settings);
             return std::format("HDR: {}", engine_.settings().graphics.hdr ? "on" : "off");
         }
+        if (input.wasPressed(Lens::Key::F6)) {
+            settings.graphics.environment = !settings.graphics.environment;
+            engine_.applySettings(settings);
+            return std::format("Environment (sky lighting and background): {}", engine_.settings().graphics.environment ? "on" : "off");
+        }
         if (input.wasPressed(Lens::Key::Num8)) {
             settings.graphics.exposure = nextExposure(settings.graphics.exposure);
             const Lens::ApplyResult result = engine_.applySettings(settings);

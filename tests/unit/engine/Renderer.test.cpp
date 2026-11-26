@@ -15,10 +15,10 @@ TEST_CASE("the renderer creates its resources once and draws the whole scene eve
     NullWorld world;
 
     const Rhi::Null::NullStats created = world.device.stats();
-    CHECK(created.pipelines == 6);        // opaque and blended, each with back faces culled or drawn, the tone mapping and the shadow pass
+    CHECK(created.pipelines == 7);        // opaque and blended, each with back faces culled or drawn, the sky, the tone mapping and the shadow pass
     CHECK(created.textures == 4);         // the three stand-ins (white colour, white data, flat normal) and the demo's checkerboard
-    CHECK(created.renderTextures == 2);   // the HDR image the scene is drawn into, and the shadow map (one pixel while there are no shadows)
-    CHECK(created.bindGroupLayouts == 3); // frame uniforms, materials and the tone mapping's source
+    CHECK(created.renderTextures == 3);   // the HDR image the scene is drawn into, the shadow map (one pixel while there are no shadows) and the empty cube
+    CHECK(created.bindGroupLayouts == 4); // frame uniforms, materials, the tone mapping's source and the environment builder's
     CHECK(created.bindGroups == 5);       // two materials, one per frame in flight, and the tone mapping's source
     CHECK(created.buffers == 6);          // cube vertices and indices, one uniform buffer per frame in flight, one per material
 
@@ -26,8 +26,8 @@ TEST_CASE("the renderer creates its resources once and draws the whole scene eve
 
     const Rhi::Null::NullStats drawn = world.device.stats();
     CHECK(drawn.frames == 3);
-    CHECK(drawn.renderPasses == 7);        // per frame: the scene into its HDR image, and the picture; and once the one-pixel shadow map is cleared
-    CHECK(drawn.renderTexturePasses == 4);
+    CHECK(drawn.renderPasses == 13);       // per frame: the scene into its HDR image, and the picture; and once the one-pixel shadow map and the six faces of the empty cube are cleared
+    CHECK(drawn.renderTexturePasses == 10);
     CHECK(drawn.draws == 12);              // per frame: three objects, and the tone mapping's triangle
     CHECK(drawn.unindexedDraws == 3);      // that triangle has no vertex data
     CHECK(drawn.indices == 9u * 36u);
@@ -126,7 +126,7 @@ TEST_CASE("the renderer makes its pipelines again when the target's anti-aliasin
 
     renderer.setSamples(4);
     CHECK_NOTHROW(renderer.drawFrame(scene));     // would throw if the pipelines still had one sample
-    CHECK(device.stats().pipelines == pipelines + 4); // the four mesh pipelines are made again; the overlay and tone mapping draw into the target
+    CHECK(device.stats().pipelines == pipelines + 5); // the four mesh pipelines and the sky are made again; the overlay and tone mapping draw into the target
     CHECK(device.stats().lastRenderTextureSamples == 4);
     CHECK(renderer.samples() == 4);
 
@@ -244,7 +244,7 @@ TEST_CASE("without HDR the scene is drawn into an 8-bit image, and into a float 
     CHECK_NOTHROW(world.renderer.drawFrame(world.scene));                           // would throw if the pipelines still wrote floats
     CHECK(world.device.stats().lastRenderTextureFormat == Rhi::Format::Rgba8Srgb);
     CHECK(world.device.stats().renderTextures == renderTextures + 1);
-    CHECK(world.device.stats().pipelines == pipelines + 4); // the four mesh pipelines are made again
+    CHECK(world.device.stats().pipelines == pipelines + 5); // the four mesh pipelines and the sky are made again
 
     world.renderer.drawFrame(world.scene);
     CHECK(world.device.stats().renderTextures == renderTextures + 1); // and only once
@@ -312,4 +312,54 @@ TEST_CASE("blended materials are drawn after the opaque ones, farthest first, wi
     const RenderStats stats = world.renderer.drawFrame(world.scene);
     CHECK(stats.drawCalls == 3 + 2); // the scene's three objects and the two panes
     CHECK(world.device.stats().draws == drawsBefore + 5 + 1); // and the tone mapping
+}
+
+TEST_CASE("an environment in the scene is drawn once, with the first frame that has it, and the sky is drawn behind the scene")
+{
+    NullWorld world;
+    world.renderer.drawFrame(world.scene); // the empty cube is cleared with this one
+    const EnvironmentHandle handle = world.assets.addSkyEnvironment(SkyDesc{}, "sky");
+    world.scene.setEnvironment(handle);
+
+    const auto before = world.device.stats();
+    world.renderer.drawFrame(world.scene);
+    const auto first = world.device.stats();
+    // The six faces of the sky and of every level of the blurred cube, then the scene and the picture (the shadow map is cleared once, before).
+    CHECK(first.renderTexturePasses == before.renderTexturePasses + 6 + 6 * environmentSpecularLevels + 1);
+    CHECK(first.draws == before.draws + 3 + 1 + 1 + 6 + 6 * environmentSpecularLevels); // objects, the sky, the tone mapping, and the cubes' triangles
+
+    world.renderer.drawFrame(world.scene);
+    const auto second = world.device.stats();
+    CHECK(second.renderTexturePasses == first.renderTexturePasses + 1); // nothing is drawn again
+    CHECK(second.pipelines == first.pipelines);
+}
+
+TEST_CASE("the environment lighting can be switched off, and then the environment is ignored")
+{
+    NullWorld world;
+    world.scene.setEnvironment(world.assets.addSkyEnvironment(SkyDesc{}, "sky"));
+    world.renderer.setEnvironmentLighting(false);
+    CHECK_FALSE(world.renderer.environmentLighting());
+    const auto before = world.device.stats();
+    world.renderer.drawFrame(world.scene);
+    CHECK(world.device.stats().draws == before.draws + 3 + 1); // no sky and no cubes
+    CHECK_FALSE(world.assets.environment(world.scene.environment())->built());
+
+    world.renderer.setEnvironmentLighting(true);
+    world.renderer.drawFrame(world.scene);
+    CHECK(world.assets.environment(world.scene.environment())->built());
+}
+
+TEST_CASE("changing the scene's environment binds the other one, and none binds the empty cube")
+{
+    NullWorld world;
+    const EnvironmentHandle first = world.assets.addSkyEnvironment(SkyDesc{}, "first");
+    const EnvironmentHandle second = world.assets.addSkyEnvironment(SkyDesc{}, "second");
+    world.scene.setEnvironment(first);
+    CHECK_NOTHROW(world.renderer.drawFrame(world.scene));
+    world.scene.setEnvironment(second);
+    CHECK_NOTHROW(world.renderer.drawFrame(world.scene));
+    CHECK(world.assets.environment(second)->built());
+    world.scene.setEnvironment({});
+    CHECK_NOTHROW(world.renderer.drawFrame(world.scene));
 }

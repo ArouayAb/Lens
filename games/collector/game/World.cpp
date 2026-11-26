@@ -204,7 +204,24 @@ namespace Collector {
 
         // The light and the camera
         const Lens::EntityId sun = scene.create("Sun").setLight({.direction = {-0.4f, -1.0f, -0.6f}, .color = {1.0f, 0.96f, 0.9f}, .intensity = 0.6f});
-        scene.setAmbient({0.2f, 0.21f, 0.26f}); // a little blue: the shadowed side of things
+        scene.setAmbient({0.2f, 0.21f, 0.26f}); // a little blue: the shadowed side of things (used when the environment is switched off, F6)
+
+        // The sky: a bright afternoon, with the haze of the sun in the direction the sun is. It lights the floor and the things on it from all around,
+        // gives the shiny ones something to reflect and is the background. (The sun itself is the light above: the sky has only its haze.)
+        // (A new round builds the world again; the sky is made once and found again by its name.)
+        Lens::EnvironmentHandle environment = engine_.assets().findEnvironment("Collector sky");
+        if (!environment.valid()) {
+            Lens::SkyDesc sky;
+            sky.zenith = {0.12f, 0.24f, 0.5f};
+            sky.horizon = {0.5f, 0.6f, 0.75f};
+            sky.ground = {0.1f, 0.1f, 0.12f};
+            sky.sunDirection = {-0.4f, -1.0f, -0.6f};
+            sky.sunGlow = {1.0f, 0.8f, 0.55f};
+            sky.sunGlowStrength = 0.6f;
+            sky.intensity = 0.8f;
+            environment = engine_.assets().createSkyEnvironment(sky, "Collector sky");
+        }
+        scene.setEnvironment(environment);
         spawned_.push_back(sun);
 
         const Lens::EntityId camera = scene.create("Camera").setCamera();

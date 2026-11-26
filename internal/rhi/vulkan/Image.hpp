@@ -17,6 +17,8 @@ namespace Lens::Rhi::Vulkan {
         VkImageAspectFlags aspect{VK_IMAGE_ASPECT_COLOR_BIT};
         uint32_t mipLevels{1};
         VkSampleCountFlagBits samples{VK_SAMPLE_COUNT_1_BIT};
+        uint32_t arrayLayers{1};
+        bool cube{false}; // six layers that make a cube: the default view is a cube view
     };
 
     // A 2D image in GPU memory together with a view of it (how shaders and attachments see the image).

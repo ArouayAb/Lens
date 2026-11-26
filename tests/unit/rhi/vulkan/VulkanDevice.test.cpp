@@ -143,7 +143,9 @@ TEST_CASE("a pipeline can be made for the mesh shader, and an unknown shader is 
 {
     REQUIRE_VULKAN_DEVICE(device);
     const auto frame = device->createBindGroupLayout({{{0, BindingType::UniformBuffer, ShaderStage::Vertex | ShaderStage::Fragment},
-                                                       {1, BindingType::SampledTexture, ShaderStage::Fragment}}}); // the uniforms and the shadow map
+                                                       {1, BindingType::SampledTexture, ShaderStage::Fragment},
+                                                              {2, BindingType::SampledTexture, ShaderStage::Fragment},
+                                                              {3, BindingType::SampledTexture, ShaderStage::Fragment}}}); // the uniforms, the shadow map and the two cubes
     const auto material = device->createBindGroupLayout({{{0, BindingType::UniformBuffer, ShaderStage::Fragment},
                                                           {1, BindingType::SampledTexture, ShaderStage::Fragment},
                                                           {2, BindingType::SampledTexture, ShaderStage::Fragment},

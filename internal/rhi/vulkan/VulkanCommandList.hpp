@@ -24,6 +24,7 @@ namespace Lens::Rhi::Vulkan {
         void endRegion() override;
         void beginRendering(const RenderingDesc& desc) override;
         void beginRendering(Rhi::RenderTexture& target, const RenderingDesc& desc) override;
+        void beginRendering(Rhi::RenderTexture& target, uint32_t face, uint32_t mip, const RenderingDesc& desc) override;
         void endRendering() override;
         void setPipeline(const Rhi::Pipeline& pipeline) override;
         void setBindGroup(uint32_t set, const Rhi::BindGroup& group) override;
@@ -44,6 +45,8 @@ namespace Lens::Rhi::Vulkan {
         void beginPass(VkImageView colorView, VkImageView resolveView, VkImageView depthView, VkExtent2D extent, const RenderingDesc& desc,
                        bool keepDepth = false);
 
+        uint32_t drawingFace_{0};                         // when the pass draws into one face and mip level of a cube
+        uint32_t drawingMip_{0};
         const VulkanRenderTexture* drawingInto_{nullptr}; // the render texture of the pass that is open, if it draws into one
         VkPipelineLayout pipelineLayout_{VK_NULL_HANDLE}; // of the pipeline that is currently set
         VkShaderStageFlags pushStages_{0};

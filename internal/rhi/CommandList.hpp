@@ -29,6 +29,9 @@ namespace Lens::Rhi {
         // Starts drawing into a render texture instead (colour, and depth if it has some; both cleared). The viewport covers the texture. Pipelines
         // must be made for its formats and sample count. endRendering() makes the texture readable by the passes that follow.
         virtual void beginRendering(RenderTexture& target, const RenderingDesc& desc) = 0;
+        // The same for one face (0 to 5) and mip level of a cube texture; the viewport covers that level. Every face and level that is drawn into
+        // moves to the readable state when its pass ends; the cube can be read once all of them have been drawn.
+        virtual void beginRendering(RenderTexture& target, uint32_t face, uint32_t mip, const RenderingDesc& desc) = 0;
         virtual void endRendering() = 0;
 
         virtual void setPipeline(const Pipeline& pipeline) = 0;

@@ -22,6 +22,7 @@ namespace {
         expected.bindings = {
             {0, 0, Rhi::BindingType::UniformBuffer, Rhi::ShaderStage::Vertex | Rhi::ShaderStage::Fragment, sizeof(FrameUniforms)},
             {0, 1, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment, 0}, // the shadow map
+            {0, 2, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment, 0}, // the blurred cube of the environment
             {1, 0, Rhi::BindingType::UniformBuffer, Rhi::ShaderStage::Fragment, sizeof(MaterialUniforms)},
             {1, 1, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment, 0}, // base colour
             {1, 2, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment, 0}, // metallic-roughness
@@ -72,8 +73,8 @@ TEST_CASE("a uniform struct that drifts from the shader's block is caught with b
 {
     ShaderInterface expected = meshInterface();
     expected.bindings[0].blockSize = sizeof(FrameUniforms) - 32; // as if a light was removed from the C++ struct only
-    CHECK_THROWS_WITH_AS(checkMesh(expected), doctest::Contains("784 bytes"), std::runtime_error);
-    CHECK_THROWS_WITH_AS(checkMesh(expected), doctest::Contains("752 bytes"), std::runtime_error);
+    CHECK_THROWS_WITH_AS(checkMesh(expected), doctest::Contains("1024 bytes"), std::runtime_error);
+    CHECK_THROWS_WITH_AS(checkMesh(expected), doctest::Contains("992 bytes"), std::runtime_error);
     CHECK_THROWS_WITH_AS(checkMesh(expected), doctest::Contains("'mesh'"), std::runtime_error);
 
     expected.bindings[0].blockSize = 0; // not checked
@@ -111,7 +112,7 @@ TEST_CASE("every resource the shaders use must be bound, as the right kind, and 
     }
     SUBCASE("the wrong kind of resource") {
         ShaderInterface expected = meshInterface();
-        expected.bindings[3].type = Rhi::BindingType::UniformBuffer; // the base colour texture bound as a buffer
+        expected.bindings[4].type = Rhi::BindingType::UniformBuffer; // the base colour texture bound as a buffer
         CHECK_THROWS_WITH_AS(checkMesh(expected), doctest::Contains("declares something else"), std::runtime_error);
     }
     SUBCASE("a resource hidden from the stage that uses it") {
@@ -164,5 +165,5 @@ TEST_CASE("the debug shaders fit what the debug renderer gives them")
 
     expected.bindings[0].blockSize = 64; // a struct that drifted
     CHECK_THROWS_WITH_AS(validateShaderInterface("debug", embeddedSpirv("debug.vert"), embeddedSpirv("debug.frag"), expected),
-                         doctest::Contains("784 bytes"), std::runtime_error);
+                         doctest::Contains("1024 bytes"), std::runtime_error);
 }

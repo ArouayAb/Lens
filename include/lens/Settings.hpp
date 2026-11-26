@@ -55,6 +55,9 @@ namespace Lens {
         // Shadows of the directional light (the sun) on everything the scene draws: Off, or a shadow map of 1024 (Low), 2048 (Medium) or 4096 (High)
         // pixels. Costs another pass over the scene and the memory of the map.
         ShadowQuality shadows = ShadowQuality::Medium;
+        // Whether a scene's environment (its sky, see Scene::setEnvironment) is used: it lights, it is reflected and it is the background. Off, the scene
+        // is lit by its ambient colour only, with a flat background, as if it had no environment. For comparing, and for machines that are short of time.
+        bool environment = true;
     };
 
     // Developer tools. One master switch turns the visible ones on: the overlay, and the list of the game's controls

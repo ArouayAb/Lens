@@ -14,6 +14,7 @@ namespace Collector {
     //   7  anti-aliasing (MSAA): cycles through the sample counts this GPU supports
     //   1  shadows of the sun: off, low, medium, high
     //   2  HDR on/off (off: light above 1 is cut off, like before HDR)
+    //   F6 the sky around the arena (image-based lighting): on/off. Off, the ambient colour lights things and the background is plain
     //   8  exposure, in stops: -2, -1, 0, +1, +2                   0  tone mapping: ACES, Reinhard, Neutral, Linear (cut at 1)
     //   9  debug shapes (the collision circles and the arena's bounds)
     //   F5 save the settings      F9 load them

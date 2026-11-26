@@ -31,8 +31,16 @@ namespace Lens::Internal {
         frameLayout_ = device.createBindGroupLayout({{
             {0, Rhi::BindingType::UniformBuffer, Rhi::ShaderStage::Vertex | Rhi::ShaderStage::Fragment},
             {1, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment}, // the shadow map
+            {2, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment}, // the blurred cube of the environment
+            {3, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment}, // the sky cube
         }});
 
+        environmentBuilder_ = std::make_unique<EnvironmentBuilder>(device);
+        Rhi::RenderTextureDesc emptyDesc;
+        emptyDesc.cube = true;
+        emptyDesc.colorFormat = Rhi::Format::Rgba16Float;
+        emptyDesc.extent = {1, 1};
+        emptyCube_ = device.createRenderTexture(emptyDesc);
         toneMap_ = std::make_unique<ToneMapPass>(device, target);
         createSceneTexture();
         createPipeline();
@@ -93,7 +101,9 @@ namespace Lens::Internal {
     {
         LENS_LOG_BEGIN(debug, "Renderer::createFrameGroups");
         for (FrameResources& frame : frames_) {
-            const Rhi::BindGroupEntry entries[] = {{0, frame.uniforms.get(), nullptr}, {1, nullptr, shadowMap_.get()}};
+            const Rhi::Texture* specular = boundEnvironment_ != nullptr ? &boundEnvironment_->specularCube() : emptyCube_.get();
+            const Rhi::Texture* sky = boundEnvironment_ != nullptr ? &boundEnvironment_->skyCube() : emptyCube_.get();
+            const Rhi::BindGroupEntry entries[] = {{0, frame.uniforms.get(), nullptr}, {1, nullptr, shadowMap_.get()}, {2, nullptr, specular}, {3, nullptr, sky}};
             frame.bindGroup = device_.createBindGroup(*frameLayout_, entries);
         }
         LENS_LOG_END(debug, "Renderer::createFrameGroups");
@@ -154,6 +164,19 @@ namespace Lens::Internal {
                 });
             }
         }
+        // The background: one triangle at the far end of the depth range, so it shows wherever nothing nearer was drawn.
+        Rhi::PipelineDesc sky;
+        sky.shader = "sky";
+        sky.colorFormat = scene_->colorFormat();
+        sky.depthFormat = scene_->depthFormat();
+        sky.depthTest = true;
+        sky.depthWrite = false;
+        sky.cull = Rhi::CullMode::None;
+        sky.vertexLayout.none = true;
+        sky.samples = pipelineSamples_;
+        sky.bindGroupLayouts = {frameLayout_.get()};
+        sky.uniformBlockSizes = {{0, 0, sizeof(FrameUniforms)}};
+        skyPipeline_ = device_.createPipeline(sky);
         LENS_LOG_END(debug, "Renderer::createPipeline");
     }
 
@@ -202,9 +225,9 @@ namespace Lens::Internal {
         LENS_RETURN(trace, "Renderer::cameraOf", camera);
     }
 
-    void Renderer::updateUniforms(uint32_t frame, const Camera& camera, const FrameLights& lights, const DirectionalShadow* shadow)
+    void Renderer::updateUniforms(uint32_t frame, const Camera& camera, const FrameLights& lights, const DirectionalShadow* shadow, const Environment* environment)
     {
-        LENS_LOG_BEGIN(trace, "Renderer::updateUniforms", frame, camera, lights, shadow);
+        LENS_LOG_BEGIN(trace, "Renderer::updateUniforms", frame, camera, lights, shadow, environment);
         const Rhi::Extent extent = target_.extent();
         const float aspect = static_cast<float>(extent.width) / static_cast<float>(extent.height);
 
@@ -221,6 +244,15 @@ namespace Lens::Internal {
         if (shadow != nullptr) {
             uniforms.lightViewProjection = shadow->viewProjection;
             uniforms.shadowParams = {1.0f, 1.0f / static_cast<float>(shadowMap_->extent().width), shadow->depthBias, shadow->normalOffset};
+        }
+        uniforms.cameraPosition = {camera.position.x, camera.position.y, camera.position.z, 1.0f};
+        uniforms.inverseViewProjection = (uniforms.projection * uniforms.view).inverse();
+        if (environment != nullptr) {
+            uniforms.environmentParams = {1.0f, static_cast<float>(environmentSpecularLevels - 1), 1.0f, 1.0f};
+            for (size_t i = 0; i < 9; ++i) {
+                const Vec3& term = environment->sh().terms[i];
+                uniforms.skyCoefficients[i] = {term.x, term.y, term.z, 0.0f};
+            }
         }
         frames_[frame].uniforms->write(&uniforms, sizeof(uniforms));
         LENS_LOG_END(trace, "Renderer::updateUniforms");
@@ -245,6 +277,12 @@ namespace Lens::Internal {
 
         adaptScene(); // after beginFrame: the target may have been rebuilt for a new window size
         adaptShadowMap();
+        Environment* environment = environmentLighting_ ? assets_.environment(scene.environment()) : nullptr;
+        if (environment != boundEnvironment_) {
+            device_.waitIdle(); // frames in flight still read the cubes the groups point to
+            boundEnvironment_ = environment;
+            createFrameGroups();
+        }
         const uint32_t frame = target_.frameIndex();
         const Camera camera = cameraOf(scene);
         const Vec3 cameraPosition = camera.position;
@@ -272,10 +310,17 @@ namespace Lens::Internal {
         if (shadowsOn) {
             shadow = fitDirectionalShadow(casterBounds, {lights.lightDirection.x, lights.lightDirection.y, lights.lightDirection.z}, shadowMap_->extent().width);
         }
-        updateUniforms(frame, camera, lights, shadowsOn ? &shadow : nullptr);
+        updateUniforms(frame, camera, lights, shadowsOn ? &shadow : nullptr, environment);
 
         // Named regions: capture tools show them, and the GPU time of each is measured. "Frame" is all of it.
         commandList->beginRegion("Frame");
+
+        // The cubes of the environment are drawn once; the empty cube (bound when there is no environment) is cleared once.
+        if (emptyCubeNeedsClear_) {
+            environmentBuilder_->clear(*emptyCube_, *commandList);
+            emptyCubeNeedsClear_ = false;
+        }
+        if (environment != nullptr) environmentBuilder_->build(*environment, *commandList);
 
         // The shadow map: with shadows on it is drawn every frame (cleared to "nothing in the way", then the casters); without, the one-pixel
         // map is cleared once, so that it can be read like a real one.
@@ -341,6 +386,14 @@ namespace Lens::Internal {
             } else {
                 draw(transform, renderer);
             }
+        }
+        // The sky, behind everything opaque; what is seen through glass is the sky too, so it comes before the blended ones.
+        if (environment != nullptr) {
+            commandList->setPipeline(*skyPipeline_);
+            commandList->setBindGroup(0, *frames_[frame].bindGroup);
+            commandList->draw(3);
+            boundPipeline = nullptr;
+            boundMaterial = nullptr;
         }
         std::stable_sort(blended.begin(), blended.end(), [](const Blended& a, const Blended& b) { return a.distance > b.distance; });
         for (const Blended& item : blended) {

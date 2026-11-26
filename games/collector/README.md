@@ -20,6 +20,7 @@ shows the overlay, adds the list of the game's controls to the end of the window
 | `7` | anti-aliasing (MSAA): cycles through the sample counts the GPU supports (1, 2, 4, 8) |
 | `1` | shadows of the sun: off, low, medium, high |
 | `2` | HDR on or off (off: light above 1 is cut off, like before HDR; exposure and tone mapping then do nothing) |
+| `F6` | the sky (image-based lighting) on or off: on, the sky lights things from all around, shiny things reflect it and it is the background; off, the ambient colour and a plain background |
 | `8` | exposure in stops: -2, -1, 0, +1, +2 |
 | `0` | tone mapping: ACES, Reinhard, Neutral, linear (cut off at 1, for comparing) |
 | `9` | the debug shapes: the circles that decide what touches what, and the arena's bounds (drawn with the engine's `debug()`) |

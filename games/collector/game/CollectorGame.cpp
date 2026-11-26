@@ -18,7 +18,7 @@ namespace Collector {
             {90, Lens::Key::Num6}, {100, Lens::Key::Num6},                          // overlay size
             {105, Lens::Key::Num7}, {112, Lens::Key::Num7}, {119, Lens::Key::Num7}, // anti-aliasing through the counts
             {123, Lens::Key::Num9}, {130, Lens::Key::Num9},                         // the debug shapes off and on
-            {129, Lens::Key::Num1}, {130, Lens::Key::Num1}, {131, Lens::Key::Num2}, {132, Lens::Key::Num2}, {133, Lens::Key::Num8}, {137, Lens::Key::Num0}, {141, Lens::Key::Num0}, // exposure, and two tone mappers
+            {129, Lens::Key::Num1}, {130, Lens::Key::Num1}, {131, Lens::Key::Num2}, {132, Lens::Key::Num2}, {133, Lens::Key::Num8}, {137, Lens::Key::Num0}, {141, Lens::Key::Num0}, {145, Lens::Key::F6}, {148, Lens::Key::F6}, // exposure, two tone mappers, and the sky off and on
             {120, Lens::Key::F3}, {150, Lens::Key::F3},                             // the engine's overlay on and off
             {170, Lens::Key::Num4}, {220, Lens::Key::Num4}, {270, Lens::Key::Num4}, // borderless, fullscreen, windowed
             {300, Lens::Key::F5}, {310, Lens::Key::Num3}, {320, Lens::Key::F9},     // save, change, load
@@ -82,7 +82,7 @@ namespace Collector {
         std::cout << "Collector: collect all " << game_->rules().coinsToCollect() << " coins and keep away from the red cubes.\n"
                   << "  W A S D or arrows: move   R: new round   Escape: quit\n"
                   << (engine.settings().developer.enabled
-                              ? "  Developer tools are on: F3 overlay, 3 vsync, 4 window mode, 5 anisotropy, 6 overlay size, 7 msaa, 1 shadows, 2 hdr, 8 exposure, 0 tone mapping, 9 debug shapes, F5 save settings, F9 load settings\n"
+                              ? "  Developer tools are on: F3 overlay, 3 vsync, 4 window mode, 5 anisotropy, 6 overlay size, 7 msaa, 1 shadows, 2 hdr, F6 environment, 8 exposure, 0 tone mapping, 9 debug shapes, F5 save settings, F9 load settings\n"
                               : "  Developer tools are off. Start with --devtools to get the overlay, the controls in the title bar and the settings keys.\n");
     }
 

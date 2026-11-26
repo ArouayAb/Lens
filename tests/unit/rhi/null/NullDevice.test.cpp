@@ -524,3 +524,91 @@ TEST_CASE("a depth texture needs a depth format and one sample")
     desc.samples = 4;
     CHECK_THROWS_AS(static_cast<void>(device.createRenderTexture(desc)), std::invalid_argument); // the depth cannot be averaged
 }
+
+TEST_CASE("a cube texture has six faces and mip levels, each drawn into by a pass of its own, and is readable once all of them were")
+{
+    Rhi::Null::NullDevice nullDevice;
+    Rhi::Device& device = nullDevice;
+    auto target = device.createOffscreenTarget({16, 16});
+    Rhi::RenderTextureDesc desc;
+    desc.extent = {8, 8};
+    desc.cube = true;
+    desc.mipLevels = 2;
+    const size_t before = nullDevice.stats().bytesInUse;
+    const auto cube = device.createRenderTexture(desc);
+    CHECK(cube->isCube());
+    CHECK(cube->mipLevels() == 2);
+    CHECK(nullDevice.stats().bytesInUse - before == (8u * 8u + 4u * 4u) * 6u * 8u); // six faces, two levels, 8 bytes a pixel
+
+    const auto layout = device.createBindGroupLayout({{{0, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment}}});
+    const Rhi::BindGroupEntry entry{0, nullptr, cube.get()};
+    const auto group = device.createBindGroup(*layout, {&entry, 1});
+    const auto face = pipelineFor(device, Rhi::Format::Rgba16Float, Rhi::Format::Undefined, 1);
+    const auto screen = pipelineFor(device, Rhi::Format::Rgba8Srgb, Rhi::Format::Depth32Float, 1);
+
+    Rhi::CommandList* commands = target->beginFrame();
+    REQUIRE(commands != nullptr);
+    for (uint32_t mip = 0; mip < 2; ++mip) {
+        for (uint32_t side = 0; side < 6; ++side) {
+            commands->beginRendering(*cube, side, mip, {});
+            CHECK_NOTHROW(commands->setPipeline(*face));
+            commands->endRendering();
+            commands->beginRendering({});
+            commands->setPipeline(*screen);
+            if (mip == 1 && side == 5) {
+                CHECK_NOTHROW(commands->setBindGroup(0, *group)); // the last part was just drawn: now the whole cube is readable
+            } else {
+                CHECK_THROWS_WITH_AS(commands->setBindGroup(0, *group), doctest::Contains("before anything was drawn"), std::logic_error);
+            }
+            commands->endRendering();
+        }
+    }
+    target->endFrame();
+    CHECK(nullDevice.stats().renderTexturePasses == 12);
+}
+
+TEST_CASE("a cube texture is drawn into by face and mip level only, and the numbers must exist")
+{
+    Rhi::Null::NullDevice nullDevice;
+    Rhi::Device& device = nullDevice;
+    auto target = device.createOffscreenTarget({16, 16});
+    Rhi::RenderTextureDesc desc;
+    desc.extent = {8, 8};
+    desc.cube = true;
+    desc.mipLevels = 3;
+    const auto cube = device.createRenderTexture(desc);
+    desc.cube = false;
+    desc.mipLevels = 1;
+    const auto flat = device.createRenderTexture(desc);
+
+    Rhi::CommandList* commands = target->beginFrame();
+    CHECK_THROWS_AS(commands->beginRendering(*cube, {}), std::invalid_argument);          // which face?
+    CHECK_THROWS_AS(commands->beginRendering(*cube, 6, 0, {}), std::invalid_argument);    // there are six
+    CHECK_THROWS_AS(commands->beginRendering(*cube, 0, 3, {}), std::invalid_argument);    // three levels: 0, 1, 2
+    CHECK_THROWS_AS(commands->beginRendering(*flat, 1, 0, {}), std::invalid_argument);    // a flat texture has no faces
+    CHECK_NOTHROW(commands->beginRendering(*flat, 0, 0, {}));                             // but face 0 level 0 is the texture itself
+    commands->endRendering();
+    target->endFrame();
+}
+
+TEST_CASE("a cube texture needs a colour format, square faces, one sample, no depth and levels that exist, and only cubes have levels")
+{
+    Rhi::Null::NullDevice nullDevice;
+    Rhi::Device& device = nullDevice;
+    const auto make = [&](auto change) {
+        Rhi::RenderTextureDesc desc;
+        desc.extent = {16, 16};
+        desc.cube = true;
+        change(desc);
+        return device.createRenderTexture(desc);
+    };
+    CHECK_NOTHROW(static_cast<void>(make([](Rhi::RenderTextureDesc& d) { d.mipLevels = 5; })));
+    CHECK_THROWS_AS(static_cast<void>(make([](Rhi::RenderTextureDesc& d) { d.extent = {16, 8}; })), std::invalid_argument);
+    CHECK_THROWS_AS(static_cast<void>(make([](Rhi::RenderTextureDesc& d) { d.colorFormat = Rhi::Format::Undefined; d.depthFormat = Rhi::Format::Depth32Float; })), std::invalid_argument);
+    CHECK_THROWS_AS(static_cast<void>(make([](Rhi::RenderTextureDesc& d) { d.depthFormat = Rhi::Format::Depth32Float; })), std::invalid_argument);
+    CHECK_THROWS_AS(static_cast<void>(make([](Rhi::RenderTextureDesc& d) { d.samples = 2; })), std::invalid_argument);
+    CHECK_THROWS_AS(static_cast<void>(make([](Rhi::RenderTextureDesc& d) { d.mipLevels = 6; })), std::invalid_argument); // 16 has five levels: 16, 8, 4, 2, 1
+    CHECK_THROWS_AS(static_cast<void>(make([](Rhi::RenderTextureDesc& d) { d.mipLevels = 0; })), std::invalid_argument);
+    CHECK_THROWS_AS(static_cast<void>(make([](Rhi::RenderTextureDesc& d) { d.cube = false; d.mipLevels = 2; })), std::invalid_argument);
+}
+

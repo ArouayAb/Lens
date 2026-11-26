@@ -149,6 +149,29 @@ namespace Lens::Internal {
         try {
             if (root.contains("ambient")) scene.setAmbient(reader.lightColor(root["ambient"], "ambient"));
 
+            // The sky around the scene (opt-in): either made from colours ("sky", every key optional) or a picture of it ("file", an equirectangular
+            // .hdr next to the scene file, and "intensity").
+            if (root.contains("environment")) {
+                const Json& json = root["environment"];
+                if (!json.is_object()) reader.fail("environment must be an object with \"sky\" or \"file\"");
+                if (json.contains("sky") == json.contains("file")) reader.fail("environment needs one of \"sky\" (colours) and \"file\" (a picture)");
+                if (json.contains("sky")) {
+                    const Json& sky = json["sky"];
+                    SkyDesc desc;
+                    if (sky.contains("zenith")) desc.zenith = reader.lightColor(sky["zenith"], "environment zenith");
+                    if (sky.contains("horizon")) desc.horizon = reader.lightColor(sky["horizon"], "environment horizon");
+                    if (sky.contains("ground")) desc.ground = reader.lightColor(sky["ground"], "environment ground");
+                    if (sky.contains("sunDirection")) desc.sunDirection = reader.vec3(sky["sunDirection"], "environment sunDirection");
+                    if (sky.contains("sunGlow")) desc.sunGlow = reader.lightColor(sky["sunGlow"], "environment sunGlow");
+                    desc.sunGlowStrength = reader.nonNegative(sky, "sunGlowStrength", desc.sunGlowStrength, "environment");
+                    desc.intensity = reader.nonNegative(sky, "intensity", desc.intensity, "environment");
+                    scene.setEnvironment(assets.addSkyEnvironment(desc));
+                } else {
+                    const float intensity = reader.nonNegative(json, "intensity", 1.0f, "environment");
+                    scene.setEnvironment(assets.addEnvironment(loadHdrImage(directory / json["file"].get<std::string>()), intensity));
+                }
+            }
+
             for (const Json& material : root.value("materials", Json::array())) {
                 const std::string name = material.at("name").get<std::string>();
                 const TextureOptions options = reader.textureOptions(material);

@@ -21,6 +21,10 @@ layout(set = 1, binding = 5) uniform sampler2D occlusionMap;       // red
 // shader looks at it (a declared binding counts as used when the shaders are checked against the pipeline).
 layout(set = 0, binding = 1) uniform sampler2D shadowMap;
 
+// The blurred cube of the scene's environment (set 0, binding 2): level 0 is the sky as it is, the last level the sky blurred as much as the roughest
+// surface does. Declared here because only this shader reads it.
+layout(set = 0, binding = 2) uniform samplerCube environmentSpecular;
+
 layout(location = 0) in vec3 worldNormal;
 layout(location = 1) in vec2 uv;
 layout(location = 2) in vec3 worldPosition;
@@ -29,6 +33,16 @@ layout(location = 3) in vec4 worldTangent;
 layout(location = 0) out vec4 outColor;
 
 const float PI = 3.14159265359;
+
+// The light a surface that faces `n` collects from the whole sky, as a number to multiply its colour by (the nine numbers of the sky: see
+// SphericalHarmonics.hpp for what they are).
+vec3 skyDiffuse(vec3 n) {
+    float basis[9] = float[9](0.282095, 0.488603 * n.y, 0.488603 * n.z, 0.488603 * n.x, 1.092548 * n.x * n.y, 1.092548 * n.y * n.z,
+                              0.315392 * (3.0 * n.z * n.z - 1.0), 1.092548 * n.x * n.z, 0.546274 * (n.x * n.x - n.y * n.y));
+    vec3 light = vec3(0.0);
+    for (int i = 0; i < 9; ++i) light += frame.sh[i].xyz * basis[i];
+    return max(light, vec3(0.0)); // the nine numbers ring a little below zero next to a bright edge
+}
 
 // How much of the directional light reaches a point: 1 in the light, 0 in shadow. Looks the point up in the light's shadow map (moved a little along
 // the surface's normal, so a surface does not shadow itself), and takes the mean of 3 by 3 comparisons so that edges are soft. Points outside the
@@ -129,8 +143,15 @@ void main() {
     vec3 diffuseColor = base.rgb * (1.0 - metallic);
     vec3 F0 = mix(vec3(0.04), base.rgb, metallic);
 
-    // Ambient light reaches everything; occlusion darkens it in creases.
-    vec3 light = frame.ambient.rgb * (diffuseColor + ambientSpecular(F0, roughness, max(dot(N, V), 0.0))) * occlusion;
+    // Ambient light reaches everything; occlusion darkens it in creases. With an environment it is the sky: the light from all around for the
+    // diffuse part, and the reflection of the sky, blurred as much as the roughness says, for the shiny part (which is all a metal has).
+    vec3 light;
+    if (frame.environmentParams.x > 0.5) {
+        vec3 reflection = textureLod(environmentSpecular, reflect(-V, N), roughness * frame.environmentParams.y).rgb;
+        light = (skyDiffuse(N) * diffuseColor + reflection * ambientSpecular(F0, roughness, max(dot(N, V), 0.0))) * frame.environmentParams.z * occlusion;
+    } else {
+        light = frame.ambient.rgb * (diffuseColor + ambientSpecular(F0, roughness, max(dot(N, V), 0.0))) * occlusion;
+    }
     light += direct(N, V, -normalize(frame.lightDirection.xyz), frame.lightColor.rgb * sunVisibility(worldPosition, N), diffuseColor, F0, roughness);
 
     for (uint i = 0u; i < frame.counts.x; ++i) {
