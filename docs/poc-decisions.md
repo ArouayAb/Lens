@@ -1,7 +1,26 @@
-# Proof-of-concept decision log
+# Decision log
 
-Decisions made autonomously while building the proof of concept, so they can be discussed afterwards.
-Each entry says what was decided, why, and what the alternative was.
+Decisions made while building Lens, so they can be discussed afterwards. Each entry says what was decided, why, and what the alternative was.
+
+**This is a history.** Entries are kept as they were written, with the state of the code at the time; they are not edited when the code changes. Where a later
+decision replaced an earlier one, the table below says so, and the last section ("Audit and refactoring", 2026-11-26) gives the reasons. For how things are *now*,
+read the code and the other documents in this folder (`conventions.md`, `entities.md`, `assets.md`, `threading.md`, `logging.md`, `testing.md`, `roadmap.md`).
+
+## Superseded since (read this before the entries)
+
+| An entry below says | What is true now |
+|---|---|
+| `scripts/` with `capture.sh`, `selftest.sh`, `coverage.sh`, `compare_ppm.py` | Gone. The folder is `tools/` and holds three generators for sample files. Tests are C++ (`tests/e2e`). |
+| Every function of `internal/` logs its start and end (`LENS_LOG_BEGIN`, `LENS_RETURN`, `instrument_logging.py`) | Gone. `LENS_LOG(level, "text {}", values)` at a few boundaries; the tool, its libclang dependency and `.venv` were deleted. |
+| Presets `window`, `coverage`, `ci`; `-DLENS_E2E_WINDOWS=ON`; the `coverage` target; a long list of `mise run` tasks | Presets are `debug`, `release` and `sanitize` (with workflows). The window tests are always built and run with `ctest --preset window`. Coverage was dropped. mise has 6 tasks. |
+| Sanitizer builds and fuzzing are "not set up" | The `sanitize` preset (ASan and UBSan) runs all tests, and `LoaderRobustness.test.cpp` damages every loader's input. |
+| Handles are indices; assets live as long as the engine; a duplicate name replaces the first | Handles carry a generation, assets are released (`Assets::release`), loads are shared, and a duplicate name is an error. See `assets.md`. |
+| `Scene` has `setMesh`, `setCamera`, `setLight`... as virtual functions | Parts are read and written by type (`component<T>`, `set`, `has`, `remove`) over `ComponentKind`; the named functions are inline wrappers. |
+| `Renderer` draws everything and has a setter for each setting (`setExposure`, `setSamples`, `setShadowQuality`...) | One `RenderSettings` struct, `ShadowPass` and `ScenePass`; `Renderer::setSettings` is the one call. |
+| `GlfwWindow::setMode` holds the mode logic | The logic is `WindowModes`, tested with a recording window system. `GlfwWindow` only makes the GLFW calls. |
+| The library prints "Swapchain recreated" to standard output | It is a log line. A few messages the player must see (a missing Vulkan driver, a damaged settings file) still go to standard error. |
+| The version is written in several places | In `include/lens/Api.hpp` only; CMake and `Lens::version()` follow it. |
+| Windows and Linux "have not run any of this" | Still true. Windows is a tracked, low-priority goal (see the roadmap); nothing was run on Linux. |
 
 ## Backend hardening
 
@@ -719,3 +738,56 @@ read to blur) and the blurred copy (128 with 6 levels, one per roughness from 0 
 - **Faces:** the cube face directions are the graphics APIs' table (+X, -X, +Y, -Y, +Z, -Z); a test looks up, level and down, and four directions of a picture, in real pictures.
 - **Not done, on purpose:** a roughness-dependent environment BRDF lookup (the same approximation as the ambient one is used), box or local reflections, rotating or switching environments at run time with
   a blend, reading anything but Radiance .hdr (EXR), and drawing the sun as a disc. The cubes are not freed when no scene uses them (they live as long as the assets).
+
+## Audit and refactoring (2026-11-26)
+
+A full technical review of the code (architecture, code quality, SOLID and patterns, simplicity, build and tooling) was carried out, and the findings were worked
+off in phases, each committed after debug, release and sanitizer builds all passed (699 tests at the start, 795 at the end). Nothing was pushed. Decisions, with
+what was left out on purpose:
+
+- **Sanitizers first.** A `sanitize` preset (AddressSanitizer and UndefinedBehaviorSanitizer) found three real bugs on its first run: `LENS_RETURN` kept a reference to a
+  `std::clamp` temporary (undefined behaviour in every Debug build, in the overlay font height and the ACES curve), the shader checker read past a short or invalid
+  SPIR-V blob, and a test counter was destroyed before the scene that counted into it. The first of these is one more reason the per-function logging went.
+- **Build and tooling streamlined.** Three presets instead of six; the window tests need no build tree of their own (label `window`, skipped by the other presets);
+  coverage removed (clang only, not used); the root `CMakeLists.txt` went from 286 to about 140 lines, with the rest in `cmake/Dependencies`, `Shaders`, `Install`,
+  `LensTesting` and `examples/`; the version is read from `Api.hpp`; shaders are found by a glob; six mise tasks instead of twenty-six. *Not done:* a shared
+  `FETCHCONTENT_BASE_DIR` (it would break the separate build trees), CI dependency caching (little value for one developer), a Doxygen config.
+- **Logging at boundaries only.** 1,266 per-function lines (9% of `internal/`) became about a dozen `LENS_LOG` lines where something is created, loaded, changed or caught.
+  Alternative considered: keep tracing but generate it with an RAII macro; rejected, because a debugger or profiler does that job and the lines hid the code.
+- **One table per fact.** `EnumNames.hpp` has the file and command-line names of each enumeration (the four hand-written `switch` functions and readers, and the
+  backend name parsed in three places, became one table each); `SettingsImpl` has one list of fields that drives both reading and writing the settings file;
+  `Settings.hpp` computes the length of each `next...` cycle from the last enumerator. The display names the game shows ("ACES", "LOW LATENCY") stay separate: they are
+  interface text, not file keys.
+- **Small helpers and constants.** `textOf`, `rgbaByteCount`, `readJsonFile`; `Lens::pi` instead of three copies; names for the glTF OpenGL numbers, the overlay
+  thresholds and colours, the entity defaults and the screenshot size. `loadSceneFile` (150 lines) is a `SceneReader` with one method per kind of entry.
+- **Threading.** Every call into the engine comes from the thread that made it (`threading.md`). Debug builds check it at the entry points that change something
+  (`ThreadGuard`) and abort with the call's name. *Not done:* checks on getters, and multi-threading itself (planned, with its own rules).
+- **Typed components.** `Scene` lost its per-kind virtual functions; the kinds are `ComponentKind` values, so a collider is one more value and not new functions. The
+  alternative, user-defined component types, was rejected: it needs runtime-sized storage and physics does not need it.
+- **Asset lifetime.** Generation handles, `release` with destruction a few frames later (no GPU wait), loads shared by file and options, a material holding its textures
+  and a model its meshes and materials, a duplicate name an error. Releasing a texture that a live material still uses is *allowed* (the material keeps it alive); the
+  alternative, refusing it, was dropped because it adds an error path for no safety. A known limit, written in `assets.md`: references are counted, not attributed, so a
+  user who releases more often than they loaded takes a reference that something else holds.
+- **No API versioning.** Decided: the API is in development and only the author uses it, so headers change freely and every consumer is updated in the same commit.
+- **Renderer in passes.** `RenderSettings` (one struct, one call, replacing two hand-copied lists of setters), `ShadowPass` and `ScenePass`; `Renderer.cpp` went from
+  440 to about 200 lines and `drawFrame` reads as the list of passes. The remaining `waitIdle` calls (resize, anti-aliasing, HDR, shadow quality, a new environment)
+  stay: they run on rare, user-triggered events, and a deferred-destruction queue for render resources would trade a few milliseconds there for a risk of GPU
+  use-after-free that shows up only on real hardware. Asset release, the case that mattered, is deferred.
+- **Dependencies inverted.** `SettingsController` takes a `Window*` and a one-function `RenderSettingsSink` instead of `GlfwWindow` and `Renderer`; its window logic is
+  tested with a fake window. That found a real bug: a window size asked for while the window was borderless or fullscreen was recorded but never given to the window, so
+  going back to windowed showed the old size. `EntityObject` holds a `unique_ptr` with a releasing deleter instead of 40 lines of move code.
+- **Window modes testable.** `GlfwWindow::setMode` was the one state machine with no test. Its logic is now `WindowModes`, which issues commands to a `WindowSystem`; a
+  recording fake replays every transition, including the macOS ones (a key pressed during the system's animation, the green button). Two deliberate breakages of the
+  logic were confirmed to fail the tests. The three real-window tests pass on the refactored code.
+- **Loaders survive damage.** `LoaderRobustness.test.cpp` damages valid scene, glTF (text and binary), PNG, HDR, settings and project files and command lines in seven ways
+  with a fixed seed (400 each by default; `LENS_FUZZ_ROUNDS` and `LENS_FUZZ_SEED` for a long search). A 20,000-file search under the sanitizers found four problems in
+  the glTF importer, all fixed: misaligned accessor data (cgltf reads it as it is), indices past the last vertex used before they were checked, sampler numbers loaded as
+  enumerators that are not, and the same misalignment inside `cgltf_validate`. It is seeded mutation testing, not coverage-guided fuzzing: the Apple toolchain here has no
+  libFuzzer runtime.
+- **Skipped on purpose.** A stopwatch class for the statistics (it would remove two variables and add a class); moving `--devtools` and `--msaa` into the configuration
+  before the engine exists (the settings file is read on top of the project's settings, so the command line must come after it); making destruction of entities always
+  deferred (a behaviour change for little gain); the `RenderTarget` no-op defaults (an honest null-object design, not a smell).
+- **Windows.** Tracked as a low-priority goal in the roadmap. Not built or run by anyone; the CI job exists to show what is missing and may fail.
+- **A regression of my own, caught by the window tests.** Moving the "Swapchain recreated" message from standard output to the log made the demo's window test fail,
+  because it looked for the text in the program's output. The test now asks for the info log on the console. Lesson kept: the window tests are not part of the default
+  run, so run `mise run test window` after touching the window, the swapchain or what the programs print.
