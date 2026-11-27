@@ -1004,3 +1004,24 @@ Debug, release and sanitizer builds passed before it (1103 tests) and after (111
   or run on hosted runners, and the checks that matter (debug, release, sanitize and the window tests) run locally from the presets before each commit. The workflow was a file nobody ran.
   Alternative: keep it for the day Windows is picked up; rejected, because it can be written again then, with what is known by then (the MSVC and Vulkan SDK steps were never tested anyway).
 - **The earlier entries that name the CI stay as they were** (this is a history). The roadmap, the README, `testing.md` and the guide no longer mention it; Linux and Windows remain unverified.
+
+## Profiling (phase 15, 2026-11-27)
+
+- **An own profiler, not Tracy or another library.** Scoped timers behind the public `Profiler` interface, a history with hitch capture, and a saved run (CSV, Chrome trace, summary JSON). The trace opens in
+  Perfetto, so there is no viewer to write, and no third-party type is in the public API. Alternative: link Tracy behind a build switch; kept for later, if the numbers ever need more than this gives.
+- **The scopes are names that are string literals, kept by pointer.** Nothing is allocated for a scope, and a steady frame allocates nothing (the lists are reserved once). The price is that a name must outlive the
+  engine, which is said in the header.
+- **The statistics' totals stay the Scene pass's.** `drawCalls` and `triangles` were what the camera sees; summing every pass would have changed what a number already meant. Each pass has its own row in `passes`.
+- **The tool that compares profiles is C++, not Python.** The project's rule is that a tool a test needs is not Python (`tools/README.md`). Its logic is in `internal/engine/ProfileCompare`, with unit tests.
+- **The default limit of the comparison is 15%, because identical runs differ.** Five runs of the same scene on the same machine: 19% apart with 600 frames and 120 of warm-up, about 7% apart with 1500 and 300
+  (`docs/profiling.md` has the table). The 1% low of a windowed run on macOS is dominated by "Acquire image" and "Present", the display and not the engine.
+- **Two bugs the stress scene found in the rigid-body world** (`RigidBodyWorld.cpp`); both made a tumbling body forget its speed, and both come from asking whether something "changed" by an exact or a too fine
+  comparison, on numbers that had been through a matrix:
+  1. `samePose` compared rotations with `|dot| >= 1 - 1e-8`. In 32-bit floats that is `dot == 1`, so a rotation read back from a matrix (a rounding step off) counted as "moved by somebody", and the body was
+     put back at its drawn place and woken, every step.
+  2. `reconcile` compared the scale read back from the matrix with the recorded one exactly. For a body that is turned it comes out as 0.99999994 for 1, which counted as "the scale changed", and the body was
+     made again, from rest, in the air.
+  What the game showed: cubes that hung in the air for a while and then fell, bodies that never went to sleep (167 of 300 awake after minutes, 65 of 80 in the unit test) and some that fell through the floor
+  (the speed built up while the body was held in place). Collector never showed it: its crates barely turn, and an unturned body reads back exactly. The tests: a body in free fall that tumbles must keep gaining
+  speed, a body drawn between steps simulates exactly like one drawn at the end of them, and a crowd dropped into an arena must settle and sleep. Each fails on the old code. Lesson kept: a "did it change?" test on
+  a value that has been through a matrix needs a tolerance larger than float noise, and a test for the code that says "somebody moved it" must tumble the body.

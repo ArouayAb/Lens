@@ -141,10 +141,31 @@ namespace Lens::Internal {
             Quat rotation;
         };
 
+        // How far apart two rotations are: the distance between their four numbers, or between one and the other turned inside out (q and -q are the same rotation).
+        // A dot product is no good for this: near 1 it cannot tell a difference smaller than about 1e-7, and the difference that a rotation has after a trip through a
+        // matrix is of that size, so "dot >= 1 - 1e-8" is "dot == 1" and sees a change in a rotation that did not change.
+        float rotationDistance(const Quat& a, const Quat& b)
+        {
+            const auto distance = [](float w, float x, float y, float z) { return std::sqrt(w * w + x * x + y * y + z * z); };
+            const float same = distance(a.w - b.w, a.x - b.x, a.y - b.y, a.z - b.z);
+            const float opposite = distance(a.w + b.w, a.x + b.x, a.y + b.y, a.z + b.z);
+            return std::min(same, opposite);
+        }
+
+        // Whether two scales are the same, as far as a body can tell. A scale is read back from a matrix (the lengths of its axes), and for a body that is turned
+        // those lengths come out a rounding step off (0.99999994 for 1): an exact comparison called that "changed", and a body whose scale changed is made again,
+        // from rest, in the air.
+        bool sameScale(const Vec3& a, const Vec3& b)
+        {
+            constexpr float closeEnough = 1e-4f; // of the scale itself: a scale of 2 may be off by 0.0002
+            const auto close = [](float x, float y) { return std::fabs(x - y) <= closeEnough * std::max(std::fabs(x), std::fabs(y)); };
+            return close(a.x, b.x) && close(a.y, b.y) && close(a.z, b.z);
+        }
+
         bool samePose(const Pose& a, const Pose& b)
         {
-            constexpr float closeEnough = 1e-4f; // below this a pose is "the same": what is written to a Transform and read back differs by that much
-            return length(a.position - b.position) <= closeEnough && std::fabs(dot(a.rotation, b.rotation)) >= 1.0f - closeEnough * closeEnough;
+            constexpr float closeEnough = 1e-4f; // below this a pose is "the same": what is written to a Transform and read back differs by far less (about 1e-6)
+            return length(a.position - b.position) <= closeEnough && rotationDistance(a.rotation, b.rotation) <= closeEnough;
         }
 
     } // namespace
@@ -307,7 +328,7 @@ namespace Lens::Internal {
                 const Collider* collider = body != nullptr ? scene.component<Collider>(entity) : nullptr;
                 if (body == nullptr || collider == nullptr || !(*body == record.settings) || !(*collider == record.collider)) {
                     gone.push_back(entityId);
-                } else if (scene.worldTransform(entity).scale != record.scale) {
+                } else if (!sameScale(scene.worldTransform(entity).scale, record.scale)) {
                     gone.push_back(entityId);
                 } else if (body->type == BodyType::Dynamic && !scene.parent(entity).isNull()) {
                     gone.push_back(entityId);

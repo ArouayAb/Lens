@@ -120,6 +120,118 @@ TEST_CASE("the awake bodies are counted: a body that falls is awake, and once it
     CHECK(f.bodies.awakeBodyCount() == 0);
 }
 
+TEST_CASE("a spinning body that is drawn between its steps is not taken for one that somebody moved: the simulation is the same however it is drawn")
+{
+    // Two identical worlds with a body that tumbles as it falls. One is drawn at the end of every step, the other a little behind it (as a frame is, between
+    // two steps). What is drawn must not change what is simulated; a body that was moved back to its drawn place every step (and woken) would fall slower and slower.
+    const auto simulate = [](float alpha) {
+        Fixture f;
+        f.floor();
+        const EntityId crate = f.add("Crate", {0, 12, 0}, box(), dynamic());
+        f.bodies.setAngularVelocity(crate, {2.3f, 1.7f, 3.1f});
+        for (int step = 0; step < 90; ++step) {
+            f.bodies.step(stepLength);
+            f.bodies.interpolate(alpha);
+        }
+        return std::pair{f.bodies.velocity(crate), f.bodies.isSleeping(crate)};
+    };
+    const auto [atTheEnd, sleptAtTheEnd] = simulate(1.0f);
+    const auto [behind, sleptBehind] = simulate(0.37f);
+    CHECK(behind.y == doctest::Approx(atTheEnd.y).epsilon(0.0001)); // the same simulation, so the same numbers
+    CHECK(std::fabs(behind.x - atTheEnd.x) < 1e-3f);
+    CHECK(std::fabs(behind.z - atTheEnd.z) < 1e-3f);
+    CHECK(sleptBehind == sleptAtTheEnd);
+    CHECK(atTheEnd.y < -10.0f); // and it really was falling: a second and a half of gravity, not held in place
+}
+
+TEST_CASE("a body that falls while it tumbles reaches the floor and goes to sleep, drawn between its steps as in a game")
+{
+    Fixture f;
+    f.floor();
+    const EntityId crate = f.add("Crate", {0, 12, 0}, box(), dynamic());
+    f.bodies.setAngularVelocity(crate, {2.3f, 1.7f, 3.1f});
+    for (int step = 0; step < 600; ++step) {
+        f.bodies.step(stepLength);
+        f.bodies.interpolate(0.37f);
+    }
+    CHECK(f.y(crate) < 1.0f); // on the floor, not in the air
+    CHECK(f.y(crate) > 0.0f);
+    CHECK(f.bodies.isSleeping(crate));
+}
+
+TEST_CASE("a body that tumbles in free fall keeps gaining speed: it is never made again, from rest, in the air")
+{
+    // The scale of a body that is turned is read back from its matrix a rounding step off (0.99999994 for 1). Taken for a change of scale, it made the body again at
+    // every step, with no speed, and it hung in the air.
+    Fixture f;
+    const EntityId crate = f.add("Crate", {0, 200, 0}, box(), dynamic()); // high enough to fall for the whole test
+    f.world.scene.transform(crate).scale = {0.9f, 1.3f, 0.7f};
+    f.bodies.setAngularVelocity(crate, {2.3f, 1.7f, 3.1f});
+    for (int step = 1; step <= 120; ++step) {
+        f.bodies.step(stepLength);
+        f.bodies.interpolate(0.37f);
+        CHECK(f.bodies.velocity(crate).y == doctest::Approx(-9.81f * static_cast<float>(step) / 60.0f).epsilon(0.001));
+    }
+    CHECK(f.y(crate) < 200.0f - 19.0f); // two seconds of falling is 19.6 metres
+}
+
+TEST_CASE("a crowd of tumbling bodies dropped into an arena all come down and settle, none is left hanging in the air")
+{
+    Fixture f;
+    f.floor();
+    Collider wall = box({0.5f, 0.5f, 0.5f});
+    RigidBody fixed;
+    fixed.type = BodyType::Static;
+    for (int side = 0; side < 4; ++side) { // four walls, 3 metres high, round a square of 12 metres
+        const float x = side < 2 ? (side == 0 ? 6.25f : -6.25f) : 0.0f;
+        const float z = side < 2 ? 0.0f : (side == 2 ? 6.25f : -6.25f);
+        const EntityId entity = f.add("Wall", {x, 1.5f, z}, wall, fixed);
+        f.world.scene.transform(entity).scale = side < 2 ? Vec3{0.5f, 3.0f, 13.0f} : Vec3{13.0f, 3.0f, 0.5f};
+    }
+
+    // The same numbers on every machine: a small generator of our own.
+    uint32_t state = 12345u;
+    const auto random = [&state](float low, float high) {
+        state = state * 1664525u + 1013904223u;
+        return low + (high - low) * static_cast<float>((state >> 8) & 0xFFFFu) / 65535.0f;
+    };
+    std::vector<EntityId> crowd;
+    for (int i = 0; i < 80; ++i) {
+        const float size = random(0.6f, 1.2f);
+        const EntityId entity = f.add("Body", {random(-5.0f, 5.0f), random(3.0f, 20.0f), random(-5.0f, 5.0f)}, box(), dynamic());
+        f.world.scene.transform(entity).scale = {size, size, size};
+        f.bodies.setAngularVelocity(entity, {random(-3.0f, 3.0f), random(-3.0f, 3.0f), random(-3.0f, 3.0f)});
+        crowd.push_back(entity);
+    }
+    for (int step = 0; step < 1800; ++step) { // thirty seconds, drawn a little behind every step as a frame is
+        f.bodies.step(stepLength);
+        f.bodies.interpolate(0.37f);
+    }
+
+    int inTheAir = 0, awake = 0;
+    float lowest = 0.0f;
+    for (const EntityId entity : crowd) {
+        inTheAir += f.y(entity) > 5.0f ? 1 : 0; // higher than a layer of bodies or the top of the walls (3 metres) can explain
+        awake += f.bodies.isSleeping(entity) ? 0 : 1;
+        lowest = std::min(lowest, f.y(entity));
+    }
+    CHECK(inTheAir == 0);
+    CHECK(lowest > -0.5f); // and none went through the floor
+    CHECK(awake < 8);      // nearly everything has settled and gone to sleep
+}
+
+TEST_CASE("an entity that is really turned by hand, even a little, still takes its body with it")
+{
+    Fixture f;
+    f.floor();
+    const EntityId crate = f.add("Crate", {0, 0.5f, 0}, box(), dynamic());
+    f.run(240); // at rest, asleep
+    REQUIRE(f.bodies.isSleeping(crate));
+    f.world.scene.transform(crate).rotation = Quat::angleAxis(Angle::degrees(2.0f), Vec3::unitY());
+    f.bodies.step(stepLength);
+    CHECK_FALSE(f.bodies.isSleeping(crate)); // woken: the body was turned to the entity's new rotation
+}
+
 TEST_CASE("the scale of the entity makes its body bigger: a crate twice as big rests twice as high")
 {
     Fixture f;
