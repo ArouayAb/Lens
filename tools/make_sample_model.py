@@ -99,7 +99,7 @@ meshes = [add_mesh(*cube(), material=0), add_mesh(*pyramid(), material=1)]
 
 half = math.radians(30) / 2  # a quaternion that turns 30 degrees around Y
 gltf = {
-    "asset": {"version": "2.0", "generator": "Lens scripts/make_sample_model.py"},
+    "asset": {"version": "2.0", "generator": "Lens tools/make_sample_model.py"},
     "scene": 0,
     "scenes": [{"nodes": [0, 1]}],
     "nodes": [

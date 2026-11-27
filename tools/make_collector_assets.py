@@ -203,7 +203,7 @@ def make_player(out):
         })
 
     document = {
-        "asset": {"version": "2.0", "generator": "scripts/make_collector_assets.py"},
+        "asset": {"version": "2.0", "generator": "Lens tools/make_collector_assets.py"},
         "scene": 0, "scenes": [{"nodes": [0]}], "nodes": [{"name": "Orb", "mesh": 0}],
         "meshes": [{"name": "Orb", "primitives": primitives}],
         "materials": [
