@@ -1126,3 +1126,27 @@ Debug, release and sanitizer builds passed before it (1103 tests) and after (111
 - **A mistake caught late:** a designated initializer out of the declaration's order compiled in debug and failed the release and profile builds (`-Werror`): another reason all presets run before a commit.
 - **Result:** 100,000 cubes, 67,594 draw calls to 8, frame 45.3 to 9.5 ms (4.8x); 1,000 cubes unchanged. See "Instancing" in `docs/profiling.md`.
 
+## Phase 17 - step 17.3: capacity, the first part (2026-11-27)
+
+- **The descriptor pool grows and takes its sets back.** It held 256 sets for the whole device, so the 241st material failed with an error that did not say why; and it never gave a set back, so a
+  material that was released (or a frame's bind groups made again when a setting changed) used its set for good. The pool is now a list: a pool of 1024 sets (room for the biggest group, a material with one
+  uniform buffer and five textures), a new pool when the last is full, and a bind group frees its set when it goes (`VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT`). Freeing is safe because assets are
+  retired for the frames in flight before they are destroyed, and the frame's own groups are made again only after the GPU is idle. A bind group whose creation throws gives its set back too (a constructor
+  that throws never runs its destructor). A test makes 3,000 materials twice on a real GPU.
+- **`physics.maxBodies`** (4096 by default, 16 to 50,000) is a setting. Jolt needs the number when the system is made, so changing it makes the system again and the bodies are made again at the next
+  step from their entities: their speeds are lost, and the setting says so. The pairs and contacts scale with it, **and I made them bigger than before** (8 and 4 times the bodies; they were 2 and 1): at
+  8,000 bodies falling into a small arena the old ratios made Jolt report an error in every step, because a pile of boxes touches more than one thing each. The memory a step works in is 4 KB a body.
+- **Physics queries no longer make a list of every collider.** A query visits the colliders in the layers it asks for and builds the shape of those only, with nothing allocated: 600 queries over 10,000
+  colliders went from 156 ms to 20 ms (7.8x, release build, one thread). It is still a loop over the colliders of the layer, so a query still costs more the more of them there are; a spatial structure is
+  the next step if a game needs it, and none does yet.
+- **The stress scene moved by the frame number, so its speed depended on the framerate.** The lights, the cubes that turn and the camera used `frame * 1/60`: at 300 frames a second they went five times
+  slower than at 60. They now use the clock (`engine.time()`), so the scene moves at the same speed whatever the framerate. The physics itself was already independent (fixed steps taken from the time that
+  passed, at most 8 a frame, with the rest let go when a game cannot keep up: a game that falls behind slows down). One consequence for a comparison of two runs: they no longer see exactly the same
+  camera positions, since a faster build is further along its path after the same number of frames; over the 90 frames of a profile that is a few degrees of the orbit.
+- **Not done in this step:** point lights beyond 16 (clustered or tiled shading). It is a change of the shader and of the light data, large enough to be decided on its own.
+- **Jolt is optimised in the debug build** (`-O2` on its target only; its checks stay on): 2,000 bodies cost 148 ms a step without it and 8.9 ms with it. It is still far slower than release at thousands of bodies,
+  so the many-body scenes are for the release build.
+- **The stress bodies start in layers over the arena** (a grid of slots, 1.4 m apart in each direction, a little off their slots) and no longer at random heights up to 1,000 m: they fall together, land and
+  pile up within seconds, so a long profile from frame 0 shows the fall, the landing and the pile (release, 8,000 bodies: 1.9, 2.9 and 5.8 ms a step). The random heights meant that most of a short profile
+  measured bodies still falling.
+

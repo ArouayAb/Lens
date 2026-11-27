@@ -77,6 +77,8 @@ namespace Lens::Internal {
         [[nodiscard]] std::vector<Item> gather() const;
         // The same, into a list that keeps its room from one call to the next (the events are updated every frame, and a list that is made again every frame is an allocation for each time it grows).
         void gatherInto(std::vector<Item>& items) const;
+        template <typename Visit>
+        void forEachCollider(uint32_t layers, Visit&& visit) const; // the colliders in these layers, placed in the world, without making a list of them
         [[nodiscard]] static bool seesEachOther(const Item& a, const Item& b);
         [[nodiscard]] size_t overlapping(const Shape& shape, uint32_t mask, EntityId* out, size_t capacity) const;
         void dispatch(const Event& event);

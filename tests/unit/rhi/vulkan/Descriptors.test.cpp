@@ -38,26 +38,30 @@ TEST_CASE("a layout for a uniform buffer and a texture can be made, and an empty
     CHECK(empty.handle() != VK_NULL_HANDLE);
 }
 
-TEST_CASE("a pool hands out as many sets as it was made for, and a driver that says it is full is reported")
+TEST_CASE("a pool that is full makes another, so that there is no limit on the sets, and a set that is given back can be used again")
 {
     REQUIRE_GPU(gpu);
     const std::array<VkDescriptorSetLayoutBinding, 1> bindings{binding(0, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER)};
     const DescriptorSetLayout layout(gpu->device, bindings);
-    const std::array<VkDescriptorPoolSize, 1> sizes{VkDescriptorPoolSize{VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 4}};
-    const DescriptorPool pool(gpu->device, 2, sizes);
+    DescriptorPool pool(gpu->device, 2, 1, 0); // two sets in a pool
 
-    CHECK(pool.allocate(layout) != VK_NULL_HANDLE);
-    CHECK(pool.allocate(layout) != VK_NULL_HANDLE);
+    const DescriptorSetAllocation first = pool.allocate(layout);
+    const DescriptorSetAllocation second = pool.allocate(layout);
+    CHECK(first.set != VK_NULL_HANDLE);
+    CHECK(second.set != VK_NULL_HANDLE);
+    CHECK(pool.poolCount() == 1);
 
-    // Asking for more than maxSets is not allowed, and what a driver does then is up to it: most say VK_ERROR_OUT_OF_POOL_MEMORY, which becomes an exception
-    // here, but Mesa's software driver simply goes on. So the error is checked where a driver gives one, and the test says when it could not.
-    bool reported = false;
-    try {
-        static_cast<void>(pool.allocate(layout));
-    } catch (const std::runtime_error&) {
-        reported = true;
-    }
-    if (!reported) MESSAGE("this driver does not enforce the size of a pool: the error for a full pool could not be checked here");
+    std::vector<DescriptorSetAllocation> more;
+    for (int i = 0; i < 5; ++i) more.push_back(pool.allocate(layout));
+    for (const DescriptorSetAllocation& set : more) CHECK(set.set != VK_NULL_HANDLE);
+    CHECK(pool.poolCount() == 4); // 7 sets in pools of 2
+
+    // Given back, the room is used again and no pool is added.
+    for (const DescriptorSetAllocation& set : more) pool.free(set);
+    pool.free(first);
+    pool.free(second);
+    for (int i = 0; i < 7; ++i) CHECK(pool.allocate(layout).set != VK_NULL_HANDLE);
+    CHECK(pool.poolCount() == 4);
 }
 
 TEST_CASE("a uniform buffer and a texture can be written into a set")
@@ -66,10 +70,8 @@ TEST_CASE("a uniform buffer and a texture can be written into a set")
     const std::array<VkDescriptorSetLayoutBinding, 2> bindings{binding(0, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER),
                                                                binding(1, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER)};
     const DescriptorSetLayout layout(gpu->device, bindings);
-    const std::array<VkDescriptorPoolSize, 2> sizes{VkDescriptorPoolSize{VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1},
-                                                    VkDescriptorPoolSize{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1}};
-    const DescriptorPool pool(gpu->device, 1, sizes);
-    const VkDescriptorSet set = pool.allocate(layout);
+    DescriptorPool pool(gpu->device, 1, 1, 1);
+    const VkDescriptorSet set = pool.allocate(layout).set;
 
     const Buffer buffer(gpu->allocator, 64, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, BufferMemory::HostWritable);
     const Texture texture(gpu->allocator, gpu->device, ImageData{2, 2, std::vector<uint8_t>(16, 255)}, VK_FORMAT_R8G8B8A8_SRGB, 1, {});

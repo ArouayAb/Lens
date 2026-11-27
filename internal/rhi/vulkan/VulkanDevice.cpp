@@ -33,11 +33,8 @@ namespace Lens::Rhi::Vulkan {
 
         DescriptorPool makePool(const Vulkan::Device& device)
         {
-            const std::array<VkDescriptorPoolSize, 2> sizes{{
-                {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 128},
-                {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 128},
-            }};
-            return DescriptorPool(device, 256, sizes);
+            // A pool of 1024 sets, with room for the biggest bind group the engine has (a material: one uniform buffer and five textures); a scene with more makes more pools.
+            return DescriptorPool(device, 1024, 2, 6);
         }
 
     } // namespace

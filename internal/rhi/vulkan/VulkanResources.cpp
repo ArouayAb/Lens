@@ -149,11 +149,25 @@ namespace Lens::Rhi::Vulkan {
     {
     }
 
-    VulkanBindGroup::VulkanBindGroup(ResourceRegistry& registry, const Device& device, const DescriptorPool& pool,
+    VulkanBindGroup::VulkanBindGroup(ResourceRegistry& registry, const Device& device, DescriptorPool& pool,
                                      const VulkanBindGroupLayout& layout, std::span<const BindGroupEntry> entries) :
         registry_(registry),
         device_(device),
-        set_(pool.allocate(layout.native()))
+        pool_(pool),
+        allocation_(pool.allocate(layout.native()))
+    {
+        try {
+            write(layout, entries);
+        } catch (...) {
+            pool_.free(allocation_); // the destructor does not run for a constructor that throws
+            throw;
+        }
+        if (!textureBindings_.empty()) {
+            registry_.bindGroups.push_back(this);
+        }
+    }
+
+    void VulkanBindGroup::write(const VulkanBindGroupLayout& layout, std::span<const BindGroupEntry> entries)
     {
         for (const BindGroupEntry& entry : entries) {
             // The layout says what kind of resource this binding expects.
@@ -167,33 +181,31 @@ namespace Lens::Rhi::Vulkan {
 
             if (binding->type == BindingType::UniformBuffer) {
                 if (entry.buffer == nullptr) throw std::invalid_argument("Uniform binding without a buffer");
-                writeUniformBuffer(device, set_, entry.binding, expect<VulkanBuffer>(*entry.buffer).native());
+                writeUniformBuffer(device_, allocation_.set, entry.binding, expect<VulkanBuffer>(*entry.buffer).native());
             } else {
                 if (entry.texture == nullptr) throw std::invalid_argument("Texture binding without a texture");
                 if (const auto* renderTexture = dynamic_cast<const VulkanRenderTexture*>(entry.texture)) {
                     // Its sampler never changes (no anisotropy), so the descriptor is written once and never refreshed.
-                    writeTexture(device, set_, entry.binding, renderTexture->readImage().view(), renderTexture->sampler());
+                    writeTexture(device_, allocation_.set, entry.binding, renderTexture->readImage().view(), renderTexture->sampler());
                     continue;
                 }
                 const VulkanTexture& texture = expect<VulkanTexture>(*entry.texture);
-                writeTexture(device, set_, entry.binding, texture.native());
+                writeTexture(device_, allocation_.set, entry.binding, texture.native());
                 textureBindings_.push_back({entry.binding, &texture});
             }
-        }
-        if (!textureBindings_.empty()) {
-            registry_.bindGroups.push_back(this);
         }
     }
 
     VulkanBindGroup::~VulkanBindGroup()
     {
         std::erase(registry_.bindGroups, this);
+        pool_.free(allocation_);
     }
 
     void VulkanBindGroup::refresh()
     {
         for (const TextureBinding& binding : textureBindings_) {
-            writeTexture(device_, set_, binding.binding, binding.texture->native());
+            writeTexture(device_, allocation_.set, binding.binding, binding.texture->native());
         }
     }
 

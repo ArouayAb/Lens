@@ -191,6 +191,7 @@ namespace Lens::Internal {
             scene_->setFrame(*input_, frame_->deltaTime(), frame_->time());
             // Every fixed step: the entities' own fixed updates, then the simulation moves the bodies. Then the frame draws the bodies between the last two steps.
             bodies_->setThreads(resolveThreads(settings_->current().performance.threads)); // changes only when the setting did
+            bodies_->setMaxBodies(settings_->current().physics.maxBodies);                  // the same
             const int steps = frame_->takeFixedSteps();
             for (int step = 0; step < steps; ++step) {
                 {

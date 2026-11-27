@@ -57,6 +57,24 @@ namespace Lens::Internal {
         }
     }
 
+    // What a query needs of each collider: the ones in the layers it asks for, placed in the world. The shape and the box are made only for those (a query for one layer does not pay for the
+    // others), and nothing is kept: the colliders are visited where they are, so a query allocates nothing for them.
+    template <typename Visit>
+    void PhysicsImpl::forEachCollider(uint32_t layers, Visit&& visit) const
+    {
+        for (const auto [handle, collider] : scene_.registry().view<const Collider>().each()) {
+            if ((collider.layer & layers) == 0) continue;
+            Item item;
+            item.entity = EntityId{static_cast<uint32_t>(entt::to_integral(handle))};
+            item.shape = makeShape(collider, scene_.worldMatrixOf(handle));
+            item.bounds = boundsOf(item.shape);
+            item.trigger = collider.trigger;
+            item.layer = collider.layer;
+            item.mask = collider.mask;
+            visit(item);
+        }
+    }
+
     bool PhysicsImpl::seesEachOther(const Item& a, const Item& b)
     {
         return (a.layer & b.mask) != 0 && (b.layer & a.mask) != 0;
@@ -78,14 +96,14 @@ namespace Lens::Internal {
         Vec3 direction;
         if (!unitRay(ray, &direction) || !finite(ray.origin) || !(maxDistance >= 0.0f)) return 0;
         std::vector<RayHit> found;
-        for (const Item& item : gather()) {
-            if (item.trigger || (item.layer & mask) == 0) continue;
+        forEachCollider(mask, [&](const Item& item) {
+            if (item.trigger) return;
             float distance = 0.0f;
             Vec3 normal;
             if (rayVsShape(item.shape, ray.origin, direction, maxDistance, &distance, &normal)) {
                 found.push_back({item.entity, ray.origin + direction * distance, normal, distance});
             }
-        }
+        });
         std::stable_sort(found.begin(), found.end(), [](const RayHit& a, const RayHit& b) { return a.distance < b.distance; });
         for (size_t i = 0; i < found.size() && i < capacity && hits != nullptr; ++i) hits[i] = found[i];
         return found.size();
@@ -98,15 +116,15 @@ namespace Lens::Internal {
         bool found = false;
         RayHit nearest;
         nearest.distance = maxDistance;
-        for (const Item& item : gather()) {
-            if (item.trigger || (item.layer & mask) == 0) continue;
+        forEachCollider(mask, [&](const Item& item) {
+            if (item.trigger) return;
             float distance = 0.0f;
             Vec3 normal;
             if (sweepVsShape(item.shape, origin, origin, radius, unit, maxDistance, &distance, &normal) && (!found || distance < nearest.distance)) {
                 found = true;
                 nearest = {item.entity, origin + unit * distance, normal, distance};
             }
-        }
+        });
         if (found && hit != nullptr) {
             // The place of the touch is on the thing that was hit, not at the middle of the sphere: one radius back along the way the surface faces.
             nearest.point = nearest.point - nearest.normal * radius;
@@ -121,11 +139,11 @@ namespace Lens::Internal {
     {
         const Aabb bounds = boundsOf(shape);
         size_t count = 0;
-        for (const Item& item : gather()) {
-            if ((item.layer & mask) == 0 || !boundsOverlap(bounds, item.bounds) || !shapesOverlap(shape, item.shape)) continue;
+        forEachCollider(mask, [&](const Item& item) {
+            if (!boundsOverlap(bounds, item.bounds) || !shapesOverlap(shape, item.shape)) return;
             if (out != nullptr && count < capacity) out[count] = item.entity;
             ++count;
-        }
+        });
         return count;
     }
 

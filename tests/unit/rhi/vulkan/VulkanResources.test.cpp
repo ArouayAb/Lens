@@ -58,9 +58,7 @@ TEST_CASE("a bind group with a texture is in the registry, one with only a buffe
 {
     REQUIRE_GPU(gpu);
     ResourceRegistry registry;
-    const std::array<VkDescriptorPoolSize, 2> sizes{VkDescriptorPoolSize{VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 4},
-                                                    VkDescriptorPoolSize{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 4}};
-    const DescriptorPool pool(gpu->device, 4, sizes);
+    DescriptorPool pool(gpu->device, 4, 1, 1);
 
     const VulkanBindGroupLayout textureLayout(gpu->device, {{{0, BindingType::SampledTexture, ShaderStage::Fragment}}});
     const VulkanBindGroupLayout bufferLayout(gpu->device, {{{0, BindingType::UniformBuffer, ShaderStage::Fragment}}});

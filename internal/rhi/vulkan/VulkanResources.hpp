@@ -74,16 +74,18 @@ namespace Lens::Rhi::Vulkan {
 
     class VulkanBindGroup final : public Rhi::BindGroup {
     public:
-        VulkanBindGroup(ResourceRegistry& registry, const Device& device, const DescriptorPool& pool,
+        VulkanBindGroup(ResourceRegistry& registry, const Device& device, DescriptorPool& pool,
                         const VulkanBindGroupLayout& layout, std::span<const BindGroupEntry> entries);
         ~VulkanBindGroup() override;
 
-        [[nodiscard]] VkDescriptorSet native() const noexcept { return set_; }
+        [[nodiscard]] VkDescriptorSet native() const noexcept { return allocation_.set; }
 
         // Writes the texture descriptors again (their samplers were rebuilt). The GPU must be idle.
         void refresh();
 
     private:
+        void write(const VulkanBindGroupLayout& layout, std::span<const BindGroupEntry> entries); // the descriptors of the entries
+
         struct TextureBinding {
             uint32_t binding;
             const VulkanTexture* texture;
@@ -91,7 +93,8 @@ namespace Lens::Rhi::Vulkan {
 
         ResourceRegistry& registry_;
         const Device& device_;
-        VkDescriptorSet set_{VK_NULL_HANDLE}; // owned by the descriptor pool
+        DescriptorPool& pool_;
+        DescriptorSetAllocation allocation_; // given back to the pool when the bind group goes
         std::vector<TextureBinding> textureBindings_;
     };
 

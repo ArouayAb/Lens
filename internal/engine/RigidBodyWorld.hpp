@@ -27,6 +27,11 @@ namespace Lens::Internal {
         void setThreads(int threads);
         [[nodiscard]] int threads() const;
 
+        // How many bodies the simulation can hold (4096 until it is told). Changing it makes the simulation again: the bodies are made again at the next step from where their entities are, and
+        // their speeds are lost. The same number does nothing.
+        void setMaxBodies(int maxBodies);
+        [[nodiscard]] int maxBodies() const;
+
         // One step of the simulation, of `seconds`: what the entities say goes in (a kinematic body is moved to its entity's place, a dynamic one whose entity was moved
         // by hand is put there), Jolt simulates, and the places of the dynamic bodies are remembered as the new state.
         void step(double seconds);

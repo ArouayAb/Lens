@@ -1,6 +1,9 @@
 // A stress scene with the size on the command line, for measuring the engine with the profiler (docs/profiling.md): many cubes in several materials, point
-// lights that move, a sun with shadows, a sky, and rigid bodies that fall into an arena. Everything that moves is moved by the frame number and not by the
-// clock, and everything that is random comes from --seed, so two runs make the same scene.
+// lights that move, a sun with shadows, a sky, and rigid bodies that fall into an arena. Everything that moves is moved by the clock, so at any
+// framerate it moves at the same speed, and everything that is random comes from --seed, so two runs make the same scene.
+//
+// The bodies start in layers over the whole arena, one metre or so above the layer below, so that they all fall together, land and pile up within a few seconds (about 2 s for 4,000 bodies,
+// 6 s for 20,000): a profile that is long enough shows the fall, the landing (the most contacts) and the pile at rest (the bodies fall asleep).
 //
 //   ./build/lens_stress --cubes 5000 --lights 32 --bodies 500 --profile-out runs/stress --profile-warmup 120 --profile-frames 600
 //
@@ -19,8 +22,7 @@ namespace {
     constexpr float arenaHalfSize = 10.0f;      // the bodies fall in a square this big, in the middle; the cubes stand around it
     constexpr float arenaMargin = 2.0f;         // the cubes keep this far from the walls of the arena
     constexpr float wallHeight = 6.0f;
-    constexpr double secondsPerFrame = 1.0 / 60.0; // what a frame is worth for everything that moves by the frame number
-    constexpr int maxBodies = 4000;             // the physics holds 4096 bodies in all
+    constexpr int maxBodies = 20000;            // the most that --bodies takes: the physics is given room for them (physics.maxBodies)
     constexpr int materialCount = 8;
     constexpr float lightHeight = 3.0f;
 
@@ -62,7 +64,7 @@ namespace {
         {
             return "  --cubes N     cubes standing around the arena (default 1000)\n"
                    "  --lights N    point lights that move (default 16; the engine draws the 16 nearest the camera)\n"
-                   "  --bodies N    rigid bodies that fall into the arena (default 200, at most 4000)\n"
+                   "  --bodies N    rigid bodies that fall into the arena (default 200, at most 20000)\n"
                    "  --seed N      the random numbers of the scene (default 1)\n"
                    "  --no-sky      no sky: the scene is lit by its sun and ambient light only\n";
         }
@@ -71,6 +73,11 @@ namespace {
         {
             engine_ = &engine;
             bodies_ = std::min(bodies_, maxBodies);
+            if (bodies_ + 64 > engine.settings().physics.maxBodies) { // the walls and the floor are bodies too
+                Lens::EngineSettings settings = engine.settings();
+                settings.physics.maxBodies = bodies_ + 64;
+                static_cast<void>(engine.applySettings(settings));
+            }
             Random random(static_cast<uint32_t>(seed_));
             makeMaterials();
             makeLevel(random);
@@ -89,10 +96,9 @@ namespace {
         void onUpdate(double) override
         {
             LENS_PROFILE(engine_->profiler(), "Stress: animate");
-            ++frame_;
             placeCamera();
             Lens::Scene& scene = engine_->scene();
-            const float time = static_cast<float>(static_cast<double>(frame_) * secondsPerFrame);
+            const float time = static_cast<float>(engine_->time()); // by the clock, not by the frame: the scene moves at the same speed at any framerate
             for (size_t i = 0; i < lightIds_.size(); ++i) {
                 const float angle = time * 0.5f + static_cast<float>(i) * 6.2831853f / static_cast<float>(lightIds_.size());
                 const float radius = arenaHalfSize * 1.5f + static_cast<float>(i % 5) * 2.0f;
@@ -176,11 +182,17 @@ namespace {
         {
             Lens::Scene& scene = engine_->scene();
             const Lens::MeshHandle cube = engine_->assets().cube();
+            // A grid of slots over the arena, as many layers of it as the bodies need. A body is a little off its slot, so that they do not stack in perfect columns.
+            constexpr float slot = 1.4f;
+            const int perSide = static_cast<int>((2.0f * (arenaHalfSize - 1.0f)) / slot);
+            const int perLayer = perSide * perSide;
             for (int i = 0; i < bodies_; ++i) {
                 const float size = random.between(0.3f, 0.6f);
+                const int inLayer = i % perLayer;
+                const float layer = static_cast<float>(i / perLayer);
                 Lens::Transform place;
-                place.position = {random.between(-arenaHalfSize + 1.0f, arenaHalfSize - 1.0f), 3.0f + random.between(0.0f, 1.0f) * static_cast<float>(bodies_) * 0.05f,
-                                  random.between(-arenaHalfSize + 1.0f, arenaHalfSize - 1.0f)};
+                place.position = {-arenaHalfSize + 1.0f + (static_cast<float>(inLayer % perSide) + 0.5f) * slot + random.between(-0.15f, 0.15f), 3.0f + layer * slot + random.between(0.0f, 0.3f),
+                                  -arenaHalfSize + 1.0f + (static_cast<float>(inLayer / perSide) + 0.5f) * slot + random.between(-0.15f, 0.15f)};
                 place.scale = {size * 2.0f, size * 2.0f, size * 2.0f};
                 scene.create("Body").setMesh(cube, materials_[static_cast<size_t>(random.next()) % materials_.size()]).setCollider({}).setRigidBody({.type = Lens::BodyType::Dynamic}).transform() = place;
             }
@@ -189,7 +201,7 @@ namespace {
         // The camera goes round the whole scene, looking at its middle.
         void placeCamera()
         {
-            const float angle = static_cast<float>(static_cast<double>(frame_) * secondsPerFrame) * 0.15f;
+            const float angle = static_cast<float>(engine_->time()) * 0.15f; // by the clock: the same speed at any framerate
             const float radius = extent_ * 0.8f;
             Lens::Transform& place = engine_->scene().transform(camera_);
             place.position = {std::cos(angle) * radius, extent_ * 0.35f + 6.0f, std::sin(angle) * radius};
@@ -203,7 +215,6 @@ namespace {
         int seed_{1};
         bool sky_{true};
         float extent_{20.0f};
-        long long frame_{0};
         Lens::EntityId camera_{};
         std::vector<Lens::MaterialHandle> materials_;
         std::vector<Lens::EntityId> cubeIds_;

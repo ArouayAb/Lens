@@ -63,6 +63,10 @@ set(PROFILER_IN_DEBUG_AND_RELEASE ${LENS_JOLT_TOOLS} CACHE BOOL "" FORCE)
 set(DEBUG_RENDERER_IN_DEBUG_AND_RELEASE ${LENS_JOLT_TOOLS} CACHE BOOL "" FORCE)
 set(ENABLE_OBJECT_STREAM ${LENS_JOLT_TOOLS} CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(glfw vma entt json stb cgltf spirv_reflect miniaudio jolt)
+# Jolt is built optimised even in a debug build: unoptimised it is about 100 times slower (8,000 bodies: 180 ms a step), and a physics step that costs more than its slot makes every frame
+# run the most steps allowed, under 1 frame a second. Its own checks stay on (they are what the debug build is for); only the optimiser changes, and no definition that the compiled
+# headers depend on does, so the code of Lens and Jolt still agree on the layout of every type.
+target_compile_options(Jolt PRIVATE $<$<CONFIG:Debug>:-O2>)
 
 if(LENS_LOGGING)
     # spdlog formats and writes the log (to a rotating file, and warnings to the console). Used only inside internal/util/Log.cpp.

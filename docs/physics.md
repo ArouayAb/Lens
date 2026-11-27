@@ -92,7 +92,7 @@ engine->physics().addImpulse(crate, {0, 5, 0});      // a hit: changes the speed
   **not stopped by dynamic bodies** (a character walks into them and, being a kinematic body, shoves them away) but is by static ones.
 - **Smooth drawing.** Between steps the picture blends the last two states of every dynamic body (by how far the frame is into the next step), so at 144 fps a body moving at 60 steps a second
   still looks smooth. What you read from the `Transform` in `onUpdate` is what is drawn: up to one step behind the simulation. Before a body has had its first step the entity is left where it is.
-- **Limits.** 4096 bodies. A body that cannot be made (a dynamic body with no mass, a box with no size, no room) is left out with a warning in the log, and the others carry on.
+- **Limits.** 4096 bodies by default (`physics.maxBodies`, up to 50,000, 4 KB of working memory each). A body that cannot be made (a dynamic body with no mass, a box with no size, no room) is left out with a warning in the log, and the others carry on.
 
 ## Seeing it
 

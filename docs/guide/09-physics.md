@@ -235,7 +235,7 @@ yellow for triggers. The [tutorial](14-tutorial-coin-dash.md) has a `drawCollide
 
 ## Limits and what is not done
 
-* 4096 bodies. A body that cannot be made (a dynamic body with no mass, a box with no size) is left out with a warning in the log, and the others carry on.
+* 4096 bodies by default (`physics.maxBodies`, from 16 to 50,000). A body that cannot be made (a dynamic body with no mass, a box with no size) is left out with a warning in the log, and the others carry on.
 * Every query looks at every collider (with a bounding box as a first test): fast for hundreds of colliders, and the place to add a grid or tree if a game ever has thousands.
 * Not done yet, on purpose: **joints** (hinges, springs, ropes), contact details in events (point, normal, force), mesh and convex colliders, boxes that slide along walls (a character is a sphere
   or capsule), box and capsule sweeps as queries, and a spatial index.

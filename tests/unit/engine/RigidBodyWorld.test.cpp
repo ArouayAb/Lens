@@ -760,3 +760,44 @@ TEST_CASE("two simulations can live at once, and the library is set up and torn 
         CHECK(first.y(a) > second.y(b)); // each has its own time
     }
 }
+
+TEST_CASE("the number of bodies the world holds is kept, 4096 to begin with, and never less than one")
+{
+    Fixture f;
+    CHECK(f.bodies.maxBodies() == 4096);
+    f.bodies.setMaxBodies(100);
+    CHECK(f.bodies.maxBodies() == 100);
+    f.bodies.setMaxBodies(0);
+    CHECK(f.bodies.maxBodies() == 1);
+}
+
+TEST_CASE("a world holds as many bodies as it was given room for: a body beyond that is not made, and more room makes it")
+{
+    Fixture f;
+    f.bodies.setMaxBodies(16);
+    std::vector<EntityId> crowd;
+    for (int i = 0; i < 20; ++i) crowd.push_back(f.add("Body", {static_cast<float>(i) * 3.0f, 5, 0}, Collider{}, RigidBody{.type = BodyType::Dynamic}));
+    f.run(2);
+    CHECK(f.bodies.bodyCount() == 16);
+
+    f.bodies.setMaxBodies(64); // the world is made again, with room for all of them
+    f.run(2);
+    CHECK(f.bodies.bodyCount() == 20);
+    f.run(30);
+    for (const EntityId entity : crowd) CHECK(f.y(entity) < 5.0f); // and they all fall
+}
+
+TEST_CASE("making the world again for another size keeps the gravity, and the same size does nothing")
+{
+    Fixture f;
+    f.bodies.setGravity({0, -3, 0});
+    const EntityId ball = f.add("Ball", {0, 10, 0}, Collider{}, RigidBody{.type = BodyType::Dynamic});
+    f.run(5);
+    f.bodies.setMaxBodies(4096); // the same: the body is still there with its speed
+    CHECK(f.bodies.velocity(ball).y < 0.0f);
+    f.bodies.setMaxBodies(200);
+    CHECK(f.bodies.gravity().y == doctest::Approx(-3.0f));
+    f.run(5);
+    CHECK(f.bodies.bodyCount() == 1);
+    CHECK(f.bodies.velocity(ball).y < 0.0f); // it falls again, from where it was
+}

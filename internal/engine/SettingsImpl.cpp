@@ -111,7 +111,8 @@ namespace Lens::Internal {
 
         constexpr auto physicsFields = std::make_tuple(
             Field{"stepsPerSecond", &PhysicsSettings::stepsPerSecond},
-            Field{"timeScale", &PhysicsSettings::timeScale});
+            Field{"timeScale", &PhysicsSettings::timeScale},
+            Field{"maxBodies", &PhysicsSettings::maxBodies});
 
         constexpr auto audioFields = std::make_tuple(
             Field{"master", &AudioSettings::master},
@@ -200,6 +201,7 @@ namespace Lens::Internal {
 
         fix(result.physics.stepsPerSecond, std::clamp(result.physics.stepsPerSecond, minimumStepsPerSecond, maximumStepsPerSecond));
         limit(result.physics.timeScale, 0.0f, maximumTimeScale, 1.0f);
+        fix(result.physics.maxBodies, std::clamp(result.physics.maxBodies, minimumBodyLimit, maximumBodyLimit));
 
         fix(result.performance.threads, std::clamp(result.performance.threads, 0, maximumThreads));
 

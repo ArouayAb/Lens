@@ -810,3 +810,39 @@ TEST_CASE("gravity and pushes go through the physics to the simulation, and the 
     CHECK_FALSE(f.physics.setVelocity(ball, {nan, 0, 0}));
     CHECK(f.physics.velocity(wall) == Vec3{});
 }
+
+TEST_CASE("a query only looks at the layers it asks for, and gives the same answer as when every layer is looked at")
+{
+    Fixture f;
+    std::vector<EntityId> crowd;
+    for (int i = 0; i < 50; ++i) crowd.push_back(f.add({static_cast<float>(i) * 3.0f, 0, 0}, sphere(1.0f, false, i % 2 == 0 ? 1u : 2u), "Crowd"));
+    EntityId all[64];
+    EntityId first[64];
+    EntityId second[64];
+    const size_t everything = f.physics.overlapSphere({0, 0, 0}, 1000.0f, 0xFFFFFFFFu, all, 64);
+    const size_t inFirst = f.physics.overlapSphere({0, 0, 0}, 1000.0f, 1u, first, 64);
+    const size_t inSecond = f.physics.overlapSphere({0, 0, 0}, 1000.0f, 2u, second, 64);
+    CHECK(everything == 50);
+    CHECK(inFirst == 25);
+    CHECK(inSecond == 25);
+    CHECK(f.physics.overlapSphere({0, 0, 0}, 1000.0f, 4u, nullptr, 0) == 0); // a layer nothing is in
+
+    RayHit hit;
+    CHECK(f.physics.raycast({{-5, 0, 0}, {1, 0, 0}}, 100.0f, 2u, &hit)); // the first thing in layer 2 is the second one, not the first one that the ray meets
+    CHECK(hit.entity == crowd[1]); // at x = 3; the sphere at x = 0 is in layer 1
+}
+
+#if LENS_COUNT_ALLOCATIONS
+TEST_CASE("a query allocates nothing for the colliders it looks at")
+{
+    Fixture f;
+    for (int i = 0; i < 500; ++i) f.add({static_cast<float>(i) * 3.0f, 0, 0}, sphere(1.0f), "Crowd");
+    EntityId out[8];
+    static_cast<void>(f.physics.overlapSphere({0, 0, 0}, 4.0f, 0xFFFFFFFFu, out, 8)); // the first call may make what the scene's registry needs
+    const AllocationTotals before = allocationTotals();
+    const size_t count = f.physics.overlapSphere({0, 0, 0}, 4.0f, 0xFFFFFFFFu, out, 8);
+    const AllocationTotals after = allocationTotals();
+    CHECK(count == 2);
+    CHECK(after.allocations == before.allocations);
+}
+#endif

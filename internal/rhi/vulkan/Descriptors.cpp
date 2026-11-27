@@ -17,34 +17,64 @@ namespace Lens::Rhi::Vulkan {
         vkDestroyDescriptorSetLayout(device_, layout_, nullptr);
     }
 
-    DescriptorPool::DescriptorPool(const Device& device, uint32_t maxSets, std::span<const VkDescriptorPoolSize> sizes) :
-        device_(device.handle())
+    DescriptorPool::DescriptorPool(const Device& device, uint32_t setsPerPool, uint32_t uniformBuffersPerSet, uint32_t texturesPerSet) :
+        device_(device.handle()),
+        setsPerPool_(setsPerPool),
+        uniformBuffersPerSet_(uniformBuffersPerSet),
+        texturesPerSet_(texturesPerSet)
     {
-        VkDescriptorPoolCreateInfo createInfo{};
-        createInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
-        createInfo.maxSets = maxSets;
-        createInfo.poolSizeCount = static_cast<uint32_t>(sizes.size());
-        createInfo.pPoolSizes = sizes.data();
-        LENS_VK_CHECK(vkCreateDescriptorPool(device_, &createInfo, nullptr, &pool_));
+        pools_.push_back(makePool());
     }
 
     DescriptorPool::~DescriptorPool()
     {
-        vkDestroyDescriptorPool(device_, pool_, nullptr);
+        for (const VkDescriptorPool pool : pools_) vkDestroyDescriptorPool(device_, pool, nullptr);
     }
 
-    VkDescriptorSet DescriptorPool::allocate(const DescriptorSetLayout& layout) const
+    VkDescriptorPool DescriptorPool::makePool()
+    {
+        const VkDescriptorPoolSize sizes[] = {
+            {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, setsPerPool_ * uniformBuffersPerSet_},
+            {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, setsPerPool_ * texturesPerSet_},
+        };
+        VkDescriptorPoolCreateInfo createInfo{};
+        createInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
+        createInfo.flags = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT; // a bind group gives its set back when it goes
+        createInfo.maxSets = setsPerPool_;
+        createInfo.poolSizeCount = 2;
+        createInfo.pPoolSizes = sizes;
+        VkDescriptorPool pool = VK_NULL_HANDLE;
+        LENS_VK_CHECK(vkCreateDescriptorPool(device_, &createInfo, nullptr, &pool));
+        return pool;
+    }
+
+    DescriptorSetAllocation DescriptorPool::allocate(const DescriptorSetLayout& layout)
     {
         const VkDescriptorSetLayout layouts[] = {layout.handle()};
         VkDescriptorSetAllocateInfo allocInfo{};
         allocInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
-        allocInfo.descriptorPool = pool_;
         allocInfo.descriptorSetCount = 1;
         allocInfo.pSetLayouts = layouts;
 
+        // The newest pool first (older ones only have the room that freed sets left, and are tried after it), then every other, then a new one.
+        for (size_t i = pools_.size(); i-- > 0;) {
+            allocInfo.descriptorPool = pools_[i];
+            VkDescriptorSet set = VK_NULL_HANDLE;
+            const VkResult result = vkAllocateDescriptorSets(device_, &allocInfo, &set);
+            if (result == VK_SUCCESS) return {set, pools_[i]};
+            if (result != VK_ERROR_OUT_OF_POOL_MEMORY && result != VK_ERROR_FRAGMENTED_POOL) LENS_VK_CHECK(result);
+        }
+        pools_.push_back(makePool());
+        allocInfo.descriptorPool = pools_.back();
         VkDescriptorSet set = VK_NULL_HANDLE;
         LENS_VK_CHECK(vkAllocateDescriptorSets(device_, &allocInfo, &set));
-        return set;
+        return {set, pools_.back()};
+    }
+
+    void DescriptorPool::free(const DescriptorSetAllocation& allocation) noexcept
+    {
+        if (allocation.set == VK_NULL_HANDLE) return;
+        vkFreeDescriptorSets(device_, allocation.pool, 1, &allocation.set);
     }
 
     void writeUniformBuffer(const Device& device, VkDescriptorSet set, uint32_t binding, const Buffer& buffer)

@@ -218,6 +218,7 @@ TEST_CASE("every setting is written to the file and read back from it, none is l
     original.graphics.culling = false;
     original.physics.stepsPerSecond = 120;
     original.physics.timeScale = 0.5f;
+    original.physics.maxBodies = 9000;
     original.performance.threads = 6;
     original.input.mouseSensitivity = 2.5f;
     original.input.invertY = true;
@@ -253,6 +254,7 @@ TEST_CASE("every setting is written to the file and read back from it, none is l
     CHECK(loaded.graphics.culling == original.graphics.culling);
     CHECK(loaded.physics.stepsPerSecond == 120);
     CHECK(loaded.physics.timeScale == doctest::Approx(0.5f));
+    CHECK(loaded.physics.maxBodies == 9000);
     CHECK(loaded.performance.threads == 6);
     CHECK(loaded.input.mouseSensitivity == doctest::Approx(original.input.mouseSensitivity));
     CHECK(loaded.input.invertY == original.input.invertY);
@@ -637,6 +639,16 @@ TEST_CASE("the physics rate and time scale are brought into their ranges, and a 
     wanted.physics.timeScale = std::numeric_limits<float>::quiet_NaN();
     CHECK(clampSettings(wanted, windowCapabilities(), nullptr).physics.timeScale == 1.0f);
     CHECK(clampSettings({}, windowCapabilities(), nullptr).physics.stepsPerSecond == 60);
+}
+
+TEST_CASE("the number of rigid bodies is 4096 by default and brought into its range")
+{
+    CHECK(clampSettings({}, windowCapabilities(), nullptr).physics.maxBodies == 4096);
+    EngineSettings wanted;
+    wanted.physics.maxBodies = 10'000'000;
+    CHECK(clampSettings(wanted, windowCapabilities(), nullptr).physics.maxBodies == maximumBodyLimit);
+    wanted.physics.maxBodies = 0;
+    CHECK(clampSettings(wanted, windowCapabilities(), nullptr).physics.maxBodies == minimumBodyLimit);
 }
 
 TEST_CASE("the audio settings are limited to 0 to 1 and survive a file")

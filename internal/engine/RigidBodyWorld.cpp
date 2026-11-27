@@ -209,38 +209,49 @@ namespace Lens::Internal {
     };
 
     struct RigidBodyWorld::Impl {
-        explicit Impl(SceneImpl& sceneToUse) : scene(sceneToUse), temporary(tempMemory), jobs(JPH::cMaxPhysicsJobs, JPH::cMaxPhysicsBarriers, 0)
+        explicit Impl(SceneImpl& sceneToUse) : scene(sceneToUse), jobs(JPH::cMaxPhysicsJobs, JPH::cMaxPhysicsBarriers, 0)
         {
-            system.Init(maxBodies, 0, maxPairs, maxContacts, layers, layers, layers);
-            system.SetGravity(JPH::Vec3(0.0f, -9.81f, 0.0f));
+            makeSystem(defaultMaxBodies, JPH::Vec3(0.0f, -9.81f, 0.0f));
         }
-        ~Impl()
+        ~Impl() { destroyBodies(); }
+
+        // How many bodies the simulation holds (a setting; 4096 by default), and what they touch: pairs and contacts scale with it, and so does the memory a step works in (Jolt aborts when
+        // a step needs more than it was given: 4 KB a body, 16 MB at least).
+        static constexpr int defaultMaxBodies = 4096;
+
+        void makeSystem(int bodyLimit, const JPH::Vec3& gravity)
+        {
+            const auto limit = static_cast<JPH::uint>(bodyLimit);
+            system = std::make_unique<JPH::PhysicsSystem>();
+            temporary = std::make_unique<JPH::TempAllocatorImpl>(std::max<size_t>(16u * 1024u * 1024u, static_cast<size_t>(limit) * 4096u));
+            system->Init(limit, 0, limit * 8, limit * 4, layers, layers, layers);
+            system->SetGravity(gravity);
+            maxBodies = bodyLimit;
+        }
+
+        void destroyBodies()
         {
             for (const auto& [entity, record] : bodies) {
                 interface().RemoveBody(record.id);
                 interface().DestroyBody(record.id);
             }
+            bodies.clear();
         }
-
-        // The most the simulation holds: 4096 bodies, and what they touch. The memory a step works in is sized for that (Jolt aborts when a step needs more).
-        static constexpr JPH::uint maxBodies = 4096;
-        static constexpr JPH::uint maxPairs = 8192;
-        static constexpr JPH::uint maxContacts = 4096;
-        static constexpr size_t tempMemory = 16 * 1024 * 1024;
 
         SceneImpl& scene;
         RuntimeGuard runtime; // before everything that uses Jolt
         Layers layers;
-        JPH::PhysicsSystem system;
-        JPH::TempAllocatorImpl temporary;
+        std::unique_ptr<JPH::PhysicsSystem> system;
+        std::unique_ptr<JPH::TempAllocatorImpl> temporary;
+        int maxBodies{defaultMaxBodies};
         // The simulation's jobs. It starts with no workers: the thread that steps does all the work, as it always did, until setThreads says otherwise.
         JPH::JobSystemThreadPool jobs;
         int threadCount{1};
         std::unordered_map<uint32_t, BodyRecord> bodies;
         std::unordered_set<uint32_t> refused; // entities whose body could not be made, so the reason is said once
 
-        JPH::BodyInterface& interface() { return system.GetBodyInterface(); }
-        const JPH::BodyInterface& interface() const { return system.GetBodyInterface(); }
+        JPH::BodyInterface& interface() { return system->GetBodyInterface(); }
+        const JPH::BodyInterface& interface() const { return system->GetBodyInterface(); }
 
         static uint32_t key(EntityId entity) { return entity.id; }
 
@@ -433,6 +444,23 @@ namespace Lens::Internal {
 
     int RigidBodyWorld::threads() const { return impl_->threadCount; }
 
+    // --- Capacity ---------------------------------------------------------------------------------------------------
+
+    void RigidBodyWorld::setMaxBodies(int maxBodies)
+    {
+        Impl& world = *impl_;
+        const int wanted = std::max(maxBodies, 1);
+        if (wanted == world.maxBodies) return;
+        // The simulation is made again with the room asked for. The bodies go with the old one and the next step makes them again from their entities, where the entities are now: their
+        // speeds are lost, which is why this is for the settings of a game and not for something done every frame.
+        const JPH::Vec3 gravity = world.system->GetGravity();
+        world.destroyBodies();
+        world.refused.clear();
+        world.makeSystem(wanted, gravity);
+    }
+
+    int RigidBodyWorld::maxBodies() const { return impl_->maxBodies; }
+
     // --- Stepping ---------------------------------------------------------------------------------------------------
 
     void RigidBodyWorld::step(double seconds)
@@ -464,7 +492,7 @@ namespace Lens::Internal {
             }
         }
 
-        world.system.Update(static_cast<float>(seconds), 1, &world.temporary, &world.jobs);
+        world.system->Update(static_cast<float>(seconds), 1, world.temporary.get(), &world.jobs);
 
         for (auto& [entityId, record] : world.bodies) {
             if (record.settings.type != BodyType::Dynamic) continue;
@@ -497,13 +525,13 @@ namespace Lens::Internal {
 
     void RigidBodyWorld::setGravity(const Vec3& gravity)
     {
-        impl_->system.SetGravity(toJolt(gravity));
+        impl_->system->SetGravity(toJolt(gravity));
         // Bodies that were at rest would stay asleep, as if the gravity had not changed: they are woken so that they feel it.
         for (const auto& [entity, record] : impl_->bodies) {
             if (record.settings.type == BodyType::Dynamic) impl_->interface().ActivateBody(record.id);
         }
     }
-    Vec3 RigidBodyWorld::gravity() const { return fromJolt(impl_->system.GetGravity()); }
+    Vec3 RigidBodyWorld::gravity() const { return fromJolt(impl_->system->GetGravity()); }
 
     void RigidBodyWorld::addForce(EntityId entity, const Vec3& force)
     {
@@ -545,7 +573,7 @@ namespace Lens::Internal {
     }
 
     size_t RigidBodyWorld::bodyCount() const { return impl_->bodies.size(); }
-    size_t RigidBodyWorld::awakeBodyCount() const { return impl_->system.GetNumActiveBodies(JPH::EBodyType::RigidBody); }
+    size_t RigidBodyWorld::awakeBodyCount() const { return impl_->system->GetNumActiveBodies(JPH::EBodyType::RigidBody); }
     bool RigidBodyWorld::hasBody(EntityId entity) const { return impl_->recordOf(entity) != nullptr; }
 
 } // Lens::Internal

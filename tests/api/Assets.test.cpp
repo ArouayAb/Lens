@@ -547,3 +547,32 @@ TEST_CASE("a second asset with the same name is refused, and the built-in assets
     CHECK_FALSE(assets.release(assets.whiteMaterial()));
     CHECK(std::string(lastError()).find("built in") != std::string::npos);
 }
+
+TEST_CASE("a scene can have thousands of materials, and the ones that are released can be made again")
+{
+    EngineConfig config;
+    config.headless = true;
+    config.device.backend = Backend::Vulkan;
+    config.clock.fixed = true;
+    Engine* raw = createEngine(config);
+    if (raw == nullptr) {
+        MESSAGE("No usable Vulkan GPU, test skipped: ", lastError());
+        return;
+    }
+    Ptr<Engine> engine(raw);
+    const EntityId camera = engine->scene().create("Camera").setCamera({});
+    engine->scene().transform(camera).position = {0.0f, 0.0f, 5.0f};
+    engine->scene().setActiveCamera(camera);
+    for (int round = 0; round < 2; ++round) {
+        std::vector<MaterialHandle> materials;
+        for (int i = 0; i < 3000; ++i) { // the pool of descriptor sets held 256, and these are 3,000
+            MaterialDesc material;
+            material.baseColor = {static_cast<float>(i % 7) / 7.0f, 0.5f, 0.5f, 1.0f};
+            materials.push_back(engine->assets().createMaterial(material, ("many " + std::to_string(i)).c_str()));
+        }
+        const EntityId cube = engine->scene().create("Cube").setMesh(engine->assets().cube(), materials.back());
+        static_cast<void>(cube);
+        CHECK_FALSE(engine->renderToImage({32, 32}).empty());
+        for (const MaterialHandle handle : materials) CHECK(engine->assets().release(handle));
+    }
+}

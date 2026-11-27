@@ -121,6 +121,8 @@ namespace Lens {
     // passed asks for, so a body falls the same way at 30 and at 300 frames a second; the pictures between steps are blended, so it also looks smooth.
     inline constexpr int minimumStepsPerSecond = 10;
     inline constexpr int maximumStepsPerSecond = 480;
+    inline constexpr int minimumBodyLimit = 16;
+    inline constexpr int maximumBodyLimit = 50000;
     inline constexpr float maximumTimeScale = 10.0f;
 
     struct PhysicsSettings {
@@ -129,6 +131,9 @@ namespace Lens {
         // How fast the physics (and the fixed updates) run compared with real time: 1 as it is, 0.25 slow motion, 0 paused, 2 twice as fast. From 0 to 10. The entities'
         // onUpdate and the clock are not affected.
         float timeScale = 1.0f;
+        // How many rigid bodies the simulation can hold, from 16 to 50,000 (the memory it works in grows with it, 4 KB a body). An entity with a RigidBody beyond this gets no body, and a warning
+        // says so. Changing it while the game runs makes the simulation again: the bodies are made again where they are, and their speeds are lost.
+        int maxBodies = 4096;
     };
 
     // How loud things are, from 0 (silent) to 1 (as loud as the sounds are made). A voice is on the Music or the Effects bus (see AudioBus); what is heard is its

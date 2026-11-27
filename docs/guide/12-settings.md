@@ -59,6 +59,7 @@ On macOS, `Fullscreen` is the system's own full screen (the green button), which
 | Field | Meaning |
 |---|---|
 | `stepsPerSecond` | fixed physics rate [60], 10 to 480 |
+| `maxBodies` | how many rigid bodies the simulation holds [4096], 16 to 50,000 (4 KB of working memory each). One beyond it gets no body, and a warning says so. Changing it while the game runs makes the simulation again: bodies are made again where they are, speeds are lost |
 | `timeScale` | speed of physics and fixed updates against real time [1], 0 to 10 (0 pauses; 0.25 is slow motion) |
 
 ### `performance`
