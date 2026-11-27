@@ -29,7 +29,7 @@ namespace Lens::Internal {
         // Draws into the pass that is open on `commandList`. Needs setSource first. `exposureStops`: +1 doubles the light, -1 halves it. `bloom`: how much of the glow is added to the scene's light
         // (0: none, and then nothing of it is read: the glow need not exist); it needs setBloom first when it is more than 0. `reflections`: whether the reflections are added; it needs setReflections first. `blurred`: read the
         // scene after the depth of field instead of the sharp one; it needs setBlurred first.
-        void draw(Rhi::CommandList& commandList, float exposureStops, ToneMapper mapper, float bloom = 0.0f, bool reflections = false, bool blurred = false);
+        void draw(Rhi::CommandList& commandList, float exposureStops, ToneMapper mapper, float bloom = 0.0f, bool reflections = false, bool blurred = false, const ColorGrade& grade = {});
 
     private:
         void dropGroups();
@@ -40,6 +40,8 @@ namespace Lens::Internal {
             uint32_t mapper;
             float bloom;
             float reflections; // 1 to add them, 0 not
+            float grade[4];    // contrast, saturation, warmth, vignette
+            float vignette[4]; // where the vignette starts, and three that are not used
         };
 
         Rhi::Device& device_;

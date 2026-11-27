@@ -1290,3 +1290,15 @@ Debug, release and sanitizer builds passed before it (1103 tests) and after (111
   now checks what is true (a falloff takes less colour out, and some still).
 - **Left out:** a fogged sky, volumetric light (god rays), and fog colour from the sun's direction.
 
+## Phase 19 - step 19.8: colour grading and vignette (2026-11-27)
+
+- **After the curve, in the tone mapping pass.** Graded before the curve, a contrast would push light into the shoulder of the curve and a saturation would be undone by it; after it, the numbers mean what
+  a screen shows. The pass already reads the scene, so the cost is its multiplications and 32 bytes of push constants.
+- **Neutral is skipped, not computed.** `pow(x, 1.0)` and a mix by 1 are not bit-exact on every GPU, so a neutral grade that went through them could change a picture: each operation has its own branch on its neutral
+  number (a uniform branch, free), and the settings' defaults are the neutral numbers.
+- **A C++ twin of the shader** (as the tone curves have), so the arithmetic is tested with numbers and the shader against it; a simpler vignette formula would have been easier to test and not what looks right: the
+  smoothstep from a radius is.
+- **A test of mine that proved nothing:** "the neutral look is the picture without any" compared two neutral renders. It now says what it checks (each setting changes the picture; a radius with no strength changes
+  nothing), and the bit-for-bit claim is carried by the skipped branches and the comparison with the C++.
+- **Left out:** lookup tables, tinted shadows and highlights, per-channel curves.
+

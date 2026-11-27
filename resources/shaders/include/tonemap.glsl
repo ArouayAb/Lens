@@ -39,3 +39,25 @@ vec3 toneMap(vec3 color, uint mapper) {
     if (mapper == TONE_NEUTRAL) return toneMapNeutral(color);
     return clamp(color, 0.0, 1.0);
 }
+
+// The look after the curve (see ColorGrade in internal/engine/ToneMapping.hpp, which does the same in C++ so that it can be tested): warmth, saturation, contrast around the middle grey, cut to 0..1.
+// A neutral number is skipped, so a picture with the neutral grade is exactly the picture without it.
+const float GRADE_PIVOT = 0.18;
+
+vec3 colorGrade(vec3 color, float contrast, float saturation, float warmth) {
+    if (warmth != 0.0) color *= vec3(1.0 + 0.2 * warmth, 1.0, 1.0 - 0.2 * warmth);
+    if (saturation != 1.0) {
+        float luma = dot(color, vec3(0.2126, 0.7152, 0.0722));
+        color = max(vec3(luma) + (color - vec3(luma)) * saturation, vec3(0.0));
+    }
+    if (contrast != 1.0) color = GRADE_PIVOT * pow(max(color, vec3(1e-4)) / GRADE_PIVOT, vec3(contrast));
+    return clamp(color, 0.0, 1.0);
+}
+
+// How much of the light is left at a place of the picture: 1 in the middle, down to 1 - intensity at the corners; it starts at `radius` of the way from the middle to the corner.
+float vignetteFactor(vec2 uv, float intensity, float radius) {
+    if (intensity <= 0.0) return 1.0;
+    float distance = length(uv * 2.0 - 1.0) / 1.41421356;
+    float t = clamp((distance - radius) / max(1.0 - radius, 1e-4), 0.0, 1.0);
+    return 1.0 - intensity * (t * t * (3.0 - 2.0 * t));
+}

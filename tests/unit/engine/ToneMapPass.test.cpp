@@ -36,7 +36,7 @@ TEST_CASE("the pass cannot draw before it has a source, and then draws one trian
     CHECK(nullDevice.stats().draws == 1);
     CHECK(nullDevice.stats().unindexedDraws == 1);
     CHECK(nullDevice.stats().vertices == 3);
-    CHECK(nullDevice.stats().pushConstantBytes == 16); // the exposure factor, the curve, how much glow and whether there are reflections
+    CHECK(nullDevice.stats().pushConstantBytes == 48); // the exposure factor, the curve, how much glow, whether there are reflections, and the grade and the vignette
     CHECK(nullDevice.stats().pipelines == 1);
 }
 
@@ -136,4 +136,47 @@ TEST_CASE("on a real GPU an anti-aliased scene image is averaged before it is to
     const size_t offset = (4 * image.width + 4) * 4;
     const double wantedByte = std::round(linearToSrgb(0.75f) * 255.0f); // Reinhard(3) = 3/4
     CHECK(std::abs(static_cast<double>(image.pixels[offset]) - wantedByte) <= 2.0);
+}
+
+TEST_CASE("on a real GPU the grade and the vignette give what the C++ gives, in the middle and at a corner")
+{
+    REQUIRE_VULKAN_DEVICE(device);
+    auto target = device->createOffscreenTarget({16, 16});
+    Rhi::RenderTextureDesc desc;
+    desc.extent = {16, 16};
+    const auto scene = device->createRenderTexture(desc);
+    ToneMapPass pass(*device, *target);
+    pass.setSource(*scene);
+
+    ColorGrade grades[3];
+    grades[0].saturation = 0.3f;
+    grades[1].contrast = 1.6f;
+    grades[1].warmth = 0.5f;
+    grades[2].vignette = 0.8f;
+    grades[2].vignetteRadius = 0.2f;
+    grades[2].contrast = 0.7f;
+    for (const ColorGrade& grade : grades) {
+        const float light[3] = {0.6f, 0.25f, 0.1f};
+        Rhi::CommandList* commands = target->beginFrame();
+        REQUIRE(commands != nullptr);
+        commands->beginRendering(*scene, {{light[0], light[1], light[2], 1.0f}, 1.0f});
+        commands->endRendering();
+        commands->beginRendering({{0.0f, 0.0f, 0.0f, 1.0f}, 1.0f});
+        pass.draw(*commands, 0.0f, ToneMapper::Linear, 0.0f, false, false, grade);
+        commands->endRendering();
+        target->endFrame();
+        const ImageData image = target->readback();
+        for (const auto& place : {std::pair{8u, 8u}, std::pair{0u, 0u}, std::pair{15u, 3u}}) {
+            const float u = (static_cast<float>(place.first) + 0.5f) / 16.0f;
+            const float v = (static_cast<float>(place.second) + 0.5f) / 16.0f;
+            const Vec3 graded = colorGrade(toneMap({light[0], light[1], light[2]}, ToneMapper::Linear), grade);
+            const float factor = vignetteFactor(u, v, grade);
+            const float wanted[3] = {graded.x * factor, graded.y * factor, graded.z * factor};
+            const size_t offset = (static_cast<size_t>(place.second) * image.width + place.first) * 4;
+            for (size_t channel = 0; channel < 3; ++channel) {
+                INFO("place " << place.first << "," << place.second << ", channel " << channel);
+                CHECK(std::abs(static_cast<double>(image.pixels[offset + channel]) - std::round(linearToSrgb(wanted[channel]) * 255.0f)) <= 3.0);
+            }
+        }
+    }
 }

@@ -50,6 +50,31 @@ namespace Lens::Internal {
         return Vec3(std::clamp(color.x, 0.0f, 1.0f), std::clamp(color.y, 0.0f, 1.0f), std::clamp(color.z, 0.0f, 1.0f));
     }
 
+    Vec3 colorGrade(const Vec3& input, const ColorGrade& grade)
+    {
+        Vec3 color = input;
+        if (grade.warmth != 0.0f) color = {color.x * (1.0f + 0.2f * grade.warmth), color.y, color.z * (1.0f - 0.2f * grade.warmth)};
+        if (grade.saturation != 1.0f) {
+            const float luma = color.x * 0.2126f + color.y * 0.7152f + color.z * 0.0722f;
+            color = {std::max(luma + (color.x - luma) * grade.saturation, 0.0f), std::max(luma + (color.y - luma) * grade.saturation, 0.0f), std::max(luma + (color.z - luma) * grade.saturation, 0.0f)};
+        }
+        if (grade.contrast != 1.0f) {
+            const auto around = [&](float x) { return gradePivot * std::pow(std::max(x, 1e-4f) / gradePivot, grade.contrast); };
+            color = {around(color.x), around(color.y), around(color.z)};
+        }
+        return {std::clamp(color.x, 0.0f, 1.0f), std::clamp(color.y, 0.0f, 1.0f), std::clamp(color.z, 0.0f, 1.0f)};
+    }
+
+    float vignetteFactor(float u, float v, const ColorGrade& grade)
+    {
+        if (grade.vignette <= 0.0f) return 1.0f;
+        const float x = u * 2.0f - 1.0f;
+        const float y = v * 2.0f - 1.0f;
+        const float distance = std::sqrt(x * x + y * y) / 1.41421356f; // 0 in the middle, 1 at the corners
+        const float t = std::clamp((distance - grade.vignetteRadius) / std::max(1.0f - grade.vignetteRadius, 1e-4f), 0.0f, 1.0f);
+        return 1.0f - grade.vignette * (t * t * (3.0f - 2.0f * t));
+    }
+
     float exposureFactor(float stops)
     {
         return std::exp2(stops);

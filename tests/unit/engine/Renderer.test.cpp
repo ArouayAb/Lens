@@ -35,7 +35,7 @@ TEST_CASE("the renderer creates its resources once and draws the whole scene eve
     CHECK(drawn.unindexedDraws == 3);      // that triangle has no vertex data
     CHECK(drawn.indices == 9u * 36u);
     CHECK(drawn.bindGroupBinds == 9);      // per frame: the frame's data and a material, and the tone mapping's source
-    CHECK(drawn.pushConstantBytes == 3u * 16u); // the exposure, the curve, the glow and the reflections per frame (the objects' matrices are instance data, not push constants)
+    CHECK(drawn.pushConstantBytes == 3u * 48u); // the exposure, the curve, the glow, the reflections, the grade and the vignette per frame (the objects' matrices are instance data, not push constants)
     CHECK(drawn.buffers == created.buffers + 2);
     CHECK(drawn.pipelines == created.pipelines);
 }

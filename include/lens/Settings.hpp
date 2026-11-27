@@ -85,6 +85,16 @@ namespace Lens {
         float dofAperture = 2.8f;
         // The most a thing can be blurred, in pixels (of the picture, at any size), from 1 to 32.
         float dofMaxBlur = 12.0f;
+        // The look of the picture, after the tone curve. The neutral values (1, 1, 0, 0) do nothing at all: the picture is exactly the one without them.
+        // Contrast around the middle grey: above 1 pushes light and dark apart, below 1 flattens. From 0.5 to 2.
+        float contrast = 1.0f;
+        // Saturation: 0 is black and white, 1 as it is, 2 twice as vivid. From 0 to 2.
+        float saturation = 1.0f;
+        // Warmth: from -1 (cool, blue) to 1 (warm, orange).
+        float warmth = 0.0f;
+        // Vignette: how dark the corners of the picture get, from 0 (none) to 1 (black), and how far from the middle it starts (0 the middle, 1 the corners; 0.5 by default).
+        float vignette = 0.0f;
+        float vignetteRadius = 0.5f;
         // The sun's shadow is cut into cascades: slices of what the camera sees, by distance, each with a part of the shadow map of its own, so the near ones (which are small) get many pixels for
         // each metre and the far ones fewer. 1 to 4: more are sharper near the camera and cost more draws. With one the whole range shares the map.
         int shadowCascades = 3;
@@ -162,6 +172,9 @@ namespace Lens {
     // How the physics is paced. It runs in steps of a fixed length whatever the framerate is (see Entity::onFixedUpdate), as many of them in a frame as the time that
     // passed asks for, so a body falls the same way at 30 and at 300 frames a second; the pictures between steps are blended, so it also looks smooth.
     inline constexpr float maximumBloomIntensity = 2.0f;
+    inline constexpr float minimumContrast = 0.5f;
+    inline constexpr float maximumContrast = 2.0f;
+    inline constexpr float maximumSaturation = 2.0f;
     inline constexpr float minimumDofFocus = 0.1f;
     inline constexpr float maximumDofFocus = 1000.0f;
     inline constexpr float minimumDofAperture = 1.0f;

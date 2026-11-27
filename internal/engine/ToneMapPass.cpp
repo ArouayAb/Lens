@@ -54,7 +54,7 @@ namespace Lens::Internal {
         dropGroups();
     }
 
-    void ToneMapPass::draw(Rhi::CommandList& commandList, float exposureStops, ToneMapper mapper, float bloom, bool reflections, bool blurred)
+    void ToneMapPass::draw(Rhi::CommandList& commandList, float exposureStops, ToneMapper mapper, float bloom, bool reflections, bool blurred, const ColorGrade& grade)
     {
         if (scene_ == nullptr) throw std::logic_error("ToneMapPass::draw needs setSource first");
         const bool withBloom = bloom > 0.0f;
@@ -66,7 +66,8 @@ namespace Lens::Internal {
             const Rhi::BindGroupEntry entries[] = {{0, nullptr, blurred ? blurred_ : scene_}, {1, nullptr, withBloom ? bloom_ : scene_}, {2, nullptr, reflections ? reflections_ : scene_}};
             group = device_.createBindGroup(*layout_, entries);
         }
-        const Push push{exposureFactor(exposureStops), static_cast<uint32_t>(mapper), withBloom ? bloom : 0.0f, reflections ? 1.0f : 0.0f};
+        const Push push{exposureFactor(exposureStops), static_cast<uint32_t>(mapper), withBloom ? bloom : 0.0f, reflections ? 1.0f : 0.0f,
+                         {grade.contrast, grade.saturation, grade.warmth, grade.vignette}, {grade.vignetteRadius, 0.0f, 0.0f, 0.0f}};
         commandList.setPipeline(*pipeline_);
         commandList.setBindGroup(0, *group);
         commandList.pushConstants(&push, sizeof(push));

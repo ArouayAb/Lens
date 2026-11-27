@@ -38,6 +38,11 @@ if (result.adjusted) { /* a value was changed to fit the machine; engine->settin
 | `toneMapper` | `Aces` [default], `Reinhard`, `Neutral`, `Linear` |
 | `hdr` | draw in HDR [on] |
 | `shadows` | `Off`, `Low`, `Medium` [default], `High`: the size of the sun's shadow map (1024, 2048, 4096 pixels across) |
+| `contrast` | contrast around the middle grey, after the tone curve [1], 0.5 to 2: above 1 pushes light and dark apart |
+| `saturation` | [1], 0 (black and white) to 2 (twice as vivid) |
+| `warmth` | [0], -1 (cool, blue) to 1 (warm, orange) |
+| `vignette` | how dark the corners get [0], 0 to 1 |
+| `vignetteRadius` | how far from the middle the vignette starts [0.5]: 0 the middle, 1 the corners |
 | `dof` | depth of field [off]: what is at `dofFocusDistance` is sharp and what is nearer or farther is blurred, as through a lens (a model of one: the blur grows with the distance from the focus as a share of the thing's own distance). Shares the depth pass with `ssao` and `ssr`. Glass and cut-outs are not in the depth, so they blur as what is behind them; the glow and the reflections are added after the blur and are not blurred |
 | `dofFocusDistance` | the distance in focus, in metres [10], 0.1 to 1000 |
 | `dofAperture` | the opening as an f-number [2.8], 1 to 22: small blurs a lot, large hardly at all |

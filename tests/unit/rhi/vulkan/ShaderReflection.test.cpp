@@ -202,7 +202,7 @@ TEST_CASE("the reflections' shader and the tone mapping with its three images fi
     tone.bindings = {{0, 0, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment, 0},
                      {0, 1, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment, 0},
                      {0, 2, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment, 0}};
-    tone.pushConstantSize = 16;
+    tone.pushConstantSize = 48;
     CHECK_NOTHROW(validateShaderInterface("tonemap", embeddedSpirv("tonemap.vert"), embeddedSpirv("tonemap.frag"), tone));
 }
 

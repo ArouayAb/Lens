@@ -225,6 +225,15 @@ Cost (100,000 cubes, 1280 by 720, release, one run each, same session): the **GP
 before: a camera that sees a part of the world draws only what can shadow that part). The CPU time to prepare the shadows goes from 1.5 to 1.8 and 2.0 ms (each cascade looks through the casters once). The map
 does not grow: the same memory for any number of cascades.
 
+## Colour grading and vignette
+
+`graphics.contrast`, `saturation`, `warmth`, `vignette` and `vignetteRadius` are applied in the tone mapping pass, after the curve (so they work on what a screen will show, from 0 to 1): warmth moves red up and blue
+down (by a fifth at the extremes), saturation mixes with the luminance (Rec. 709), contrast turns around a middle grey of 0.18, and the vignette multiplies by 1 minus its strength times a smoothstep from the
+radius to the corners. A neutral number (1, 1, 0, 0) is skipped in the shader, so the neutral picture is exactly the picture without them. The pass's push constants went from 16 to 48 bytes. **Cost: none
+that can be measured** (a few multiplications for each pixel of a pass that reads three images already). The same functions are in C++ (`colorGrade`, `vignetteFactor`), tested with plain numbers, and a test draws
+through the shader and compares with them at the middle and the corners. A picture was looked at: an orange wall, warmer and more vivid, darkening toward the corners in an oval (the vignette is of the picture, not a
+circle). **Not done:** a lookup table (a "LUT") for a grade made in a painting program, per-channel curves, and shadows and highlights tinted apart.
+
 ## Fog
 
 Fog is a part of the scene (`Scene::setFog`, scene file key `fog`), not a setting: it is content. The mesh shader mixes the fog's colour into every pixel it draws by the distance from the camera

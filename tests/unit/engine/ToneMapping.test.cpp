@@ -1,6 +1,8 @@
 // Tests of ToneMapping: the curves that turn HDR light into what a screen shows, with plain numbers.
 #include <doctest/doctest.h>
 
+#include <cmath>
+
 #include <algorithm>
 #include "engine/ToneMapping.hpp"
 
@@ -97,4 +99,83 @@ TEST_CASE("linear light becomes sRGB the way an sRGB image stores it")
     CHECK(linearToSrgb(0.001f) == doctest::Approx(0.01292f).epsilon(0.001)); // the straight part near black
     CHECK(linearToSrgb(-1.0f) == 0.0f);                                       // out of range is cut
     CHECK(linearToSrgb(7.0f) == doctest::Approx(1.0f));
+}
+
+TEST_CASE("the neutral grade changes nothing, whatever the colour")
+{
+    const ColorGrade neutral;
+    for (const Vec3& color : {Vec3{0.0f, 0.0f, 0.0f}, Vec3{0.18f, 0.18f, 0.18f}, Vec3{0.9f, 0.2f, 0.05f}, Vec3{1.0f, 1.0f, 1.0f}}) {
+        const Vec3 graded = colorGrade(color, neutral);
+        CHECK(graded.x == color.x);
+        CHECK(graded.y == color.y);
+        CHECK(graded.z == color.z);
+    }
+    CHECK(vignetteFactor(0.0f, 0.0f, neutral) == 1.0f);
+}
+
+TEST_CASE("saturation 0 is grey and keeps the brightness, and 2 pushes a colour away from its grey")
+{
+    ColorGrade grade;
+    grade.saturation = 0.0f;
+    const Vec3 grey = colorGrade({0.8f, 0.2f, 0.2f}, grade);
+    CHECK(grey.x == doctest::Approx(grey.y));
+    CHECK(grey.y == doctest::Approx(grey.z));
+    CHECK(grey.x == doctest::Approx(0.8f * 0.2126f + 0.2f * 0.7152f + 0.2f * 0.0722f));
+    grade.saturation = 2.0f;
+    const Vec3 vivid = colorGrade({0.5f, 0.3f, 0.3f}, grade);
+    CHECK(vivid.x - vivid.y > 0.5f - 0.3f);
+    grade.saturation = 5.0f; // a colour pushed past what a screen shows is cut, never negative
+    const Vec3 extreme = colorGrade({0.9f, 0.1f, 0.1f}, grade);
+    CHECK(extreme.y >= 0.0f);
+    CHECK(extreme.x <= 1.0f);
+}
+
+TEST_CASE("contrast turns around the middle grey: the middle stays, light goes up and dark goes down, and below 1 it is the other way")
+{
+    ColorGrade grade;
+    grade.contrast = 1.5f;
+    CHECK(colorGrade({gradePivot, gradePivot, gradePivot}, grade).x == doctest::Approx(gradePivot));
+    CHECK(colorGrade({0.5f, 0.5f, 0.5f}, grade).x > 0.5f);
+    CHECK(colorGrade({0.05f, 0.05f, 0.05f}, grade).x < 0.05f);
+    grade.contrast = 0.5f;
+    CHECK(colorGrade({0.5f, 0.5f, 0.5f}, grade).x < 0.5f);
+    CHECK(colorGrade({0.05f, 0.05f, 0.05f}, grade).x > 0.05f);
+    CHECK(colorGrade({0.0f, 0.0f, 0.0f}, grade).x >= 0.0f);
+}
+
+TEST_CASE("warmth moves red and blue in opposite ways and leaves green")
+{
+    ColorGrade warm;
+    warm.warmth = 1.0f;
+    const Vec3 orange = colorGrade({0.5f, 0.5f, 0.5f}, warm);
+    CHECK(orange.x > 0.5f);
+    CHECK(orange.y == doctest::Approx(0.5f));
+    CHECK(orange.z < 0.5f);
+    ColorGrade cool;
+    cool.warmth = -1.0f;
+    const Vec3 blue = colorGrade({0.5f, 0.5f, 0.5f}, cool);
+    CHECK(blue.x < 0.5f);
+    CHECK(blue.z > 0.5f);
+}
+
+TEST_CASE("the vignette is 1 in the middle, starts at its radius, and is 1 minus its strength at the corners")
+{
+    ColorGrade grade;
+    grade.vignette = 0.6f;
+    grade.vignetteRadius = 0.5f;
+    CHECK(vignetteFactor(0.5f, 0.5f, grade) == doctest::Approx(1.0f));
+    // The middle of an edge is 0.707 of the way to the corner: (0.707 - 0.5) / 0.5 = 0.414 of the way through the fade, which a smoothstep makes 0.372 of it.
+    CHECK(vignetteFactor(0.5f, 0.0f, grade) == doctest::Approx(1.0f - 0.6f * 0.372f).epsilon(0.005));
+    CHECK(vignetteFactor(0.0f, 0.0f, grade) == doctest::Approx(0.4f));
+    CHECK(vignetteFactor(1.0f, 1.0f, grade) == doctest::Approx(0.4f));
+    // Darker the farther out, never brighter.
+    float last = 1.0f;
+    for (int i = 0; i <= 10; ++i) {
+        const float f = vignetteFactor(0.5f + 0.05f * static_cast<float>(i), 0.5f + 0.05f * static_cast<float>(i), grade);
+        CHECK(f <= last + 1e-6f);
+        last = f;
+    }
+    grade.vignetteRadius = 1.0f; // starting at the corners: nothing before them
+    CHECK(vignetteFactor(0.2f, 0.2f, grade) == doctest::Approx(1.0f));
+    CHECK(std::isfinite(vignetteFactor(0.0f, 0.0f, grade)));
 }

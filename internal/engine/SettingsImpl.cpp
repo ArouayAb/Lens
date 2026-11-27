@@ -101,6 +101,11 @@ namespace Lens::Internal {
             Field{"hdr", &GraphicsSettings::hdr},
             Field{"shadows", &GraphicsSettings::shadows},
             Field{"environment", &GraphicsSettings::environment},
+            Field{"contrast", &GraphicsSettings::contrast},
+            Field{"saturation", &GraphicsSettings::saturation},
+            Field{"warmth", &GraphicsSettings::warmth},
+            Field{"vignette", &GraphicsSettings::vignette},
+            Field{"vignetteRadius", &GraphicsSettings::vignetteRadius},
             Field{"dof", &GraphicsSettings::dof},
             Field{"dofFocusDistance", &GraphicsSettings::dofFocusDistance},
             Field{"dofAperture", &GraphicsSettings::dofAperture},
@@ -215,6 +220,11 @@ namespace Lens::Internal {
         limit(graphics.shadowDistance, minimumShadowDistance, maximumShadowDistance, 100.0f);
         limit(graphics.shadowSoftness, 0.0f, maximumShadowSoftness, 1.0f);
         limit(graphics.bloomIntensity, 0.0f, maximumBloomIntensity, 0.2f);
+        limit(graphics.contrast, minimumContrast, maximumContrast, 1.0f);
+        limit(graphics.saturation, 0.0f, maximumSaturation, 1.0f);
+        limit(graphics.warmth, -1.0f, 1.0f, 0.0f);
+        limit(graphics.vignette, 0.0f, 1.0f, 0.0f);
+        limit(graphics.vignetteRadius, 0.0f, 1.0f, 0.5f);
         limit(graphics.dofFocusDistance, minimumDofFocus, maximumDofFocus, 10.0f);
         limit(graphics.dofAperture, minimumDofAperture, maximumDofAperture, 2.8f);
         limit(graphics.dofMaxBlur, 1.0f, maximumDofBlur, 12.0f);

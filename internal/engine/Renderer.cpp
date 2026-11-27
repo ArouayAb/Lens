@@ -345,7 +345,7 @@ namespace Lens::Internal {
             commandList->beginRegion("Tone mapping");
             commandList->beginRendering({backgroundColor, 1.0f}); // the triangle covers all of it; the null backend, which draws nothing, shows this colour
             // Without HDR the scene image is 8 bits: whatever is above 1 is already gone, so there is nothing for a curve or an exposure to work on.
-            toneMap_->draw(*commandList, settings_.hdr ? settings_.exposureStops : 0.0f, settings_.hdr ? settings_.toneMapper : ToneMapper::Linear, bloomOn ? settings_.bloomIntensity : 0.0f, settings_.ssr, settings_.dof);
+            toneMap_->draw(*commandList, settings_.hdr ? settings_.exposureStops : 0.0f, settings_.hdr ? settings_.toneMapper : ToneMapper::Linear, bloomOn ? settings_.bloomIntensity : 0.0f, settings_.ssr, settings_.dof, settings_.grade);
             commandList->endRegion();
             countPass("Tone mapping", {1, 1, 0, 0}); // one triangle that covers the screen
         }

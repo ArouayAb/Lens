@@ -237,6 +237,7 @@ These are the player's choices (see [chapter 12](12-settings.md)); the engine li
 | `graphics.msaa` | anti-aliasing: 1 (off), 2, 4, 8 samples per pixel, as far as the GPU supports |
 | `graphics.anisotropy` | ceiling for texture sharpness at grazing angles |
 | `graphics.shadows` | `off`, `low` (1024 pixel shadow map), `medium` (2048), `high` (4096) |
+| `graphics.contrast`, `graphics.saturation`, `graphics.warmth`, `graphics.vignette`, `graphics.vignetteRadius` | the look of the picture after the tone curve. The neutral values (1, 1, 0, 0) do nothing: the picture is exactly the one without them |
 | `graphics.dof`, `graphics.dofFocusDistance`, `graphics.dofAperture`, `graphics.dofMaxBlur` | depth of field: sharp at the focus distance, blurred nearer and farther (off by default; change the focus from your game to look at something) |
 | `graphics.ssr`, `graphics.ssrDistance`, `graphics.ssrIntensity` | reflections of the picture in shiny surfaces (metals, smooth things), in screen space: only what is on the screen is reflected (off by default). Only the material's `metallic` and `roughness` numbers count, not their textures |
 | `graphics.ssao`, `graphics.ssaoRadius`, `graphics.ssaoIntensity` | ambient occlusion: ambient light is dimmer in creases and under things (screen space; off by default). Cut-out materials (alpha mode Mask) and glass are not in its depth |
