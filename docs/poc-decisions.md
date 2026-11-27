@@ -1339,3 +1339,12 @@ Debug, release and sanitizer builds passed before it (1103 tests) and after (111
 - **What the tests could not tell.** A shader that reads the history at the same pixel (reprojection removed) passes every picture test, because the colour range pulls any wrong history to within a pixel of the
   right colour: that is what the range is for. The reprojection is tested as a matrix, and checked once on the GPU with a shader that shows the offset.
 
+## Phase 19 - step 19.12: motion blur (2026-11-27)
+
+- **The same camera-only reprojection as the temporal anti-aliasing**, so it blurs a camera's movement and not an object's (see 19.11 for why there is no velocity for each object). The line is centred on the pixel,
+  with a share of the frame's movement (`motionBlurStrength`) and a cap of 24 pixels, both so a cut of the camera does not smear the whole picture.
+- **Where it sits.** After the depth of field (it reads that image when it is on), before the reflections and the glow, which the tone mapping still adds: the blurred picture is what the tone mapping reads whichever
+  of the two made it. The renderer's "where the camera was" moved out of the anti-aliasing so either setting keeps it.
+- **A frame of a stale picture was caught by thinking, not by a test:** turning motion blur off while depth of field stayed on would have left the tone mapping on the blur's image for one frame, so the reset runs before the depth of field prepares itself.
+- **Not measured under motion:** the stress camera hardly moves, and the pass takes the early exit there.
+

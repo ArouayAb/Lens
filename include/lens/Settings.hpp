@@ -91,6 +91,11 @@ namespace Lens {
         bool taa = false;
         // How much of the earlier frames stays in the picture, from 0.5 (quick to follow, less smooth) to 0.98 (smoother, more trail). 0.9 is a good start.
         float taaHistory = 0.9f;
+        // Motion blur: when the camera moves or turns the picture is smeared along the movement, the near things more than the far (as a camera with its shutter open). It follows the camera, not objects that
+        // move by themselves. It needs the same depth pass as `ssao`, and comes after the depth of field. Off by default.
+        bool motionBlur = false;
+        // How much of each frame's movement is blurred, from 0.05 to 1: 0.5 is a shutter open for half the frame (the look of film), 1 the whole frame.
+        float motionBlurStrength = 0.5f;
         // The look of the picture, after the tone curve. The neutral values (1, 1, 0, 0) do nothing at all: the picture is exactly the one without them.
         // Contrast around the middle grey: above 1 pushes light and dark apart, below 1 flattens. From 0.5 to 2.
         float contrast = 1.0f;
@@ -181,6 +186,8 @@ namespace Lens {
     inline constexpr float minimumContrast = 0.5f;
     inline constexpr float maximumContrast = 2.0f;
     inline constexpr float maximumSaturation = 2.0f;
+    inline constexpr float minimumMotionBlurStrength = 0.05f;
+    inline constexpr float maximumMotionBlurStrength = 1.0f;
     inline constexpr float minimumTaaHistory = 0.5f;
     inline constexpr float maximumTaaHistory = 0.98f;
     inline constexpr float minimumDofFocus = 0.1f;

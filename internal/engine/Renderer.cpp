@@ -113,10 +113,10 @@ namespace Lens::Internal {
         if (shadowPass_->adapt(settings_.shadows)) createFrameGroups();
         // The ambient occlusion: its images are made when it is first on, and again for a new size; the groups point to them (or to the white pixel when it is off).
         bool aoChanged = false;
-        if (settings_.ssao || settings_.ssr || settings_.dof || settings_.taa) { // all read the depth image
+        if (settings_.ssao || settings_.ssr || settings_.dof || settings_.taa || settings_.motionBlur) { // all read the depth image
             if (!ao_) ao_ = std::make_unique<AoPass>(device_, *uniformsLayout_);
             aoChanged = ao_->adapt(target_.extent());
-            if (aoChanged) ssrIsForImages_ = dofIsForImages_ = taaIsForImages_ = false; // the depth image is a new one
+            if (aoChanged) ssrIsForImages_ = dofIsForImages_ = taaIsForImages_ = motionBlurIsForImages_ = false; // the depth image is a new one
         }
         const Rhi::Texture* wantedAo = settings_.ssao ? &ao_->result() : emptyAo_.get();
         if (aoChanged || wantedAo != boundAo_) {
@@ -137,6 +137,7 @@ namespace Lens::Internal {
         bloomIsForSceneImage_ = false; // the glow is made again from the new image, when it is next wanted
         ssrIsForImages_ = false;       // and so are the reflections
         dofIsForImages_ = false;       // and the blur
+        motionBlurIsForImages_ = false;
         taaIsForImages_ = false;       // and the blend of frames
     }
 
@@ -152,7 +153,7 @@ namespace Lens::Internal {
         taa_->setSource(scenePass_->image(), ao_->depthNormals());
         colorIsTaa_ = true;
         toneMap_->setSource(taa_->result());
-        bloomIsForSceneImage_ = ssrIsForImages_ = dofIsForImages_ = false; // they read the blend now
+        bloomIsForSceneImage_ = ssrIsForImages_ = dofIsForImages_ = motionBlurIsForImages_ = false; // they read the blend now
         taaIsForImages_ = true;
         hasPreviousViewProjection_ = false;
     }
@@ -171,8 +172,19 @@ namespace Lens::Internal {
         if (!dof_) dof_ = std::make_unique<DofPass>(device_);
         if (dofIsForImages_) return;
         dof_->setSource(colorImage(), ao_->depthNormals());
-        toneMap_->setBlurred(dof_->result());
+        if (!settings_.motionBlur) toneMap_->setBlurred(dof_->result()); // with motion blur, that is what the tone mapping reads
         dofIsForImages_ = true;
+        motionBlurIsForImages_ = false; // it reads this
+    }
+
+    void Renderer::prepareMotionBlur()
+    {
+        if (!motionBlur_) motionBlur_ = std::make_unique<MotionBlurPass>(device_);
+        if (motionBlurIsForImages_ && motionBlurReadsDof_ == settings_.dof) return;
+        motionBlur_->setSource(settings_.dof ? dof_->result() : colorImage(), ao_->depthNormals());
+        toneMap_->setBlurred(motionBlur_->result());
+        motionBlurReadsDof_ = settings_.dof;
+        motionBlurIsForImages_ = true;
     }
 
     void Renderer::prepareReflections()
@@ -344,7 +356,7 @@ namespace Lens::Internal {
 
         const ScenePass::Frame sceneFrame{frame, *frames_[frame].bindGroup, camera.position, environment != nullptr, settings_.culling ? &frustum : nullptr, settings_.instancing, debugLines, &particleDraw};
         PassCount occlusionDrawn;
-        const bool depthNeeded = settings_.ssao || settings_.ssr || settings_.dof || settings_.taa;
+        const bool depthNeeded = settings_.ssao || settings_.ssr || settings_.dof || settings_.taa || settings_.motionBlur;
         if (depthNeeded) {
             LENS_PROFILE(profiler_, "Record occlusion");
             scenePass_->prepare(scene, sceneFrame);
@@ -369,14 +381,16 @@ namespace Lens::Internal {
             const Mat4 projection = camera.projection(aspect);
             if (!hasPreviousViewProjection_) taa_->forgetHistory();
             taa_->record(*commandList, {reprojection(hasPreviousViewProjection_ ? previousViewProjection_ : projection * camera.view(), camera.view()), projection[0][0], projection[1][1], settings_.taaHistory});
-            previousViewProjection_ = projection * camera.view();
-            hasPreviousViewProjection_ = true;
             taaFrame_ = (taaFrame_ + 1) % taaSequenceLength;
         } else if (colorIsTaa_) {
             // Turned off: the passes after the scene read the scene image again.
             colorIsTaa_ = false;
-            hasPreviousViewProjection_ = false;
             useSceneImage();
+        }
+
+        if (!settings_.motionBlur && motionBlurWasOn_) {
+            motionBlurWasOn_ = false;
+            dofIsForImages_ = false; // the tone mapping reads the depth of field's image again (made again, which binds it)
         }
 
         // The depth of field: the scene image blurred by the distance of each pixel from the focus. The reflections and the glow are added to it after, by the tone mapping.
@@ -384,6 +398,22 @@ namespace Lens::Internal {
             LENS_PROFILE(profiler_, "Record depth of field");
             prepareDepthOfField();
             dof_->record(*commandList, {settings_.dofFocusDistance, settings_.dofAperture, settings_.dofMaxBlur}, target_.extent().height);
+        }
+
+        // Motion blur: the picture so far (with the depth of field, if it is on) smeared along the camera's movement since the last frame.
+        if (settings_.motionBlur) {
+            LENS_PROFILE(profiler_, "Record motion blur");
+            prepareMotionBlur();
+            const Mat4 projection = camera.projection(aspect);
+            motionBlur_->record(*commandList, {reprojection(hasPreviousViewProjection_ ? previousViewProjection_ : projection * camera.view(), camera.view()), projection[0][0], projection[1][1], settings_.motionBlurStrength, 24.0f});
+            motionBlurWasOn_ = true;
+        }
+        // Where the camera was, for the passes that follow it (temporal anti-aliasing, motion blur): this frame's, kept for the next.
+        if (settings_.taa || settings_.motionBlur) {
+            previousViewProjection_ = camera.projection(aspect) * camera.view();
+            hasPreviousViewProjection_ = true;
+        } else {
+            hasPreviousViewProjection_ = false;
         }
 
         // The reflections of the picture in itself, from the scene image and the depth image: light that the tone mapping adds.
@@ -408,7 +438,7 @@ namespace Lens::Internal {
             commandList->beginRegion("Tone mapping");
             commandList->beginRendering({backgroundColor, 1.0f}); // the triangle covers all of it; the null backend, which draws nothing, shows this colour
             // Without HDR the scene image is 8 bits: whatever is above 1 is already gone, so there is nothing for a curve or an exposure to work on.
-            toneMap_->draw(*commandList, settings_.hdr ? settings_.exposureStops : 0.0f, settings_.hdr ? settings_.toneMapper : ToneMapper::Linear, bloomOn ? settings_.bloomIntensity : 0.0f, settings_.ssr, settings_.dof, settings_.grade);
+            toneMap_->draw(*commandList, settings_.hdr ? settings_.exposureStops : 0.0f, settings_.hdr ? settings_.toneMapper : ToneMapper::Linear, bloomOn ? settings_.bloomIntensity : 0.0f, settings_.ssr, settings_.dof || settings_.motionBlur, settings_.grade);
             commandList->endRegion();
             countPass("Tone mapping", {1, 1, 0, 0}); // one triangle that covers the screen
         }

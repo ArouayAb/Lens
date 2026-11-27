@@ -358,6 +358,20 @@ GPU time of the Scene pass at 100,000 cubes, 1280 by 720, 4x anti-aliasing, medi
 no tile has more than 32 lights (a GPU test with 12 lights in a grid and 28 scattered ones, which also fails when the rectangle of a light is deliberately made too small). A property test checks, for random
 cameras and lights, that every point inside a light's reach has the light in its tile's list.
 
+## Motion blur
+
+`graphics.motionBlur` (off by default) averages the picture along the way each pixel moved since the last frame: twelve taps on the line from where the pixel is to where it was (worked out like the temporal
+anti-aliasing does, from the depth image and the camera's two matrices), centred on the pixel and started a different share of a step in for each pixel so the grain is fine. `motionBlurStrength` is how much
+of the frame's movement is in the line (0.5: a shutter open half the frame); the line is cut to 24 pixels so a jump of the camera does not wipe the picture out, and a pixel that moved less than half a
+pixel is copied as it is. It reads the depth of field's image when that is on, and the tone mapping reads its result. Only the camera is followed.
+
+**Cost:** one full-screen pass, 1280 by 720. In the stress scene, whose camera hardly moves, it takes 0.012 ms because nearly every pixel takes the early exit; **the cost with a moving camera was not measured**
+(twelve taps a pixel, in the range of the depth of field's sixteen, 1.0 to 1.1 ms). Memory: 8 bytes a pixel (7.4 MB at 1280 by 720), made when it is first on.
+
+Tests: the pass and its image are counted on the null backend, also together with depth of field and temporal anti-aliasing and when turned off; on a GPU a camera that moves 0.3 m a frame gives edges 200 soft pixels
+against 0 and a camera that stands still gives the same picture to the bit with and without the setting. **Not done:** blur of objects that move by themselves (needs a velocity for each object, see the decision log
+for 19.11), and a cut of the line at the edge of a sharp object in front.
+
 ## Temporal anti-aliasing
 
 `graphics.taa` (off by default) draws every frame shifted by a fraction of a pixel (a Halton sequence of 8 shifts, put in the projection matrix, so every shader, the depth pass and the particles are shifted

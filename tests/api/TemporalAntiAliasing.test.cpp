@@ -114,3 +114,20 @@ TEST_CASE("temporal anti-aliasing is a graphics setting: off by default, history
     CHECK(engine->applySettings(settings).applied);
     CHECK(engine->settings().graphics.taaHistory == minimumTaaHistory);
 }
+
+TEST_CASE("motion blur is a graphics setting: off by default, half the movement, limited to its range, and applied while the game runs")
+{
+    EngineSettings defaults;
+    CHECK_FALSE(defaults.graphics.motionBlur);
+    CHECK(defaults.graphics.motionBlurStrength == 0.5f);
+    auto engine = makeNullEngine();
+    EngineSettings settings = engine->settings();
+    settings.graphics.motionBlur = true;
+    settings.graphics.motionBlurStrength = 5.0f;
+    CHECK(engine->applySettings(settings).applied);
+    CHECK(engine->settings().graphics.motionBlur);
+    CHECK(engine->settings().graphics.motionBlurStrength == maximumMotionBlurStrength);
+    settings.graphics.motionBlurStrength = 0.0f;
+    CHECK(engine->applySettings(settings).applied);
+    CHECK(engine->settings().graphics.motionBlurStrength == minimumMotionBlurStrength);
+}

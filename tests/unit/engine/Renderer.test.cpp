@@ -694,6 +694,34 @@ TEST_CASE("temporal anti-aliasing adds the depth pass and its two passes, makes 
     CHECK(passesOf() == plain);
 }
 
+TEST_CASE("motion blur adds the depth pass and one pass, also with depth of field, makes its image once, and leaves nothing behind when it is turned off")
+{
+    NullWorld world;
+    const auto passesOf = [&] {
+        const size_t before = world.device.stats().renderTexturePasses;
+        world.renderer.drawFrame(world.scene);
+        return world.device.stats().renderTexturePasses - before;
+    };
+    world.renderer.drawFrame(world.scene);
+    const size_t plain = passesOf();
+    changeSettings(world.renderer, [](RenderSettings& s) { s.motionBlur = true; });
+    CHECK(passesOf() == plain + 1 /*depth*/ + 1 /*blur*/);
+    const size_t textures = world.device.stats().renderTextures;
+    CHECK(passesOf() == plain + 2);
+    CHECK(world.device.stats().renderTextures == textures); // made once
+
+    changeSettings(world.renderer, [](RenderSettings& s) { s.dof = true; });
+    CHECK(passesOf() == plain + 1 + 1 + 1 /*depth of field*/);
+    CHECK(passesOf() == plain + 3);
+    changeSettings(world.renderer, [](RenderSettings& s) { s.motionBlur = false; });
+    CHECK(passesOf() == plain + 2); // the depth pass and the depth of field stay
+    CHECK(passesOf() == plain + 2);
+    changeSettings(world.renderer, [](RenderSettings& s) { s.dof = false; s.motionBlur = true; s.taa = true; });
+    CHECK(passesOf() == plain + 1 + 1 + 2 /*blend and copy*/ + 1 /*history cleared*/);
+    changeSettings(world.renderer, [](RenderSettings& s) { s.taa = false; s.motionBlur = false; });
+    CHECK(passesOf() == plain);
+}
+
 TEST_CASE("a renderer that never uses depth of field makes none of its images or pipelines")
 {
     NullWorld world;

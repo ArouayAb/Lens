@@ -217,6 +217,16 @@ TEST_CASE("the depth of field's shader fits what DofPass gives it")
     CHECK_THROWS_AS(validateShaderInterface("dof", embeddedSpirv("dof.vert"), embeddedSpirv("dof.frag"), blur), std::runtime_error);
 }
 
+TEST_CASE("the motion blur shader matches the interface its pass declares")
+{
+    ShaderInterface blur;
+    blur.bindings = {{0, 0, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment, 0}, {0, 1, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment, 0}};
+    blur.pushConstantSize = 80;
+    CHECK_NOTHROW(validateShaderInterface("motionblur", embeddedSpirv("motionblur.vert"), embeddedSpirv("motionblur.frag"), blur));
+    blur.pushConstantSize = 16;
+    CHECK_THROWS_AS(validateShaderInterface("motionblur", embeddedSpirv("motionblur.vert"), embeddedSpirv("motionblur.frag"), blur), std::runtime_error);
+}
+
 TEST_CASE("the temporal anti-aliasing shaders match the interfaces their passes declare")
 {
     ShaderInterface blend;

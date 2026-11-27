@@ -10,6 +10,7 @@
 #include "engine/BloomPass.hpp"
 #include "engine/CameraMath.hpp"
 #include "engine/DofPass.hpp"
+#include "engine/MotionBlurPass.hpp"
 #include "engine/TaaPass.hpp"
 #include "engine/CanvasImpl.hpp"
 #include "engine/DebugRenderer.hpp"
@@ -135,6 +136,7 @@ namespace Lens::Internal {
         // The same for the depth of field.
         void prepareDepthOfField();
         void prepareTaa();
+        void prepareMotionBlur();
         // What the passes after the scene read as the scene: the blend of frames when temporal anti-aliasing is on, else the scene image itself.
         [[nodiscard]] const Rhi::RenderTexture& colorImage() const;
 
@@ -159,6 +161,10 @@ namespace Lens::Internal {
         std::unique_ptr<Rhi::Texture> emptyProbes_;            // one pixel: what the scene reads when no probes are baked
         uint64_t boundProbesGeneration_{0};                    // the generation of those (0 for the empty pixel)
         const Rhi::Texture* boundProbes_{nullptr};             // the probes the frame groups point to
+        std::unique_ptr<MotionBlurPass> motionBlur_;           // made the first time motion blur is on
+        bool motionBlurIsForImages_{false};
+        bool motionBlurReadsDof_{false};                       // what it was made to read: the depth of field's image (else the scene's)
+        bool motionBlurWasOn_{false};
         std::unique_ptr<TaaPass> taa_;                         // made the first time temporal anti-aliasing is on
         bool taaIsForImages_{false};
         bool colorIsTaa_{false};                               // the passes after the scene read the TAA result
