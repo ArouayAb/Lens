@@ -38,6 +38,7 @@ namespace Lens::Rhi::Vulkan {
         void drawIndexed(uint32_t indexCount) override;
         void drawIndexedInstanced(uint32_t indexCount, uint32_t instanceCount, uint32_t firstInstance) override;
         void draw(uint32_t vertexCount) override;
+        void drawInstanced(uint32_t vertexCount, uint32_t instanceCount, uint32_t firstInstance) override;
 
     private:
         const Device* device_{nullptr};

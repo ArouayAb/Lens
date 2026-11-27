@@ -25,6 +25,7 @@ namespace Lens::Rhi::Vulkan {
         uint32_t instanceStride{0};
         std::vector<VkVertexInputAttributeDescription> instanceAttributes;
         bool alphaBlend{false};
+        bool additiveBlend{false};
         uint32_t samples{1};      // anti-aliasing: must equal the target's
         std::vector<VkDescriptorSetLayout> setLayouts;   // index = set number in the shader
         std::vector<ExpectedBinding> expectedBindings;   // what the pipeline binds, for checking the shaders

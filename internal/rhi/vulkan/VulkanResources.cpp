@@ -224,6 +224,7 @@ namespace Lens::Rhi::Vulkan {
             info.topology = desc.topology == Topology::Lines ? VK_PRIMITIVE_TOPOLOGY_LINE_LIST : VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
             info.cullMode = desc.cull == CullMode::Back ? VK_CULL_MODE_BACK_BIT : VK_CULL_MODE_NONE;
             info.alphaBlend = desc.blend == BlendMode::Alpha;
+            info.additiveBlend = desc.blend == BlendMode::Additive;
             info.samples = desc.samples;
             info.vertexStride = desc.vertexLayout.stride;
             info.noVertexInput = desc.vertexLayout.none;

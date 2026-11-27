@@ -31,6 +31,7 @@ namespace Lens {
         inline EntityRef& setCollider(const Collider& collider);
         inline EntityRef& setRigidBody(const RigidBody& body);
         inline EntityRef& setAudioSource(const AudioSource& source);
+        inline EntityRef& setParticleEmitter(const ParticleEmitter& emitter = {});
         // Gives the entity the behaviour of type T (see Entity); the arguments go to T's constructor.
         template<typename T, typename... Args>
         EntityRef& attach(Args&&... args);
@@ -159,6 +160,9 @@ namespace Lens {
         void setAudioSource(EntityId entity, const AudioSource& source) { set(entity, source); }
         [[nodiscard]] bool hasAudioSource(EntityId entity) const { return has<AudioSource>(entity); }
         [[nodiscard]] AudioSource audioSource(EntityId entity) const { return valueOf<AudioSource>(entity); }
+        void setParticleEmitter(EntityId entity, const ParticleEmitter& emitter) { set(entity, emitter); }
+        [[nodiscard]] bool hasParticleEmitter(EntityId entity) const { return has<ParticleEmitter>(entity); }
+        [[nodiscard]] ParticleEmitter particleEmitter(EntityId entity) const { return valueOf<ParticleEmitter>(entity); }
 
         // Light that reaches every surface from everywhere, so nothing is completely black. A linear colour like the lights' (default 0.25).
         virtual void setAmbient(const Color& color) = 0;
@@ -307,6 +311,11 @@ namespace Lens {
     inline EntityRef& EntityRef::setAudioSource(const AudioSource& source)
     {
         scene_->setAudioSource(entity_, source);
+        return *this;
+    }
+    inline EntityRef& EntityRef::setParticleEmitter(const ParticleEmitter& emitter)
+    {
+        scene_->setParticleEmitter(entity_, emitter);
         return *this;
     }
     template<typename T, typename... Args>

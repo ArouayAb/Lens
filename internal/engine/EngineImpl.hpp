@@ -6,6 +6,7 @@
 #include <memory>
 #include <string>
 #include "engine/Bootstrap.hpp"
+#include "engine/ParticleSystem.hpp"
 #include "util/AllocationCounter.hpp"
 #include "util/ThreadGuard.hpp"
 
@@ -82,6 +83,7 @@ namespace Lens::Internal {
         std::unique_ptr<EntityTypeRegistry> entityTypes_;
         std::unique_ptr<SceneImpl> scene_;
         std::unique_ptr<RigidBodyWorld> bodies_;
+        std::unique_ptr<ParticleSystem> particles_; // after the scene it reads
         std::unique_ptr<PhysicsImpl> physics_;
         std::unique_ptr<AudioImpl> audio_; // after the scene and the assets it reads; before the renderer is irrelevant
         std::unique_ptr<Renderer> renderer_;

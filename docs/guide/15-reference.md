@@ -69,6 +69,7 @@ entity:      name, parent, transform {position, rotation (degrees), scale}, mesh
              camera {fov (degrees), near, far, active}, light {direction, color, intensity}, pointLight {color, intensity, radius},
              collider {shape, size, offset, trigger, layer, mask}, rigidBody {type, mass, friction, restitution, linearDamping, angularDamping,
              gravityScale, lockRotation, continuous}, audioSource {sound, volume, pitch, loop, playOnStart, spatial, bus, minDistance, maxDistance},
+             particleEmitter {emitting, rate, duration, maxParticles, lifetime, speed, spread, acceleration, drag, size, colorStart, colorEnd, blend, seed},
              type (an Entity class) and any other key = a setting for it (number, text, [x, y, z])
 ```
 

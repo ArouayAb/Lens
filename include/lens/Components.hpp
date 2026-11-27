@@ -144,6 +144,44 @@ namespace Lens {
         friend constexpr bool operator==(const AudioSource&, const AudioSource&) = default;
     };
 
+    // The most particles one emitter can have alive.
+    inline constexpr uint32_t maxParticlesPerEmitter = 100000;
+
+    // How a particle mixes with what is behind it.
+    enum class ParticleBlend : uint8_t {
+        Additive, // its light is added to what is behind (fire, sparks, magic, glows); no sorting needed, and light above 1 glows with bloom
+        Alpha,    // it is put over what is behind by its opacity (smoke, dust, leaves); sorted from far to near within the emitter
+    };
+
+    // A stream of small dots, from where the entity is: fire, smoke, sparks, rain, magic. The engine makes them, moves them and draws them as dots that always face the camera, in one draw call for
+    // each emitter; each lives for a time and then is gone. They are made in the world, so they stay where they were made when the entity moves (a torch carried across a room leaves a trail).
+    // Every number is read every frame. The rate, the lifetime, the speed and the spread are for the particles that are made from then on; the rest (acceleration, drag, size, colour, blend) is for all of
+    // them, the ones alive too. A frame longer than a tenth of a second counts as a tenth: a window that was being dragged does not make a burst.
+    //
+    // A particle is made at the entity's place going in a direction inside a cone around the entity's up (its +Y), at a speed between two numbers, lives between two times, and over its life goes
+    // from `colorStart` to `colorEnd` (the colour and the opacity) and from `sizeStart` to `sizeEnd` (a size in metres). Light above 1 glows with bloom (see GraphicsSettings::bloom).
+    struct ParticleEmitter {
+        bool emitting{true};          // false: no new particles (the ones alive finish their lives)
+        float rate{50.0f};            // particles a second
+        float duration{0.0f};         // seconds of emitting from the moment it starts, then it stops (a burst: a high rate for a short time); 0 for ever. Starts again when `emitting` goes false and true
+        uint32_t maxParticles{1000};  // alive at once, at most 100000: more wait until some end
+        float lifetimeMin{0.5f};      // seconds
+        float lifetimeMax{1.5f};
+        float speedMin{1.0f};         // metres a second
+        float speedMax{3.0f};
+        float spread{25.0f};          // the half angle of the cone, in degrees: 0 goes straight up, 90 spreads in a half sphere, 180 in all directions
+        Vec3 acceleration{0.0f, 0.0f, 0.0f}; // metres a second each second, in the world: (0, -9.81, 0) falls, (0, 2, 0) rises like smoke
+        float drag{0.0f};             // the share of its speed a particle loses each second (0 none, 1 about two thirds)
+        float sizeStart{0.2f};        // metres across, at birth
+        float sizeEnd{0.05f};         // and at the end of its life
+        Color colorStart{1.0f, 0.75f, 0.3f, 1.0f}; // the colour (linear light, brighter than 1 glows) and the opacity
+        Color colorEnd{1.0f, 0.15f, 0.0f, 0.0f};
+        ParticleBlend blend{ParticleBlend::Additive};
+        uint32_t seed{1};             // the random numbers of this emitter: the same seed, the same particles
+
+        friend constexpr bool operator==(const ParticleEmitter&, const ParticleEmitter&) = default;
+    };
+
     // The kinds of parts a Scene stores. The Scene works with them by kind (Scene::component, Scene::set, ...), so a new kind (a collider, a rigid body)
     // is one more value here and one more ComponentTraits below, not new functions on Scene. Every kind is a plain struct that can be copied byte by byte.
     enum class ComponentKind : uint32_t {
@@ -155,6 +193,7 @@ namespace Lens {
         Collider,
         RigidBody,
         AudioSource,
+        ParticleEmitter,
     };
 
     // Which kind a struct is: ComponentTraits<PointLight>::kind. A type that is not a part has no traits, so `scene.component<Foo>(entity)` does not compile.
@@ -193,6 +232,11 @@ namespace Lens {
     template<>
     struct ComponentTraits<AudioSource> {
         static constexpr ComponentKind kind = ComponentKind::AudioSource;
+    };
+
+    template<>
+    struct ComponentTraits<ParticleEmitter> {
+        static constexpr ComponentKind kind = ComponentKind::ParticleEmitter;
     };
 
 } // Lens

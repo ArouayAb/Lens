@@ -51,7 +51,7 @@ namespace {
                 sky_ = false;
                 return 1;
             }
-            int* target = option == "--cubes" ? &cubes_ : option == "--lights" ? &lights_ : option == "--bodies" ? &bodies_ : option == "--seed" ? &seed_ : nullptr;
+            int* target = option == "--cubes" ? &cubes_ : option == "--lights" ? &lights_ : option == "--bodies" ? &bodies_ : option == "--seed" ? &seed_ : option == "--particles" ? &particles_ : nullptr;
             if (target == nullptr || count < 2) return 0; // the engine reports "Unknown option" (or the missing value)
             char* end = nullptr;
             const long value = std::strtol(arguments[1], &end, 10);
@@ -65,6 +65,7 @@ namespace {
             return "  --cubes N     cubes standing around the arena (default 1000)\n"
                    "  --lights N    point lights that move (default 16; the engine draws the 128 nearest the camera)\n"
                    "  --bodies N    rigid bodies that fall into the arena (default 200, at most 20000)\n"
+                   "  --particles N particles alive at once, from fountains over the arena (default 0, at most 1000000)\n"
                    "  --seed N      the random numbers of the scene (default 1)\n"
                    "  --no-sky      no sky: the scene is lit by its sun and ambient light only\n";
         }
@@ -83,6 +84,7 @@ namespace {
             makeLevel(random);
             makeLights(random);
             makeBodies(random);
+            makeParticles();
             if (sky_) {
                 Lens::SkyDesc sky;
                 sky.sunGlowStrength = 2.0f;
@@ -198,6 +200,33 @@ namespace {
             }
         }
 
+        // Fountains of additive sparks over the arena, together `particles_` alive at once (each emitter holds at most 100,000: a lifetime of 2 seconds, so a rate of half what it holds).
+        void makeParticles()
+        {
+            int left = std::min(particles_, 1000000);
+            for (int i = 0; left > 0; ++i) {
+                const int mine = std::min(left, static_cast<int>(Lens::maxParticlesPerEmitter));
+                left -= mine;
+                Lens::ParticleEmitter emitter;
+                emitter.maxParticles = static_cast<uint32_t>(mine);
+                emitter.lifetimeMin = 1.5f;
+                emitter.lifetimeMax = 2.5f;
+                emitter.rate = static_cast<float>(mine) / 2.0f;
+                emitter.speedMin = 4.0f;
+                emitter.speedMax = 9.0f;
+                emitter.spread = 35.0f;
+                emitter.acceleration = {0.0f, -9.0f, 0.0f};
+                emitter.sizeStart = 0.15f;
+                emitter.sizeEnd = 0.03f;
+                emitter.colorStart = {2.0f, 1.2f, 0.4f, 0.8f};
+                emitter.colorEnd = {0.5f, 0.1f, 0.0f, 0.0f};
+                emitter.seed = static_cast<uint32_t>(i + 1);
+                const float angle = static_cast<float>(i) * 2.4f;
+                const Lens::EntityId entity = engine_->scene().create("Fountain").setParticleEmitter(emitter);
+                engine_->scene().transform(entity).position = {std::cos(angle) * 4.0f, 0.5f, std::sin(angle) * 4.0f};
+            }
+        }
+
         // The camera goes round the whole scene, looking at its middle.
         void placeCamera()
         {
@@ -212,6 +241,7 @@ namespace {
         int cubes_{1000};
         int lights_{16};
         int bodies_{200};
+        int particles_{0};
         int seed_{1};
         bool sky_{true};
         float extent_{20.0f};

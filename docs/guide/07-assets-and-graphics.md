@@ -140,6 +140,22 @@ its result gives the asset back (nothing leaks). `settings().performance.threads
 `assets.pendingLoads()` says how many are not done. A 4096 by 4096 picture: **37 ms stall** with `loadTexture`, **0.1 ms** in the frame that makes it with `loadTextureAsync`
 (the decoding is on a worker; the upload to the GPU of a picture that big, which this number does not include, is the part that still takes a frame's time).
 
+## Particles
+
+A `ParticleEmitter` on an entity makes a stream of small dots from where the entity is: fire, smoke, sparks, rain, magic. The engine makes them, moves them, and draws them facing the camera, in one draw call
+for each emitter. They are made in the world, so they stay where they were made when the entity moves.
+
+```cpp
+Lens::ParticleEmitter fire;                       // the defaults are a small flame
+fire.rate = 300;                                  // particles a second
+fire.acceleration = {0, 2, 0};                    // they rise
+fire.colorStart = {3.0f, 1.5f, 0.4f, 1.0f};       // brighter than 1 glows with graphics.bloom
+scene.create("Torch").setParticleEmitter(fire);   // at the entity's place, going along its up (+Y)
+```
+
+`duration` makes a burst (a high `rate` for a short time). `blend` is `Additive` (light adds: fire, sparks; no sorting) or `Alpha` (smoke; sorted far to near within the emitter). `seed` makes the same
+particles every run. An emitter holds at most `maxParticles` (100,000) alive. Particles are tested against the depth of the scene (hidden behind a wall) and do not write depth, so they are not lit and cast no shadows.
+
 ## Fonts
 
 ```cpp

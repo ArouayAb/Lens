@@ -351,6 +351,18 @@ namespace Lens::Rhi::Null {
                 stats_.vertices += vertexCount;
             }
 
+            void drawInstanced(uint32_t vertexCount, uint32_t instanceCount, uint32_t) override
+            {
+                requireRendering("drawInstanced");
+                if (!pipelineSet_) throw std::logic_error("drawInstanced before setPipeline");
+                if (pipelineNeedsVertices_ && !vertexBuffer_) throw std::logic_error("drawInstanced without a vertex buffer");
+                if (pipelineNeedsInstances_ && !instanceBuffer_) throw std::logic_error("drawInstanced without an instance buffer, for a pipeline that has per-instance data");
+                ++stats_.draws;
+                ++stats_.unindexedDraws;
+                stats_.vertices += static_cast<size_t>(vertexCount) * instanceCount;
+                stats_.instances += instanceCount;
+            }
+
             void drawIndexed(uint32_t indexCount) override { drawIndexedInstanced(indexCount, 1, 0); }
 
             void drawIndexedInstanced(uint32_t indexCount, uint32_t instanceCount, uint32_t) override
@@ -609,7 +621,8 @@ namespace Lens::Rhi::Null {
             }
         }
         ++stats_.pipelines;
-        if (desc.blend == BlendMode::Alpha) ++stats_.blendedPipelines;
+        if (desc.blend != BlendMode::None) ++stats_.blendedPipelines;
+        if (desc.blend == BlendMode::Additive) ++stats_.additivePipelines;
         return std::make_unique<NullPipeline>(desc.samples, desc.colorFormat, desc.depthFormat, !desc.vertexLayout.none, !desc.instanceLayout.attributes.empty());
     }
 

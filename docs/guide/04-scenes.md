@@ -57,6 +57,7 @@ Every entry of `"entities"` makes one entity. All keys are optional.
 | `"collider"` | A shape things can touch (see [Physics](09-physics.md#colliders)) |
 | `"rigidBody"` | The engine simulates this entity (see [Physics](09-physics.md#rigid-bodies)) |
 | `"audioSource"` | A sound from this entity (see [Audio](10-audio.md#audiosource-sound-on-an-entity)). |
+| `"particleEmitter"` | A stream of particles from this entity: `rate`, `duration`, `maxParticles`, `lifetime` (`[min, max]`), `speed`, `spread` (degrees), `acceleration` `[x, y, z]`, `drag`, `size` (`[start, end]`), `colorStart` / `colorEnd` (`[r, g, b, a]`, linear light: above 1 glows with bloom), `blend` (`additive` or `alpha`), `seed`, `emitting`. See [Assets and lighting](07-assets-and-graphics.md#particles). |
 | `"type"` | Give it the behaviour of an `Entity` class, by name. |
 | *anything else* | Goes to the entity's object as a **setting**: a number, a text, or `[x, y, z]`. |
 

@@ -1227,3 +1227,14 @@ Debug, release and sanitizer builds passed before it (1103 tests) and after (111
 - **What the tests could not tell me:** the first GPU test of a halo passed at once, and I wrote the picture to a file before believing it: a warm halo around the lamp, as it should be.
 - **Off by default**: it changes the look of every game. Collector has no key for it yet.
 
+## Phase 19 - step 19.3: particles (2026-11-27)
+
+- **On the CPU, as planned, drawn instanced.** The rendering interface has no compute and no storage buffers, so a GPU simulation would be a new backend feature; a CPU loop over a flat array did 500,000
+  particles in 0.6 ms. The draw needed two small interface additions: additive blending and `drawInstanced` (no index buffer, instance data from a vertex buffer).
+- **Made at a random moment of the frame**, with the age and the place that moment gives, so a long frame is a line of dots and not a clump; a `duration` that ends mid-frame emits only the part that is left; a
+  frame counts for at most a tenth of a second. The owed share of a particle is a double: a rate of 100 over frames of a tenth gave 99 with floats, and a test said so.
+- **A part of the scene like the others** (`ComponentKind::ParticleEmitter`, scene file key `particleEmitter`, checked values with messages that name the key). The system keeps the particles in its own map by entity, in order, so the draws always come in the same order; an emitter whose entity or part is gone is dropped.
+- **A bug the null-device test found at once:** the pass bound the frame's group before setting a pipeline. The Vulkan backend would have accepted it only by luck.
+- **Seen, not only counted:** I wrote a frame to a file: a flame, bright at the base and fading up.
+- **Left out:** lit or shadowed particles, soft particles (fading near surfaces, which needs the depth image: with SSAO/SSR), collisions, textures and flipbooks, and a stress knob for the speed of the particles. Collector has no emitters.
+

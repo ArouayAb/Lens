@@ -242,6 +242,11 @@ namespace Lens::Rhi::Vulkan {
         vkCmdDraw(commandBuffer_, vertexCount, 1, 0, 0);
     }
 
+    void VulkanCommandList::drawInstanced(uint32_t vertexCount, uint32_t instanceCount, uint32_t firstInstance)
+    {
+        vkCmdDraw(commandBuffer_, vertexCount, instanceCount, 0, firstInstance);
+    }
+
     void VulkanCommandList::drawIndexed(uint32_t indexCount)
     {
         vkCmdDrawIndexed(commandBuffer_, indexCount, 1, 0, 0, 0);

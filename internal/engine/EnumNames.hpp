@@ -76,6 +76,12 @@ namespace Lens::Internal {
         static constexpr AudioBus fallback = AudioBus::Effects;
     };
 
+    template<>
+    struct EnumNames<ParticleBlend> {
+        static constexpr std::array<EnumName<ParticleBlend>, 2> table{{{ParticleBlend::Additive, "additive"}, {ParticleBlend::Alpha, "alpha"}}};
+        static constexpr ParticleBlend fallback = ParticleBlend::Additive;
+    };
+
     // A table that misses a value (or an enumeration that grew without it) is a compile error.
     static_assert(EnumNames<VsyncMode>::table.size() == detail::vsyncModeCount);
     static_assert(EnumNames<WindowMode>::table.size() == detail::windowModeCount);

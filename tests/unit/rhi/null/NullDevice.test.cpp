@@ -688,3 +688,35 @@ TEST_CASE("the null backend checks the viewport of a pass: it needs a pass, some
     commands->endRendering();
     target->endFrame();
 }
+
+TEST_CASE("the null backend counts instanced draws without an index buffer, and checks that the instance buffer is there when the pipeline needs one")
+{
+    Rhi::Null::NullDevice nullDevice;
+    Rhi::Device& device = nullDevice;
+    Rhi::PipelineDesc desc;
+    desc.shader = "overlay";
+    desc.vertexLayout.none = true;
+    desc.instanceLayout = {16, {{1, Rhi::VertexFormat::Float4, 0}}};
+    desc.blend = Rhi::BlendMode::Additive;
+    const auto pipeline = device.createPipeline(desc);
+    CHECK(nullDevice.stats().blendedPipelines == 1);
+    CHECK(nullDevice.stats().additivePipelines == 1);
+
+    const auto instances = device.createBuffer({160, Rhi::BufferUsage::Vertex, Rhi::MemoryKind::CpuWritable}, nullptr);
+    auto target = device.createOffscreenTarget({16, 16});
+    Rhi::CommandList* commands = target->beginFrame();
+    REQUIRE(commands != nullptr);
+    CHECK_THROWS_AS(commands->drawInstanced(6, 10, 0), std::logic_error); // no pass
+    commands->beginRendering({{0, 0, 0, 1}, 1.0f});
+    CHECK_THROWS_AS(commands->drawInstanced(6, 10, 0), std::logic_error); // no pipeline
+    commands->setPipeline(*pipeline);
+    CHECK_THROWS_AS(commands->drawInstanced(6, 10, 0), std::logic_error); // the pipeline reads instances, and there is no buffer
+    commands->setInstanceBuffer(*instances);
+    CHECK_NOTHROW(commands->drawInstanced(6, 10, 0));
+    commands->endRendering();
+    target->endFrame();
+    CHECK(nullDevice.stats().draws == 1);
+    CHECK(nullDevice.stats().unindexedDraws == 1);
+    CHECK(nullDevice.stats().vertices == 60);
+    CHECK(nullDevice.stats().instances == 10);
+}

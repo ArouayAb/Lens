@@ -1,0 +1,87 @@
+// Tests of ParticlePass: the draws of the particles, one for each emitter, on the null backend (the pictures are in tests/api/ParticleDraw.test.cpp).
+#include <doctest/doctest.h>
+
+#include "engine/FrameUniforms.hpp"
+#include "engine/ParticlePass.hpp"
+#include "rhi/null/NullDevice.hpp"
+
+using namespace Lens;
+using namespace Lens::Internal;
+
+namespace {
+
+    struct Fixture {
+        Rhi::Null::NullDevice device;
+        std::unique_ptr<Rhi::BindGroupLayout> layout;
+        std::unique_ptr<Rhi::Buffer> uniforms;
+        std::unique_ptr<Rhi::BindGroup> group;
+        std::unique_ptr<Rhi::RenderTexture> image;
+        std::unique_ptr<Rhi::OffscreenTarget> target = device.createOffscreenTarget({32, 32});
+
+        Fixture()
+        {
+            layout = device.createBindGroupLayout({{{0, Rhi::BindingType::UniformBuffer, Rhi::ShaderStage::Vertex | Rhi::ShaderStage::Fragment}}});
+            uniforms = device.createBuffer({sizeof(FrameUniforms), Rhi::BufferUsage::Uniform, Rhi::MemoryKind::CpuWritable}, nullptr);
+            const Rhi::BindGroupEntry entry{0, uniforms.get(), nullptr};
+            group = device.createBindGroup(*layout, {&entry, 1});
+            Rhi::RenderTextureDesc desc;
+            desc.extent = {32, 32};
+            desc.depthFormat = Rhi::Format::Depth32Float;
+            image = device.createRenderTexture(desc);
+        }
+
+        PassCount record(ParticlePass& pass, const ParticleDraw& draw)
+        {
+            Rhi::CommandList* commands = target->beginFrame();
+            REQUIRE(commands != nullptr);
+            commands->beginRendering(*image, {});
+            const PassCount drawn = pass.record(*commands, 0, *group, draw);
+            commands->endRendering();
+            target->endFrame();
+            return drawn;
+        }
+    };
+
+} // namespace
+
+TEST_CASE("the instance layout is two vec4s at the inputs 0 and 1, 32 bytes")
+{
+    const Rhi::InstanceLayout layout = particleInstanceLayout();
+    CHECK(layout.stride == 32);
+    REQUIRE(layout.attributes.size() == 2);
+    CHECK(layout.attributes[0].location == 0);
+    CHECK(layout.attributes[1].location == 1);
+    CHECK(layout.attributes[1].offset == 16);
+}
+
+TEST_CASE("nothing is drawn without particles or before the pipelines are made, and the pipelines are made once for an image")
+{
+    Fixture f;
+    ParticlePass pass(f.device, *f.layout, 2);
+    std::vector<ParticleInstance> instances(10);
+    std::vector<ParticleSystem::Batch> batches{{ParticleBlend::Additive, 0, 10}};
+    CHECK(f.record(pass, {instances, batches}).drawCalls == 0); // no adapt yet
+    pass.adapt(*f.image);
+    const size_t pipelines = f.device.stats().pipelines;
+    CHECK(pipelines >= 2);
+    pass.adapt(*f.image);
+    CHECK(f.device.stats().pipelines == pipelines);
+    CHECK(f.record(pass, {{}, {}}).drawCalls == 0);
+}
+
+TEST_CASE("one instanced draw for each emitter, with the blend of each, and the particles counted")
+{
+    Fixture f;
+    ParticlePass pass(f.device, *f.layout, 2);
+    pass.adapt(*f.image);
+    std::vector<ParticleInstance> instances(30);
+    std::vector<ParticleSystem::Batch> batches{{ParticleBlend::Additive, 0, 10}, {ParticleBlend::Alpha, 10, 15}, {ParticleBlend::Additive, 25, 5}};
+    const size_t drawsBefore = f.device.stats().draws;
+    const PassCount drawn = f.record(pass, {instances, batches});
+    CHECK(drawn.drawCalls == 3);
+    CHECK(drawn.entitiesDrawn == 30);
+    CHECK(drawn.triangles == 60);
+    CHECK(f.device.stats().draws - drawsBefore == 3);
+    CHECK(f.device.stats().instances >= 30);
+    CHECK(pass.bytes() > 0);
+}

@@ -19,6 +19,7 @@
 #include "engine/Lights.hpp"
 #include "engine/OverlayContent.hpp"
 #include "engine/OverlayRenderer.hpp"
+#include "engine/ParticleSystem.hpp"
 #include "engine/PassCount.hpp"
 #include "engine/SceneImpl.hpp"
 #include "engine/ShadowMath.hpp"
@@ -92,7 +93,7 @@ namespace Lens::Internal {
         // With an overlay frame, the developer overlay is drawn over the scene; with debug lines, those are drawn into the scene (before the
         // overlay); with a canvas, its text and rectangles are drawn over the scene and under the overlay. None of them is counted in the statistics.
         RenderStats drawFrame(const SceneImpl& scene, const OverlayFrame* overlay = nullptr, const std::vector<DebugVertex>* debugLines = nullptr,
-                              const CanvasFrame* canvas = nullptr);
+                              const CanvasFrame* canvas = nullptr, const ParticleSystem* particles = nullptr);
 
     private:
         // What each frame in flight owns: its uniform buffer and the bind group that points to it.
@@ -132,6 +133,8 @@ namespace Lens::Internal {
         std::unique_ptr<OverlayRenderer> overlay_; // made the first time an overlay is drawn
         OverlayBuilder overlayBuilder_;
         std::vector<const OverlayFont*> fontScratch_; // the fonts of the frame's canvas and overlay, for the same reason
+        std::vector<ParticleInstance> particleInstances_; // the particles of the frame, ready to draw: kept from one frame to the next so that collecting them allocates nothing
+        std::vector<ParticleSystem::Batch> particleBatches_;
         std::vector<LightCandidate> lightScratch_; // the lights that may be the nearest, kept from one frame to the next so that gathering them allocates nothing
         // The scene's environment: the cubes bound in the frame groups (an empty one without).
         std::unique_ptr<Rhi::RenderTexture> emptyCube_;  // one pixel, black, per face

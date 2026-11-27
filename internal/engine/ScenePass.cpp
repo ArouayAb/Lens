@@ -184,6 +184,16 @@ namespace Lens::Internal {
         }
         for (size_t i = 0; i < blended_.size(); ++i) draw(*blended_[i].mesh, *blended_[i].material, 1, static_cast<uint32_t>(items_.size() + i));
 
+        // The particles: tested against the depth of everything above, and put over the glass (their own blend decides what they do with what is behind).
+        particlesDrawn_ = {};
+        if (frame.particles != nullptr && !frame.particles->batches.empty()) {
+            if (!particles_) particles_ = std::make_unique<ParticlePass>(device_, frameLayout_, framesInFlight_);
+            particles_->adapt(*image_);
+            commandList.beginRegion("Particles");
+            particlesDrawn_ = particles_->record(commandList, frame.index, frame.group, *frame.particles);
+            commandList.endRegion();
+        }
+
         // Debug lines, in the world: after the scene, so they are tested against its depth (and tone mapped with it).
         if (frame.debugLines != nullptr && frame.debugLines->size() >= 2) {
             if (!debug_) debug_ = std::make_unique<DebugRenderer>(device_, *image_, framesInFlight_, frameLayout_);

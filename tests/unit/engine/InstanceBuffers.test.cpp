@@ -89,7 +89,7 @@ TEST_CASE("a frame with nothing to draw still has a buffer, so that a draw that 
 {
     Rhi::Null::NullDevice device;
     InstanceBuffers buffers(device, 1);
-    const Rhi::Buffer& buffer = buffers.upload(0, nullptr, 0);
+    const Rhi::Buffer& buffer = buffers.upload(0, static_cast<const Mat4*>(nullptr), 0);
     CHECK(buffer.size() > 0);
 }
 

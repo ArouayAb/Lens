@@ -17,12 +17,15 @@ namespace Lens::Internal {
     // because the GPU may still be reading the one of the frame before while the next is written.
     class InstanceBuffers {
     public:
-        InstanceBuffers(Rhi::Device& device, uint32_t framesInFlight) : device_(device), slots_(framesInFlight > 0 ? framesInFlight : 1) {}
+        // `stride` is the size of one instance in bytes (a matrix, by default).
+        InstanceBuffers(Rhi::Device& device, uint32_t framesInFlight, size_t stride = sizeof(Mat4)) : device_(device), stride_(stride), slots_(framesInFlight > 0 ? framesInFlight : 1) {}
 
         // Writes `count` matrices into the buffer of `frame` and returns it. The buffer grows (twice, at a time, and at least to the first size) when it is too small, which makes it again and
         // so allocates; a scene that does not grow does it once. With a count of 0 the buffer still exists, so that a draw that follows always has one to bind. The previous use of this frame's
         // buffer has finished by the time the frame is started again (the target waits for it), which is what makes it safe to replace.
-        const Rhi::Buffer& upload(uint32_t frame, const Mat4* matrices, size_t count);
+        const Rhi::Buffer& upload(uint32_t frame, const Mat4* matrices, size_t count) { return upload(frame, static_cast<const void*>(matrices), count); }
+        // The same for instances of any kind that are `stride` bytes each (what the buffers were made for).
+        const Rhi::Buffer& upload(uint32_t frame, const void* instances, size_t count);
 
         // How many matrices the buffer of a frame can hold now (0 before its first use).
         [[nodiscard]] size_t capacity(uint32_t frame) const { return slots_[frame % slots_.size()].capacity; }
@@ -39,6 +42,7 @@ namespace Lens::Internal {
         static constexpr size_t firstCapacity = 256;
 
         Rhi::Device& device_;
+        size_t stride_;
         std::vector<Slot> slots_;
     };
 

@@ -12,6 +12,7 @@
 #include "engine/DebugRenderer.hpp"
 #include "engine/GroupIndex.hpp"
 #include "engine/InstanceBuffers.hpp"
+#include "engine/ParticlePass.hpp"
 #include "engine/RenderSettings.hpp"
 #include "engine/SceneImpl.hpp"
 #include "rhi/CommandList.hpp"
@@ -39,6 +40,7 @@ namespace Lens::Internal {
             const Frustum* frustum{nullptr};                  // what the camera sees: what is entirely outside it is not drawn. Null draws everything
             bool instancing{true};                            // objects with the same mesh and material are drawn together, in one call. Off: a call for each object
             const std::vector<DebugVertex>* debugLines;       // drawn into the scene, or null
+            const ParticleDraw* particles{nullptr};           // the particles, drawn after the glass, or null
         };
 
         // `frameLayout` is the layout of set 0, the one the frame's group has. Everything given must outlive the pass.
@@ -50,6 +52,9 @@ namespace Lens::Internal {
         bool adapt(Rhi::Extent extent, const RenderSettings& settings);
 
         [[nodiscard]] const Rhi::RenderTexture& image() const noexcept { return *image_; }
+
+        // What the particles of the last record drew (nothing if there were none).
+        [[nodiscard]] const PassCount& particlesDrawn() const noexcept { return particlesDrawn_; }
 
         // Draws the scene into the image: the opaque things in any order (the depth buffer sorts them out), the sky, then the blended things, farthest first,
         // because each needs what is behind it already in the image. State is only set again when it changes.
@@ -98,6 +103,8 @@ namespace Lens::Internal {
         std::unique_ptr<Rhi::Pipeline> skyPipeline_;     // the background
         uint32_t pipelineSamples_{0};                    // the sample count the pipelines were made for
         std::unique_ptr<DebugRenderer> debug_;           // made the first time debug lines are drawn
+        std::unique_ptr<ParticlePass> particles_;        // made the first time particles are drawn
+        PassCount particlesDrawn_;
     };
 
 } // Lens::Internal

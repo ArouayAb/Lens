@@ -56,6 +56,7 @@ namespace Lens::Internal {
         entityTypes_(std::move(parts.entityTypes)),
         scene_(std::move(parts.scene)),
         bodies_(std::move(parts.bodies)),
+        particles_(std::make_unique<ParticleSystem>(*scene_)),
         physics_(std::move(parts.physics)),
         audio_(std::move(parts.audio)),
         renderer_(std::move(parts.renderer)),
@@ -222,6 +223,10 @@ namespace Lens::Internal {
                 updateEntities(*scene_, *assets_, *input_, frame_->deltaTime(), frame_->time());
             }
             {
+                LENS_PROFILE(*profiler_, "Particles");
+                particles_->update(frame_->deltaTime() * settings_->current().physics.timeScale);
+            }
+            {
                 LENS_PROFILE(*profiler_, "Physics events");
                 physics_->updateEvents();
             }
@@ -251,7 +256,7 @@ namespace Lens::Internal {
             }
             LENS_PROFILE(*profiler_, "Render");
             const CanvasFrame canvasFrame{canvas_.get(), canvas_->pixelsPerUnit()};
-            if (renderer_) figures.drawn = renderer_->drawFrame(*scene_, tools_->overlayFrame(developer), debugShapes.enabled() ? &debugShapes.vertices() : nullptr, &canvasFrame);
+            if (renderer_) figures.drawn = renderer_->drawFrame(*scene_, tools_->overlayFrame(developer), debugShapes.enabled() ? &debugShapes.vertices() : nullptr, &canvasFrame, particles_.get());
         });
         {
             LENS_PROFILE(*profiler_, "Frame end");
@@ -308,7 +313,7 @@ namespace Lens::Internal {
                                           : 1.0f;
                 const CanvasFrame canvasFrame{canvas_.get(), fit};
                 renderer.drawFrame(*scene_, tools_->overlayFrame(settings_->current().developer), tools_->debug().enabled() ? &tools_->debug().vertices() : nullptr,
-                                   &canvasFrame);
+                                   &canvasFrame, particles_.get());
                 // readback() waits for the GPU, so the renderer's resources are not destroyed while still in use.
                 image = target->readback();
             }

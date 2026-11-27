@@ -14,16 +14,16 @@ namespace Lens::Internal {
         return layout;
     }
 
-    const Rhi::Buffer& InstanceBuffers::upload(uint32_t frame, const Mat4* matrices, size_t count)
+    const Rhi::Buffer& InstanceBuffers::upload(uint32_t frame, const void* instances, size_t count)
     {
         Slot& slot = slots_[frame % slots_.size()];
         if (slot.buffer == nullptr || count > slot.capacity) {
             size_t capacity = std::max(slot.capacity, firstCapacity);
             while (capacity < count) capacity *= 2;
-            slot.buffer = device_.createBuffer({capacity * sizeof(Mat4), Rhi::BufferUsage::Vertex, Rhi::MemoryKind::CpuWritable}, nullptr);
+            slot.buffer = device_.createBuffer({capacity * stride_, Rhi::BufferUsage::Vertex, Rhi::MemoryKind::CpuWritable}, nullptr);
             slot.capacity = capacity;
         }
-        if (count > 0) slot.buffer->write(matrices, count * sizeof(Mat4));
+        if (count > 0) slot.buffer->write(instances, count * stride_);
         return *slot.buffer;
     }
 

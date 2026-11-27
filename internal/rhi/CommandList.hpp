@@ -50,6 +50,9 @@ namespace Lens::Rhi {
         virtual void drawIndexedInstanced(uint32_t indexCount, uint32_t instanceCount, uint32_t firstInstance) = 0;
         // Draws `vertexCount` vertices of the vertex buffer in order, without an index buffer (what lines are drawn with).
         virtual void draw(uint32_t vertexCount) = 0;
+        // The same `instanceCount` times in one call, without an index buffer: the vertices of each instance are made by the vertex shader from the vertex number (a pipeline with no vertex layout), and
+        // the per-instance data are read from the instance buffer at position firstInstance + i (billboards, particles).
+        virtual void drawInstanced(uint32_t vertexCount, uint32_t instanceCount, uint32_t firstInstance) = 0;
     };
 
 } // Lens::Rhi

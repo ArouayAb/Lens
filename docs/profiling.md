@@ -225,6 +225,17 @@ Cost (100,000 cubes, 1280 by 720, release, one run each, same session): the **GP
 before: a camera that sees a part of the world draws only what can shadow that part). The CPU time to prepare the shadows goes from 1.5 to 1.8 and 2.0 ms (each cascade looks through the casters once). The map
 does not grow: the same memory for any number of cascades.
 
+## Particles
+
+`ParticleEmitter` entities make particles on the CPU (`ParticleSystem`: a place, a velocity and an age each, a generator seeded by the emitter, one update a frame, nothing allocated in a steady frame, counted
+in the `profile` build) and the renderer draws them in the Scene pass after the glass: one instanced draw for each emitter, six vertices a particle made by the vertex shader, no vertex buffer, 32 bytes of
+instance data. Additive emitters need no sorting; alpha emitters are sorted far to near on the CPU.
+
+**Cost** (`lens_stress --particles N`, 1,000 cubes, 1280 by 720, release, in a steady state after 1,200 frames of warm-up, so all N are alive): 100,000 particles: Scene GPU about the same as none (2.5 against
+2.9 ms: the machine state moves more than that), CPU 0.13 ms to update and 0.17 ms to collect; **500,000 particles: Scene GPU 5.7 ms against 2.9 (about 2.8 ms for 500,000 overlapping blended dots, which is
+fill rate), CPU 0.6 ms to update and 0.85 ms to collect**. A million is allowed by the program (ten emitters) and is the benchmark's fill-rate test. Not done: simulation on the GPU, and particles that
+are lit, cast shadows or collide (all would be separate steps).
+
 ## Bloom
 
 Light brighter than white glows (`graphics.bloom`, off by default; `graphics.bloomIntensity`, 0.2). The scene's HDR image is cut to what is brighter than 1 (over a soft edge of half a unit), made smaller step by step,

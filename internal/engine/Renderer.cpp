@@ -166,7 +166,7 @@ namespace Lens::Internal {
         frames_[frame].uniforms->write(&uniforms, sizeof(uniforms));
     }
 
-    RenderStats Renderer::drawFrame(const SceneImpl& scene, const OverlayFrame* overlay, const std::vector<DebugVertex>* debugLines, const CanvasFrame* canvas)
+    RenderStats Renderer::drawFrame(const SceneImpl& scene, const OverlayFrame* overlay, const std::vector<DebugVertex>* debugLines, const CanvasFrame* canvas, const ParticleSystem* particles)
     {
         using Clock = std::chrono::steady_clock;
         const auto milliseconds = [](Clock::time_point from, Clock::time_point to) {
@@ -239,14 +239,23 @@ namespace Lens::Internal {
         };
         if (shadowsDrawn.drawCalls > 0) countPass("Shadows", shadowsDrawn);
 
+        // The particles of the frame, as instances in one list (the farthest first for the ones that blend by alpha).
+        ParticleDraw particleDraw;
+        if (particles != nullptr) {
+            LENS_PROFILE(profiler_, "Collect particles");
+            particles->collect(camera.position, particleInstances_, particleBatches_);
+            particleDraw = {particleInstances_, particleBatches_};
+        }
+
         ScenePass::Drawn drawn;
         {
             LENS_PROFILE(profiler_, "Record scene");
-            drawn = scenePass_->record(*commandList, scene, {frame, *frames_[frame].bindGroup, camera.position, environment != nullptr, settings_.culling ? &frustum : nullptr, settings_.instancing, debugLines});
+            drawn = scenePass_->record(*commandList, scene, {frame, *frames_[frame].bindGroup, camera.position, environment != nullptr, settings_.culling ? &frustum : nullptr, settings_.instancing, debugLines, &particleDraw});
         }
         stats.drawCalls = drawn.drawCalls;
         stats.triangles = drawn.triangles;
         countPass("Scene", drawn);
+        if (scenePass_->particlesDrawn().drawCalls > 0) countPass("Particles", scenePass_->particlesDrawn());
 
         // The glow of what is brighter than white, from the scene image, into small images of its own. Needs light above 1 to take: without HDR there is none.
         const bool bloomOn = settings_.bloom && settings_.hdr && settings_.bloomIntensity > 0.0f;

@@ -123,14 +123,15 @@ namespace Lens::Internal {
                 const char* name;
                 void (SceneReader::*read)(EntityId, const Json& value) const;
             };
-            static const std::array<PartKey, 6>& partKeys()
+            static const std::array<PartKey, 7>& partKeys()
             {
-                static const std::array<PartKey, 6> keys{{{"camera", &SceneReader::readCamera},
+                static const std::array<PartKey, 7> keys{{{"camera", &SceneReader::readCamera},
                                                           {"light", &SceneReader::readLight},
                                                           {"pointLight", &SceneReader::readPointLight},
                                                           {"collider", &SceneReader::readCollider},
                                                           {"rigidBody", &SceneReader::readRigidBody},
-                                                          {"audioSource", &SceneReader::readAudioSource}}};
+                                                          {"audioSource", &SceneReader::readAudioSource},
+                                                          {"particleEmitter", &SceneReader::readParticleEmitter}}};
                 return keys;
             }
             // The other keys the engine reads itself: what the entity is called, where it is, what it is drawn with, and which behaviour it has.
@@ -402,6 +403,85 @@ namespace Lens::Internal {
                     source.bus = *bus;
                 }
                 scene.setAudioSource(entity, source);
+            }
+
+            // The stream of particles the entity makes: "emitting", "rate", "duration", "maxParticles", "lifetime" ([min, max] or one number), "speed" ([min, max] or one number), "spread", "acceleration" ([x, y, z]),
+            // "drag", "size" ([start, end]), "colorStart" and "colorEnd" ([r, g, b] or [r, g, b, a], linear light), "blend" (additive or alpha) and "seed".
+            void readParticleEmitter(EntityId entity, const Json& settings) const
+            {
+                if (!settings.is_object()) reader.fail("particleEmitter must be an object");
+                ParticleEmitter emitter;
+                if (settings.contains("emitting")) {
+                    if (!settings["emitting"].is_boolean()) reader.fail("particleEmitter emitting must be true or false");
+                    emitter.emitting = settings["emitting"].get<bool>();
+                }
+                emitter.rate = reader.nonNegative(settings, "rate", emitter.rate, "particleEmitter");
+                emitter.duration = reader.nonNegative(settings, "duration", emitter.duration, "particleEmitter");
+                emitter.spread = reader.nonNegative(settings, "spread", emitter.spread, "particleEmitter");
+                emitter.drag = reader.nonNegative(settings, "drag", emitter.drag, "particleEmitter");
+                if (settings.contains("maxParticles")) {
+                    if (!settings["maxParticles"].is_number_integer() || settings["maxParticles"].get<int64_t>() < 1 || settings["maxParticles"].get<int64_t>() > maxParticlesPerEmitter) {
+                        reader.fail("particleEmitter maxParticles must be a whole number from 1 to " + std::to_string(maxParticlesPerEmitter));
+                    }
+                    emitter.maxParticles = static_cast<uint32_t>(settings["maxParticles"].get<int64_t>());
+                }
+                if (settings.contains("seed")) {
+                    if (!settings["seed"].is_number_unsigned()) reader.fail("particleEmitter seed must be a whole number, 0 or more");
+                    emitter.seed = static_cast<uint32_t>(settings["seed"].get<uint64_t>());
+                }
+                readRange(settings, "lifetime", emitter.lifetimeMin, emitter.lifetimeMax);
+                readRange(settings, "speed", emitter.speedMin, emitter.speedMax);
+                if (emitter.lifetimeMax <= 0.0f) reader.fail("particleEmitter lifetime must be more than 0");
+                if (settings.contains("size")) {
+                    const Json& size = settings["size"];
+                    if (size.is_number()) {
+                        emitter.sizeStart = emitter.sizeEnd = size.get<float>();
+                    } else if (size.is_array() && size.size() == 2 && size[0].is_number() && size[1].is_number()) {
+                        emitter.sizeStart = size[0].get<float>();
+                        emitter.sizeEnd = size[1].get<float>();
+                    } else {
+                        reader.fail("particleEmitter size must be a number or [start, end]");
+                    }
+                    if (emitter.sizeStart < 0.0f || emitter.sizeEnd < 0.0f) reader.fail("particleEmitter size must not be negative");
+                }
+                if (settings.contains("acceleration")) emitter.acceleration = reader.vec3(settings["acceleration"], "particleEmitter acceleration");
+                if (settings.contains("colorStart")) emitter.colorStart = particleColor(settings["colorStart"], "colorStart");
+                if (settings.contains("colorEnd")) emitter.colorEnd = particleColor(settings["colorEnd"], "colorEnd");
+                if (settings.contains("blend")) {
+                    const std::string name = settings["blend"].is_string() ? settings["blend"].get<std::string>() : std::string{};
+                    const std::optional<ParticleBlend> blend = valueOf<ParticleBlend>(name);
+                    if (!blend) reader.fail("unknown particleEmitter blend '" + name + "' (use " + choicesOf<ParticleBlend>(true) + ")");
+                    emitter.blend = *blend;
+                }
+                scene.setParticleEmitter(entity, emitter);
+            }
+
+            // "name": a number (both ends the same) or [min, max].
+            void readRange(const Json& settings, const char* name, float& low, float& high) const
+            {
+                if (!settings.contains(name)) return;
+                const Json& value = settings[name];
+                if (value.is_number()) {
+                    low = high = value.get<float>();
+                } else if (value.is_array() && value.size() == 2 && value[0].is_number() && value[1].is_number()) {
+                    low = value[0].get<float>();
+                    high = value[1].get<float>();
+                } else {
+                    reader.fail(std::string("particleEmitter ") + name + " must be a number or [min, max]");
+                }
+                if (low < 0.0f || high < low) reader.fail(std::string("particleEmitter ") + name + " must not be negative, and the least must not be more than the most");
+            }
+
+            // [r, g, b] or [r, g, b, a]: linear light that may be more than 1 (a glow), and an opacity from 0 to 1.
+            Color particleColor(const Json& value, const char* name) const
+            {
+                if (!value.is_array() || (value.size() != 3 && value.size() != 4)) reader.fail(std::string("particleEmitter ") + name + " must be [r, g, b] or [r, g, b, a]");
+                float channel[4] = {0.0f, 0.0f, 0.0f, 1.0f};
+                for (size_t i = 0; i < value.size(); ++i) {
+                    if (!value[i].is_number() || value[i].get<float>() < 0.0f) reader.fail(std::string("particleEmitter ") + name + " must be numbers, 0 or more");
+                    channel[i] = value[i].get<float>();
+                }
+                return {channel[0], channel[1], channel[2], std::min(channel[3], 1.0f)};
             }
 
             // The settings of an entity's object: every key of its entry that is not one the engine reads itself.

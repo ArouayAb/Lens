@@ -44,7 +44,9 @@ namespace Lens::Rhi {
     }
 
     // How a pixel that is drawn mixes with what is already there. Alpha: by the pixel's own alpha (text, panels).
-    enum class BlendMode { None, Alpha };
+    // How a pixel that is drawn mixes with what is there: None replaces it, Alpha puts it over (new * alpha + old * (1 - alpha)), Additive adds its light to it (new * alpha + old: fire, sparks,
+    // glows, which need no sorting because adding is the same in any order).
+    enum class BlendMode { None, Alpha, Additive };
 
     // What the vertices of a draw make: every three a triangle, or every two a line.
     enum class Topology { Triangles, Lines };
