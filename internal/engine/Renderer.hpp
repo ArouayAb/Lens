@@ -1,0 +1,118 @@
+#pragma once
+
+#include <lens/core/Immovable.hpp>
+#include <lens/core/Math.hpp>
+#include <memory>
+#include <vector>
+#include "engine/AssetsImpl.hpp"
+#include "engine/CameraMath.hpp"
+#include "engine/CanvasImpl.hpp"
+#include "engine/DebugRenderer.hpp"
+#include "engine/Environment.hpp"
+#include "engine/EnvironmentBuilder.hpp"
+#include "engine/FrameUniforms.hpp"
+#include "engine/MaterialUniforms.hpp"
+#include "engine/RenderSettings.hpp"
+#include "engine/ScenePass.hpp"
+#include "engine/Lights.hpp"
+#include "engine/OverlayContent.hpp"
+#include "engine/OverlayRenderer.hpp"
+#include "engine/SceneImpl.hpp"
+#include "engine/ShadowMath.hpp"
+#include "engine/ShadowPass.hpp"
+#include "engine/ToneMapPass.hpp"
+#include "engine/ToneMapping.hpp"
+#include "rhi/Device.hpp"
+
+namespace Lens::Internal {
+
+    // What drawing one frame cost and produced.
+    struct RenderStats {
+        uint32_t drawCalls{0};
+        uint64_t triangles{0};
+        double acquireMs{0.0}; // waiting for the GPU and for a free image
+        double recordMs{0.0};  // preparing and recording the commands
+        double presentMs{0.0}; // submitting and showing the frame (vsync waits here)
+    };
+
+    // What the overlay needs to draw itself: the statistics and some words. Pass nullptr to drawFrame for no overlay.
+    struct OverlayFrame {
+        const StatsCollector* collector{nullptr};
+        const OverlayInfo* info{nullptr};
+        float contentScale{1.0f}; // pixels per screen unit of the window (2 on a Retina screen); 1 for pictures without a window
+        float overlayScale{1.0f}; // the user's size setting
+    };
+
+    // The game's canvas for a frame: what was drawn, and how many pixels one screen unit is on the picture it is drawn on (the pixel density of the window's
+    // screen; for a picture of another size, the scale that fits the canvas in it). Pass nullptr to drawFrame for no canvas.
+    struct CanvasFrame {
+        const CanvasImpl* canvas{nullptr};
+        float pixelsPerUnit{1.0f};
+    };
+
+    // Draws a scene into a render target: every entity with a Transform and a MeshRenderer, seen through the
+    // scene's active camera and lit by its directional light. It only knows the rhi interface, never a graphics API.
+    //
+    // A frame is a list of passes, in this order:
+    //   Environment   (once for each environment a scene uses, the first frame that has it) the sky and its blurred copies, into cube textures
+    //   Shadows       (when they are on) the meshes that cast shadows, seen from the sun, into a depth texture: the shadow map
+    //   Scene         the meshes and the debug lines, drawn in HDR (16-bit floats, so light brighter than 1 is kept) into a render texture of the
+    //                 size of the target, anti-aliased with the renderer's sample count
+    //   Tone mapping  that image read, with the exposure and a tone curve, into the target
+    //   Overlay       the game's canvas (text, rectangles), then the developer overlay on top of it, in the target's own (8-bit) colours, so it is never tone mapped
+    // The renderer owns the anti-aliasing (the targets only present), and makes the scene image again when the target changes size.
+    class Renderer final : public RenderSettingsSink, Immovable {
+    public:
+        // The device, target and assets must outlive the renderer. The settings: see RenderSettings; the sample count must be one the device supports (see
+        // Device::sampleCounts), or this throws.
+        Renderer(Rhi::Device& device, Rhi::RenderTarget& target, const AssetsImpl& assets, const RenderSettings& settings = {});
+
+        // Changes how the renderer draws, as a whole. Takes effect at the start of the next frame: the scene image, the pipelines and the shadow map are made
+        // again then, if the new settings need it. Throws, and changes nothing, for a sample count the device does not support.
+        void setSettings(const RenderSettings& settings) override;
+        [[nodiscard]] const RenderSettings& settings() const noexcept { return settings_; }
+
+        // Draws and presents one frame. Does nothing (and returns only the waiting time) if the target cannot be drawn to
+        // right now.
+        // With an overlay frame, the developer overlay is drawn over the scene; with debug lines, those are drawn into the scene (before the
+        // overlay); with a canvas, its text and rectangles are drawn over the scene and under the overlay. None of them is counted in the statistics.
+        RenderStats drawFrame(const SceneImpl& scene, const OverlayFrame* overlay = nullptr, const std::vector<DebugVertex>* debugLines = nullptr,
+                              const CanvasFrame* canvas = nullptr);
+
+    private:
+        // What each frame in flight owns: its uniform buffer and the bind group that points to it.
+        struct FrameResources {
+            std::unique_ptr<Rhi::Buffer> uniforms;
+            std::unique_ptr<Rhi::BindGroup> bindGroup;
+        };
+
+        // The camera of the scene (its active camera entity, or a default viewpoint when there is none).
+        [[nodiscard]] Camera cameraOf(const SceneImpl& scene) const;
+        // Writes the frame's uniforms. `shadow` is what the sun's shadow map was fitted with, or null when nothing is in shadow.
+        void updateUniforms(uint32_t frame, const Camera& camera, const FrameLights& lights, const DirectionalShadow* shadow, const Environment* environment);
+        // The groups of the frames: the uniforms, the shadow map and the two cubes of `boundEnvironment_` (or an empty cube when it is null).
+        void createFrameGroups();
+        // Makes what depends on the target's size, the settings or the scene's environment again, if it changed. Waits for the GPU when it does, because
+        // frames in flight still use the old ones. After the target's beginFrame: the target may have been rebuilt for a new window size.
+        void adapt(const Environment* environment);
+
+        Rhi::Device& device_;
+        Rhi::RenderTarget& target_;
+        const AssetsImpl& assets_;
+        RenderSettings settings_;
+        std::unique_ptr<Rhi::BindGroupLayout> frameLayout_; // set 0: per-frame uniforms, the shadow map and the cubes of the environment
+        std::vector<FrameResources> frames_;
+        // The passes, in the order they are recorded (the environment's cubes first, the overlay last).
+        std::unique_ptr<EnvironmentBuilder> environmentBuilder_;
+        std::unique_ptr<ShadowPass> shadowPass_;
+        std::unique_ptr<ScenePass> scenePass_;
+        std::unique_ptr<ToneMapPass> toneMap_;
+        std::unique_ptr<OverlayRenderer> overlay_; // made the first time an overlay is drawn
+        OverlayBuilder overlayBuilder_;
+        // The scene's environment: the cubes bound in the frame groups (an empty one without).
+        std::unique_ptr<Rhi::RenderTexture> emptyCube_;  // one pixel, black, per face
+        bool emptyCubeNeedsClear_{true};
+        const Environment* boundEnvironment_{nullptr};
+    };
+
+} // Lens::Internal

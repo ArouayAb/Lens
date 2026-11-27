@@ -1,32 +1,147 @@
-﻿cmake_minimum_required (VERSION 3.8)
+cmake_minimum_required(VERSION 3.25)
 
-project ("draft-vk")
-
-if(EXISTS ${CMAKE_BINARY_DIR}/conanbuildinfo.cmake)
-    include(${CMAKE_BINARY_DIR}/conanbuildinfo.cmake)
-    conan_basic_setup()
-else()
-    message(WARNING "The file conanbuildinfo.cmake doesn't exist, you have to run conan install first")
-endif()
-
-file(GLOB_RECURSE vk_draft_sources CONFIGURE_DEPENDS "src/*.cpp")
-file(GLOB_RECURSE vk_draft_headers CONFIGURE_DEPENDS "headers/*.hpp")
-
-set (vk_draft_headers_dirs "")
-foreach (_headerFile ${vk_draft_headers})
-    get_filename_component(_dir ${_headerFile} PATH)
-    list (APPEND vk_draft_headers_dirs ${_dir})
+# The version is written once, in include/lens/Api.hpp (LENS_VERSION_MAJOR, _MINOR, _PATCH); the library, its package and Lens::version() all follow it.
+file(READ ${CMAKE_CURRENT_LIST_DIR}/include/lens/Api.hpp LENS_API_HEADER)
+foreach(part MAJOR MINOR PATCH)
+    if(NOT LENS_API_HEADER MATCHES "#define LENS_VERSION_${part} ([0-9]+)")
+        message(FATAL_ERROR "include/lens/Api.hpp does not define LENS_VERSION_${part}")
+    endif()
+    set(LENS_VERSION_${part} ${CMAKE_MATCH_1})
 endforeach()
-list (REMOVE_DUPLICATES vk_draft_headers_dirs)
+project(Lens VERSION ${LENS_VERSION_MAJOR}.${LENS_VERSION_MINOR}.${LENS_VERSION_PATCH} LANGUAGES C CXX)
 
-add_executable (vk-draft
-            ${vk_draft_sources}
-        )
-target_link_libraries(vk-draft ${CONAN_LIBS})
-target_include_directories(vk-draft
-        PRIVATE ${vk_draft_headers_dirs}
-)
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-if (CMAKE_VERSION VERSION_GREATER 3.12)
-  set_property(TARGET vk-draft PROPERTY CXX_STANDARD 20)
+include(cmake/Warnings.cmake)
+
+# Memory and undefined-behaviour checks (AddressSanitizer + UndefinedBehaviorSanitizer), built with the `sanitize` preset. Slower, and meant to be
+# run by the tests: a heap overflow, a use after free, a signed overflow or a bad cast becomes a failing test instead of a rare crash.
+option(LENS_SANITIZE "Build with AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
+if(LENS_SANITIZE)
+    set(LENS_SANITIZER_FLAGS -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer)
+    add_compile_options(${LENS_SANITIZER_FLAGS})
+    add_link_options(${LENS_SANITIZER_FLAGS})
 endif()
+
+# Logging of every function (see internal/util/Log.hpp and docs/logging.md). On in Debug builds, off in every other build type, where the
+# macros expand to nothing and the logging library is not even fetched. A release build can still ask for it: -DLENS_LOGGING=ON.
+if(CMAKE_BUILD_TYPE STREQUAL "Debug" OR NOT CMAKE_BUILD_TYPE)
+    set(LENS_LOGGING_DEFAULT ON)
+else()
+    set(LENS_LOGGING_DEFAULT OFF)
+endif()
+option(LENS_LOGGING "Log the start and end of every function, with its arguments and result" ${LENS_LOGGING_DEFAULT})
+
+# --- Dependencies and generated sources -----------------------------
+include(cmake/Dependencies.cmake) # GLFW, VMA, EnTT, ... fetched and pinned
+include(cmake/Shaders.cmake)      # the shaders and the font, compiled and embedded
+
+# --- The library ----------------------------------------------------
+# Lens ships as ONE shared library (lens.dll, liblens.dylib, liblens.so) plus the headers in include/lens/.
+# Everything in internal/ is private: it is compiled into the library with hidden symbols, and only what is marked LENS_API
+# (the public interfaces' factory functions) can be reached from outside. All third-party code (GLFW, EnTT, VMA,
+# cgltf, stb, json) is linked in statically, so users need nothing but the library file.
+# The internals are compiled once as an object library, then linked twice: into the shared library, and into a static
+# one (lens_internal) that the white-box tests use to reach the private classes.
+
+# SPIRV-Reflect is C code from outside: it gets its own small library, without our warning flags (some of which are C++ only).
+add_library(lens_spirv_reflect STATIC ${spirv_reflect_SOURCE_DIR}/spirv_reflect.c)
+target_include_directories(lens_spirv_reflect SYSTEM PUBLIC ${spirv_reflect_SOURCE_DIR})
+set_target_properties(lens_spirv_reflect PROPERTIES POSITION_INDEPENDENT_CODE ON C_VISIBILITY_PRESET hidden)
+target_compile_options(lens_spirv_reflect PRIVATE -w)
+
+# stb_vorbis is C code from outside, like SPIRV-Reflect: a small library of its own (no push-data API, no 16-bit conversion: Lens reads floats).
+add_library(lens_stb_vorbis STATIC ${stb_SOURCE_DIR}/stb_vorbis.c)
+target_include_directories(lens_stb_vorbis SYSTEM PUBLIC ${stb_SOURCE_DIR})
+target_compile_definitions(lens_stb_vorbis PUBLIC STB_VORBIS_NO_PUSHDATA_API STB_VORBIS_NO_INTEGER_CONVERSION)
+set_target_properties(lens_stb_vorbis PROPERTIES POSITION_INDEPENDENT_CODE ON C_VISIBILITY_PRESET hidden)
+target_compile_options(lens_stb_vorbis PRIVATE -w)
+
+file(GLOB_RECURSE LENS_SOURCES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/internal/*.cpp")
+if(APPLE)
+    # The one piece of Objective-C++: macOS' native full screen (internal/platform/MacFullscreen.mm).
+    # It is compiled as C++ with the compiler told to read Objective-C++, so no extra language has to be enabled (GLFW brings its own).
+    list(APPEND LENS_SOURCES ${CMAKE_SOURCE_DIR}/internal/platform/MacFullscreen.mm)
+    set_source_files_properties(${CMAKE_SOURCE_DIR}/internal/platform/MacFullscreen.mm PROPERTIES
+        LANGUAGE CXX COMPILE_OPTIONS "-x;objective-c++;-fobjc-arc")
+endif()
+add_library(lens_objects OBJECT ${LENS_SOURCES} ${LENS_EMBEDDED_SHADERS_CPP} ${LENS_EMBEDDED_FONT_CPP})
+target_include_directories(lens_objects
+    PUBLIC ${CMAKE_SOURCE_DIR}/include
+    PRIVATE ${CMAKE_SOURCE_DIR}/internal)
+target_include_directories(lens_objects SYSTEM PRIVATE ${stb_SOURCE_DIR} ${cgltf_SOURCE_DIR} ${miniaudio_SOURCE_DIR})
+target_link_libraries(lens_objects PUBLIC glfw Vulkan::Vulkan EnTT::EnTT nlohmann_json::nlohmann_json GPUOpen::VulkanMemoryAllocator lens_spirv_reflect lens_stb_vorbis Jolt)
+target_compile_definitions(lens_objects PUBLIC MA_NO_RESOURCE_MANAGER MA_NO_ENCODING MA_NO_GENERATION LENS_BUILDING_LIBRARY LENS_LOGGING=$<BOOL:${LENS_LOGGING}>)
+if(LENS_LOGGING)
+    target_link_libraries(lens_objects PRIVATE spdlog::spdlog_header_only)
+endif()
+if(APPLE)
+    target_link_libraries(lens_objects PUBLIC "-framework CoreFoundation" "-framework CoreAudio" "-framework AudioToolbox") # the sound device (miniaudio)
+endif()
+if(WIN32)
+    target_link_libraries(lens_objects PUBLIC psapi) # process memory (GetProcessMemoryInfo)
+endif()
+set_target_properties(lens_objects PROPERTIES
+    POSITION_INDEPENDENT_CODE ON
+    CXX_VISIBILITY_PRESET hidden
+    VISIBILITY_INLINES_HIDDEN ON)
+lens_enable_warnings(lens_objects)
+
+add_library(lens SHARED $<TARGET_OBJECTS:lens_objects>)
+add_library(Lens::lens ALIAS lens)
+target_link_libraries(lens PRIVATE lens_objects)
+target_include_directories(lens PUBLIC
+    $<BUILD_INTERFACE:${CMAKE_SOURCE_DIR}/include>
+    $<INSTALL_INTERFACE:include>)
+set_target_properties(lens PROPERTIES
+    CXX_VISIBILITY_PRESET hidden
+    VISIBILITY_INLINES_HIDDEN ON
+    VERSION ${PROJECT_VERSION}
+    SOVERSION ${PROJECT_VERSION_MAJOR})
+# Once installed, the library looks for the libraries it depends on in its own folder first, so a program can ship
+# them next to it.
+if(APPLE)
+    set_target_properties(lens PROPERTIES INSTALL_RPATH "@loader_path")
+elseif(UNIX)
+    set_target_properties(lens PROPERTIES INSTALL_RPATH "$ORIGIN")
+endif()
+
+# Third-party code is linked in statically; keep its symbols out of the public surface.
+if(APPLE)
+    target_link_options(lens PRIVATE "LINKER:-exported_symbols_list,${CMAKE_SOURCE_DIR}/cmake/exports.txt")
+elseif(NOT WIN32)
+    target_link_options(lens PRIVATE "LINKER:--exclude-libs,ALL")
+endif()
+
+add_library(lens_internal STATIC $<TARGET_OBJECTS:lens_objects>)
+target_link_libraries(lens_internal PUBLIC lens_objects)
+target_include_directories(lens_internal PUBLIC ${CMAKE_SOURCE_DIR}/internal)
+target_compile_definitions(lens_internal PUBLIC LENS_STATIC)
+
+# The main() of a game that lets the engine run it (see include/lens/Application.hpp): link it next to Lens::lens.
+add_library(lens_main STATIC main/lens_main.cpp)
+add_library(Lens::main ALIAS lens_main)
+target_link_libraries(lens_main PUBLIC lens)
+set_target_properties(lens_main PROPERTIES EXPORT_NAME main) # Lens::main once installed
+lens_enable_warnings(lens_main)
+
+include(cmake/LensGame.cmake) # lens_add_game(): the helper that games use (installed with the package)
+
+# Where the sample models and scenes live; used by the examples and the tests.
+set(LENS_RESOURCE_DIR ${CMAKE_SOURCE_DIR}/resources)
+
+# The public headers of Lens alone, for what needs nothing else (the header checks, Collector's logic).
+add_library(lens_headers INTERFACE)
+target_include_directories(lens_headers INTERFACE ${CMAKE_SOURCE_DIR}/include)
+
+# --- Tests, examples, the sample game -----------------------------------
+include(cmake/LensTesting.cmake) # lens_add_test_suite()
+enable_testing()
+add_subdirectory(tests)
+add_subdirectory(examples)
+add_subdirectory(games/collector) # a small game built on the public API (also serves as a test of the engine)
+
+include(cmake/Install.cmake)

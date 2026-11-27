@@ -1,0 +1,197 @@
+{
+  "version": 6,
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 25,
+    "patch": 0
+  },
+  "configurePresets": [
+    {
+      "name": "base",
+      "hidden": true,
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/${presetName}"
+    },
+    {
+      "name": "debug",
+      "displayName": "Debug: logging of every function, validation layers (the everyday build)",
+      "inherits": "base",
+      "binaryDir": "${sourceDir}/build",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug"
+      }
+    },
+    {
+      "name": "release",
+      "displayName": "Release: optimised, warnings are errors, logging off",
+      "inherits": "base",
+      "binaryDir": "${sourceDir}/build-release",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "LENS_WARNINGS_AS_ERRORS": "ON"
+      }
+    },
+    {
+      "name": "sanitize",
+      "displayName": "Debug with AddressSanitizer and UndefinedBehaviorSanitizer (finds memory errors and undefined behaviour while the tests run)",
+      "inherits": "base",
+      "binaryDir": "${sourceDir}/build-sanitize",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "LENS_SANITIZE": "ON"
+      }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "debug",
+      "configurePreset": "debug"
+    },
+    {
+      "name": "release",
+      "configurePreset": "release"
+    },
+    {
+      "name": "sanitize",
+      "configurePreset": "sanitize"
+    }
+  ],
+  "testPresets": [
+    {
+      "name": "base",
+      "hidden": true,
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "jobs": 8
+      }
+    },
+    {
+      "name": "unit",
+      "inherits": "base",
+      "configurePreset": "debug",
+      "filter": {
+        "include": {
+          "label": "^unit$"
+        }
+      }
+    },
+    {
+      "name": "integration",
+      "inherits": "base",
+      "configurePreset": "debug",
+      "filter": {
+        "include": {
+          "label": "^integration$"
+        }
+      }
+    },
+    {
+      "name": "api",
+      "inherits": "base",
+      "configurePreset": "debug",
+      "filter": {
+        "include": {
+          "label": "^api$"
+        }
+      }
+    },
+    {
+      "name": "e2e",
+      "inherits": "base",
+      "configurePreset": "debug",
+      "filter": {
+        "include": {
+          "label": "^e2e$"
+        }
+      }
+    },
+    {
+      "name": "checks",
+      "inherits": "base",
+      "configurePreset": "debug",
+      "filter": {
+        "include": {
+          "label": "^checks$"
+        }
+      }
+    },
+    {
+      "name": "sanitize",
+      "inherits": "base",
+      "configurePreset": "sanitize",
+      "filter": {
+        "exclude": {
+          "label": "^window$"
+        }
+      }
+    },
+    {
+      "name": "debug",
+      "inherits": "base",
+      "configurePreset": "debug",
+      "filter": {
+        "exclude": {
+          "label": "^window$"
+        }
+      }
+    },
+    {
+      "name": "release",
+      "inherits": "base",
+      "configurePreset": "release",
+      "filter": {
+        "exclude": {
+          "label": "^window$"
+        }
+      }
+    },
+    {
+      "name": "window",
+      "inherits": "base",
+      "configurePreset": "debug",
+      "filter": {
+        "include": {
+          "label": "^window$"
+        }
+      }
+    }
+  ],
+  "workflowPresets": [
+    {
+      "name": "release",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "release"
+        },
+        {
+          "type": "build",
+          "name": "release"
+        },
+        {
+          "type": "test",
+          "name": "release"
+        }
+      ]
+    },
+    {
+      "name": "sanitize",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "sanitize"
+        },
+        {
+          "type": "build",
+          "name": "sanitize"
+        },
+        {
+          "type": "test",
+          "name": "sanitize"
+        }
+      ]
+    }
+  ]
+}

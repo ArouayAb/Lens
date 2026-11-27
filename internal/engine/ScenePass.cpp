@@ -1,0 +1,170 @@
+#include "engine/ScenePass.hpp"
+
+#include <algorithm>
+#include "engine/FrameUniforms.hpp"
+#include "engine/MaterialUniforms.hpp"
+#include "util/Log.hpp"
+
+namespace Lens::Internal {
+
+    namespace {
+
+        // HDR: light is kept as it is, however bright, and the tone mapping pass brings it into 0..1. Without HDR the image is 8 bits.
+        Rhi::Format imageFormat(const RenderSettings& settings)
+        {
+            return settings.hdr ? Rhi::Format::Rgba16Float : Rhi::Format::Rgba8Srgb;
+        }
+
+    } // namespace
+
+    ScenePass::ScenePass(Rhi::Device& device, const AssetsImpl& assets, const Rhi::BindGroupLayout& frameLayout, uint32_t framesInFlight, Rhi::Extent extent,
+                         const RenderSettings& settings) :
+        device_(device), assets_(assets), frameLayout_(frameLayout), framesInFlight_(framesInFlight)
+    {
+        createImage(extent, settings);
+        createPipelines(settings);
+    }
+
+    void ScenePass::createImage(Rhi::Extent extent, const RenderSettings& settings)
+    {
+        Rhi::RenderTextureDesc desc;
+        desc.extent = extent;
+        desc.colorFormat = imageFormat(settings);
+        desc.depthFormat = Rhi::Format::Depth32Float;
+        desc.samples = settings.samples;
+        image_ = device_.createRenderTexture(desc);
+    }
+
+    void ScenePass::createPipelines(const RenderSettings& settings)
+    {
+        pipelineSamples_ = settings.samples;
+        for (const bool blended : {false, true}) {
+            for (const bool doubleSided : {false, true}) {
+                pipelines_[blended][doubleSided] = device_.createPipeline({
+                    .shader = "mesh",
+                    .colorFormat = image_->colorFormat(),
+                    .depthFormat = image_->depthFormat(),
+                    .depthTest = true,
+                    .depthWrite = !blended, // what is seen through glass must not be hidden by the glass
+                    .cull = doubleSided ? Rhi::CullMode::None : Rhi::CullMode::Back,
+                    .blend = blended ? Rhi::BlendMode::Alpha : Rhi::BlendMode::None,
+                    .samples = pipelineSamples_,
+                    .bindGroupLayouts = {&frameLayout_, &assets_.materialLayout()},
+                    // Checked against the blocks in the shaders when the pipeline is made.
+                    .uniformBlockSizes = {{0, 0, sizeof(FrameUniforms)}, {1, 0, sizeof(MaterialUniforms)}},
+                    .pushConstantSize = sizeof(MeshPushConstants),
+                    .pushConstantStages = Rhi::ShaderStage::Vertex,
+                });
+            }
+        }
+        // The background: one triangle at the far end of the depth range, so it shows wherever nothing nearer was drawn.
+        Rhi::PipelineDesc sky;
+        sky.shader = "sky";
+        sky.colorFormat = image_->colorFormat();
+        sky.depthFormat = image_->depthFormat();
+        sky.depthTest = true;
+        sky.depthWrite = false;
+        sky.cull = Rhi::CullMode::None;
+        sky.vertexLayout.none = true;
+        sky.samples = pipelineSamples_;
+        sky.bindGroupLayouts = {&frameLayout_};
+        sky.uniformBlockSizes = {{0, 0, sizeof(FrameUniforms)}};
+        skyPipeline_ = device_.createPipeline(sky);
+    }
+
+    const Rhi::Pipeline& ScenePass::pipelineFor(const Material& material) const noexcept
+    {
+        return *pipelines_[material.alphaMode() == AlphaMode::Blend][material.doubleSided()];
+    }
+
+    bool ScenePass::adapt(Rhi::Extent extent, const RenderSettings& settings)
+    {
+        const bool resized = image_->extent() != extent;
+        const bool samplesChanged = settings.samples != pipelineSamples_;
+        const bool formatChanged = image_->colorFormat() != imageFormat(settings);
+        if (!resized && !samplesChanged && !formatChanged) return false;
+
+        // Frames still in flight use the old image and pipelines, so wait before replacing them. The debug lines are made again (with a pipeline for the
+        // new image) the next time they are drawn; the overlay draws into the target, which did not change.
+        device_.waitIdle();
+        createImage(extent, settings);
+        LENS_LOG(info, "Scene image made again: {}x{}, {} samples, {}", extent.width, extent.height, settings.samples, settings.hdr ? "HDR" : "8 bits");
+        if (samplesChanged || formatChanged) {
+            createPipelines(settings);
+            debug_.reset();
+        }
+        return true;
+    }
+
+    ScenePass::Drawn ScenePass::record(Rhi::CommandList& commandList, const SceneImpl& scene, const Frame& frame)
+    {
+        Drawn drawn;
+        commandList.beginRegion("Scene");
+        commandList.beginRendering(*image_, {backgroundColor, 1.0f});
+
+        const Rhi::Pipeline* boundPipeline = nullptr;
+        const Rhi::BindGroup* boundMaterial = nullptr;
+        struct Blended {
+            Mat4 model;
+            const Mesh* mesh;
+            const Material* material;
+            float distance;
+        };
+        std::vector<Blended> blended;
+
+        const auto draw = [&](const Mat4& model, const Mesh& mesh, const Material& material) {
+            const Rhi::Pipeline& pipeline = pipelineFor(material);
+            if (&pipeline != boundPipeline) {
+                commandList.setPipeline(pipeline);
+                commandList.setBindGroup(0, frame.group);
+                boundPipeline = &pipeline;
+                boundMaterial = nullptr; // the bind groups are compatible, but binding again is cheap and keeps the rule simple
+            }
+            if (&material.bindGroup() != boundMaterial) {
+                commandList.setBindGroup(1, material.bindGroup());
+                boundMaterial = &material.bindGroup();
+            }
+            const MeshPushConstants push{model};
+            commandList.pushConstants(&push, sizeof(push));
+            mesh.draw(commandList);
+            ++drawn.drawCalls;
+            drawn.triangles += mesh.indexCount() / 3;
+        };
+
+        for (const auto [entity, renderer] : scene.registry().view<const MeshRenderer>().each()) {
+            const Mesh* mesh = assets_.tryMesh(renderer.mesh); // null for a mesh that was released: that entity is not drawn
+            if (mesh == nullptr) continue;
+            const Material& material = assets_.materialOrDefault(renderer.material);
+            const Mat4 model = scene.worldMatrixOf(entity);
+            if (material.alphaMode() == AlphaMode::Blend) {
+                blended.push_back({model, mesh, &material, length(model[3].xyz() - frame.cameraPosition)});
+            } else {
+                draw(model, *mesh, material);
+            }
+        }
+        // The sky, behind everything opaque; what is seen through glass is the sky too, so it comes before the blended ones.
+        if (frame.sky) {
+            commandList.setPipeline(*skyPipeline_);
+            commandList.setBindGroup(0, frame.group);
+            commandList.draw(3);
+            boundPipeline = nullptr;
+            boundMaterial = nullptr;
+        }
+        std::stable_sort(blended.begin(), blended.end(), [](const Blended& a, const Blended& b) { return a.distance > b.distance; });
+        for (const Blended& item : blended) {
+            draw(item.model, *item.mesh, *item.material);
+        }
+
+        // Debug lines, in the world: after the scene, so they are tested against its depth (and tone mapped with it).
+        if (frame.debugLines != nullptr && frame.debugLines->size() >= 2) {
+            if (!debug_) debug_ = std::make_unique<DebugRenderer>(device_, *image_, framesInFlight_, frameLayout_);
+            commandList.beginRegion("Debug lines");
+            debug_->draw(commandList, frame.index, *frame.debugLines, frame.group);
+            commandList.endRegion();
+        }
+        commandList.endRendering(); // the scene image is now readable
+        commandList.endRegion();    // Scene
+        return drawn;
+    }
+
+} // Lens::Internal

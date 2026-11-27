@@ -1,0 +1,34 @@
+# The few things you do every day. How the project is configured, built and tested is written once, in CMakePresets.json (debug, release,
+# sanitize), so mise, an IDE and the CI all do the same thing. Everything else is a preset: `cmake --workflow --preset release` (or `sanitize`)
+# configures, builds and tests in one command; `ctest --preset unit` runs one layer of tests (see docs/testing.md).
+
+[tasks.build]
+description = "Configure (downloads the dependencies on the first run) and compile everything with a preset: debug (default), release or sanitize: mise run build release"
+usage = 'arg "[preset]" help="The CMake preset to build with" default="debug"'
+run = ["cmake --preset ${usage_preset}", "cmake --build --preset ${usage_preset}"]
+
+[tasks.test]
+description = "Build, then run the tests: all of them, or one layer (unit, integration, api, e2e, checks, window): mise run test unit"
+depends = ["build"]
+usage = 'arg "[layer]" help="Only this layer of tests" default="debug"'
+run = "ctest --preset ${usage_layer}"
+
+[tasks.run]
+description = "Build and launch the demo"
+depends = ["build"]
+run = "./build/lens_demo"
+
+[tasks.game]
+description = "Build and play Collector, the sample game (extra options go after --, for example --devtools)"
+depends = ["build"]
+run = "./build/games/collector/lens_collector"
+
+[tasks."golden:update"]
+description = "Rewrite the golden picture of the end-to-end test from what the GPU draws now (look at the diff before committing it)"
+depends = ["build"]
+env = { LENS_UPDATE_GOLDEN = "1" }
+run = "ctest --preset e2e -R 'golden picture'"
+
+[tasks.clean]
+description = "Delete the build folders"
+run = "rm -rf build build-release build-sanitize"

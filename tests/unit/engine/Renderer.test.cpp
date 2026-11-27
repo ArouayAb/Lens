@@ -1,0 +1,444 @@
+// Tests of Renderer: draws a scene into a render target: every entity with a Transform and a MeshRenderer, seen through the scene's active camera ...
+#include <doctest/doctest.h>
+
+#include "SceneHelpers.hpp"
+#include "NullWorld.hpp"
+#include "engine/DebugDrawImpl.hpp"
+#include "engine/Renderer.hpp"
+
+using namespace Lens;
+using namespace Lens::Internal;
+using namespace LensTest;
+
+TEST_CASE("the renderer creates its resources once and draws the whole scene every frame")
+{
+    NullWorld world;
+
+    const Rhi::Null::NullStats created = world.device.stats();
+    CHECK(created.pipelines == 7);        // opaque and blended, each with back faces culled or drawn, the sky, the tone mapping and the shadow pass
+    CHECK(created.textures == 4);         // the three stand-ins (white colour, white data, flat normal) and the demo's checkerboard
+    CHECK(created.renderTextures == 3);   // the HDR image the scene is drawn into, the shadow map (one pixel while there are no shadows) and the empty cube
+    CHECK(created.bindGroupLayouts == 4); // frame uniforms, materials, the tone mapping's source and the environment builder's
+    CHECK(created.bindGroups == 5);       // two materials, one per frame in flight, and the tone mapping's source
+    CHECK(created.buffers == 6);          // cube vertices and indices, one uniform buffer per frame in flight, one per material
+
+    for (int i = 0; i < 3; ++i) world.renderer.drawFrame(world.scene);
+
+    const Rhi::Null::NullStats drawn = world.device.stats();
+    CHECK(drawn.frames == 3);
+    CHECK(drawn.renderPasses == 13);       // per frame: the scene into its HDR image, and the picture; and once the one-pixel shadow map and the six faces of the empty cube are cleared
+    CHECK(drawn.renderTexturePasses == 10);
+    CHECK(drawn.draws == 12);              // per frame: three objects, and the tone mapping's triangle
+    CHECK(drawn.unindexedDraws == 3);      // that triangle has no vertex data
+    CHECK(drawn.indices == 9u * 36u);
+    CHECK(drawn.bindGroupBinds == 9);      // per frame: the frame's data and a material, and the tone mapping's source
+    CHECK(drawn.pushConstantBytes == 9u * 64u + 3u * 8u); // a model matrix per object, and the exposure and the curve per frame
+    CHECK(drawn.buffers == created.buffers);
+    CHECK(drawn.pipelines == created.pipelines);
+}
+
+TEST_CASE("a minimized window skips the frame instead of drawing")
+{
+    Rhi::Null::NullDevice device;
+    Rhi::Extent windowSize{800, 600};
+    const Rhi::NativeWindow window{nullptr, [&]() { return windowSize; }};
+    auto target = device.createWindowTarget(window);
+    AssetsImpl assets(device);
+    EntityTypeRegistry registry;
+    SceneImpl scene(assets, registry);
+    Renderer renderer(device, *target, assets);
+
+    windowSize = {0, 0}; // minimized
+    renderer.drawFrame(scene);
+    CHECK(device.stats().frames == 0);
+
+    windowSize = {1024, 576}; // restored at a different size
+    renderer.drawFrame(scene);
+    CHECK(device.stats().frames == 1);
+    CHECK(target->extent() == Rhi::Extent{1024, 576});
+}
+
+TEST_CASE("entities without a mesh, or without a valid mesh handle, are not drawn")
+{
+    Rhi::Null::NullDevice device;
+    auto target = device.createOffscreenTarget({64, 64});
+    AssetsImpl assets(device);
+    EntityTypeRegistry registry;
+    SceneImpl scene(assets, registry);
+    scene.createEntity("Empty marker");                    // no MeshRenderer at all
+    scene.setMesh(scene.createEntity("Unset mesh"), MeshHandle{}); // invalid handle
+    Renderer renderer(device, *target, assets);
+
+    renderer.drawFrame(scene);
+    CHECK(device.stats().draws == 1); // only the tone mapping's triangle
+    CHECK(device.stats().frames == 1);
+}
+
+TEST_CASE("an entity whose mesh or material was released is skipped or drawn plain, and nothing throws")
+{
+    Rhi::Null::NullDevice device;
+    auto target = device.createOffscreenTarget({64, 64});
+    AssetsImpl assets(device);
+    EntityTypeRegistry registry;
+    SceneImpl scene(assets, registry);
+    Renderer renderer(device, *target, assets);
+
+    MeshData triangle;
+    triangle.vertices = {{{0, 0, 0}, {0, 0, 1}, {0, 0}}, {{1, 0, 0}, {0, 0, 1}, {1, 0}}, {{0, 1, 0}, {0, 0, 1}, {0, 1}}};
+    triangle.indices = {0, 1, 2};
+    const MeshHandle shape = assets.addMesh(triangle);
+    const MaterialHandle paint = assets.addMaterial(MaterialDesc{}, "paint");
+    scene.setMesh(scene.createEntity("Kept"), assets.cube());
+    scene.setMesh(scene.createEntity("Gone mesh"), shape);
+    scene.setMesh(scene.createEntity("Gone material"), assets.cube(), paint);
+
+    CHECK(renderer.drawFrame(scene).drawCalls == 3);
+
+    assets.dropMesh(shape);
+    assets.dropMaterial(paint);
+    const RenderStats after = renderer.drawFrame(scene);
+    CHECK(after.drawCalls == 2); // the released mesh is not drawn; the released material is replaced by the default one
+}
+
+TEST_CASE("the renderer reports what it drew")
+{
+    NullWorld world;
+    const RenderStats stats = world.renderer.drawFrame(world.scene);
+    CHECK(stats.drawCalls == 3);          // floor and two cubes
+    CHECK(stats.triangles == 3u * 12u);   // a cube has 12 triangles
+    CHECK(stats.acquireMs >= 0.0);
+    CHECK(stats.recordMs >= 0.0);
+    CHECK(stats.presentMs >= 0.0);
+}
+
+TEST_CASE("the renderer draws the overlay as one extra 2D draw with its own pipeline")
+{
+    NullWorld world;
+    StatsCollector collector;
+    collector.addFrameTime(10.0);
+    const OverlayInfo info{"0.1.0", "Null device", "NULL", "ON", {}};
+    const OverlayFrame frame{&collector, &info};
+
+    const size_t pipelinesBefore = world.device.stats().pipelines;
+    world.renderer.drawFrame(world.scene);                       // no overlay
+    CHECK(world.device.stats().draws == 3 + 1);                  // three objects and the tone mapping
+    CHECK(world.device.stats().pipelines == pipelinesBefore);    // nothing for the overlay was made
+
+    const RenderStats stats = world.renderer.drawFrame(world.scene, &frame);
+    CHECK(world.device.stats().draws == (3 + 1) + (3 + 1 + 1));  // the first frame, and then three objects, the tone mapping and one draw for the overlay
+    CHECK(world.device.stats().pipelines == pipelinesBefore + 1);
+    CHECK(world.device.stats().blendedPipelines == 3);           // the overlay blends with the picture, and so do the two for blended materials
+    CHECK(stats.drawCalls == 3);                                 // the overlay is not counted among the scene's draws
+
+    world.renderer.drawFrame(world.scene, &frame);               // the overlay's resources are made once
+    CHECK(world.device.stats().pipelines == pipelinesBefore + 1);
+}
+
+TEST_CASE("the renderer makes its pipelines again when the target's anti-aliasing changes")
+{
+    Rhi::Null::NullDevice device;
+    const Rhi::NativeWindow window{nullptr, []() { return Rhi::Extent{640, 360}; }};
+    auto target = device.createWindowTarget(window);
+    AssetsImpl assets(device);
+    EntityTypeRegistry registry;
+    SceneImpl scene(assets, registry);
+    scene.setMesh(scene.createEntity("Box"), assets.cube());
+    Renderer renderer(device, *target, assets);
+
+    CHECK_NOTHROW(renderer.drawFrame(scene));
+    const size_t pipelines = device.stats().pipelines;
+    renderer.drawFrame(scene);
+    CHECK(device.stats().pipelines == pipelines); // nothing is made again while nothing changes
+
+    changeSettings(renderer, [](RenderSettings& s) { s.samples = 4; });
+    CHECK_NOTHROW(renderer.drawFrame(scene));     // would throw if the pipelines still had one sample
+    CHECK(device.stats().pipelines == pipelines + 5); // the four mesh pipelines and the sky are made again; the overlay and tone mapping draw into the target
+    CHECK(device.stats().lastRenderTextureSamples == 4);
+    CHECK(renderer.settings().samples == 4);
+
+    // The overlay draws into the target, which is never anti-aliased: it keeps working when the scene's count changes.
+    StatsCollector collector;
+    collector.addFrameTime(10.0);
+    const OverlayInfo info{"0.1.0", "Null", "NULL", "ON", {}};
+    const OverlayFrame frame{&collector, &info};
+    CHECK_NOTHROW(renderer.drawFrame(scene, &frame));
+    changeSettings(renderer, [](RenderSettings& s) { s.samples = 2; });
+    CHECK_NOTHROW(renderer.drawFrame(scene, &frame)); // the scene pipelines are made for 2 samples, the overlay still for 1
+    CHECK(device.stats().lastRenderTextureSamples == 2);
+    CHECK_THROWS_AS(changeSettings(renderer, [](RenderSettings& s) { s.samples = 3; }), std::invalid_argument);
+    CHECK(renderer.settings().samples == 2); // a refused change leaves it as it was
+}
+
+TEST_CASE("with shadows on, the casters are drawn from the sun into a shadow map of the size of the quality, every frame")
+{
+    NullWorld world;
+    world.renderer.drawFrame(world.scene); // without shadows: the three objects and the tone mapping
+    const Rhi::Null::NullStats off = world.device.stats();
+
+    changeSettings(world.renderer, [](RenderSettings& s) { s.shadows = ShadowQuality::Medium; });
+    CHECK(world.renderer.settings().shadows == ShadowQuality::Medium);
+    world.renderer.drawFrame(world.scene);
+    Rhi::Null::NullStats now = world.device.stats();
+    CHECK(now.draws - off.draws == 3 + 3 + 1);                    // the three casters, the three objects, the tone mapping
+    CHECK(now.renderTextures == off.renderTextures + 1);          // the shadow map of 2048 by 2048 pixels
+    CHECK(now.renderTexturePasses - off.renderTexturePasses == 2); // the shadow pass and the scene
+    const auto& timings = world.target->gpuTimings();
+    REQUIRE(timings.size() == 4);
+    CHECK(timings[1].name == "Shadows");
+    CHECK(timings[2].name == "Scene");
+
+    world.renderer.drawFrame(world.scene);
+    CHECK(world.device.stats().renderTextures == now.renderTextures); // made once
+    CHECK(world.device.stats().draws - now.draws == 7);
+    now = world.device.stats();
+
+    changeSettings(world.renderer, [](RenderSettings& s) { s.shadows = ShadowQuality::Low; });              // a new quality: a map of another size
+    world.renderer.drawFrame(world.scene);
+    CHECK(world.device.stats().renderTextures == now.renderTextures + 1);
+    now = world.device.stats();
+
+    changeSettings(world.renderer, [](RenderSettings& s) { s.shadows = ShadowQuality::Off; });              // back to the one-pixel map, cleared once
+    world.renderer.drawFrame(world.scene);
+    CHECK(world.device.stats().renderTextures == now.renderTextures + 1);
+    CHECK(world.device.stats().draws - now.draws == 3 + 1);            // no casters are drawn
+    now = world.device.stats();
+    world.renderer.drawFrame(world.scene);
+    CHECK(world.device.stats().renderTexturePasses - now.renderTexturePasses == 1); // only the scene: the map is not drawn again
+}
+
+TEST_CASE("the shadow map takes the memory of its quality, and gives it back when the quality goes down")
+{
+    NullWorld world;
+    world.renderer.drawFrame(world.scene);
+    const size_t withoutShadows = world.device.stats().bytesInUse;
+    changeSettings(world.renderer, [](RenderSettings& s) { s.shadows = ShadowQuality::High; });
+    world.renderer.drawFrame(world.scene);
+    CHECK(world.device.stats().bytesInUse - withoutShadows == (4096u * 4096u - 1u) * 4u); // depth only: four bytes a pixel
+    changeSettings(world.renderer, [](RenderSettings& s) { s.shadows = ShadowQuality::Off; });
+    world.renderer.drawFrame(world.scene);
+    CHECK(world.device.stats().bytesInUse == withoutShadows);
+}
+
+TEST_CASE("things that are see-through do not cast shadows, and without a sun there is a shadow pass but nothing in it")
+{
+    NullWorld world;
+    changeSettings(world.renderer, [](RenderSettings& s) { s.shadows = ShadowQuality::Low; });
+    MaterialDesc glass;
+    glass.alphaMode = AlphaMode::Blend;
+    glass.baseColor = {1.0f, 1.0f, 1.0f, 0.5f};
+    world.scene.create("Pane").setMesh(world.assets.cube(), world.assets.addMaterial(glass));
+
+    const uint64_t before = world.device.stats().draws;
+    world.renderer.drawFrame(world.scene);
+    CHECK(world.device.stats().draws - before == 3 + 4 + 1); // three casters (not the pane), then four objects and the tone mapping
+
+    world.scene.destroy(world.scene.find("Sun")); // the scene falls back to the default sun, which does shine...
+    const uint64_t withDefaultSun = world.device.stats().draws;
+    world.renderer.drawFrame(world.scene);
+    CHECK(world.device.stats().draws - withDefaultSun == 3 + 4 + 1);
+
+    // ...and a sun with no brightness does not: the pass is there (the map must be drawn into to be readable) but nothing is drawn into it.
+    world.scene.setLight(world.scene.createEntity("Dark sun"), DirectionalLight{.direction = {0, -1, 0}, .color = {0, 0, 0}, .intensity = 0.0f});
+    const uint64_t withDarkSun = world.device.stats().draws;
+    world.renderer.drawFrame(world.scene);
+    CHECK(world.device.stats().draws - withDarkSun >= 4 + 1);
+}
+
+TEST_CASE("an engine-wide check: a scene with no meshes has nothing to cast, and draws only the tone mapping")
+{
+    Rhi::Null::NullDevice device;
+    auto target = device.createOffscreenTarget({64, 64});
+    AssetsImpl assets(device);
+    EntityTypeRegistry registry;
+    SceneImpl scene(assets, registry);
+    Renderer renderer(device, *target, assets);
+    changeSettings(renderer, [](RenderSettings& s) { s.shadows = ShadowQuality::Medium; });
+    CHECK_NOTHROW(renderer.drawFrame(scene));
+    CHECK(device.stats().draws == 1); // the tone mapping's triangle
+}
+
+TEST_CASE("without HDR the scene is drawn into an 8-bit image, and into a float one with it, and the switch takes effect with the next frame")
+{
+    NullWorld world;
+    world.renderer.drawFrame(world.scene);
+    CHECK(world.device.stats().lastRenderTextureFormat == Rhi::Format::Rgba16Float);
+    const size_t renderTextures = world.device.stats().renderTextures;
+    const size_t pipelines = world.device.stats().pipelines;
+
+    changeSettings(world.renderer, [](RenderSettings& s) { s.hdr = false; });
+    CHECK(world.device.stats().lastRenderTextureFormat == Rhi::Format::Rgba16Float); // not before the next frame
+    CHECK_NOTHROW(world.renderer.drawFrame(world.scene));                           // would throw if the pipelines still wrote floats
+    CHECK(world.device.stats().lastRenderTextureFormat == Rhi::Format::Rgba8Srgb);
+    CHECK(world.device.stats().renderTextures == renderTextures + 1);
+    CHECK(world.device.stats().pipelines == pipelines + 5); // the four mesh pipelines and the sky are made again
+
+    world.renderer.drawFrame(world.scene);
+    CHECK(world.device.stats().renderTextures == renderTextures + 1); // and only once
+
+    changeSettings(world.renderer, [](RenderSettings& s) { s.hdr = true; });
+    world.renderer.drawFrame(world.scene);
+    CHECK(world.device.stats().lastRenderTextureFormat == Rhi::Format::Rgba16Float);
+}
+
+TEST_CASE("the debug lines follow the scene image when the HDR switch changes its format")
+{
+    NullWorld world;
+    DebugDrawImpl debug;
+    debug.setEnabled(true);
+    debug.axes(Transform{});
+    world.renderer.drawFrame(world.scene, nullptr, &debug.vertices());
+    changeSettings(world.renderer, [](RenderSettings& s) { s.hdr = false; });
+    CHECK_NOTHROW(world.renderer.drawFrame(world.scene, nullptr, &debug.vertices())); // the debug pipeline is made again for the new format
+}
+
+TEST_CASE("the renderer draws a scene with lights as it draws one without")
+{
+    NullWorld world;
+    addPointLight(world.scene, {0.0f, 1.0f, 0.0f}, PointLight{});
+    world.scene.setAmbient({0.5f, 0.5f, 0.5f});
+    const RenderStats stats = world.renderer.drawFrame(world.scene);
+    CHECK(stats.drawCalls == 3); // the three objects; the lamp is an entity with a place and a light but no mesh, so it is not drawn
+}
+
+TEST_CASE("the renderer names the parts of its frame")
+{
+    NullWorld world;
+    world.renderer.drawFrame(world.scene);
+    const auto& timings = world.target->gpuTimings();
+    REQUIRE(timings.size() == 4);
+    CHECK(timings[0].name == "Frame"); // all of it comes first
+    CHECK(timings[1].name == "Shadows"); // the first frame clears the one-pixel shadow map (later frames without shadows skip this)
+    CHECK(timings[2].name == "Scene");
+    CHECK(timings[3].name == "Tone mapping");
+    world.renderer.drawFrame(world.scene);
+    REQUIRE(world.target->gpuTimings().size() == 3);
+    CHECK(world.target->gpuTimings()[1].name == "Scene");
+
+    StatsCollector collector;
+    collector.addFrameTime(10.0);
+    const OverlayInfo info{"0.1.0", "Null", "NULL", "ON", {}};
+    const OverlayFrame frame{&collector, &info};
+    world.renderer.drawFrame(world.scene, &frame);
+    REQUIRE(world.target->gpuTimings().size() == 4);
+    CHECK(world.target->gpuTimings()[3].name == "Overlay");
+}
+
+TEST_CASE("blended materials are drawn after the opaque ones, farthest first, with their own pipeline")
+{
+    NullWorld world;
+    AssetsImpl& assets = world.assets;
+    MaterialDesc glass;
+    glass.alphaMode = AlphaMode::Blend;
+    glass.baseColor = {1.0f, 1.0f, 1.0f, 0.5f};
+    const MaterialHandle glassMaterial = assets.addMaterial(glass);
+
+    const uint64_t drawsBefore = world.device.stats().draws;
+    world.scene.create("Near glass").setMesh(assets.cube(), glassMaterial);
+    world.scene.create("Far glass").setMesh(assets.cube(), glassMaterial);
+    const RenderStats stats = world.renderer.drawFrame(world.scene);
+    CHECK(stats.drawCalls == 3 + 2); // the scene's three objects and the two panes
+    CHECK(world.device.stats().draws == drawsBefore + 5 + 1); // and the tone mapping
+}
+
+TEST_CASE("an environment in the scene is drawn once, with the first frame that has it, and the sky is drawn behind the scene")
+{
+    NullWorld world;
+    world.renderer.drawFrame(world.scene); // the empty cube is cleared with this one
+    const EnvironmentHandle handle = world.assets.addSkyEnvironment(SkyDesc{}, "sky");
+    world.scene.setEnvironment(handle);
+
+    const auto before = world.device.stats();
+    world.renderer.drawFrame(world.scene);
+    const auto first = world.device.stats();
+    // The six faces of the sky and of every level of the blurred cube, then the scene and the picture (the shadow map is cleared once, before).
+    CHECK(first.renderTexturePasses == before.renderTexturePasses + 6 + 6 * environmentSpecularLevels + 1);
+    CHECK(first.draws == before.draws + 3 + 1 + 1 + 6 + 6 * environmentSpecularLevels); // objects, the sky, the tone mapping, and the cubes' triangles
+
+    world.renderer.drawFrame(world.scene);
+    const auto second = world.device.stats();
+    CHECK(second.renderTexturePasses == first.renderTexturePasses + 1); // nothing is drawn again
+    CHECK(second.pipelines == first.pipelines);
+}
+
+TEST_CASE("the environment lighting can be switched off, and then the environment is ignored")
+{
+    NullWorld world;
+    world.scene.setEnvironment(world.assets.addSkyEnvironment(SkyDesc{}, "sky"));
+    changeSettings(world.renderer, [](RenderSettings& s) { s.environmentLighting = false; });
+    CHECK_FALSE(world.renderer.settings().environmentLighting);
+    const auto before = world.device.stats();
+    world.renderer.drawFrame(world.scene);
+    CHECK(world.device.stats().draws == before.draws + 3 + 1); // no sky and no cubes
+    CHECK_FALSE(world.assets.environment(world.scene.environment())->built());
+
+    changeSettings(world.renderer, [](RenderSettings& s) { s.environmentLighting = true; });
+    world.renderer.drawFrame(world.scene);
+    CHECK(world.assets.environment(world.scene.environment())->built());
+}
+
+TEST_CASE("changing the scene's environment binds the other one, and none binds the empty cube")
+{
+    NullWorld world;
+    const EnvironmentHandle first = world.assets.addSkyEnvironment(SkyDesc{}, "first");
+    const EnvironmentHandle second = world.assets.addSkyEnvironment(SkyDesc{}, "second");
+    world.scene.setEnvironment(first);
+    CHECK_NOTHROW(world.renderer.drawFrame(world.scene));
+    world.scene.setEnvironment(second);
+    CHECK_NOTHROW(world.renderer.drawFrame(world.scene));
+    CHECK(world.assets.environment(second)->built());
+    world.scene.setEnvironment({});
+    CHECK_NOTHROW(world.renderer.drawFrame(world.scene));
+}
+
+TEST_CASE("the renderer draws the canvas as one 2D draw with its font atlas made once, and a new size makes it again")
+{
+    NullWorld world;
+    CanvasImpl canvas(world.assets);
+    const CanvasFrame frame{&canvas, 1.0f};
+    world.renderer.drawFrame(world.scene);
+    const auto before = world.device.stats();
+
+    // An empty canvas costs nothing.
+    world.renderer.drawFrame(world.scene, nullptr, nullptr, &frame);
+    CHECK(world.device.stats().draws == before.draws + 3 + 1);
+    CHECK(world.device.stats().textures == before.textures);
+
+    canvas.text({10, 10}, "Score 12", {.size = 20.0f});
+    canvas.rect({0, 0, 100, 4}, Color::red());
+    world.renderer.drawFrame(world.scene, nullptr, nullptr, &frame);
+    const auto first = world.device.stats();
+    CHECK(first.draws == before.draws + (3 + 1) + (3 + 1 + 1)); // the canvas is one draw, text and rectangles together
+    CHECK(first.textures == before.textures + 1);               // the atlas
+    CHECK(first.pipelines == before.pipelines + 1);              // the 2D pipeline, made the first time
+
+    world.renderer.drawFrame(world.scene, nullptr, nullptr, &frame); // the same canvas again: the atlas and pipeline stay
+    CHECK(world.device.stats().textures == first.textures);
+    CHECK(world.device.stats().pipelines == first.pipelines);
+
+    canvas.clear();
+    canvas.text({10, 10}, "Bigger", {.size = 40.0f}); // a size that is new
+    world.renderer.drawFrame(world.scene, nullptr, nullptr, &frame);
+    CHECK(world.device.stats().textures == first.textures + 1);
+    canvas.clear();
+    canvas.text({10, 10}, "Score", {.size = 20.0f}); // an old one is still in the atlas
+    world.renderer.drawFrame(world.scene, nullptr, nullptr, &frame);
+    CHECK(world.device.stats().textures == first.textures + 1);
+}
+
+TEST_CASE("the canvas and the developer overlay are drawn together in one draw, and the canvas cannot take the overlay's room")
+{
+    NullWorld world;
+    CanvasImpl canvas(world.assets);
+    StatsCollector collector;
+    const OverlayInfo info{"0.1.0", "Null device", "NULL", "ON", {}};
+    const OverlayFrame overlay{&collector, &info};
+    const CanvasFrame frame{&canvas, 1.0f};
+    for (size_t i = 0; i < CanvasImpl::maxItems; ++i) canvas.text({0, 0}, "XXXXXXXXXXXXXXXX", {.size = 10.0f}); // far more letters than the budget
+
+    const auto before = world.device.stats();
+    world.renderer.drawFrame(world.scene, &overlay, nullptr, &frame);
+    CHECK(world.device.stats().draws == before.draws + (3 + 1) + 1); // one draw for both
+    const size_t quads = (world.device.stats().indices - before.indices - 3 * 36) / 6; // what is left of the indices once the three cubes are taken off
+    CHECK(quads <= OverlayRenderer::maxQuads);
+    CHECK(quads > OverlayRenderer::maxQuads - 1024 + 100); // the canvas used all of its room, and the overlay's panel and text came after it
+}

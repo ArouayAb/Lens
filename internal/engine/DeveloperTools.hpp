@@ -1,0 +1,63 @@
+#pragma once
+
+#include <lens/Engine.hpp>
+#include <string>
+#include <vector>
+#include "engine/ControlHints.hpp"
+#include "engine/DebugDrawImpl.hpp"
+#include "engine/OverlayContent.hpp"
+#include "engine/Renderer.hpp"
+#include "engine/StatsCollector.hpp"
+#include "platform/GlfwWindow.hpp"
+#include "rhi/RenderTarget.hpp"
+
+namespace Lens::Internal {
+
+    // What the engine shows the developer: the overlay (numbers, graph, the list of controls), the controls in the window title, the frame rate in
+    // the title, and the debug shapes. All of it follows the developer settings and is invisible while they are off. It shows what it is
+    // given (the statistics come from StatsRecorder) and does not decide what the settings are.
+    //
+    // The collector, the window and the target must outlive it. The window and the target are null in a headless engine.
+    class DeveloperTools {
+    public:
+        // `info` holds the words that never change (version, GPU, backend).
+        DeveloperTools(const StatsCollector& stats, GlfwWindow* window, const Rhi::RenderTarget* target, std::string title, OverlayInfo info);
+
+        [[nodiscard]] DebugDrawImpl& debug() { return debug_; }
+
+        // The game's list of controls. The engine's own entry (the overlay key) is added when shown.
+        void setControlHints(const ControlHint* hints, size_t count, const DeveloperSettings& developer);
+
+        // What the actions say about the controls (their keys and descriptions), shown before the game's own hints. Replaces what was given before.
+        void setActionHints(std::vector<ControlHintEntry> hints, const DeveloperSettings& developer);
+
+        // The settings changed: the title suffix, the overlay's controls lines and the debug drawing follow the developer switch.
+        void refresh(const DeveloperSettings& developer);
+
+        // Whether the overlay key is pressed this frame (and the developer tools are on, because the key does nothing otherwise).
+        [[nodiscard]] bool overlayKeyPressed(const DeveloperSettings& developer, const Input& input) const;
+
+        // A frame starts: once per second the window title shows the frame time and the frame rate, if the settings ask for it.
+        void frameStarted(double deltaSeconds, const DeveloperSettings& developer);
+
+        // A frame is over: debug shapes last for one frame.
+        void frameFinished() { debug_.clear(); }
+
+        // What the overlay shows, brought up to date; nullptr when the overlay is off.
+        [[nodiscard]] const OverlayFrame* overlayFrame(const DeveloperSettings& developer);
+
+    private:
+        const StatsCollector& stats_;
+        GlfwWindow* window_;
+        const Rhi::RenderTarget* target_;
+        std::string title_;
+        OverlayInfo info_;
+        OverlayFrame frame_;
+        std::vector<ControlHintEntry> hints_; // the game's
+        std::vector<ControlHintEntry> actionHints_; // the actions'. They come first: they are the controls of the game itself
+        DebugDrawImpl debug_;
+        uint64_t framesThisSecond_{0};
+        double secondTimer_{0.0};
+    };
+
+} // Lens::Internal

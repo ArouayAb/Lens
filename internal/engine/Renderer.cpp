@@ -1,0 +1,232 @@
+#include "engine/Renderer.hpp"
+#include "util/Log.hpp"
+
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <stdexcept>
+#include <string>
+#include "engine/CameraMath.hpp"
+#include "engine/CanvasLayout.hpp"
+
+namespace Lens::Internal {
+
+    namespace {
+
+        // A sample count is one of 1, 2, 4 and 8, and one the device can do.
+        void requireSamples(const Rhi::Device& device, uint32_t samples)
+        {
+            if ((device.sampleCounts() & samples) == 0 || (samples & (samples - 1)) != 0) {
+                throw std::invalid_argument("This device cannot anti-alias with " + std::to_string(samples) + " samples");
+            }
+        }
+
+        // Of the rectangles of the overlay renderer, this many are kept for the developer overlay (it needs about 800).
+        constexpr size_t overlayReserve = 1024;
+
+    } // namespace
+
+    Renderer::Renderer(Rhi::Device& device, Rhi::RenderTarget& target, const AssetsImpl& assets, const RenderSettings& settings) :
+        device_(device),
+        target_(target),
+        assets_(assets),
+        settings_(settings)
+    {
+        requireSamples(device, settings.samples);
+        // Set 0 holds what is the same for the whole frame; set 1 (the material) comes from the assets.
+        frameLayout_ = device.createBindGroupLayout({{
+            {0, Rhi::BindingType::UniformBuffer, Rhi::ShaderStage::Vertex | Rhi::ShaderStage::Fragment},
+            {1, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment}, // the shadow map
+            {2, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment}, // the blurred cube of the environment
+            {3, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment}, // the sky cube
+        }});
+
+        environmentBuilder_ = std::make_unique<EnvironmentBuilder>(device);
+        Rhi::RenderTextureDesc emptyDesc;
+        emptyDesc.cube = true;
+        emptyDesc.colorFormat = Rhi::Format::Rgba16Float;
+        emptyDesc.extent = {1, 1};
+        emptyCube_ = device.createRenderTexture(emptyDesc);
+        shadowPass_ = std::make_unique<ShadowPass>(device);
+        scenePass_ = std::make_unique<ScenePass>(device, assets, *frameLayout_, target.framesInFlight(), target.extent(), settings_);
+        toneMap_ = std::make_unique<ToneMapPass>(device, target);
+        toneMap_->setSource(scenePass_->image());
+
+        // One uniform buffer per frame in flight, so the CPU can write the next frame's data while the GPU
+        // still reads the previous one.
+        for (uint32_t i = 0; i < target.framesInFlight(); ++i) {
+            FrameResources frame;
+            frame.uniforms = device.createBuffer(
+                    {sizeof(FrameUniforms), Rhi::BufferUsage::Uniform, Rhi::MemoryKind::CpuWritable});
+            frames_.push_back(std::move(frame));
+        }
+        createFrameGroups();
+    }
+
+    void Renderer::setSettings(const RenderSettings& settings)
+    {
+        requireSamples(device_, settings.samples);
+        settings_ = settings;
+    }
+
+    void Renderer::createFrameGroups()
+    {
+        for (FrameResources& frame : frames_) {
+            const Rhi::Texture* specular = boundEnvironment_ != nullptr ? &boundEnvironment_->specularCube() : emptyCube_.get();
+            const Rhi::Texture* sky = boundEnvironment_ != nullptr ? &boundEnvironment_->skyCube() : emptyCube_.get();
+            const Rhi::BindGroupEntry entries[] = {{0, frame.uniforms.get(), nullptr}, {1, nullptr, &shadowPass_->map()}, {2, nullptr, specular}, {3, nullptr, sky}};
+            frame.bindGroup = device_.createBindGroup(*frameLayout_, entries);
+        }
+    }
+
+    void Renderer::adapt(const Environment* environment)
+    {
+        if (scenePass_->adapt(target_.extent(), settings_)) toneMap_->setSource(scenePass_->image());
+        if (shadowPass_->adapt(settings_.shadows)) createFrameGroups();
+        if (environment != boundEnvironment_) {
+            device_.waitIdle(); // frames in flight still read the cubes the groups point to
+            boundEnvironment_ = environment;
+            createFrameGroups();
+        }
+    }
+
+    Camera Renderer::cameraOf(const SceneImpl& scene) const
+    {
+        Camera camera;
+        const EntityId cameraEntity = scene.activeCamera();
+        if (scene.hasCamera(cameraEntity)) {
+            const Transform transform = scene.worldTransform(cameraEntity); // in the world, under whatever the camera hangs from
+            const CameraSettings settings = scene.camera(cameraEntity);
+            camera.position = transform.position;
+            camera.target = transform.position + transform.forward();
+            camera.up = transform.up();
+            camera.fovY = settings.fovY;
+            camera.nearPlane = settings.nearPlane;
+            camera.farPlane = settings.farPlane;
+        }
+        return camera;
+    }
+
+    void Renderer::updateUniforms(uint32_t frame, const Camera& camera, const FrameLights& lights, const DirectionalShadow* shadow, const Environment* environment)
+    {
+        const Rhi::Extent extent = target_.extent();
+        const float aspect = static_cast<float>(extent.width) / static_cast<float>(extent.height);
+
+        FrameUniforms uniforms{};
+        uniforms.view = camera.view();
+        uniforms.projection = camera.projection(aspect);
+        uniforms.lightDirection = lights.lightDirection;
+        uniforms.lightColor = lights.lightColor;
+        uniforms.ambient = lights.ambient;
+        uniforms.pointLightCount = lights.pointLightCount;
+        for (uint32_t i = 0; i < lights.pointLightCount; ++i) {
+            uniforms.pointLights[i] = lights.pointLights[i];
+        }
+        if (shadow != nullptr) {
+            uniforms.lightViewProjection = shadow->viewProjection;
+            uniforms.shadowParams = {1.0f, 1.0f / static_cast<float>(shadowPass_->map().extent().width), shadow->depthBias, shadow->normalOffset};
+        }
+        uniforms.cameraPosition = {camera.position.x, camera.position.y, camera.position.z, 1.0f};
+        uniforms.inverseViewProjection = (uniforms.projection * uniforms.view).inverse();
+        if (environment != nullptr) {
+            uniforms.environmentParams = {1.0f, static_cast<float>(environmentSpecularLevels - 1), 1.0f, 1.0f};
+            for (size_t i = 0; i < 9; ++i) {
+                const Vec3& term = environment->sh().terms[i];
+                uniforms.skyCoefficients[i] = {term.x, term.y, term.z, 0.0f};
+            }
+        }
+        frames_[frame].uniforms->write(&uniforms, sizeof(uniforms));
+    }
+
+    RenderStats Renderer::drawFrame(const SceneImpl& scene, const OverlayFrame* overlay, const std::vector<DebugVertex>* debugLines, const CanvasFrame* canvas)
+    {
+        using Clock = std::chrono::steady_clock;
+        const auto milliseconds = [](Clock::time_point from, Clock::time_point to) {
+            return std::chrono::duration<double, std::milli>(to - from).count();
+        };
+
+        RenderStats stats;
+        const auto start = Clock::now();
+        Rhi::CommandList* commandList = target_.beginFrame();
+        const auto acquired = Clock::now();
+        stats.acquireMs = milliseconds(start, acquired);
+        if (commandList == nullptr) {
+            return stats; // minimized or being resized: skip this frame
+        }
+
+        Environment* environment = settings_.environmentLighting ? assets_.environment(scene.environment()) : nullptr;
+        adapt(environment);
+        const uint32_t frame = target_.frameIndex();
+        const Camera camera = cameraOf(scene);
+        const FrameLights lights = gatherLights(scene, camera.position);
+
+        shadowPass_->prepare(settings_.shadows, scene, assets_, lights);
+        updateUniforms(frame, camera, lights, shadowPass_->shadow(), environment);
+
+        // Named regions: capture tools show them, and the GPU time of each is measured. "Frame" is all of it.
+        commandList->beginRegion("Frame");
+
+        // The cubes of the environment are drawn once; the empty cube (bound when there is no environment) is cleared once.
+        if (emptyCubeNeedsClear_) {
+            environmentBuilder_->clear(*emptyCube_, *commandList);
+            emptyCubeNeedsClear_ = false;
+        }
+        if (environment != nullptr) environmentBuilder_->build(*environment, *commandList);
+
+        shadowPass_->record(*commandList, settings_.shadows);
+
+        const ScenePass::Drawn drawn = scenePass_->record(*commandList, scene, {frame, *frames_[frame].bindGroup, camera.position, environment != nullptr, debugLines});
+        stats.drawCalls = drawn.drawCalls;
+        stats.triangles = drawn.triangles;
+
+        // The picture: the scene image through the exposure and the tone curve, into the target.
+        commandList->beginRegion("Tone mapping");
+        commandList->beginRendering({backgroundColor, 1.0f}); // the triangle covers all of it; the null backend, which draws nothing, shows this colour
+        // Without HDR the scene image is 8 bits: whatever is above 1 is already gone, so there is nothing for a curve or an exposure to work on.
+        toneMap_->draw(*commandList, settings_.hdr ? settings_.exposureStops : 0.0f, settings_.hdr ? settings_.toneMapper : ToneMapper::Linear);
+        commandList->endRegion();
+
+        // The canvas and the overlay go last, so they are on top of everything, and are not tone mapped. The canvas is under the overlay.
+        const bool drawCanvas = canvas != nullptr && canvas->canvas != nullptr && !canvas->canvas->items().empty();
+        const bool drawOverlay = overlay != nullptr && overlay->collector != nullptr && overlay->info != nullptr;
+        if (drawCanvas || drawOverlay) {
+            if (!overlay_) overlay_ = std::make_unique<OverlayRenderer>(device_, target_);
+            FontBank& bank = assets_.fontBank();
+
+            // Every font and size the frame uses goes into the atlas first (it may be made again, which waits for the GPU), then everything is laid out.
+            std::vector<const OverlayFont*> fonts;
+            const OverlayFont* overlayFont = nullptr;
+            if (drawOverlay) {
+                overlayFont = &bank.font(FontFace::builtIn(), overlayFontHeight(overlay->contentScale, overlay->overlayScale));
+                fonts.push_back(overlayFont);
+            }
+            if (drawCanvas) {
+                for (const OverlayFont* font : canvasFonts(canvas->canvas->items(), canvas->pixelsPerUnit, bank)) fonts.push_back(font);
+            }
+            overlay_->prepare(fonts);
+
+            overlayBuilder_.clear();
+            if (drawCanvas) {
+                buildCanvas(overlayBuilder_, canvas->canvas->items(), canvas->pixelsPerUnit, bank, [&](const OverlayFont& font) { return overlay_->sheet(font); });
+                overlayBuilder_.truncate(OverlayRenderer::maxQuads - overlayReserve); // what the overlay needs is never taken by the canvas
+            }
+            if (drawOverlay) {
+                if (const GlyphSheet sheet = overlay_->sheet(*overlayFont); sheet.font != nullptr) {
+                    buildOverlay(overlayBuilder_, *overlay->collector, *overlay->info, sheet);
+                }
+            }
+            commandList->beginRegion("Overlay");
+            overlay_->draw(*commandList, frame, target_.extent(), overlayBuilder_);
+            commandList->endRegion();
+        }
+
+        commandList->endRendering();
+        commandList->endRegion(); // Frame
+        const auto recorded = Clock::now();
+        stats.recordMs = milliseconds(acquired, recorded);
+        target_.endFrame();
+        stats.presentMs = milliseconds(recorded, Clock::now());
+        return stats;
+    }
+
+} // Lens::Internal

@@ -1,0 +1,77 @@
+#pragma once
+
+#include <array>
+#include <lens/core/Immovable.hpp>
+#include <lens/core/Math.hpp>
+#include <memory>
+#include <vector>
+#include "engine/AssetsImpl.hpp"
+#include "engine/DebugDrawImpl.hpp"
+#include "engine/DebugRenderer.hpp"
+#include "engine/RenderSettings.hpp"
+#include "engine/SceneImpl.hpp"
+#include "rhi/CommandList.hpp"
+#include "rhi/Device.hpp"
+
+namespace Lens::Internal {
+
+    // What the scene is cleared to, and the picture before anything is drawn: the colour of the sky, in linear light.
+    inline constexpr std::array<float, 4> backgroundColor{0.02f, 0.02f, 0.05f, 1.0f};
+
+    // Data that changes per object, sent with the draw call. Must match `Push` in mesh.vert.
+    struct MeshPushConstants {
+        Mat4 model;
+    };
+
+    // The picture of the world: every entity with a Transform and a MeshRenderer, the sky behind them and the debug lines over them, drawn in HDR (16-bit
+    // floats, so light brighter than 1 is kept) into a render texture the size of the target, anti-aliased with the renderer's sample count. The tone mapping
+    // pass reads that image afterwards. The pass makes the image and the pipelines again when the size, the sample count or the format changes.
+    class ScenePass : Immovable {
+    public:
+        // What drawing the scene cost and made.
+        struct Drawn {
+            uint32_t drawCalls{0};
+            uint64_t triangles{0};
+        };
+
+        // What the pass needs to know about the frame it draws.
+        struct Frame {
+            uint32_t index;                                   // the frame in flight
+            const Rhi::BindGroup& group;                      // set 0: the frame's uniforms, the shadow map and the cubes of the environment
+            Vec3 cameraPosition;                              // blended things are drawn from the farthest to the nearest to it
+            bool sky;                                         // draw the sky behind everything (the scene has an environment)
+            const std::vector<DebugVertex>* debugLines;       // drawn into the scene, or null
+        };
+
+        // `frameLayout` is the layout of set 0, the one the frame's group has. Everything given must outlive the pass.
+        ScenePass(Rhi::Device& device, const AssetsImpl& assets, const Rhi::BindGroupLayout& frameLayout, uint32_t framesInFlight, Rhi::Extent extent,
+                  const RenderSettings& settings);
+
+        // Makes the image again if the extent or the format changed, and the pipelines too if the sample count or the format did. Returns true if the image
+        // is a new one: whatever reads it has to read the new one. Then the GPU is waited for, because frames in flight still use the old image.
+        bool adapt(Rhi::Extent extent, const RenderSettings& settings);
+
+        [[nodiscard]] const Rhi::RenderTexture& image() const noexcept { return *image_; }
+
+        // Draws the scene into the image: the opaque things in any order (the depth buffer sorts them out), the sky, then the blended things, farthest first,
+        // because each needs what is behind it already in the image. State is only set again when it changes.
+        Drawn record(Rhi::CommandList& commandList, const SceneImpl& scene, const Frame& frame);
+
+    private:
+        void createImage(Rhi::Extent extent, const RenderSettings& settings);
+        void createPipelines(const RenderSettings& settings);
+        [[nodiscard]] const Rhi::Pipeline& pipelineFor(const Material& material) const noexcept;
+
+        Rhi::Device& device_;
+        const AssetsImpl& assets_;
+        const Rhi::BindGroupLayout& frameLayout_;
+        uint32_t framesInFlight_;
+        std::unique_ptr<Rhi::RenderTexture> image_;
+        // The mesh pipelines: opaque or blended (alpha mixing, no depth writes), each with back faces culled or drawn (double-sided materials).
+        std::unique_ptr<Rhi::Pipeline> pipelines_[2][2]; // [blended][doubleSided]
+        std::unique_ptr<Rhi::Pipeline> skyPipeline_;     // the background
+        uint32_t pipelineSamples_{0};                    // the sample count the pipelines were made for
+        std::unique_ptr<DebugRenderer> debug_;           // made the first time debug lines are drawn
+    };
+
+} // Lens::Internal

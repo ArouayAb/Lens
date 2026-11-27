@@ -1,0 +1,134 @@
+# Lens roadmap
+
+What is done, what comes next and in which order. Each step ends the same way: tests (a unit test file for every class, integration and
+public API tests where a user can reach the feature, an end-to-end test where a built program shows it; see `docs/testing.md`), Collector or another example using the feature where it makes sense,
+the docs updated, and one commit.
+
+Priorities (decided 2026-11-25): shippable first, then **graphics (textures and shaders)**, then **engine settings**
+growing alongside, then the engine features for games (hierarchy, text, input, audio, **physics in three levels**).
+Second backend and ray tracing are low priority.
+
+## Done
+
+| Phase | What |
+|---|---|
+| 0-1 | Port to macOS, cleanup, rename to Lens |
+| 2-8 (poc) | Module split, 3D rendering, API-neutral rendering interface (rhi) with Vulkan and null backends, input, clock, headless rendering, ECS scene, assets, glTF import, scripts, JSON scenes |
+| 9a | Own math types in `core` (GLM removed from the engine) |
+| 9b | One shared library with a strict ABI-safe public API (`include/` public, `internal/` private), examples, install and CMake package |
+| 9b+ | Collector, a small game that uses only the public API |
+| 10 (part) | Shaders embedded in the library, CI workflow for Linux, macOS, Windows (Linux and Windows still unverified) |
+
+## Phase 10 - Shippable (finish)
+- Run the CI, fix whatever the first Linux and Windows builds show.
+- Run the "install and use the package" check on every platform.
+- Parked: ship the Vulkan loader next to the library with the system loader as fallback (needs run-time loading, see
+  `docs/poc-decisions.md`, phase 9c).
+
+## Engine structure and tooling (inserted before 11.7, decided 2026-11-25)
+Before more features, the engine's startup is split so that every part has one reason to change, and the game stops writing the bootstrap and the main loop itself.
+
+| Step | What |
+|---|---|
+| A1 | **(done)** `BackendSelector` (which device, with the Auto fallback) and `CapabilityProbe` (what the machine supports) |
+| A2 | **(done)** `SettingsController` (limit and put settings into effect), `StatsRecorder` (what is measured), `DeveloperTools` (overlay, controls, debug shapes, frame rate in the title) |
+| A3 | **(done)** `FrameLoop` (time, frame count, quit), `Bootstrap` (the one place that knows the startup order), and `EngineConfig` split into `window`, `device`, `clock` and `settings`; `showFrameRate` became the setting `developer.frameRateInTitle` |
+| B1 | **(done)** `Entity` base class with hooks, `LENS_ENTITY` registration, `spawn`, scene files by type name; replaces `Script`; the handle `Entity` is now `EntityId` |
+| B2 | **(done)** `CommandLine`, `ProjectConfig` (`lens.json`), `Application` and `runApplication` / `Lens::main`: the engine owns `main` and the loop; the engine owns the player's settings file (`EngineConfig::settingsFile`, `Engine::saveSettings`/`loadSettings`) |
+| B3 | **(done)** The optional `Game` hook for game-wide logic (`LENS_GAME`), and the CMake helper `lens_add_game` (also in the installed package) |
+| B4 | **(done)** Collector (now with a `CollectorGame`, its old `Game` class is `Round`), hello, demo and textures rewritten on this model; tests and docs (`docs/entities.md` replaces `docs/scripting.md`) |
+| C1 | **(done)** **End-to-end tests as real tests:** a doctest executable `lens_e2e_tests` (in `tests/e2e/*.test.cpp`) with a small cross-platform process helper (run a program, capture output, exit code), the image comparison and golden picture in C++, the window self-tests, and the install-and-use check as test cases; `selftest.sh`, `render_and_compare.py`, `image_diff.py` and the regular-expression `add_test` lines go away |
+| C2 | **(done)** **Tooling in a structured form:** `CMakePresets.json` (debug, release, window, coverage) used by mise and CI alike; `scripts/` becomes `tools/` with a README and pinned dependencies; obsolete tools (`capture.sh`, `ppm2png.py`, `compare_ppm.py`) removed; logging instrumentation and asset generators run through mise tasks that set up their own Python environment |
+
+## Phase 11 - Graphics: textures and shaders
+Order chosen so that each step is visible, and so that the settings system arrives together with the first options that
+need it.
+
+| Step | What | Notes |
+|---|---|---|
+| 11.1 | **Texture quality (done):** mipmaps, anisotropic filtering, sampler settings (filter, wrap), correct sRGB vs linear data | Backend only at first; the options become settings in 11.2 |
+| 11.2 | **(done)** **Engine settings, version 1** (see below): graphics section with vsync modes, anisotropy ceiling, window mode and size; apply at run time; save and load. **Stats v1.** **The engine's optional dev overlay** (built-in bitmap font, minimal 2D pipeline with vertex layouts and alpha blending, toggled by a developer setting and an optional key) | vsync is hard-coded today (MAILBOX, else FIFO). The overlay pulls the first part of 11.5 (vertex layouts, blending) forward, and 12.2's text canvas reuses it |
+| 11.3 | **(done)** **MSAA** (anti-aliasing), a setting | Multisampled targets that resolve at the end (since 11.7 the Renderer owns it: the scene is drawn into a multisampled render texture) |
+| 11.4 | **(done)** **Lights:** colour and intensity, several lights, point lights | Per-frame light array in the uniform buffer, shader loop |
+| 11.5 | **(done)** **Shader tooling, GPU timing, debug drawing:** shader reflection checks, shader includes, debug labels and GPU timestamps, `engine->debug()` | Render textures, layout tracking and an ordered pass list moved to 11.7, their first real user |
+| 11.6 | **(done)** **PBR materials:** base colour, metallic-roughness, normal map, emissive, occlusion, with factors; alpha modes and double-sided; the glTF importer keeps that data | Library version 0.2.0 (`Vertex` got a tangent) |
+| 11.7 | **(done)** **HDR and tone mapping:** the scene is drawn in 16-bit floating point into a render texture, anti-aliased by the Renderer, and a tone mapping pass (ACES, Reinhard, Neutral, Linear, with an exposure in stops; both settings) brings it into the target; the overlay is drawn after it | Brought render textures, automatic layout changes and the ordered pass list (Scene, Tone mapping, Overlay); the targets no longer anti-alias |
+| 11.8 | **(done)** **Shadow maps** for the sun, quality as a setting (`graphics.shadows`: off, low 1024, medium 2048, high 4096); **HDR on/off** as a setting (`graphics.hdr`) | The first depth-only pass: depth textures in the rendering interface, a pass list of Shadows, Scene, Tone mapping, Overlay |
+| 11.9 | **(done)** **Image-based lighting (opt-in):** `Scene::setEnvironment` with a sky made from colours (`createSkyEnvironment`) or an equirectangular `.hdr` (`loadEnvironment`); it lights things from all around (nine numbers of spherical harmonics for the diffuse part, a blurred cube for the reflections, which is what fixes dark metals) and is the background; setting `graphics.environment` (default on, but a scene has no environment until it sets one) | Cube render textures with faces and mip levels in the rendering interface; an Environment pass before the first frame that has the environment; Collector uses a sky (key `F6`) |
+| later | Bloom, SSAO, optional game-supplied shaders / custom materials | |
+
+## Engine settings (starts in 11.2, grows with the features)
+Today `EngineConfig` is only what is needed to *create* the engine (title, window size, headless, backend). A game also needs
+**settings that the player changes while playing** and that the game can read, show in an options menu, save and restore.
+
+- **One plain-data struct, `EngineSettings`, in the public API.** Sections grow over time:
+  - *graphics:* vsync, window mode (windowed, borderless, fullscreen), resolution and render scale, MSAA samples, anisotropy,
+    shadow quality, field-of-view limits, HDR/tone mapping;
+  - *input:* mouse sensitivity and inversion, gamepad dead zones, **key and button bindings** (named actions mapped to
+    keys, mouse buttons and gamepad inputs);
+  - *audio and outputs:* master, music and effects volumes, output device;
+  - *developer:* statistics collection on/off, overlay visible, which panels, graph history length, log level.
+- **The game consumes it:** `engine->settings()` to read, `engine->applySettings(newSettings)` to change (applied at the next
+  frame, or immediately where possible, for example vsync or resolution), and `engine->defaultSettings()`.
+- **Capabilities:** the engine reports what this machine supports (highest MSAA, maximum anisotropy, display modes, whether
+  HDR works), so an options menu only offers valid choices, and invalid values are clamped, never an error.
+- **Saving and loading:** helper functions that read and write a small JSON file at a path the game chooses (the engine does
+  not decide where a game stores its files). The file may hold only some fields; missing ones keep their defaults, so old
+  files keep working when settings are added.
+- **Change notification:** the game can ask what changed after `applySettings` (for example "needs restart").
+- **Kept separate from `EngineConfig`:** creation-time choices stay in `EngineConfig`; anything the player may change at run
+  time lives in `EngineSettings`.
+- Version 1 (11.2) holds the graphics section and the save/load mechanism; input (mouse, gamepad, bindings) arrived with 12.3, physics with 12.7 and audio with 12.6 (master, music and effects volumes, mute).
+
+## Developer tools (a track that runs through phases 11 and 12)
+Tools to see what the engine is doing, so graphics and physics work can be measured instead of guessed.
+Principles: **statistics first, drawing them later** (the numbers are a plain-data struct in the public API, readable by
+code, tests and the headless engine; the on-screen overlay only arrives once there is text rendering); **cheap when off**
+(a setting, and no cost beyond a few counters when disabled); **no third-party types in the public API**.
+
+| Tool | What | Arrives with |
+|---|---|---|
+| **T1 Stats v1** | `engine->stats()`: frame time (latest, average, min, max, 1% lows) and FPS; frame counter; time spent per stage (events, scripts, scene update, recording, present/wait); draw calls and triangles per frame; entity and asset counts; **memory**: GPU memory in use and the budget the driver gives us (from the allocator), memory per asset kind (meshes, textures), process memory (from the OS); process **CPU load** (from the OS) | 11.2, next to the settings, so later graphics features can be measured as they are added |
+| **T2 GPU timing and labels** | GPU time per pass through timestamp queries (so MSAA, shadows, PBR show their cost); named debug regions so captures in RenderDoc and Xcode show readable pass names | 11.5, when passes exist |
+| **T3 On-screen overlay** | Frame-time graph and the T1/T2 numbers drawn over the game, an optional feature of the engine itself, switched by a developer setting (and an optional toggle key, F3 by default, which a game can disable); an engine log shown on screen | 11.2, with a built-in bitmap font so it needs no font file; GPU times join it at 11.5 |
+| **T4 Debug drawing** | Lines, boxes, spheres and axes drawn for one frame by code (`engine->debug().line(...)`); bounding boxes, cameras, lights; physics colliders and contacts when physics arrives | after 11.5 (needs the generalised pipelines); colliders with 12.4 |
+| **T5 Inspection** | List of entities and their components, asset list, setting values, printable as text and shown in the overlay; screenshot and "capture the next frame" helpers (offscreen rendering exists already) | 12.2 onward |
+| **T6 Profiler hooks** (optional) | Scoped timers games can place in their own code, shown next to the engine's; optional build switch to feed an external profiler | later |
+
+Limits to be honest about: a portable "GPU usage percent" does not exist in Vulkan; what we can report honestly is GPU
+frame time per pass and GPU memory use and budget. CPU load and process memory use platform calls (one small
+implementation per operating system, behind the same function).
+
+## Phase 12 - Enough engine to make a game
+Physics is built in three levels, all of them, one after the other.
+
+| Step | What | Notes |
+|---|---|---|
+| 12.1 | **(done)** **Scene hierarchy**: parent/child transforms (`Scene::setParent`, `parent`, `children`, `worldMatrix`, `worldTransform`), destroying a parent destroys its children, imported glTF nodes keep their hierarchy under one root entity, scene files have `"parent"` | Colliders and attachments need world transforms. Collector's `Attached` workaround is gone; `lens_inspect` shows parents |
+| 12.2 | **(done)** **Text and HUD for games:** a public immediate-mode canvas (`engine->canvas()`: text, rectangles, `measure`, any size, alignment, new lines, fonts from .ttf files with `Assets::loadFont`) on top of the overlay's 2D pass, in screen units that follow the window and its pixel density | The overlay (11.2) already has the 2D pipeline and an embedded anti-aliased font (Roboto Mono, baked with stb_truetype); Collector has a HUD (coins, lives, time, the result of a round, a line about the last settings key); the window title no longer carries its status |
+| 12.3 | **(done)** **Input:** gamepads (up to 4, GLFW's controller database), more keys and the side mouse buttons, **actions** (`engine->actions()`: buttons and axes with default bindings, rebinding at run time, the player's choices saved in the settings file), the `input` settings (mouse sensitivity, invert Y, gamepad dead zone), and the list of controls made from the actions | See `docs/input.md`. Collector's movement, restart and quit are actions (keys, left stick, d-pad). Cursor capture existed already |
+| 12.4 | **(done, together with 12.5)** **Physics level 1: queries.** Colliders (box, sphere, capsule, with triggers and groups), `raycast`, `raycastAll`, `sphereCast`, overlap tests, `screenRay` | Our own code (`docs/physics.md`). Collector's hand-written circles are gone: the player, coins, hazards and walls have colliders |
+| 12.5 | **(done, together with 12.4)** **Physics level 2: collision and kinematic movement.** Trigger and collision events for entities (`onTriggerEnter` ...), `Physics::move` (a sphere or capsule that slides along walls), the **fixed time step** (`onFixedUpdate`) | Collector's player is moved by `move`, and its pickups and hits are overlap tests |
+| 12.6 | **(done)** **Audio.** Sounds as assets (WAV, MP3, FLAC, Ogg Vorbis; in memory or streamed), `Audio` with `play`, `playAt`, `playMusic` (crossfade), voices as handles, two buses, 64 voices, the `AudioSource` part that follows its entity, the active camera as listener, the `audio` settings (master, music, effects, muted), scene files with `sounds` and `audioSource`; no device is not an error | miniaudio (one header) and stb_vorbis, hidden inside `internal/` (`AudioImpl`, `SoundFile`). Collector has real sounds (CC0) and music, and the volume key `F7`. Effects, occlusion and Doppler are follow-ups. See `docs/audio.md` |
+| 12.7 | **(done)** **Physics level 3: rigid-body dynamics.** `RigidBody` (static, dynamic, kinematic; mass, friction, restitution, damping, gravity scale, lock rotation, continuous), gravity, forces, impulses, torques, velocities, sleeping, stacking; the physics runs in fixed steps at a rate that is a setting (`physics.stepsPerSecond`, `physics.timeScale`) and is drawn blended between steps | Jolt Physics, wrapped inside `internal/` (`RigidBodyWorld`). The same `Collider` gives the shape. Joints are a follow-up. See `docs/physics.md` |
+
+## Low priority
+- **Phase 13:** a second real backend (Metal on this Mac, maybe DX12), and with it the shader-language decision.
+  Hardware ray tracing would go through Metal on this machine (MoltenVK does not expose it).
+- **Phase 14:** ray tracing (a CPU ray tracer for stills first, then a compute version), hot reload of scenes and scripts,
+  a scene writer, culling and instancing, an editor as a separate tool.
+
+## Alongside the phases
+- **Tracked goal, low priority (decided 2026-11-26): a green Windows build.** Nobody has built Lens on Windows yet; the CI job is `continue-on-error` and exists to show what
+  is missing. When it is picked up: make the CI Windows job pass (MSVC, the Vulkan SDK from chocolatey), check `CheckExports.cmake` with `dumpbin`, and then remove
+  `continue-on-error`. The Linux sanitizer job has the same status until it has run once on the hosted runners. Until then Windows is not a supported platform.
+- **TODO: window modes and macOS full screen** (works, to be polished; found while measuring, see the end of `docs/poc-decisions.md`):
+  - A unit test of the mode changes. The transition logic of `GlfwWindow` needs a real window today; put the system calls behind a small interface so the "key pressed during the
+    animation" cases can be tested with a fake.
+  - Full screen and borderless always use the primary monitor; they should use the monitor the window is on, and remember it.
+  - Borderless is an ordinary window covering the screen, so macOS composites it: measured 560 fps (vsync off) and uneven frame times against 945 fps and flat frame times in
+    native full screen. Say so in the docs for games, and consider making Fullscreen the default "full screen" choice in options menus on macOS.
+  - Native full screen keeps clear of the notch (3024x1898 against the panel's 3024x1964): decide whether a game should be told the safe area.
+  - Linux and Windows full screen and borderless are still unverified.
+- API reference docs and a versioning policy for the public headers; what is thread-safe.
+- Sanitizer builds (ASan, UBSan) and fuzzing of the glTF and scene loaders.

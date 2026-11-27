@@ -1,0 +1,976 @@
+# Decision log
+
+Decisions made while building Lens, so they can be discussed afterwards. Each entry says what was decided, why, and what the alternative was.
+
+**This is a history.** Entries are kept as they were written, with the state of the code at the time; they are not edited when the code changes. Where a later
+decision replaced an earlier one, the table below says so, and the last section ("Audit and refactoring", 2026-11-26) gives the reasons. For how things are *now*,
+read the code and the other documents in this folder (`conventions.md`, `entities.md`, `assets.md`, `threading.md`, `logging.md`, `testing.md`, `roadmap.md`).
+
+## Superseded since (read this before the entries)
+
+| An entry below says | What is true now |
+|---|---|
+| `scripts/` with `capture.sh`, `selftest.sh`, `coverage.sh`, `compare_ppm.py` | Gone. The folder is `tools/` and holds three generators for sample files. Tests are C++ (`tests/e2e`). |
+| Every function of `internal/` logs its start and end (`LENS_LOG_BEGIN`, `LENS_RETURN`, `instrument_logging.py`) | Gone. `LENS_LOG(level, "text {}", values)` at a few boundaries; the tool, its libclang dependency and `.venv` were deleted. |
+| Presets `window`, `coverage`, `ci`; `-DLENS_E2E_WINDOWS=ON`; the `coverage` target; a long list of `mise run` tasks | Presets are `debug`, `release` and `sanitize` (with workflows). The window tests are always built and run with `ctest --preset window`. Coverage was dropped. mise has 6 tasks. |
+| Sanitizer builds and fuzzing are "not set up" | The `sanitize` preset (ASan and UBSan) runs all tests, and `LoaderRobustness.test.cpp` damages every loader's input. |
+| Handles are indices; assets live as long as the engine; a duplicate name replaces the first | Handles carry a generation, assets are released (`Assets::release`), loads are shared, and a duplicate name is an error. See `assets.md`. |
+| `Scene` has `setMesh`, `setCamera`, `setLight`... as virtual functions | Parts are read and written by type (`component<T>`, `set`, `has`, `remove`) over `ComponentKind`; the named functions are inline wrappers. |
+| `Renderer` draws everything and has a setter for each setting (`setExposure`, `setSamples`, `setShadowQuality`...) | One `RenderSettings` struct, `ShadowPass` and `ScenePass`; `Renderer::setSettings` is the one call. |
+| `GlfwWindow::setMode` holds the mode logic | The logic is `WindowModes`, tested with a recording window system. `GlfwWindow` only makes the GLFW calls. |
+| The library prints "Swapchain recreated" to standard output | It is a log line. A few messages the player must see (a missing Vulkan driver, a damaged settings file) still go to standard error. |
+| The version is written in several places | In `include/lens/Api.hpp` only; CMake and `Lens::version()` follow it. |
+| A model is placed as one entity per part, flat, and Collector keeps its parts in place with an `Attached` entity ("there is no parent and child yet") | There is a hierarchy (12.1): a model is a root entity with its nodes below it, and `Attached` is gone. |
+| The engine has no text for games; Collector's HUD is the window title | There is a canvas (12.2): text and rectangles, Collector draws a HUD with it, and the title keeps the project's name. |
+| Input is the keyboard and the mouse, and "gamepads will come later"; Collector reads W A S D and R directly | Gamepads, actions with rebindable bindings and the input settings exist (12.3); Collector reads actions. |
+| "Audio: miniaudio, `loadSound`, `play`"; "the audio section of the settings arrives with 12.6" | Done in 12.6: see `audio.md` (what is built) and the entry "12.6 Audio" below (why). |
+| Collector's collisions are circles on the ground (`Collision.hpp`) and its arena is a clamp | Colliders and `Physics` (12.4 and 12.5): walls are boxes the player's sphere slides along, pickups and hits are overlap tests. |
+| The fixed step is `ClockConfig::fixedStep`; nothing is simulated ("rigid bodies come later") | The rate is a setting (`physics.stepsPerSecond`, `physics.timeScale`), and rigid bodies are simulated with Jolt (12.7). |
+| Windows and Linux "have not run any of this" | Still true. Windows is a tracked, low-priority goal (see the roadmap); nothing was run on Linux. |
+
+## Backend hardening
+
+- **Vsync is on again.** The present mode prefers `MAILBOX` and falls back to `FIFO`. (The earlier uncapped
+  mode was only for reading the frame rate.) A `LENS_VSYNC` setting can come with the engine configuration.
+- **`LENS_VK_CHECK` for every `VkResult`.** It throws with the call text, the result name and the source
+  location (`std::source_location`). Alternative: return codes everywhere; rejected as too noisy for a PoC.
+- **`Immovable` base class** instead of writing move constructors: Vulkan owners are never copied or moved,
+  they live in `unique_ptr`s or as plain members. Alternative: movable RAII wrappers (more code, no need yet).
+- **Dependencies are passed as references to the owning object** (`const Device&`), not as pointers to
+  handles. Handles are copied by value where needed (they are small and stable).
+- **VMA 3.3.0 through FetchContent** for buffer memory. `Allocator.hpp` and `Buffer.hpp` forward-declare VMA's
+  opaque handles so the large VMA header stays out of every translation unit.
+- **Stable objects are plain members of `Core`; objects that depend on the window size are `unique_ptr`s**
+  that are rebuilt on resize. Declaration order is the dependency order.
+- **Command buffers: one per frame in flight (2)**, not one per swapchain image (3).
+- **Queue families are computed once** in `Device` and read from there. `findQueueFamilies` prefers one
+  family that can both draw and present.
+- **`Device::immediateSubmit`** (fence-based, own transient pool) replaces creating a pool and calling
+  `vkQueueWaitIdle` for each copy.
+- **Alpha blending was switched off** in the pipeline: the geometry is opaque and the result is identical.
+- **Known limitation:** the render pass is built once. If a resize ever changed the swapchain *format*
+  (for example moving to an HDR display) it would be stale. Dynamic rendering, used later, removes the problem.
+
+## Testing approach
+
+- **Screenshots without screen-recording permission:** `scripts/capture.sh` uses the Vulkan SDK screenshot
+  layer, so frames are read from the GPU.
+- **`scripts/selftest.sh`** runs the app with two env-var test hooks (`LENS_RESIZE_AT_FRAME`,
+  `LENS_EXIT_AFTER_FRAMES`) in `Core::start`. It checks the exit code, that the swapchain was recreated, and that the
+  validation layer printed nothing. The hooks are tiny but they are test scaffolding inside production code;
+  they should move into the application layer once there is one.
+
+## Project structure
+
+- **One include root, `include/`, with `#include <lens/<module>/X.hpp>`.** Implementation lives in
+  `src/<module>/`. Alternative: headers next to sources; rejected because a public include root makes the
+  module boundaries visible.
+- **Three static libraries so far, with dependencies pointing downwards only:**
+  `lens_engine` -> `lens_rhi_vulkan` -> `lens_platform`. The libraries have aliases (`Lens::engine`, ...).
+  `lens_rhi` (the API-neutral interface) does not exist yet: an empty library would only be a placeholder.
+  It appears when the interface is extracted.
+- **Namespaces follow the modules:** `Lens::Platform`, `Lens::Rhi::Vulkan`, `Lens::Engine`. Capital letters, as
+  requested. `Immovable` stays in `Lens` (`lens/common/`).
+- **The Vulkan backend currently depends on `lens_platform`** (it needs the GLFW window to create a surface and read
+  the framebuffer size). That edge must disappear when the interface is extracted: the platform layer will hand the
+  backend a small "native window" description instead.
+- **`Core` became `Renderer` and `Engine` became `Application`.** `Renderer` is still a prototype that owns the Vulkan
+  objects directly; it is replaced by an interface-based renderer later.
+- **`Constants.hpp` (validation on/off) moved into the Vulkan backend**; it is a Vulkan concern.
+- **The application lives in `apps/sandbox/`.** Other applications (a headless one) get their own folder.
+- **Warnings are applied per target** through `cmake/Warnings.cmake`; GLFW, GLM and VMA are `SYSTEM` includes.
+- **Shaders are compiled by the top-level CMake file** into `build/shaders` and found through the compile definition
+  `LENS_SHADER_DIR` (a deliberate stop-gap until the engine has an asset system).
+
+## 3D basics
+
+- **Dynamic rendering replaced render passes and framebuffers** (`RenderPass`, `Framebuffers` are gone). It is core in
+  Vulkan 1.3, supported by MoltenVK, and removes two classes. It also makes the later API-neutral layer simpler,
+  because Metal, D3D12 and WebGPU all say "begin rendering to these attachments". The device now *requires*
+  `dynamicRendering` and `synchronization2` and refuses GPUs without them.
+- **Explicit image barriers (`synchronization2`)** transition the swapchain and depth images every frame. Verbose but
+  it is the real Vulkan model, and there are no hidden layout changes any more.
+- **Depth: one `D32_SFLOAT` image per frame in flight** (2), recreated on resize. One image per swapchain image
+  would also work; per frame in flight is enough because frames are fenced.
+- **Two descriptor sets:** set 0 per frame (camera, light uniform buffer, one per frame in flight), set 1 per
+  material (texture). The model matrix is a push constant. This split is what a multi-object, multi-texture scene
+  needs, so it should not need redesigning when the engine layer loads real assets.
+- **One vertex format for every mesh** (`Lens::Vertex`: position, normal, uv) in `lens/common`, plus `MeshData`.
+  Alternative: flexible vertex layouts; unnecessary for now.
+- **Camera lives in the engine layer and is pure math.** The projection flips Y (Vulkan's clip space Y points down)
+  and the aspect ratio comes from the swapchain extent every frame; `GLM_FORCE_DEPTH_ZERO_TO_ONE` is set on the
+  common library so every user of GLM agrees on Vulkan's 0..1 depth. Front faces are counter-clockwise because of
+  the flip.
+- **Lighting is intentionally minimal:** one directional light, ambient 25%. Real materials come with the engine layer.
+- **Textures are RGBA8, sRGB, no mipmaps, no anisotropy yet.** Mipmaps and anisotropic filtering are quality features
+  that need a blit chain and an optional device feature; left out of the PoC.
+- **Test hook `LENS_FIXED_TIME`** freezes the animation so captured frames are reproducible.
+- **The shader is not shared with the pipeline via reflection;** the C++ structs (`FrameUniforms`,
+  `MeshPushConstants`) and the GLSL blocks are kept in sync by hand and by comments.
+
+## Rendering interface (rhi) and backends
+
+- **The interface is abstract C++ classes owned through `unique_ptr`** (`Rhi::Device`, `Buffer`, `Texture`, `Pipeline`,
+  `BindGroup`, `CommandList`, `RenderTarget`). Alternative: opaque integer handles with a resource table, which is
+  faster and safer against stale handles, but more machinery. The virtual call cost is irrelevant at this scale.
+- **The vocabulary is the common subset of Vulkan, Metal, D3D12 and WebGPU:** buffers, textures, pipelines, *bind groups*
+  (WebGPU's name for descriptor sets), command lists, "begin rendering to these attachments". Render passes,
+  framebuffers, semaphores, fences, image layouts, memory types and descriptor pools are **not** visible; the
+  backend hides them. This is what keeps Metal, D3D12 and a WebGPU backend possible without redesign.
+- **A render target owns its frame machinery.** The engine sees `beginFrame()` (may return null: minimized or
+  resizing), a command list, `endFrame()`, and `framesInFlight()` / `frameIndex()` so it can keep one uniform buffer
+  per frame in flight. Window resizing is detected inside the target by comparing the window's framebuffer size
+  with the size at the last rebuild, so it needs no flag from the platform layer.
+- **Shaders are referred to by logical name** (`"mesh"`); the Vulkan backend appends `.vert.spv` / `.frag.spv`.
+  The shader language and the cross-compilation strategy (Slang, HLSL + SPIRV-Cross, ...) are still undecided, as
+  agreed; this is the one place that has to change when it is.
+- **One fixed vertex format (`Lens::Vertex`)** instead of describing vertex layouts in the interface.
+- **The device is created with an optional window** because Vulkan picks the GPU by what can present to the window.
+  A Vulkan device supports one window (its target must use the window it was created with). Headless devices pass no
+  window and need no swapchain extension.
+- **Backends are selected in `lens_backends` only** (`LENS_BACKEND=vulkan|null`). `lens_engine` links just the
+  interface, so it cannot include a Vulkan header; its static library references no Vulkan symbols.
+- **The Vulkan backend still links GLFW** (privately) to create a surface from the window pointer. A Metal or D3D12
+  backend would take the native window handle instead; `Rhi::NativeWindow::handle` is deliberately a `void*`.
+- **The null backend validates usage** (drawing outside a render pass, mismatched bind group entries, writing to
+  GPU-only buffers all throw) and counts calls. It doubles as a test double and as proof the engine is API-free.
+- **Tests use doctest v2.4.12** (v2.4.11 declares a CMake minimum that CMake 4 rejects), registered with CTest.
+- **Known limitations:** resources must be destroyed before their device; pipelines are built for the target's
+  colour format at creation and are not rebuilt if it changes; `dynamic_cast` checks every resource passed back to the
+  Vulkan backend (cheap, and it turns a wrong-backend bug into an exception).
+- **Offscreen targets are in the interface and implemented by the null backend only.** The Vulkan implementation is next.
+
+## Platform, input and headless rendering
+
+- **The window no longer owns the loop.** `Window` offers `pollEvents()`, `shouldClose()`, `requestClose()`; the engine's
+  `Application` runs the loop. A headless program simply never creates a window. (Before, `Window::startLoop` was a
+  template that called back into the renderer.)
+- **`Input` is plain state, fed by events.** Keys and buttons have `isDown` / `wasPressed` / `wasReleased`, the mouse has
+  position, per-frame delta and scroll. `Window` translates GLFW callbacks into those events, and the events are public so
+  tests (and future input sources, e.g. a replay file) can feed it. Only a small, fixed set of keys exists for now.
+  OS key repeat is deliberately not a new press.
+- **`Clock`** gives delta time and elapsed time; `Application` passes elapsed time to the renderer with `setTime`.
+  Headless tools set the time explicitly, which makes renders reproducible.
+- **Frame-rate display moved to `Application`** (it only sets the title once per second).
+- **The Vulkan offscreen target renders to an `R8G8B8A8_SRGB` image.** sRGB so the bytes equal what a window shows and
+  what a PNG expects. A render of the same scene in a window and offscreen is **pixel-identical** (checked on 5.5 million
+  pixels with `scripts/compare_ppm.py`).
+- **`readback()` waits for the whole GPU** (`vkDeviceWaitIdle`) and copies through a host-readable buffer. Simple and
+  correct; pipelined readback would be a later optimization.
+- **Headless devices have no surface:** the Vulkan instance skips the windowing extensions and the device skips the
+  swapchain extension. The validation layer caught a real ordering mistake while building `lens_headless` (resources were
+  destroyed before the GPU finished), which is now fixed.
+- **stb (image loading/writing) is pinned to a commit** because it has no releases. `lens_common` exposes `loadImage`,
+  `savePng` and `saveImage` (PNG, or raw PPM by extension for exact comparisons).
+- **`lens_headless`** renders the scene to a PNG/PPM: `--output --width --height --time --backend`.
+- **GPU tests skip themselves** when no Vulkan device exists, so the suite still passes on machines or CI without a GPU.
+- **Not done:** gamepads, text input, key rebinding, high-DPI scale reporting.
+
+## Engine layer: scene, assets, glTF
+
+- **ECS on EnTT v3.16.0** (v4.0.0 exists but is brand new). `Scene` wraps the registry and exposes it with
+  `registry()` so systems can loop over components directly. Entities are plain ids; `NullEntity` is the "none" value.
+  Alternative: a hand-written ECS; EnTT is mature and header-only, and the wrapper keeps the rest of the engine
+  from depending on its details.
+- **Components are plain structs:** `Name`, `Transform` (position, quaternion rotation, scale), `MeshRenderer`,
+  `CameraComponent`, `DirectionalLight`. There is **no parent/child hierarchy yet**: transforms are world transforms,
+  and imported nodes are flattened with their world matrices baked in.
+- **Assets are owned by `Assets` and referred to by small handles** (`MeshHandle`, `MaterialHandle`). Handles survive
+  storage growth and are safe to store in components. Nothing is ever unloaded until `Assets` is destroyed.
+- **A material is just a base colour texture** (plus its bind group) for now. glTF base colour *factors* become a
+  1x1 texture; if a material has both a texture and a factor, the factor is ignored. Metallic/roughness, normal maps
+  and emissive are not used by the shader yet.
+- **glTF import with cgltf v1.15** (single header, not added through its own CMake file, which needs an old CMake).
+  Supported: triangle meshes with positions, normals, one UV set; external or `.glb`-embedded base colour images;
+  node world transforms; meshes and materials shared by several nodes are uploaded once. Not supported: skins,
+  animation, cameras/lights in the file, KHR extensions, sparse accessors, images as `data:` URIs (a clear error says
+  so). Missing normals are generated (smooth).
+- **A real sample model is committed** (`resources/models/`, produced by `scripts/make_sample_model.py`) so the importer
+  is tested against an actual file with an external texture, a material factor and node transforms.
+- **The renderer draws whatever the scene contains:** every `Transform` + `MeshRenderer`, the active camera (a default
+  viewpoint if there is none) and the first `DirectionalLight`. It rebinds the material only when it changes. No
+  sorting, no culling, no instancing yet.
+- **`Application` owns the scene and assets and exposes `onUpdate`.** The callback gets delta time, absolute time, the
+  scene, the assets and the input. It runs before drawing each frame. This is the hook scripting builds on.
+- **The demo scene is built from entities** and its animation is a pure function of time, so it renders the same
+  picture as the earlier hard-coded scene (73 of 1.85 million channel values differ, by at most 3: float rounding).
+- **`LENS_FIXED_TIME` moved to the application's update time** (it used to live in the renderer).
+- **Not done yet:** scene file format, entity hierarchy, frustum culling, multiple lights, shadows, text.
+
+## Scripting and tooling
+
+- **Scripts are native C++ classes** (`Script::onStart`, `onUpdate`) attached to entities by name, not an embedded
+  language. They are fast, typed and need no extra runtime. The cost: changing one means recompiling, which plugins
+  soften. Alternative for later: Lua or another language behind the same `Script` interface (a `LuaScript` that
+  forwards to a file); nothing in the engine would change.
+- **Scripts are created from names plus parameters** (`ScriptRegistry`, `ScriptParams`) so scene files and plugins can
+  use them. `ScriptParams` is a small map of numbers, vectors and strings; the engine API does not expose the JSON library.
+- **The `Scripts` component is move-only** (it owns the script objects). Scripts may create entities, attach scripts and
+  destroy entities while running; removing an entity (including itself) goes through `Scene::queueDestroy`, applied after
+  all scripts ran, because deleting a script while its own function executes would be undefined behaviour.
+- **The built-in `Spin` and `Orbit` are pure functions of time** (not accumulated with delta time), so the demo is
+  reproducible in tests and headless renders. `FlyCamera` is input-driven and accumulates, as a camera should.
+- **Scenes are JSON** (nlohmann/json v3.11.3, comments allowed), loaded by `loadScene`. Error messages always include the file
+  name. Meshes and materials are looked up by name; the engine provides `cube`, `white`, `checker`. The hard-coded C++
+  demo scene was deleted: the demo is now `resources/scenes/demo.json`, and its render matches the old one (max
+  difference 7 of 255 on a few pixels, from rounded numbers in the file).
+- **Plugins are shared libraries** loaded with `dlopen` (macOS and Linux; a Windows `LoadLibrary` branch is the obvious
+  next step). They export `lens_create_plugin` / `lens_destroy_plugin` through the `LENS_PLUGIN` macro, so the plugin's own
+  code allocates and frees its object. C++ objects cross the boundary, so a plugin must be built with the same compiler
+  and engine version; the example is built in the same CMake project, which guarantees that. A stable C ABI would remove
+  this limit at the price of a much larger API surface; not worth it for a PoC.
+- **Unload order is a real trap and a test caught it:** the script registry holds factory functions whose code lives in
+  the plugin, so it must be destroyed *before* the library is unloaded. `Application` declares the plugin manager first
+  (so it is destroyed last) and the tests and the headless tool do the same; `Plugin.hpp` documents the rule.
+- **Tools built on the engine:** `lens_inspect` lists a scene file or glTF model using the null backend, so it needs no GPU
+  or window; `lens_headless` renders to an image. Both are examples of how a tool uses the same libraries as the game.
+  No in-window UI (no ImGui) yet: it would need a backend-specific renderer and is a big step by itself.
+- **Not done:** hot reloading of scripts and scenes, a scene *writer* (saving what was edited), an editor, Windows plugins,
+  script-to-script communication beyond reading the scene, physics, audio, animation.
+
+
+## Own math types, plugins removed (design correction)
+
+The first poc used GLM and exposed GLM, EnTT and GLFW types in public headers. The goal turned out to be a *library with
+a code-only API*, so:
+
+- **`lens/common` became `lens/core`** and gained our own math: `Vec2/3/4` (+ integer versions), `Angle`, `Size`, `Rect`,
+  `Color`, `Quat`, `Mat4`. `Point` is an alias of `Vec2`; `Size` is separate on purpose. Header-only, `constexpr`
+  operators, `Rect` half-open. See `docs/conventions.md`.
+- **GLM is gone from the engine** and only remains in `tests/math_tests.cpp` as a reference implementation: 29 test cases
+  (1383 assertions) check our matrices, projections, quaternions, Euler angles and slerp against it. Rendering the same
+  scene with our math gives the same pixels as with GLM (the same 1084 slightly different values against the very first
+  reference image, all from rounded numbers in the scene file).
+- **`Angle` replaces bare degrees/radians floats** in the public types (`CameraComponent::fovY`, scripts, scene loading).
+- **Image file reading moved from `common` to `platform`**, so `core` has no stb dependency.
+- **The plugin system was removed.** C++ objects across a shared-library boundary need identical compilers and engine
+  versions, which does not suit a library that is shipped as a binary. If dynamic extension is wanted later it should go
+  through a small stable C interface.
+- **A header bug the tests did not catch at first:** `Angle.hpp` forgot `<compare>` and only compiled because the test
+  framework included it first. Every core header is now also compiled on its own.
+
+
+## One shared library with a strict public API (phase 9b)
+
+The goal was refined again: users should drop **one library file** next to their game, plus headers, and write `main`.
+
+- **Public headers moved to a small, stable surface.** `include/lens/` now holds only abstract interfaces (`Engine`, `Scene`,
+  `Assets`, `Window`, `Input`, `Script`, `ScriptParams`), plain types (`Transform`, handles, math) and inline helpers.
+  Everything else moved to `internal/` and is private: EnTT, GLFW, Vulkan, the renderer, the rhi and the backends.
+- **ABI rules** (the library is a binary built with another compiler than the user's): pure virtual interfaces with
+  protected destructors; objects created and released by the library (`Ptr<T>` calls `release()`); no `std::` types or
+  exceptions in virtual signatures; errors as return values plus `lastError()`; the user's `Script` objects are allocated and
+  freed on the user's side.
+- **One entry point.** `Engine::create()` builds the window (or none), the device, assets, scene, scripts and renderer;
+  `engine->run()` runs the loop, or `beginFrame()`/`endFrame()` for control. `renderToImage` gives offscreen rendering.
+  Application-level environment variables (`LENS_BACKEND`, fixed time, resize/exit frames used by the self test) moved out of the
+  library into the `demo` example: a library should not read the environment on its own.
+- **Build:** the sources are compiled once as an object library and linked twice: the shared library `lens` (symbols hidden,
+  exports limited to `Lens::createEngine/version/lastError`, third-party code statically linked and its symbols not exported)
+  and a static `lens_internal` used only by the white-box tests.
+- **Tests:** `api_tests` use only public headers and the shared library, as a user would; `internal_tests` reach private
+  classes (exact-time scripts, renderer calls on the null backend); a build-time check compiles each public header alone
+  against `include/` only, so a third-party include in a public header breaks the build.
+- **Verified:** warning-free Debug and Release builds, all tests pass, the self test passes without validation messages, a
+  program built outside the project with only the headers and `liblens` runs, a CMake consumer through `find_package(Lens)` builds,
+  Debug and Release pictures are identical, and the window picture equals the offscreen picture (0 of 3,686,400 pixels differ).
+- **Known limit (next, 9c):** `libvulkan` is still linked at build time, so "drop in" still needs the Vulkan loader on the user's
+  machine. Loading it at run time (volk) removes that, and also lets `Backend::Auto` fall back to the null backend cleanly.
+
+- **`src/` was renamed `internal/`** (headers and sources side by side) so the public/private split is visible in the name: only `include/` ships.
+
+
+## Shippable: shaders inside the library, CI (phase 10)
+
+- **The shaders are embedded in the library.** Before, the compiled shaders lived in `build/shaders/` and the library found
+  them through a compile-time absolute path (`LENS_SHADER_DIR`), so it only worked on the machine that built it.
+  Now `cmake/EmbedShaders.cmake` turns each compiled `.spv` into a byte array in a generated source file
+  (`build/generated/EmbeddedShaderData.cpp`) that is linked into the library, and `embeddedSpirv("mesh.vert")` copies
+  it into an aligned `uint32_t` vector for Vulkan. The shader compiler (`glslc`) is needed to *build* Lens, never to
+  *run* it. The file-reading code (`Spirv.cpp`) is gone.
+- **Checked:** with `build/shaders/` moved away, rendering gives the identical picture and all tests pass, and the
+  library file contains no build path. Unit tests check that the embedded shaders are valid SPIR-V (magic number) and that an
+  unknown name lists the known ones.
+- **Rejected:** a runtime environment variable to load shaders from disk during development. A library should not read
+  the environment; a rebuild is quick enough.
+- **Install:** the installed library has an rpath of its own folder (`@loader_path` / `$ORIGIN`), so dependencies shipped
+  next to it are found first.
+- **CI** (`.github/workflows/ci.yml`): Linux (ubuntu 24.04, software Vulkan through lavapipe), macOS 14 and Windows 2022,
+  Release builds, tests, and an install. Linux and macOS build with `LENS_WARNINGS_AS_ERRORS=ON`. **Not verified:** nobody
+  has built Lens on Linux or Windows yet, so Windows is marked experimental (allowed to fail) and the Linux package list
+  is a best guess until the first run.
+
+
+## Texture quality: mipmaps, anisotropy, samplers (step 11.1)
+
+- **Every texture gets a full mip chain by default.** `TextureDesc` has `mipLevels` (0 = full chain, 1 = none) and a `SamplerDesc`
+  (filter, mip filter, wrap U/V, anisotropy). The Vulkan backend generates the levels on the GPU with a chain of linear
+  `vkCmdBlitImage` calls: each level is the source of the next, and every level ends readable by shaders. Formats the GPU cannot
+  blit with a linear filter keep one level. `ImageBarrier` can now name a range of mip levels.
+- **Anisotropic filtering** is enabled on the device when the GPU has it, and the sampler asks for `min(requested, limit)`.
+  It is skipped with a nearest filter. The default request is 16, which the GPU then clamps; the settings system (step 11.2)
+  will make it a user setting.
+- **Public API:** `TextureOptions` (mipmaps, filter, wrapU/V, anisotropy) in `Assets.hpp`. The virtual functions now take the options;
+  inline overloads keep the old call forms working. Adding virtual functions changes the interface layout, so programs must be
+  rebuilt against the new headers (fine before 1.0, noted for the version policy).
+- **glTF samplers are honoured** for the base colour texture: nearest/linear mag filter, "no mip levels" for min filters 9728 and
+  9729, clamp, mirror and repeat wrap. The sample model now has a deliberately unusual sampler (nearest, clamp, mirror), generated by
+  `scripts/make_sample_model.py`, so the mapping is tested with a real file.
+- **Checked:** a floor with a very fine checker seen from just above: the neighbour-pixel difference far away drops from about 88
+  without mipmaps to 0 with them, and anisotropy changes the picture on this GPU. Null-backend tests check the mip-level maths
+  (including odd sizes), the validation of descriptions and the counting of mip levels; options-to-description mapping is unit tested.
+- **Not done here:** a global anisotropy cap as a user setting (11.2), mipmaps for data textures or HDR formats, compressed textures.
+- **The examples use the new options.** Scene files accept `"mipmaps"`, `"filter"`, `"wrap"` (one name or `[u, v]`) and `"anisotropy"` on a
+  material, with errors that name the file and the problem. A new example, `lens_textures` (keys 1 and 2), shows mipmaps and anisotropy on a very
+  fine checker floor and a nearest versus a linear filter on the same pixel-art heart; `--headless --screenshot` renders it for documentation
+  and checks. Collector loads `assets/floor.jpg` (a CC0 paving-stone texture from ambientCG, see `games/collector/assets/LICENSE.md`) through `loadMaterial` and draws the floor as a quad whose picture repeats every 6 units
+  (one floor mesh per arena size, reused between rounds); without an asset folder it generates a plain grid. The other sample pictures are generated by
+  `scripts/make_textures.py`, so they can be regenerated and are deterministic.
+
+
+## Engine settings, statistics and the developer overlay (step 11.2)
+
+- **Engine side or game side:** the engine provides the mechanism, the game the policy. The engine has `EngineSettings`, applies a
+  change (swapchain rebuild for vsync, window mode, sampler rebuild for the anisotropy ceiling), limits it to the machine's
+  `Capabilities`, saves and loads the JSON file, and collects the statistics. The game decides which keys or menu items change what, when to apply,
+  where the file lives and how to show the numbers. The one exception is the overlay key (F3 by default): the engine reads
+  that single key for the overlay, and a game that wants the key sets it to `Key::Count`. `lens_textures` plays the game: keys 1 to 5,
+  F3, F5, F9 and Tab are all its own code.
+- **Settings** are plain data in `include/lens/Settings.hpp`. `EngineConfig` is only what creating the engine needs and carries an initial
+  `EngineSettings` (the old `EngineConfig::windowSize` moved to `settings.graphics.windowSize`). `applySettings` never fails for a value the
+  machine cannot do: it limits it and says `adjusted`; `engine->settings()` shows what is in force. Vsync is a mode (off, on, low latency);
+  `Capabilities` lists the modes the machine offers (macOS offers off and on, no mailbox mode) and `nextVsyncMode` cycles through them.
+- **The anisotropy setting is a ceiling.** A texture's level is the lowest of its own request, the GPU's limit and the ceiling. Changing it waits
+  for the GPU, rebuilds the samplers of all textures and rewrites the descriptors that point to them: the device keeps a registry of its textures and
+  bind groups for this. The registry stores raw pointers, so a bind group must not outlive its textures (already the Vulkan rule).
+- **Window modes** (windowed, borderless, fullscreen) are on the public `Window` interface (`setMode`) and implemented with GLFW monitor calls; leaving
+  windowed remembers position and size. Not verifiable without a display: the self test exercises the calls and the swapchain rebuilds, but a human has to
+  look at the result.
+- **Settings file:** JSON with a `"version"`, every key optional, unknown keys ignored, wrong types ignored (the value keeps what it had), comments allowed,
+  keys written as names (`"F3"`, `"none"`). `loadSettings` does not clamp; the values go through `applySettings` like any others.
+- **Statistics:** `StatsCollector` is pure arithmetic (ring buffer of 120 frame times, average, minimum, maximum, the 99th percentile as "1% low"), fed by the engine's
+  measurements. Frame time is the time between two frames; the CPU stages are events, scripts, acquire (waiting for the GPU and a free image), record, and present
+  (where vsync waits). Draw calls and triangles come from the renderer. Asset memory (meshes, textures with their mip levels) is known exactly and is current every
+  frame; GPU memory (from the allocator's heap budgets, device-local heaps only), process memory and CPU load (per OS: `task_info` or `/proc`, `getrusage` or
+  `GetProcessTimes`) are asked about once a second. With `collectStats` off only the frame count is kept.
+- **The overlay is part of the engine and optional** (`developer.overlay`, toggled by `overlayKey`). It needed a 2D pipeline, so the first part of the pipeline
+  generalisation came forward from 11.5: `PipelineDesc` now has a `vertexLayout` (an empty one means the mesh layout, so nothing else changed) and `blend`
+  (none or alpha); the null backend validates layouts. The first version used a 5x7 bitmap font drawn by hand; see "Smaller overlay, finer font" below for what replaced it. The overlay's content and layout (`OverlayBuilder`, `buildOverlay`) are pure and tested; `OverlayRenderer` draws
+  them with its own pipeline at the end of the scene pass, so the overlay also appears in `renderToImage` and screenshots. The text size is a whole number of
+  screen pixels per font pixel and grows with the picture (picture height / 360).
+- **Exports check:** a CTest (`lens_exports`) lists the library's exported symbols and fails if there is anything but `createEngine`, `version`,
+  `lastError`, `loadSettings` and `saveSettings`. Verified to fail on a library that exports everything. The Windows branch (`dumpbin`) is untested.
+- **Checked:** unit tests for clamping, file round trips and error cases, frame-time statistics, process info, the overlay's content and layout, rendering counters,
+  the null backend's validation; public API tests for settings, capabilities, stats and the overlay key; a test on a real GPU that the overlay changes the panel
+  area and nothing else. A scripted run of the example with the validation layer on (vsync cycle, ceiling changes, window modes, overlay, save and load) gave
+  no validation messages.
+- **Not done here:** GPU time per pass (11.5), input and audio sections of the settings (12.3, 12.6), an on-screen log, text for games (12.2).
+
+### Smaller overlay, finer font (follow-up to 11.2)
+
+- **The hand-drawn 5x7 font was replaced by Roboto Mono**, an anti-aliased monospace font (SIL Open Font License 1.1, unmodified, licence kept in
+  `resources/fonts/OFL.txt` and installed to `share/lens/licenses`). The 125 KB TTF is embedded in the library by `cmake/EmbedBinary.cmake`, like the shaders, so
+  there is still nothing to find on disk. The old font was chunky because every font pixel was drawn as several screen pixels; the new one is baked at the real size.
+- **Baking:** `OverlayFont` runs stb_truetype (already a dependency, pinned with the other stb headers) over ASCII 32 to 126 at one pixel height and builds a square
+  RGBA atlas (white, with the letter shapes in alpha) plus a 4x4 solid block for rectangles. Letters are drawn one atlas pixel to one screen pixel at whole-pixel
+  positions with a nearest filter, so they stay exactly as baked. Each letter is rounded on its own, so the spacing stays even with a fractional advance.
+- **Size:** `overlayFontHeight` is picture height / 60, at least 9 pixels: 12 px at 720 lines, 24 px at 1440 (a Retina window), so the panel has the same physical size on
+  every screen. It is about a quarter of the area of the first version. The overlay renderer bakes again, after waiting for the GPU, only when that size changes
+  (a large resize).
+- **Lowercase now works** (the text is no longer capitals only). The same baking code is what the text canvas for games (12.2) will use.
+- **Tests:** the font is checked for size scaling, monospace advance, full ASCII coverage, anti-aliased edge pixels, the solid block and the layout (whole-pixel positions,
+  one advance apart, everything inside the panel, a bar's height); null-backend tests still count one extra draw and one extra pipeline for the overlay.
+
+- **Where the settings file lives is the game's decision, and the textures example first got it wrong:** its default was a path relative to the current directory,
+  so running it from the repository root and pressing F5 left a `lens_textures_settings.json` there. The example now keeps it in the user's settings folder
+  (`~/Library/Application Support/Lens`, `$XDG_CONFIG_HOME/lens` or `~/.config/lens`, `%APPDATA%/Lens`), creating the folder, and `--settings FILE` overrides it.
+  `*_settings.json` is in `.gitignore` as a safety net. A shared helper for "the folder where a game keeps its data" may belong in the public API later;
+  for now it is the game's code.
+- **Collector got the settings shortcuts too** (3 vsync, 4 window mode, 5 anisotropy ceiling, F5 save, F9 load; F3 is the engine's), as game-side code in
+  `SettingsKeys`, because only the textures example had them and the engine deliberately has none. The game loads its saved settings at start (not when
+  headless), prints what a key did, and has a `--selftest` that presses the keys by itself. The settings-folder helper now exists twice (example and game), which is
+  the argument for a public helper if a third place needs it. Limit of the checks: keys are fed through the engine's input in tests and the self test; a physical
+  keyboard goes through GLFW's callbacks, which the keys WASD already use, but could not be exercised here (macOS blocks automated keystrokes).
+
+### Consistent overlay resolution, no blurry fullscreen (follow-up)
+
+- **Symptom:** the overlay was a different size in every window mode and looked blurry in fullscreen. Measured on a 3024x1964 Retina panel: windowed 2560x1440
+  (font 24 px), borderless 3024x1964 (font 33 px), exclusive fullscreen 1920x1200 (font 20 px).
+- **Two causes.** (1) The font height came from the picture height (height / 60), so it changed with every mode and every resize, and each change re-baked the font
+  after a GPU wait. (2) On macOS GLFW's exclusive fullscreen switches the display to a lower, non-Retina mode (1920x1200 here) and the system stretches it to the
+  panel. The frame the GPU produced was crisp; the blur happens after, and it blurs the whole picture, not only the overlay.
+- **Fix 1: the text size comes from the screen's pixel density.** `Window::contentScale()` (public; framebuffer width / window width: 1 on an ordinary screen,
+  2 on Retina) times 12 gives the font height, times a new `developer.overlayScale` setting (default 1, limited to 0.5 to 4, key 6 in the testbed and in Collector).
+  The size of the window or picture is not an input any more, so the overlay is the same size in every mode and does not re-bake when the window is resized;
+  it re-bakes only when the window moves to a screen with another density or the scale changes. A picture without a window (renderToImage in a headless engine) has
+  a density of 1: a 1080p screenshot has the same 12 px text as a 360p one.
+- **Fix 2: no exclusive fullscreen on macOS.** `Capabilities.windowModes` leaves out Fullscreen there; a request for Fullscreen is limited to Borderless
+  (the closest thing, the whole screen) where that is offered, otherwise to Windowed. Borderless runs at the native resolution (3024x1964 here), so everything is
+  sharp. Other systems keep exclusive fullscreen.
+- **Checked:** on the real display, the overlay panel is exactly 515 px wide in windowed, borderless and a fullscreen request, and the fullscreen request renders at
+  3024x1964; a test on a real GPU renders pictures of 640x360 and 1920x1080 and finds the panel exactly the same width; unit tests for the font height rules (density,
+  scale, limits, nonsense input), the settings limits and the fullscreen fallback.
+- **Not done:** making a 3D picture independent of the display scale is a game's decision; only the overlay follows it for now.
+
+### Developer mode as one master switch, controls shown by the engine (follow-up)
+
+- **`developer.enabled` (off by default) is the master switch of the visible developer tools.** While it is on, the engine shows the overlay, appends the list of
+  the game's controls to the end of the window title, lists them in the overlay and reads the overlay key. While it is off none of that exists: the overlay key is not
+  even read, so a released game carries no trace of it. `developer.overlay` (default true) now only says whether the panel is shown while the tools are on; F3 toggles
+  it, and only then. `collectStats` stays separate, because a game may read `engine->stats()` without any visible tool.
+- **Controls are declared by the game, shown by the engine:** `Engine::setControlHints(hints)` takes pairs of keys text and description ("W A S D", "move"). The
+  text is free (not a `Key`) so it also fits mouse and gamepad controls and later bindings. The engine adds its own overlay key. The title suffix is added inside the window
+  (`GlfwWindow::setTitleSuffix`), so the game keeps setting its own title and the hints are always appended, even if the game never sets a title.
+  `Window::title()` (public) returns the title as shown, which also makes it testable.
+- **Rebinding is not built yet; it is step 12.3.** The user decided that showing the controls and the overlay toggle belong to dev mode, and that rebinding can wait for the
+  input settings in 12.3 (named actions, bindings saved in the settings file, a game able to override them). The hints are the seam: they will then come from the bindings.
+- **The games' own dev shortcuts follow the same rule.** Collector's keys 3, 4, 5, 6, F5 and F9 work only in dev mode (they are not player controls), and the game prints
+  how to enable it (`--devtools`, `mise run game-dev`, or `"developer": {"enabled": true}` in the settings file). The testbed has the tools on by default
+  (`--no-devtools` turns them off).
+- **Checked:** unit tests for the title suffix, the wrapping of the controls into overlay lines (entries never split) and the panel growing for them; API tests that the
+  tools are off by default, that the overlay key does nothing then, that it toggles while on, and that declaring controls is safe (null, empty, a headless engine); Collector
+  tests that the dev shortcuts do nothing while the tools are off; scripted runs of both programs in real windows with the validation layer on, printing the final titles:
+  `Collector | Coins 0/8 | Lives 3 | Time 42.1s  |  [F3] overlay  [W A S D] move ...`.
+
+
+## Anti-aliasing: MSAA (step 11.3)
+
+- **What it does:** with `graphics.msaa` of 2, 4 or 8 every pixel is sampled several times at its edges and the samples are averaged, which smooths jagged edges.
+  Measured on Collector at 4 samples: 7,674 distinct colours instead of 6,032 (the in-between colours at the edges), while the sky and the other pixels away from
+  an edge stay exactly the same.
+- **Rendering interface:** targets and pipelines have a sample count. `RenderTarget::samples()/setSamples()`, `Device::sampleCounts()` (bits: bit n set if n samples work),
+  `PipelineDesc::samples` and `createOffscreenTarget(extent, samples)`. A pipeline must match the target it draws into; the null backend throws a clear error
+  ("the pipeline was made for 1 samples but the target has 4") and counts the sample count of the last frame. Asking for a count the device does not support is an error;
+  the engine limits settings before they get there.
+- **Vulkan:** with more than one sample the scene is drawn into a multisampled colour image and a multisampled depth image (one of each per frame in flight) and resolved into the
+  swapchain image (or the offscreen image) with a dynamic-rendering resolve attachment (`VK_RESOLVE_MODE_AVERAGE_BIT`); the multisampled contents are not kept (`DONT_CARE`).
+  Counts come from `framebufferColorSampleCounts & framebufferDepthSampleCounts`, limited to 2, 4 and 8. A window target changes at the start of the next frame,
+  when it makes those images again (the same path as a resize); an offscreen target is fixed when created, and `renderToImage` creates it with the current setting, so a
+  screenshot looks like the window.
+- **Renderer:** pipelines are made for one count, so `Renderer` compares the target's count with the one its pipelines were made for at the start of every frame, and when
+  they differ waits for the GPU and makes the mesh pipeline again and drops the overlay (made again with the new count when next drawn).
+- **Settings:** `graphics.msaa` (default 1 = off), `Capabilities::msaaSamples` and `supportsMsaa`, the helper `nextMsaaSamples` for an option button, JSON `"msaa"`. A wish is limited to
+  the highest supported count that is not more than wanted (3 becomes 2, 100 the highest there is, 0 or less 1). Key 7 in the testbed and in Collector; `--msaa N` on both.
+- **This Mac:** MoltenVK offers 1, 2 and 4 samples (8 is not offered), so the cycle is off, 2x, 4x, and a request for 8 is limited to 4.
+- **Checked:** unit tests for the null backend's validation of sample counts, the mismatch error, the renderer rebuilding after a change (including the overlay),
+  the clamping, the cycling helper and the file; API tests for capabilities and applying; a test on a real GPU for the extra edge colours with the rest of the picture unchanged;
+  scripted runs of both programs in real windows through the sample counts and then through window modes at 4x, with the validation layer on and no messages.
+- **Not done:** per-pixel (sample-rate) shading and alpha-to-coverage, memory-saving transient multisampled images, a resolve that is tone-mapping aware (that comes with HDR in 11.7).
+
+
+## Lights: colour, intensity, point lights, ambient (step 11.4)
+
+- **Components** (public, `Components.hpp`): `DirectionalLight` gained `color` and `intensity`; new `PointLight { color, intensity, radius }` takes its position from the
+  entity's transform; `Scene::setAmbient/ambient` is the light that reaches everything. Light colours are **linear** values (not sRGB): the shader adds them up as
+  light, and 1 is full brightness (more is allowed). `Scene::setPointLight/hasPointLight/pointLight` and `EntityRef::setPointLight`; scene files take `"light"` (direction,
+  color, intensity), `"pointLight"` (color, intensity, radius) and a top-level `"ambient"`, with errors that name the file and the problem.
+- **The defaults keep the old look.** The fixed lighting was `0.25 + 0.75 * max(dot(N, -L), 0)`. The defaults are now ambient 0.25 and sun intensity 0.75, so a surface facing
+  the default sun is exactly as bright as before (a GPU test checks that the white floor is pure white at normal incidence, and that ambient alone gives 137 as sRGB).
+- **Shader:** `light = ambient + sunColour * N.L + sum over point lights of colour * attenuation * N.L`, with `attenuation = window^2 / (d^2 + 1)` and
+  `window = saturate(1 - (d / radius)^4)`: inverse-square fall-off that reaches exactly zero at the radius, so a light can be skipped beyond it. The vertex shader now
+  passes the world position to the fragment shader. A light at the middle of a cube does not light the cube's own faces (they face away from it) but lights the floor around it.
+- **Up to 16 point lights per frame** (the fragment shader loops over a fixed-size array in the per-frame uniform block). `gatherLights` picks the 16 nearest to the camera
+  (distance, then entity id, so the choice is stable), leaves out lights with no brightness or no reach, and falls back to the default sun when the scene has none.
+  Lights are per frame and per scene, not per object; per-object light lists, clustered or tiled lighting come much later if ever.
+- **A shared shader include:** the per-frame block now lives once in `resources/shaders/include/frame.glsl`, `#include`d by `mesh.vert` and `mesh.frag` (glslc `-I`, and the
+  shaders rebuild when it changes), so the two stages cannot disagree about the layout. This is the first part of the shader tooling planned for 11.5. `FrameUniforms`
+  in C++ has `static_assert`s for the offsets and the size (704 bytes) of the std140 block.
+- **Used by the games:** in Collector coins glow gold and hazards red on the floor around them (12 lights, within the 16), with a warm sun and a cool ambient light; the testbed has two
+  coloured lights circling in front of the hearts (key 8 turns them off and on) under a dimmer sun.
+- **Checked:** unit tests for the gathering (defaults, colour times intensity, ignored lights, the 16 nearest in order, stable ties, layout), scene file keys and errors, the null
+  renderer; API tests for the components, the scene file and errors for entities that are gone; GPU tests that check the shader's numbers against hand calculations (full
+  brightness, ambient only, black, a green lamp 1 unit above giving 187 as sRGB, fall-off with distance, a short reach, two lights adding, a light with no brightness);
+  Collector tests for the glows, the removal of a coin's light with the coin, and the sun and ambient colours.
+- **Not done:** specular highlights, shadows (11.8), light colours in sRGB for convenience, spot lights, lights that depend on the object's material (PBR, 11.6).
+
+## Shader checks, GPU timing, debug drawing (step 11.5)
+
+**What was built.** Three things that make later graphics work measurable and safe, plus the pieces they needed.
+
+- **Shader reflection** (SPIRV-Reflect, fetched like the other dependencies, built as its own C library). At every pipeline creation the compiled
+  shaders are compared with what the C++ side says it provides: vertex inputs against the vertex layout, vertex outputs against fragment inputs, bindings
+  (set, binding, kind, stage, size of a uniform block) against the bind group layouts, push-constant size. A mismatch throws with a precise message
+  instead of showing garbage on screen. `FrameUniforms` (704 bytes, std140) is `static_assert`ed and its size is checked against the shader's block.
+- **Debug labels and GPU timing.** `VK_EXT_debug_utils` is enabled whenever it is available (not only with validation), so captures show the regions
+  "Frame", "Scene", "Debug lines", "Overlay". A timestamp query pool per frame in flight is read back when its slot comes round, and the numbers reach
+  `EngineStats::gpuPasses` and the overlay. **Honest limit:** Apple GPUs timestamp per render pass, so regions inside one pass read about 0 and "Frame" is
+  the meaningful number. Real per-region times need separate passes, which arrive with 11.7 (HDR) and 11.8 (shadows).
+- **Debug drawing.** `Engine::debug()` returns a `DebugDraw` with `line`, `box`, `boxBetween`, `sphere`, `circle`, `axes`, `point`. Shapes live for one frame
+  (cleared in `endFrame`), are depth-tested against the scene without writing depth, and are capped at 65536 vertices (extra ones are dropped and counted).
+  It is on only when developer mode is on and `developer.debugDraw` is true (default), so a shipped game pays nothing: callers can check `enabled()` first.
+- **Small additions needed:** `CommandList::draw(vertexCount)`, pipeline `topology` and `depthWrite`, `debug.vert/.frag`, the shared `include/frame.glsl`
+  (the frame's uniform block, so no shader repeats it).
+
+**Used in the examples.** Collector draws the circles that decide touching (player, coins, hazards) and the arena bounds; the testbed draws axes, a box
+around the hearts and a sphere around each light. Key `9` toggles `developer.debugDraw` in both.
+
+**Deferred on purpose.** Render textures, automatic image-layout tracking and an ordered pass list were planned here but nothing needs them yet; they move
+to 11.7, where the HDR target is the first real user. Building them now would be guessing at the requirements.
+
+## Physically based materials (step 11.6)
+
+**What was built.** A material is now described the way glTF describes one, so models import without losing their look.
+
+- **Public API:** `TextureHandle`, `Assets::createTexture/loadTexture/findTexture` (with a `ColorSpace`: sRGB for colours, linear for data such as normals), `MaterialDesc`
+  (base colour, metallic, roughness, metallic-roughness texture, normal texture and scale, emissive, occlusion and strength, `AlphaMode` opaque/mask/blend, cutoff,
+  double-sided) and `Assets::createMaterial(const MaterialDesc&, name)`. The old `createMaterial(width, height, pixels ...)` and `loadMaterial` stay as shortcuts.
+  `Vertex` got a `tangent` (Vec4, with a default so old `{position, normal, uv}` code still compiles), and `makeSphere` joined the header-only shapes.
+  **Library version 0.2.0**, because a public struct grew.
+- **Tangents:** a mesh that comes without them gets them when it is added (from positions and uvs; w is the mirroring sign, with green meaning "up in the picture" as in glTF).
+  Meshes that bring their own (glTF files) keep them.
+- **Materials on the GPU:** set 1 is now the material's numbers (a 64-byte uniform block, `MaterialUniforms`, checked against the shader by reflection) plus five textures.
+  A slot without a texture shows a shared 1x1 stand-in (white colour, white data, flat normal), so the shader has no "is there a texture" branches and the number alone counts.
+  Textures are shared: one picture in two slots, or in many materials, is uploaded once.
+- **Shader:** Cook-Torrance (GGX distribution, Smith-Schlick geometry, Schlick Fresnel, `F0 = mix(0.04, base, metallic)`), normal mapping through the tangent frame,
+  emissive added last, occlusion applied to the ambient light only. **Light units were kept:** a light amount already contains the factor pi, so a white surface under a white
+  light of intensity 1 is still white and every earlier lighting test stayed valid; only the highlight is multiplied by pi to match. Ambient light gets a cheap
+  analytic stand-in for reflections (Karis' environment BRDF approximation) until image-based lighting exists.
+- **Transparency and sides:** four mesh pipelines (opaque or blended, back faces culled or drawn). Blended objects are collected, sorted far to near by distance to the camera
+  and drawn after all opaque ones with depth testing but no depth writing. Back faces of double-sided materials flip normal, tangent and bitangent. Sorting is per object, not
+  per triangle, which is the usual limit of this method (two interlocking transparent meshes can still be wrong).
+- **glTF import** keeps the factors, all five textures (deduplicated per texture and colour space), sampler settings per texture, alpha mode and cutoff, double-sidedness and
+  `KHR_materials_emissive_strength`. Primitives with no material get Lens' default (not metallic), because glTF's default of fully metallic looks black without an environment.
+- **Scene files** can describe the same materials (`metallic`, `roughness`, `baseColor`, `normal`, `emissive`, `alphaMode` ...), see `docs/entities.md`.
+
+**Examples.** The testbed has a showcase (a roughness sweep of plastic and gold spheres, a bumpy stone with a normal map made in code, a glowing lamp, a pane of glass in front of a
+red ball). Collector's coins are half-metal gold with a glow of their own and the hazards glow a little: a full metal came out dark brown because there is no environment to reflect yet.
+
+**Decisions and honest limits.**
+- A generated "grid of spheres" glTF file as golden image was replaced by smaller, sharper tests: pixel tests with known values (a rough white metal under a head-on sun is exactly a
+  quarter of the light; normal-map tilt towards and away from the light; green channel direction; occlusion only on ambient; mask/blend/cull behaviour; blend order independent of creation order)
+  and an importer test that writes a glTF with every material feature and reads it back. The grid itself is in the testbed.
+- Metals look dark until image-based lighting (later) gives them something to reflect. Lights alone only produce highlights.
+- Only the first uv set is used, and `KHR_texture_transform` and other extensions are ignored.
+
+### Collector gets real assets (follow-up to 11.6)
+
+The game now loads what a shipped game would: **models** (`coin.glb`, `hazard.glb` from Quaternius via poly.pizza, CC0; `player.glb`, a glowing orb inside a glass shell, built by the
+asset script) and **material pictures** (stone-block wall and a normal and roughness map for the floor, from ambientCG, CC0). `scripts/make_collector_assets.py` fetches the sources again and
+rewrites only the *material* part of the downloaded `.glb` files (the originals were plain colours; ours say metal, roughness and glow); the geometry is untouched.
+
+- **Objects with several parts:** a model is placed as one entity per part (the scene has no parent and child yet, that is step 12.1). The game keeps one root entity per object, which its scripts
+  (spin, patrol, controls) and its point light use, and a small `Attached` script makes each part follow the root. Parts lag the root by at most one frame. When hierarchy arrives this script goes away.
+- **Walls** are boxes with uvs counted in world units (`Palette::wallTileSize`), so a long wall shows more stones, not bigger ones. One mesh per wall size, reused.
+- **Without the asset folder** (`--assets ""`, and most tests) nothing changes: cubes, plain colours, a generated grid. The game never needs the files to run.
+- The orb's colour states (hit, won, lost) are lights of other colours on the core; the shell stays glass.
+- Cost: about 10 MB of 1K textures in the repository.
+
+## Native full screen on macOS (follow-up to the overlay fixes)
+
+Exclusive fullscreen through GLFW switches the display to a lower, non-Retina mode, which is why Fullscreen had been removed on macOS (see "Fix 2" above). The player pointed out that the
+window's own full screen (green button) renders normally: it is a different mechanism that keeps the display mode. So Fullscreen is offered on macOS again, **implemented as that native
+full screen**: `internal/platform/MacFullscreen.{hpp,mm}` (the one Objective-C++ file, compiled by CMake as C++ with `-x objective-c++ -fobjc-arc`, only on Apple) calls `toggleFullScreen:` on the window
+and listens to the system's enter and exit notifications.
+
+- **It is asynchronous:** macOS animates the change (about half a second). `GlfwWindow` keeps `mode_` as the mode that is *wanted*, a `transitioning_` flag for a change we started, and settles
+  everything when the notification arrives. A different mode asked for during the animation (a key pressed too soon) is carried out right after it, so no request is lost.
+- **The player can change it without us** (green button, the system's keys): the notification updates the window's mode and the engine copies it into the settings each frame, so the
+  settings never disagree with what is on screen.
+- **Borderless to Fullscreen:** a window without a title bar cannot enter native full screen, so it gets its title bar and old place back first. Fullscreen to Borderless goes through windowed
+  (leave full screen, then become borderless when the system says it is done).
+- **Checked:** the scripted self-test goes through all modes with keys 50 frames apart (less than the animation), ends where it should, with 0 validation errors; a frame taken in native
+  full screen is 3024 px wide, the display's native width. Only the notification logic is not unit-tested (it needs a real window).
+- **Self-tests no longer touch the player's settings:** they now use a settings file in the temporary folder, emptied at the start. Before, they read and overwrote the per-user file, which made
+  a run depend on what the previous run had saved (this showed up as a self-test that started in full screen).
+
+### Why native full screen is faster than borderless on macOS (measured)
+
+Same scene (testbed, MacBook Pro M4 Pro, 3024x1964 panel), frame 1500: borderless 119 fps with frame times between 6.6 and 16 ms (vsync on), 560 fps (vsync off); native full screen 120 fps flat
+at 8.2-8.5 ms (vsync on), 945 fps (vsync off). Pixels explain 3 percent of that (full screen avoids the notch: 3024x1898). The rest fits the window server compositing a borderless window with the
+rest of the desktop on every frame, while a full-screen window can be put on the display directly. Not verified in the window server itself, only by these measurements.
+
+## Tests by layer and by class
+
+The tests were three big files (`internal_tests.cpp` with 110 cases, `api_tests.cpp` with 67, Collector's with 56). They are now four layers, each its own executable
+(unit, integration, api, end-to-end), with `tests/unit/` mirroring `internal/` one test file per class, Collector's tests the same, and `tests/support/` for the shared helpers. See
+`docs/testing.md` for how they are run and written. Decisions and what they cost:
+
+- **Every doctest case is a CTest test** (doctest's own discovery), so a failure names the case and `ctest -L unit -j8` runs them in parallel (about 3 seconds for ~490 tests). A
+  case that is not found or does not pass exactly once is a failure, because a doctest filter that matches nothing otherwise "passes". The price: names must be unique, and tests
+  must not share files (they use `writeTempFile`, which adds a random number to the name).
+- **The rule "every class has a test file" is enforced** by a check in the test run (`cmake/CheckTestFiles.cmake`), also for Collector. It checks that a file exists, and
+  coverage (`scripts/coverage.sh`) shows how much of it the tests run: about 90 percent of `internal/` by the unit tests alone.
+- **What writing the missing tests found:** `Scene::find` returned the newest entity of a name instead of the first (fixed); a GPU timing test destroyed resources the GPU still used
+  (validation reported it; fixed); two Collector cases had the same name.
+- **Vulkan classes are tested on a real GPU** and skip where there is none. The window classes use a window that is never shown. Windows and macOS full screen are not exercised end to end
+  by the unit tests (the self-tests do, with `-DLENS_E2E_WINDOWS=ON`).
+- **End to end** now includes a golden picture of the demo scene (compared with a tolerance), an installed Lens used by a separate CMake project, and the programs run headless. The
+  install test found that the installed library does not carry the Vulkan loader with it (the parked item of phase 10); the test tells the program where the loader is.
+- Not done: Linux and Windows have not run any of this. Mutation testing and sanitizer builds are not set up (listed under "Alongside the phases").
+
+## Engine structure: one responsibility per part (Track A, 2026-11-25)
+
+`EngineImpl` had grown into one object that created the window, chose the backend, probed the GPU, limited and applied the settings, built the overlay, sampled the slow statistics and
+kept the clock. It is now a thin public face over parts that each have one job. Nothing the player or the game sees changed (the golden picture and every test are the same).
+
+| Part | The one thing it does | Does not do |
+|---|---|---|
+| `Bootstrap` (`bootstrap()`, `Subsystems`) | knows the order the parts are made in, and connects them | run anything |
+| `BackendSelector` | turns "Vulkan / Null / Auto" into a device, with the fallback | know what the device is for |
+| `CapabilityProbe` | asks the device, target and window what the machine supports | change anything |
+| `SettingsController` | limits settings to the capabilities and puts them into the window, target and device | decide when settings change |
+| `StatsRecorder` | records what a frame produced, and samples memory and CPU once a second | show anything, or do the averages (`StatsCollector`) |
+| `DeveloperTools` | the overlay, the list of controls, debug shapes, frame rate in the title | decide the settings |
+| `FrameLoop` | frame counter, time, delta time, the request to quit | do any work in a frame |
+| `EngineImpl` | forwards the public calls, and runs a frame in order | decide anything the parts decide |
+
+Decisions and what they cost:
+
+- **The render target is made before the assets.** The capability probe needs it (the vsync modes), and the anisotropy ceiling needs the probe and must be set before the first
+  texture, so the order changed from "assets, scene, target, renderer" to "target, settings, assets, scene, renderer". Behaviour is the same; the full test suite and the window tests pass.
+- **`Subsystems` lists the parts in creation order**, so C++ destroys them in the opposite order, also when creating one fails halfway. `EngineImpl` moves them into members declared in the same order.
+- **`EngineConfig` is now four groups** (`window`, `device`, `clock`, plus `headless` and `settings`): what is chosen once at creation is no longer mixed with what can change later.
+  `showFrameRate` is gone from it: showing the frame rate is a developer tool the game may switch at run time, so it is the setting `developer.frameRateInTitle` (also in the settings file).
+  It works without `developer.enabled`, like `collectStats`. This breaks the old field names on purpose; there is no compatibility layer (the engine is still being made, and the only
+  game is the Collector testbed).
+- **Not changed, on purpose:** the order of a frame in `EngineImpl::beginFrame` and `endFrame` stays in one place, because the order is the engine's decision.
+- The new classes are logged like all of `internal/` (written by hand: `scripts/instrument_logging.py` needs libclang, which is not installed here) and have a unit test file each.
+
+## Tooling: end-to-end tests as real tests, presets, tools/ (Track C, 2026-11-25)
+
+The end-to-end tests were `add_test` lines judged by regular expressions, helped by Python scripts (`image_diff.py`, `render_and_compare.py`), a bash script for the demo
+(`selftest.sh`, with two environment-variable hooks in the demo) and a CMake script for the install check. They are now doctest cases like every other layer:
+
+- **`lens_e2e_tests`** (`tests/e2e/*.test.cpp`, label `e2e`) starts the built programs with `tests/support/Process.hpp` (posix_spawn, or CreateProcess on Windows: written, not yet run
+  there), which brings back the exit code and everything written to stdout and stderr. Assertions are on the output and the files, not regular expressions in CMake. The golden picture is
+  compared in C++ (`tests/support/ImageDiff.hpp`, same tolerance as before) and is rewritten with `LENS_UPDATE_GOLDEN=1` (`mise run golden:update`). The install-and-use check is a test case
+  that runs `cmake`. The helpers have tests of their own (`TestSupport.test.cpp`). The exports check stays a CMake script: it looks at a file, not at a program run.
+- **The window tests** are `tests/e2e/window/`, a second executable built only with `-DLENS_E2E_WINDOWS=ON`, label `window`. The demo got a `--selftest` option like Collector and the
+  testbed, replacing the two environment hooks. They check for validation messages in the output, and that the swapchain was recreated.
+- **`CMakePresets.json`** (debug, release, window, coverage, ci, with build and test presets) is the one place that says how things are configured; `mise.toml` and the CI call it.
+  The CI workflow no longer repeats the options.
+- **Coverage** is the CMake target `coverage` (`cmake/Coverage.cmake`) instead of a shell script, and works the same with the LLVM tools on Linux.
+- **`scripts/` is `tools/`**, with a README. Removed as obsolete: `capture.sh` and its helpers `ppm2png.py` and `compare_ppm.py` (the Vulkan screenshot layer; the engine writes its own
+  pictures now, `renderToFile`), `selftest.sh`, `coverage.sh`. `mise run tools:setup` makes `.venv` with the pinned libclang for `instrument_logging.py`; the asset generators need
+  nothing but Python. Older sections of this file mention the removed scripts: they describe what was done at the time.
+- **Checked:** all tasks run through mise; 545 tests pass on the debug and the release build, the 3 window tests pass, and the instrumenter finds nothing left to instrument in the code
+  written by hand during Track A.
+
+## Entities, the Game and an engine that runs the program (Track B, 2026-11-25)
+
+Before, a game wrote `main`: it made an engine, wired window options, settings files and scripts by hand, and ran the loop. Now the engine runs the program and the game only writes its
+own logic (the model of Unity and Unreal, with C++ means). Decisions and what they cost:
+
+- **`Script` is gone, `Entity` replaces it.** A class derived from `Lens::Entity` (hooks `onStart`, `onUpdate`, `onDestroy`; `transform()`, `scene()`, `input()`, `deltaTime()`, `time()`,
+  `destroy()` as members) is the behaviour of one scene entity. An entity has at most one object (the old `Script` could be several per entity; combine behaviours inside a class).
+  The ECS handle that used to be called `Entity` is now `EntityId` (and `NullEntityId`), everywhere. No compatibility layer, by design.
+- **No reflection, a macro.** `LENS_ENTITY(Type)` is a global object whose constructor calls the exported `registerEntityType` before `main()`; `LENS_GAME(Type)` does the same for the one
+  `Game`. A frame never looks anything up by name, it calls virtual functions. A type's name is its class name. Each engine asks its own registry first, then the process-wide one,
+  so `Engine::registerEntity` still works for one engine (tests, plugins loaded later). The cost: the registration object must be linked into the program (a static library's unreferenced
+  object file is dropped), which `lens_add_game` and its documentation say; and the registry is a process-wide global.
+- **Scene files say `"type"`**, not a `"scripts"` array; the other keys of the entity that the engine does not read go to the object as `Properties`. The old key is refused with a hint.
+- **`Lens::runApplication` is the program** (`Application`): options (`CommandLine`), the project (`lens.json`, `ProjectConfig`, strict about unknown keys), the player's settings file in the user's
+  settings folder (`UserDirectories`, which moved here from Collector), the engine, the start scene, the loop, `--frames`, `--screenshot`, the exit code (0, 1 for a failure, 2 for a wrong command
+  line). The generated `main` of `lens_add_game` passes the project file's place as a default for development builds. The engine now owns the settings file (`EngineConfig::settingsFile`,
+  `Engine::saveSettings`, `loadSettings`); a damaged file is ignored with a note instead of stopping the game.
+- **The `Game` hook** is optional and has `onOption`/`usage` (its own command line), `onConfigure` (change the engine's configuration before it exists: Collector's self-test uses it to get a
+  settings file of its own), `onStart`, `onUpdate`, `onShutdown`. The engine releases the game before the engine goes away, however the run ends. Collector's old `Game` class is `Round`
+  (the name was taken). Hooks must not let exceptions out of the game's module.
+- **Examples:** hello is one Entity class, a scene and a project file; demo, textures and Collector are games the engine runs; `lens_offscreen` and `lens_inspect` stay tools with a `main`.
+  The environment variables of the demo are replaced by the engine's options (`--backend`, `--fixed-time`).
+- **Checked:** `tests/e2e/consumer` is built against an installed package with `lens_add_game` and run (a game with no `main`), next to the old program that uses the engine directly.
+  Unit tests for the new classes, API tests for `LENS_ENTITY` through the real shared library, 599 tests in all; debug, release (warnings as errors) and the window tests pass.
+- **Not done:** a second `Game` or several entity types with the same name are not detected (the last registration wins); Windows and Linux have not built any of this; exceptions
+  thrown by a game's hooks are caught by the application as a safety net, but crossing a shared library boundary with them is not something to rely on.
+
+## HDR and tone mapping (11.7, 2026-11-25)
+
+Until now the lighting wrote straight into the 8-bit image that is shown, so anything above 1.0 was cut off (two lamps on one surface, a strong emissive, the sun on a bright colour
+all became flat patches). The scene is now drawn in 16-bit floating point and a last pass brings it into the picture.
+
+- **The frame is a list of passes:** `Scene` (meshes and debug lines, into the HDR render texture), `Tone mapping` (that texture read into the target through an exposure and a curve; one
+  full-screen triangle with no vertex data, `VertexLayout::none`) and `Overlay` (on the target, so it is never tone mapped). The GPU timings and the null backend's counters show the
+  three regions and the extra pass.
+- **Render textures (rhi).** `RenderTexture` is a texture that a pass draws into (`CommandList::beginRendering(texture, ...)`) and a later pass reads through a bind group. Its images
+  are the read image, a multisampled image when it is anti-aliased (averaged into the read image when the pass ends, which is what makes the average happen in HDR) and an optional
+  depth image. Layout changes are the backend's: begin makes the texture drawable (from undefined, since it is cleared), end makes it readable; the barriers order a pass after earlier
+  frames that still read the texture. The null backend enforces the same rules (no reading while it is drawn into, none before anything was drawn, formats and sample counts of the
+  pipeline match the texture) and an unused-after-destroy bind group is refused.
+- **MSAA moved from the targets into the Renderer** (decided with you: a setting lives with whoever owns the thing it configures; vsync stays with the swapchain, anti-aliasing is how
+  the scene is rasterised). `RenderTarget::samples/setSamples` and the multisampled images of the window and offscreen targets are gone; `Device::createOffscreenTarget` takes only a size;
+  `Renderer::setSamples` is what `SettingsController` calls. The window target still has a depth image that nothing uses now (the overlay and the tone mapping have no depth test): worth
+  removing later. When the scene image is made again (window resize, new sample count) the Renderer waits for the GPU first.
+- **Settings:** `graphics.exposure` (stops, -8 to 8, default 0) and `graphics.toneMapper` (`ACES` default, `Reinhard`, `Neutral` = Khronos PBR Neutral, `Linear` = cut at 1, for comparing),
+  in the settings file and limited like the others. Collector has keys `8` (exposure) and `0` (curve); the testbed has `0` and `F6`.
+- **The curves exist twice:** in `tonemap.glsl` and in `ToneMapping.cpp` (the tested, written-down version). A GPU test draws known HDR values through the real shader for every curve
+  and several exposures and compares the pixels with the C++ one (within 2 of 255), so the two cannot drift apart. Without a GPU that test skips.
+- **The look changed on purpose.** With ACES by default the demo has a little more contrast and a deeper background; the golden picture was regenerated (`mise run golden:update`).
+  The tests that compare exact light values (the material and light picture tests) ask for `Linear` explicitly, because a curve changes every value.
+- **Not done:** output to HDR displays (10-bit, EDR), auto-exposure, bloom (the floating-point image is what they need), and a render scale. Memory: the scene image is 8 bytes a pixel
+  (and 8 more per sample with anti-aliasing), about twice what the colour image cost before.
+
+## The HDR switch and shadow maps (11.8, 2026-11-25)
+
+**HDR on/off (`graphics.hdr`, on by default).** Off, the scene image is `Rgba8Srgb` instead of `Rgba16Float` (half the memory) and the tone mapping pass uses the linear curve with no
+exposure, because whatever was above 1 is gone by then; it looks as the engine did before 11.7. The Renderer makes the scene image and the mesh and debug pipelines again when the format
+changes (it waits for the GPU first). Collector key `2`, testbed `F7`.
+
+**Shadows of the sun.** One directional light, one shadow map, `graphics.shadows` = off / low / medium / high (1024, 2048, 4096 pixels; default medium).
+- **A shadow pass before the scene.** Every drawn mesh that is not see-through (blended materials do not cast) is drawn from the sun into a depth-only render texture, with its own
+  pipeline (positions only, no colour, no bind groups: the per-object matrix `lightViewProjection * model` is the push constant, so the pass never binds the texture it draws into).
+  The pass list is Shadows, Scene, Tone mapping, Overlay. Without shadows the map is one pixel, cleared once, so that it can still be bound and read.
+- **Depth textures (rhi).** A render texture with no colour format is a depth texture: its depth image is what shaders read (usage depth-attachment and sampled; the pass stores its
+  depth, and ends by moving it to the read layout). It needs a depth format and one sample. The pipeline for it has no colour attachment (`colorFormat Undefined`).
+- **The sun's view is fitted by `ShadowMath`** (pure, tested): an orthographic box around the sphere of everything that casts, along the light's direction. The sphere does not change when
+  the light turns, and the centre moves in whole pixels of the map so edges do not shimmer when things move. The depth bias and the normal offset follow the size of a pixel.
+- **The shader** (`mesh.frag`) looks the point up in the map (moved along its normal by the offset), compares the stored depth with its own less the bias for a 3 by 3 block of pixels, and
+  takes the mean, so edges are soft; points outside the map are lit; only the directional light is shadowed (point lights are not). The frame uniforms grew by a matrix and four numbers.
+- **The comparison is done in the shader, not by a comparing sampler.** The first version used `sampler2DShadow`, and the validation layer on macOS (MoltenVK, a portability device) said
+  "sampler comparison not available": comparing samplers cannot be used in an ordinary descriptor there. A depth read through a plain nearest sampler and compared by hand is the same
+  result and works everywhere. (Found by the window tests, which fail on any validation message; the unit tests print such messages but do not fail on them.)
+- **Not done, on purpose:** cascades (a big world gets one map for all of it, so shadows get blurry; the fit is the whole scene, not the part the camera sees), shadows of point lights,
+  alpha-cut shadows (a masked material casts a solid shadow), soft shadows by distance (the blur is a fixed block), and a shadow map that is not recreated on the quality change in the
+  middle of a frame in flight (it waits for the GPU, which can show as a hitch). The default look changed again (shadows are on): the golden picture was regenerated.
+
+## Image-based lighting (11.9, 2026-11-26)
+
+**Opt-in.** A scene has no environment until it calls `Scene::setEnvironment` (or its scene file has an `"environment"` key); then nothing in the old pictures changes (the golden picture stayed as it was).
+`graphics.environment` (default on) is the player's switch: off, the environment is ignored as if the scene had none (the ambient colour lights things, the background is the plain colour). Collector sets
+a sky and has key `F6`.
+
+**What an environment is.** `Environment` (internal) = where it comes from (`SkyDesc` colours, or a picture), the nine spherical-harmonic numbers of its light for surfaces (worked out on the CPU when it is
+made: `projectSky` on a 64-row grid, band factors and 1/pi folded in, so the shader only sums nine products), and two cube render textures on the GPU (Rgba16Float): the sky (256, drawn as the background and
+read to blur) and the blurred copy (128 with 6 levels, one per roughness from 0 to 1).
+- **Built once on the GPU.** `EnvironmentBuilder` draws it as passes the first frame that has the environment in the scene: the six faces of the sky (a procedural shader `envsky`, or `envequirect` turning
+  the picture into the cube), then every face of every level of the blurred cube (`envprefilter`: GGX importance sampling with 128 well spread samples, the very brightest light cut at 64 so one bright spot
+  does not speckle a level). Each pass draws one full-screen triangle with no vertex data. A scene with no environment binds a 1 by 1 black cube, cleared once, so the groups are always complete.
+- **The sun is not in the sky.** The sun is the scene's directional light; the sky has only an optional soft haze (`sunGlowStrength`, a power-8 lobe) so that the two do not count the sun twice.
+- **Pictures** are uploaded as they are in the file (RGBE, four bytes a pixel, in an `Rgba8Unorm` texture read without blending) and turned back into light in the shader, blending the four nearest pixels there;
+  the CPU reads the same bytes for the nine numbers. Only the format of stb's `stbi_loadf` is read (Radiance .hdr).
+- **Lookups in `mesh.frag`:** the diffuse part is the nine numbers times the diffuse colour; the shiny part is the blurred cube at the reflection direction, at level `roughness * lastLevel`, times the same
+  environment term as before. The cube is declared in `mesh.frag` only (the reflection check counts any declared binding as used); the skybox cube in `sky.frag` only. Frame uniforms grew to 512 + 32 * 16
+  bytes (camera position, environment parameters, the inverse view-projection for the background, nine numbers).
+- **The background** is a triangle drawn after the opaque meshes, at the far end of the depth range, so it shows wherever nothing nearer was drawn, and before the blended ones.
+- **Faces:** the cube face directions are the graphics APIs' table (+X, -X, +Y, -Y, +Z, -Z); a test looks up, level and down, and four directions of a picture, in real pictures.
+- **Not done, on purpose:** a roughness-dependent environment BRDF lookup (the same approximation as the ambient one is used), box or local reflections, rotating or switching environments at run time with
+  a blend, reading anything but Radiance .hdr (EXR), and drawing the sun as a disc. The cubes are not freed when no scene uses them (they live as long as the assets).
+
+## Audit and refactoring (2026-11-26)
+
+A full technical review of the code (architecture, code quality, SOLID and patterns, simplicity, build and tooling) was carried out, and the findings were worked
+off in phases, each committed after debug, release and sanitizer builds all passed (699 tests at the start, 795 at the end). Nothing was pushed. Decisions, with
+what was left out on purpose:
+
+- **Sanitizers first.** A `sanitize` preset (AddressSanitizer and UndefinedBehaviorSanitizer) found three real bugs on its first run: `LENS_RETURN` kept a reference to a
+  `std::clamp` temporary (undefined behaviour in every Debug build, in the overlay font height and the ACES curve), the shader checker read past a short or invalid
+  SPIR-V blob, and a test counter was destroyed before the scene that counted into it. The first of these is one more reason the per-function logging went.
+- **Build and tooling streamlined.** Three presets instead of six; the window tests need no build tree of their own (label `window`, skipped by the other presets);
+  coverage removed (clang only, not used); the root `CMakeLists.txt` went from 286 to about 140 lines, with the rest in `cmake/Dependencies`, `Shaders`, `Install`,
+  `LensTesting` and `examples/`; the version is read from `Api.hpp`; shaders are found by a glob; six mise tasks instead of twenty-six. *Not done:* a shared
+  `FETCHCONTENT_BASE_DIR` (it would break the separate build trees), CI dependency caching (little value for one developer), a Doxygen config.
+- **Logging at boundaries only.** 1,266 per-function lines (9% of `internal/`) became about a dozen `LENS_LOG` lines where something is created, loaded, changed or caught.
+  Alternative considered: keep tracing but generate it with an RAII macro; rejected, because a debugger or profiler does that job and the lines hid the code.
+- **One table per fact.** `EnumNames.hpp` has the file and command-line names of each enumeration (the four hand-written `switch` functions and readers, and the
+  backend name parsed in three places, became one table each); `SettingsImpl` has one list of fields that drives both reading and writing the settings file;
+  `Settings.hpp` computes the length of each `next...` cycle from the last enumerator. The display names the game shows ("ACES", "LOW LATENCY") stay separate: they are
+  interface text, not file keys.
+- **Small helpers and constants.** `textOf`, `rgbaByteCount`, `readJsonFile`; `Lens::pi` instead of three copies; names for the glTF OpenGL numbers, the overlay
+  thresholds and colours, the entity defaults and the screenshot size. `loadSceneFile` (150 lines) is a `SceneReader` with one method per kind of entry.
+- **Threading.** Every call into the engine comes from the thread that made it (`threading.md`). Debug builds check it at the entry points that change something
+  (`ThreadGuard`) and abort with the call's name. *Not done:* checks on getters, and multi-threading itself (planned, with its own rules).
+- **Typed components.** `Scene` lost its per-kind virtual functions; the kinds are `ComponentKind` values, so a collider is one more value and not new functions. The
+  alternative, user-defined component types, was rejected: it needs runtime-sized storage and physics does not need it.
+- **Asset lifetime.** Generation handles, `release` with destruction a few frames later (no GPU wait), loads shared by file and options, a material holding its textures
+  and a model its meshes and materials, a duplicate name an error. Releasing a texture that a live material still uses is *allowed* (the material keeps it alive); the
+  alternative, refusing it, was dropped because it adds an error path for no safety. A known limit, written in `assets.md`: references are counted, not attributed, so a
+  user who releases more often than they loaded takes a reference that something else holds.
+- **No API versioning.** Decided: the API is in development and only the author uses it, so headers change freely and every consumer is updated in the same commit.
+- **Renderer in passes.** `RenderSettings` (one struct, one call, replacing two hand-copied lists of setters), `ShadowPass` and `ScenePass`; `Renderer.cpp` went from
+  440 to about 200 lines and `drawFrame` reads as the list of passes. The remaining `waitIdle` calls (resize, anti-aliasing, HDR, shadow quality, a new environment)
+  stay: they run on rare, user-triggered events, and a deferred-destruction queue for render resources would trade a few milliseconds there for a risk of GPU
+  use-after-free that shows up only on real hardware. Asset release, the case that mattered, is deferred.
+- **Dependencies inverted.** `SettingsController` takes a `Window*` and a one-function `RenderSettingsSink` instead of `GlfwWindow` and `Renderer`; its window logic is
+  tested with a fake window. That found a real bug: a window size asked for while the window was borderless or fullscreen was recorded but never given to the window, so
+  going back to windowed showed the old size. `EntityObject` holds a `unique_ptr` with a releasing deleter instead of 40 lines of move code.
+- **Window modes testable.** `GlfwWindow::setMode` was the one state machine with no test. Its logic is now `WindowModes`, which issues commands to a `WindowSystem`; a
+  recording fake replays every transition, including the macOS ones (a key pressed during the system's animation, the green button). Two deliberate breakages of the
+  logic were confirmed to fail the tests. The three real-window tests pass on the refactored code.
+- **Loaders survive damage.** `LoaderRobustness.test.cpp` damages valid scene, glTF (text and binary), PNG, HDR, settings and project files and command lines in seven ways
+  with a fixed seed (400 each by default; `LENS_FUZZ_ROUNDS` and `LENS_FUZZ_SEED` for a long search). A 20,000-file search under the sanitizers found four problems in
+  the glTF importer, all fixed: misaligned accessor data (cgltf reads it as it is), indices past the last vertex used before they were checked, sampler numbers loaded as
+  enumerators that are not, and the same misalignment inside `cgltf_validate`. It is seeded mutation testing, not coverage-guided fuzzing: the Apple toolchain here has no
+  libFuzzer runtime.
+- **Skipped on purpose.** A stopwatch class for the statistics (it would remove two variables and add a class); moving `--devtools` and `--msaa` into the configuration
+  before the engine exists (the settings file is read on top of the project's settings, so the command line must come after it); making destruction of entities always
+  deferred (a behaviour change for little gain); the `RenderTarget` no-op defaults (an honest null-object design, not a smell).
+- **Windows.** Tracked as a low-priority goal in the roadmap. Not built or run by anyone; the CI job exists to show what is missing and may fail.
+- **A regression of my own, caught by the window tests.** Moving the "Swapchain recreated" message from standard output to the log made the demo's window test fail,
+  because it looked for the text in the program's output. The test now asks for the info log on the console. Lesson kept: the window tests are not part of the default
+  run, so run `mise run test window` after touching the window, the swapchain or what the programs print.
+
+## Scene hierarchy (12.1, 2026-11-26)
+
+- **`Transform` stays the local transform.** The hierarchy is a separate internal part, `Hierarchy { parent, children }`, made when an entity gets a parent or a child;
+  an entity without one is a root. So every `scene.transform(e)` in the code, the tests and the games kept its meaning, and the public struct did not change.
+  Alternative: a `Parent` field inside `Transform`; rejected, because `Transform` is copied by value all over (the debug drawing takes one) and a parent does not belong to a
+  value that is passed around.
+- **The world matrix is worked out when asked for**, by walking up the chain and multiplying. The renderer (meshes, shadow casters, point lights, the camera) asks for every
+  drawn entity each frame. Alternative, which the first plan had: a pass after the entities' updates that fills a cache with dirty flags. Not done because depth is small
+  (a model is three or four levels), a cache has to be invalidated by every write to a `Transform` (which is a plain reference, so every write would have to go through the
+  scene), and there is no measurement asking for it. If a profile ever does, the cache goes inside `worldMatrixOf`, nowhere else.
+- **`setParent(child, parent, keepWorld = true)`**, like Unity's `SetParent(worldPositionStays)`: hanging an entity under something does not make it jump. `EntityRef::setParent`
+  has the same default; when you set the parent's transform first and then the child's own numbers, say `false`. (A first version of the picture tests tripped on exactly
+  this, which is the cost of the default; the alternative, always keeping the numbers, would make "pick the coin up into the player" jump.) A loop is refused, with a message.
+- **Destroying a parent destroys its subtree, children first**, each with `onDestroy`. A child's own `destroy` takes it out of its parent's list, so lists never hold
+  an entity that is gone. `destroyLater` goes through the same path.
+- **A model is a hierarchy.** The importer keeps every node (parents before children, whatever order the file lists them in), its own matrix and the meshes it carries;
+  `ModelData::parts` still holds the meshes with their world matrices (`Assets::modelPart` is unchanged). `instantiate` makes a root and one entity per node; a node with
+  one mesh carries it itself, a node with several gets a child entity per mesh. The count changed (a root and the empty nodes are entities now), and `instantiate` has a name
+  for the root (the file's name by default). Empty nodes are entities because later steps need them (colliders and attachment points often sit on empty nodes).
+- **Collector** lost `Attached` (a script that copied a transform every frame and lagged one frame behind). A model is one root, sized to the game; the player, coins and hazards
+  move the root, and picking a coin up destroys it with everything below.
+- **Not done, on purpose:** a world-matrix cache, hierarchy changes during `forEach`, cameras that inherit scale (a camera under a scaled parent uses the rotation and position
+  of the world matrix only), directional lights that rotate with their parent, and `lens_inspect` printing a tree (it prints the parent of each entity).
+
+## Text and HUD: the canvas (12.2, 2026-11-26)
+
+- **A public `Canvas`, immediate, like `DebugDraw`** (`engine->canvas()`): `rect`, `text`, `measure`, `size`. It records what the game draws; the renderer draws it in the
+  overlay's 2D pass, before the developer overlay, and the canvas is cleared when the next frame begins. Alternative: a retained scene of widgets; not done, because a
+  game's HUD changes every frame anyway and a retained tree adds ownership and update rules for no gain at this size.
+- **Cleared at the start of the next frame, not at the end of the frame.** The first version cleared in `endFrame`, as the debug shapes are, and Collector's `--screenshot`
+  (made after the last frame) had no HUD. Clearing when a frame *begins* (after the check that the engine is quitting, so the last `beginFrame`, which returns false, does
+  not clear it either) keeps the last frame's canvas for a picture made after it. The debug shapes still have the old behaviour; they would have the same problem.
+- **Screen units, not pixels.** Layout is in the window's units, and the engine multiplies by the pixel density (`contentScale`) when it bakes and draws, so a HUD is the
+  same size on a Retina screen and an ordinary one. In an engine without a window a unit is a pixel and the screen is the size the settings ask for (at least 160: the
+  settings clamp the window size). A picture made with `renderToImage` fits the canvas to the picture (`min` of the two ratios, top left anchored): a screenshot of a
+  window-sized picture is exact, one of another size is a scaled copy. Alternative: draw the canvas in picture pixels; rejected, because a game lays its HUD out once.
+- **Fonts: every size on demand, one atlas.** `FontFace` is a checked TrueType file (shared, immutable, an id of its own), `OverlayFont` is one face baked at one pixel
+  height (the class the overlay already had, now for any face, with an advance per character so proportional fonts work), `FontBank` keeps the bakes (at most 32 kept
+  while unused), and `OverlayRenderer` stacks the pictures of every font in use in one texture, so a frame is still one draw. Needing a new size makes the atlas again
+  (a `waitIdle`, once per new size); a size that animates every frame would make it every frame, so sizes are whole pixels and capped at 256. The atlas keeps what it had,
+  as far as it fits in 8192 pixels, so alternating between sizes does not rebuild. A font that does not fit is not drawn. Alternatives: a glyph cache that packs letters
+  as they are first drawn (needs a texture update in the rendering interface, which does not exist), or signed-distance-field text (one bake for all sizes, but soft
+  corners and a shader; not needed for HUD sizes).
+- **`Assets::loadFont` and `FontHandle`**, with the other assets' rules (shared by file, `release`, names, `find`). A released font does not break text: a canvas item holds
+  the face it was written with, and a handle that finds nothing is the engine's font. The default is Roboto Mono, which is monospace; there is no proportional font in
+  the library (the only licensed font in the repository), so a game that wants one loads it.
+- **Fonts are trusted like code.** `stb_truetype` reads whatever it is given and `assert`s on damaged glyph data (a bug report, not a defence: its README says it is not for
+  hostile fonts). Changes: the assert is redefined to throw, so damaged glyph data that is noticed is an error; `FontFace` checks the table directory before stb sees the
+  font (every table inside the file, the tables letters need present), which refuses cut-off and obviously damaged files. A font damaged *inside* a glyph or in the
+  cmap is not caught: a mutation test of the font (like the other loaders have) crashed on its first run and was replaced by one that cuts the file short at every length.
+  Writing a validator for the whole glyph format was judged out of proportion for a file the game's author chooses.
+- **Collector's HUD** is a pure layout (`layoutHud`, `layoutNotice`: tested without an engine) drawn by `Round::drawHud`: a bar with coins, lives and time, a dimmed screen
+  with the result, and the sentence about the last settings key at the bottom for three seconds. The window title keeps the project's name; the status string stays for
+  the console and the tests.
+- **Not done, on purpose:** images and icons on the canvas (the natural next step: the draw would batch by texture), lines, rounded rectangles and borders, text that wraps or
+  is clipped to a width, characters beyond ASCII, kerning, and a layout or widget system (buttons and menus wait for the input work in 12.3).
+
+## Input: gamepads and actions (12.3, 2026-11-26)
+
+- **Two layers.** `Input` stays the raw state (now with gamepads, more keys and the side mouse buttons); `Actions` is the layer games use. Alternative: only `Input` with
+  helpers; rejected, because "the player can change the keys" needs a name between the game and the key, and every game would write that layer again.
+- **Gamepads are polled, and arrive through the same sink.** GLFW has no gamepad events, so the window reads `glfwGetGamepadState` for the 4 slots once per frame and sends
+  button and axis events to the `InputSink` (and connect and disconnect when a slot changes). Everything behind the sink (the dead zone, the actions) is then testable
+  without hardware, which is how every test of it works; the GLFW polling itself is only run by hand. Only controllers in GLFW's database count, so a button is always
+  the one the Xbox layout says. Triggers are changed from GLFW's -1 to 1 into 0 to 1. A stick's vertical axis keeps GLFW's direction (up is -1), like a screen position.
+- **The dead zone is the input's**, scaled so the full range is kept, per axis (not radial: a stick that is pushed diagonally keeps both axes, and a radial one would round
+  the corners, which a game can do itself with `Actions::vector`).
+- **Actions are worked out once per frame** at `beginFrame`, from the input that came in, and kept: the same answer wherever in the frame it is asked, and a tap that is over
+  before the frame is read still counts (the input's own edges are used for buttons). Alternative: asking the input each time; rejected, because an axis from a stick, a key
+  and the mouse needs a single place that sums them, and "pressed" needs the last frame's state, which the action must remember anyway. The cost: a game that asks before the
+  first frame gets false, and tests must run a frame (`beginFrame`) after feeding events.
+- **Handles and strings.** `define` returns an `ActionHandle` (an index; actions are never removed, so the generation is always 1), and `find` by name exists for tools. The
+  handle is the fast path and cannot be misspelled after the first use.
+- **An axis adds, within -1 to 1, except the mouse.** Keys, buttons and sticks are bounded together (the d-pad and a key pressed together are not twice as fast); the mouse is
+  a distance in pixels, so bounding it would make mouse-look mean nothing, and it is added on top. A button bound to a trigger or the wheel is down from half way.
+- **Rebinding is a state in the actions** (`startRebind`, then the next press), not a callback: a menu starts it and looks at `rebinding()`. The press that answers is hidden
+  from the actions of that frame (otherwise rebinding "jump" to R would also restart the round), but what is held stays held. A stick held at the start must come back first.
+  For an axis a key keeps the slot's direction, and a stick gets the sign that makes pushing it that way do what the slot does. Escape cancels, so Escape cannot be bound by
+  rebinding (it can with `setBindings`).
+- **The settings file keeps only differences** from the game's defaults, under `input.bindings`, as text (`key:Space`, `padaxis:LeftX+`, `*2.5` for another scale). A game
+  that changes a default is not held to the old one; a binding of an action the game does not have (yet, or any more) is kept and written back, so loading and saving
+  never loses what a player chose. The bindings are not part of the public `EngineSettings` struct (they are a list of unknown length and the struct is plain data); they live
+  with the actions, and `Engine::saveSettings` and `loadSettings` carry them. The free `saveSettings(settings, path)` does not.
+- **Settings:** `input.mouseSensitivity` (0.05 to 20), `invertY`, `gamepadDeadZone` (0 to 0.9), read and written by the one table of fields, limited by `clampSettings`, and put into
+  effect by the `SettingsController` (which was given the input and the actions for it).
+- **The list of controls comes from the actions** that have a description ("A D move sideways"), made again whenever actions or bindings change (a revision number, checked
+  at the start of each frame), shown before the game's own hints. Collector's hint for W A S D, R and Esc is gone from its code.
+- **Not done, on purpose:** text input, key combinations, vibration, touch, and defining actions in `lens.json`. A mutation test of the settings file now covers the bindings
+  too (20,000 damaged files pass).
+
+## Physics, levels 1 and 2 (12.4 and 12.5, 2026-11-26)
+
+- **Done together.** The roadmap split queries from collision and kinematic movement; they share the `Collider`, the shape tests, the groups and the debug drawing, and level 2 needs sweeps,
+  which level 1 would have left out, so building them apart meant designing the collider API twice. Rigid bodies (12.7) stay separate: a third-party library, a fixed-step simulation and a
+  different kind of problem.
+- **`Collider` is a part in world space**, taking the entity's world matrix (so it follows the hierarchy) and its full scale; sphere and capsule take the largest scale so they stay round.
+  Alternative: a collider that ignores scale; rejected, because a scaled model is the normal case in this engine (Collector sizes its models by their root).
+- **Everything is built on the signed distance of a convex shape.** It is convex in the point, which gives, with plain code and no iteration beyond narrowing in on a minimum: overlap of a sphere or
+  capsule with any shape (the segment's minimum distance against the radius), the sweep of a sphere or capsule (step by gap over slope, a lower bound that is exact for convex shapes), the push out of
+  a penetration, and rays against spheres and capsules. Boxes against boxes use the separating-axis test; rays against boxes use slabs. Alternative: GJK and EPA for all convex pairs; more general
+  (convex meshes later) and more code to get right; not needed for three shapes.
+- **A first version of the sweep stepped by the gap** and, after 128 steps, stopped the sphere where it was: a character walking along a wall at a gap of a millimetre was stopped after a tenth of a
+  unit. Caught by reasoning before any test ran. The step is now the gap over how much the move points at the shape; a move along or away from a shape never touches it, at any length.
+- **Brute force, with a box around each collider as the first test.** Fast enough for the hundreds of colliders of a small game; documented as the place for a grid. No spatial index was built, and
+  nothing measured says one is needed.
+- **Triggers are passed through by rays, sphere casts and `move`, and found by overlap tests.** Alternative: a flag on each query; rejected as noise: every question about a coin or a zone is an overlap,
+  and every question about a wall or a floor is a ray or a move.
+- **A character is a sphere or a capsule and `move` slides it** (Quake-style: sweep, stop a millimetre short, remove the part of the motion that goes into the surface, up to four touches; pushed out of
+  anything it starts inside). A box cannot be moved: its sweep against a box needs more than this machinery and a game's character is round. The position is changed through the parent, so a character in
+  a hierarchy works. `grounded` is a contact normal that points up more than 0.7.
+- **Events are once a frame after the entities have run, not once a step**, from the colliders as they are then, as enter, stay and exit for each of the two entities, in two families: trigger
+  (one of the two is a trigger) and collision (neither is; it reports overlap, nothing separates them). Pairs where neither entity has an object are skipped, so scenery is free (checked every frame
+  otherwise: n squared with n the number of colliders). The list is made first and the hooks run after, so a hook may destroy anything; the destruction happens after all of them (`destroyLater`).
+- **The fixed step is `onFixedUpdate`**, with the interval in `ClockConfig` (1/60 s) and at most 8 steps a frame (the rest of the owed time is let go, so a slow game slows down instead of
+  spiralling). It exists for what must behave the same at any frame rate, and for rigid bodies later; events do not use it (they would run several times a frame for no reason). Collector's player
+  still moves in `onUpdate`.
+- **Collector** lost its circles: the player has a sphere, the walls boxes, coins and hazards trigger spheres, in four groups (`Layers.hpp`); the player is moved by `Physics::move` (the arena clamp is gone:
+  the walls stop it), and picking up a coin or being hit is `physics.overlaps`. The engine draws the colliders (key 9), so the game only draws the arena's bounds.
+- **Not done, on purpose:** rigid bodies, mesh and convex colliders, moving boxes, sweeps of boxes as queries, a spatial index.
+
+## Physics, level 3: rigid bodies (12.7, 2026-11-26)
+
+- **Jolt Physics, v5.3.0, fetched and linked statically like the other dependencies, used only in `RigidBodyWorld.cpp`** (a class with no Jolt type in its header). Alternative: a solver of
+  our own; rejected, because stable stacking, friction and resting contact are the hard part and are a library's whole job. Jolt was chosen over Bullet and PhysX for being modern, small to build and MIT.
+  It runs with its single-threaded job system, so the "every call from the main thread" rule holds. Its CMake options turn off its samples, tests and viewer, its interprocedural optimisation, floating-point
+  traps, and turn on RTTI and exceptions (like the rest of Lens). It adds a few minutes to a clean build.
+- **The entities stay the truth.** A body is made for every entity with a `RigidBody` and a `Collider`, from its world pose and scale; the dynamic body's pose is written back to the entity's
+  `Transform`. So rays, overlap tests, `move`, the events and the drawing needed no change, and nothing has two copies of where a thing is. Bodies are made, remade and removed by comparing the scene
+  with a copy of what each body was made from (settings, collider, scale) before every step. Moving a dynamic entity's `Transform` by hand teleports its body (what was last written is remembered, so
+  the simulation's own writes are not mistaken for moves).
+- **A dynamic body cannot have a parent.** The simulation produces world poses; a parent that moves would fight it, and there is no good answer. Such a body is not made, with a warning once (and is
+  made when the parent is gone). Static and kinematic bodies may have parents.
+- **Kinematic bodies shove, and `move` ignores dynamic bodies.** A kinematic body follows its entity and is given the speed it needs to get there, which is what pushes dynamic bodies. `Physics::move`
+  sweeps against static colliders only, so the player walks into a crate and its kinematic body shoves it, instead of stopping dead.
+- **Fixed step with the rate as a setting, drawn blended.** Settings `physics.stepsPerSecond` (10 to 480, default 60) and `physics.timeScale` (0 to 10). Each frame adds real time times the scale to what is
+  owed, runs the whole steps (at most 8: the rest of the debt is let go), and draws every dynamic body at the fraction of the next step the frame is in, between its last two states. That keeps the result
+  independent of the framerate and smooth on a fast display, at the cost of drawing up to one step behind. A variable step was not considered: it makes results depend on frame time.
+  Order in a frame: each step runs every entity's `onFixedUpdate` and then the simulation; then `onUpdate`; then the touch events (once a frame).
+- **Collision groups.** Jolt filters by an object layer of 16 bits; ours are a group and a mask of 32 bits each. Each combination of (group, mask, moves) used gets an object layer number as it appears, and the
+  filters look at the table: two bodies meet when each is in a group the other looks at (and at least one moves). Alternative: Jolt's group filter, which needs a subclass of a serializable base class.
+- **Failures found while building it.** The temporary memory of a step is a fixed block that Jolt aborts on when it runs out (8 MB was too little for contact buffers sized for 10240 constraints; the limits are
+  now 4096 bodies and 16 MB); and Jolt's allocator must be registered before the temporary allocator is made, which is why the library's setup is the first member of the simulation (a reference-counted
+  setup, so several engines in one program work). Changing gravity wakes sleeping bodies (otherwise they would ignore it).
+- **Collector** has a static floor and walls, a kinematic player, and four dynamic crates that fall in when a round starts and are pushed about.
+- **Not done, on purpose:** joints (hinge, fixed, spring: the next step), contact details in events (point, normal, impulse: the events still say that shapes overlap), mesh and convex colliders, and bodies in
+  hierarchies that are dynamic.
+
+## Audio (12.6, 2026-11-27)
+
+What was built is in `audio.md`; this is why.
+
+- **miniaudio, hidden inside the library.** One header, public domain (MIT-0), no build of its own (`lens_fetch(... HEADER_ONLY)`); it opens the device on every system, mixes, resamples, positions and
+  fades. Its resource manager (and its threads and job queue) is switched off (`MA_NO_RESOURCE_MANAGER`): Lens decodes and keeps its own sounds. Alternatives: OpenAL Soft (a library to ship next to
+  Lens, and its 3D model is the older one), FMOD and Wwise (commercial, and not something that builds from a fetch), SoLoud (a smaller community). Frameworks linked on macOS: CoreFoundation, CoreAudio,
+  AudioToolbox.
+- **Ogg Vorbis through stb_vorbis, as a miniaudio data source.** miniaudio reads WAV, MP3 and FLAC but not Vorbis, and the free sounds that games use are mostly `.ogg` (all of Collector's are). stb_vorbis is
+  already in the stb files we fetch; it is built as a small C library (like SPIRV-Reflect), and `SoundFile.cpp` makes it a `ma_data_source` (read, seek, format, length), so a streamed or looping
+  Vorbis sound behaves like the others. The format is found out from the first four bytes (`OggS`), not from the name. stb_vorbis is not meant for hostile files; the docs say so.
+- **A sound is an asset with the same rules as the others** (handle with a generation, shared by file, named, released, errors through `lastError()`); in memory (decoded whole to floats, at most 128 MB)
+  or streamed (a file each voice reads from). Voices hold what they play, so releasing a sound does not cut it off. Decoding everything to float costs memory for long sounds, which is what `stream` is for;
+  16-bit storage would halve it and was not worth a second code path.
+- **Voices are handles with generations, not objects.** 64 slots; a stale handle is found out. A full house gives up a fading voice, then the quietest non-looping one (volume times the distance gain, which
+  is what the listener would hear); loops are never evicted, so a game that starts 64 loops is told so instead of losing one silently.
+- **The listener is the active camera**, read once a frame (`setListener` overrides it). Distance is miniaudio's linear model (full up to `minDistance`, silent at `maxDistance`): it is predictable and
+  a game can tune it with two numbers; the inverse-distance models of real sound never reach silence, which costs voices. No Doppler (the factor is set to 0): it needs velocities and sounds wrong at game speeds.
+- **`AudioSource` is a part, read at the end of each frame**, not a hook: the engine keeps a small memory per entity (its voice and the values it was last set from), starts the part on first sight,
+  follows the world matrix, applies changes, and stops when the entity or part is gone (found by looking at what was not seen this frame). A part that ended is not restarted by itself: otherwise a one-shot
+  would play again every frame.
+- **No device is the normal case for tests, and not an error anywhere.** `AudioOutput::Auto` gives a headless engine none. Without a device the engine mixes and discards a frame's worth of sound each
+  frame (at most 0.25 s), so voices end on time and `isPlaying` is true to the sound; the tests also call `render` themselves to read the mixed numbers and check levels, panning and distance.
+- **Settings:** `audio.master`, `music`, `effects` (0 to 1) and `muted`, in the settings file; two buses are miniaudio sound groups, the master is the engine's volume. Applied once a frame.
+- **Collector** has real sounds, CC0, chosen from Kenney's packs and OpenGameArt (the first plan was to synthesise them; the user asked for downloaded ones). `tools/make_collector_assets.py` rebuilds
+  them. Kenney's site answers plain `curl` with 403; the script sends a browser name and the page as referrer, as the page's own "Continue without donating" does. The crates knock (with a pause so that
+  a rattling crate is one knock), the coin, the hit and the jingles play on the events of the rules, and the music (streamed, 35% volume) fades in over two seconds. `F7` cycles the master volume.
+- **Not done, on purpose:** effects, blocking by walls, Doppler, microphone, a mixer graph, surround and scheduling at a sample (the reasons are in `audio.md`).
+

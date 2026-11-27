@@ -1,0 +1,31 @@
+# The test executables, one per layer (see cmake/LensTesting.cmake for how they are made).
+
+lens_add_test_suite(lens_unit_tests unit ROOT unit LIBS lens_internal glm::glm)
+lens_add_test_suite(lens_integration_tests integration ROOT integration LIBS lens_internal)
+lens_add_test_suite(lens_api_tests api ROOT api LIBS Lens::lens)
+
+# Every public header must compile on its own (one that only works after another header was included is a bug).
+# The core headers must also need nothing but the standard library. Each header is compiled in a file of its own
+# that sees only include/ : a header that pulls in GLM, EnTT, GLFW or a graphics API fails to build here.
+file(GLOB LENS_PUBLIC_HEADERS CONFIGURE_DEPENDS
+    "${CMAKE_SOURCE_DIR}/include/lens/*.hpp" "${CMAKE_SOURCE_DIR}/include/lens/core/*.hpp")
+set(LENS_HEADER_CHECKS "")
+foreach(header ${LENS_PUBLIC_HEADERS})
+    file(RELATIVE_PATH relative ${CMAKE_SOURCE_DIR}/include ${header})
+    string(REPLACE "/" "_" check_name ${relative})
+    set(check_file ${CMAKE_CURRENT_BINARY_DIR}/header_checks/check_${check_name}.cpp)
+    file(GENERATE OUTPUT ${check_file} CONTENT "#include <${relative}>\n")
+    list(APPEND LENS_HEADER_CHECKS ${check_file})
+endforeach()
+add_library(lens_header_checks OBJECT ${LENS_HEADER_CHECKS})
+set_source_files_properties(${LENS_HEADER_CHECKS} PROPERTIES GENERATED TRUE)
+target_link_libraries(lens_header_checks PRIVATE lens_headers)
+lens_enable_warnings(lens_header_checks)
+
+# Every class has a unit test file at the same place as its source, and every unit test file belongs to a source.
+add_test(NAME test_files_match_sources COMMAND ${CMAKE_COMMAND} -DSOURCE_DIR=${CMAKE_SOURCE_DIR} -P ${CMAKE_SOURCE_DIR}/cmake/CheckTestFiles.cmake)
+set_tests_properties(test_files_match_sources PROPERTIES LABELS checks)
+
+# The programs that are built, run as a user would run them (see e2e/CMakeLists.txt).
+add_subdirectory(e2e)
+

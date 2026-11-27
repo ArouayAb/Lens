@@ -1,0 +1,7 @@
+{
+  "entities": [
+    { "name": "Camera", "transform": { "position": [0, 1, 4] }, "camera": {} },
+    { "name": "Sun", "light": {} },
+    { "name": "Cube", "mesh": "cube", "material": "checker", "type": "Spinner" }
+  ]
+}

@@ -1,0 +1,121 @@
+// End-to-end: the programs that need neither a window nor a GPU, run as a user would run them.
+#include <doctest/doctest.h>
+
+#include <filesystem>
+#include "platform/ImageIO.hpp"
+#include "Programs.hpp"
+
+using namespace LensTest;
+namespace fs = std::filesystem;
+
+TEST_CASE("Collector runs 120 headless frames on the null backend and reports the round")
+{
+    const ProcessResult result = runProcess(Programs::collector, {"--headless", "--backend", "null", "--frames", "120"});
+    REQUIRE(result.started);
+    CHECK(result.exitCode == 0);
+    CHECK(matches(result.output, "collect all 8 coins"));
+    CHECK(matches(result.output, "Collector \\| Coins 0/8 \\| Lives 3")); // nobody played, so nothing was collected or lost
+}
+
+TEST_CASE("the hello program, one Entity class and a scene with no main, runs by itself and stops after the frames asked for")
+{
+    const ProcessResult result = runProcess(Programs::hello, {"--headless", "--backend", "null", "--frames", "10"});
+    REQUIRE(result.started);
+    CHECK(result.exitCode == 0);
+    CHECK(result.output.empty()); // nothing to say, and nothing went wrong
+}
+
+TEST_CASE("every Lens program understands the options of the engine, and says so with --help")
+{
+    for (const auto& program : {Programs::hello, Programs::collector, Programs::demo, Programs::textures}) {
+        const ProcessResult result = runProcess(program, {"--help"});
+        INFO(program.string());
+        REQUIRE(result.started);
+        CHECK(result.exitCode == 0);
+        for (const char* option : {"--project", "--headless", "--frames", "--settings", "--screenshot"}) CHECK(matches(result.output, option));
+    }
+}
+
+TEST_CASE("the options of a game are listed after the engine's, and are refused by the programs that do not have them")
+{
+    const ProcessResult collector = runProcess(Programs::collector, {"--help"});
+    CHECK(matches(collector.output, "Options of the game:[\\s\\S]*--seed N"));
+    const ProcessResult hello = runProcess(Programs::hello, {"--seed", "3"});
+    CHECK(hello.exitCode == 2); // a usage error
+    CHECK(matches(hello.output, "Unknown option --seed"));
+}
+
+TEST_CASE("a Lens program can draw its first frames and save the picture itself, with the options of the engine")
+{
+    const std::filesystem::path picture = Programs::scratchFile("hello.png");
+    const ProcessResult result = runProcess(Programs::hello, {"--headless", "--backend", "null", "--frames", "3", "--screenshot", picture.string(), "--fixed-time", "1"});
+    REQUIRE(result.started);
+    CHECK(result.exitCode == 0);
+    REQUIRE(std::filesystem::exists(picture));
+    CHECK(Lens::loadImage(picture).width == 1280);
+    std::filesystem::remove(picture);
+}
+
+TEST_CASE("Collector refuses an option it does not know, and says which")
+{
+    const ProcessResult result = runProcess(Programs::collector, {"--headless", "--no-such-option"});
+    REQUIRE(result.started);
+    CHECK(result.exitCode != 0);
+    CHECK_FALSE(result.signaled);
+    CHECK(matches(result.output, "--no-such-option"));
+}
+
+TEST_CASE("lens_inspect lists the entities of a scene file with their components")
+{
+    const ProcessResult result = runProcess(Programs::inspect, {LENS_RESOURCE_DIR "/scenes/demo.json"});
+    REQUIRE(result.started);
+    CHECK(result.exitCode == 0);
+    CHECK(matches(result.output, "5 entities"));
+    CHECK(matches(result.output, "- Sun\n[^\n]*\n    directional light"));
+    CHECK(matches(result.output, "- Camera\n[^\n]*\n    camera fov 50 \\(active\\)\n    type: FlyCamera"));
+    CHECK(matches(result.output, "- Floor"));
+    CHECK(matches(result.output, "type: Orbit"));
+    CHECK(matches(result.output, "type: Spin"));
+}
+
+TEST_CASE("lens_inspect lists the parts of a glTF model")
+{
+    const ProcessResult result = runProcess(Programs::inspect, {LENS_RESOURCE_DIR "/models/sample.gltf"});
+    REQUIRE(result.started);
+    CHECK(result.exitCode == 0);
+    CHECK(matches(result.output, "3 entities")); // the root and two nodes
+    CHECK(matches(result.output, "- Crate"));
+    CHECK(matches(result.output, "- Pyramid"));
+}
+
+TEST_CASE("lens_inspect fails with a message that names the file when it is not there")
+{
+    const ProcessResult result = runProcess(Programs::inspect, {"/definitely/not/here.json"});
+    REQUIRE(result.started);
+    CHECK(result.exitCode != 0);
+    CHECK_FALSE(result.signaled);
+    CHECK(matches(result.output, "/definitely/not/here.json"));
+}
+
+TEST_CASE("lens_offscreen writes a picture of the requested size on the null backend")
+{
+    const fs::path picture = Programs::scratchFile("null.png");
+    const ProcessResult result = runProcess(Programs::offscreen, {"--backend", "null", "--output", picture.string(), "--width", "64", "--height", "36"});
+    REQUIRE(result.started);
+    CHECK(result.exitCode == 0);
+    REQUIRE(fs::exists(picture));
+
+    const Lens::ImageData image = Lens::loadImage(picture); // a real PNG: it decodes
+    CHECK(image.width == 64);
+    CHECK(image.height == 36);
+    CHECK(image.pixels.size() == 64u * 36u * 4u);
+    fs::remove(picture);
+}
+
+TEST_CASE("lens_offscreen refuses an option it does not know")
+{
+    const ProcessResult result = runProcess(Programs::offscreen, {"--backend", "null", "--bogus"});
+    REQUIRE(result.started);
+    CHECK(result.exitCode != 0);
+    CHECK(matches(result.output, "--bogus"));
+}

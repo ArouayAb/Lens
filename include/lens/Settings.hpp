@@ -1,0 +1,214 @@
+#pragma once
+
+#include <cstdint>
+#include <lens/Api.hpp>
+#include <lens/Input.hpp>
+#include <lens/Window.hpp>
+#include <lens/core/Rect.hpp>
+
+// Settings are what a player may change while playing, and that a game wants to show in an options menu, save and
+// restore: how the picture is paced, the window mode, the quality of texture filtering, developer tools.
+// The engine provides the mechanism (applying a change, limiting it to what the machine supports, saving and loading);
+// the game decides when and how: which keys or menu items, and where the file lives.
+//
+//     EngineSettings settings = engine->settings();
+//     settings.graphics.vsync = nextVsyncMode(engine->capabilities(), settings.graphics.vsync);
+//     engine->applySettings(settings);
+//     saveSettings(engine->settings(), "settings.json");
+
+namespace Lens {
+
+    // How the window is paced. Off shows frames as soon as they are drawn (fastest, may tear). On waits for the display
+    // (classic vsync). LowLatency also syncs to the display but always shows the newest finished frame. A machine may
+    // not offer all of them: see Capabilities.
+    enum class VsyncMode { Off, On, LowLatency };
+
+    // How the HDR picture (light of any brightness) is turned into what a screen shows. Aces is the filmic default: contrast, and a soft shoulder
+    // that keeps bright things bright without clipping them. Reinhard is simpler and flatter. Neutral (Khronos PBR Neutral) keeps colours as they
+    // are, and only compresses the brightest part. Linear cuts everything at 1, which is what happens without tone mapping (to compare).
+    enum class ToneMapper { Aces, Reinhard, Neutral, Linear };
+
+    // How good the shadows of the sun are: the size of its shadow map (more pixels, sharper edges, more memory and time). Off draws no shadows at all.
+    enum class ShadowQuality { Off, Low, Medium, High };
+
+    inline constexpr float minimumExposure = -8.0f; // in stops
+    inline constexpr float maximumExposure = 8.0f;
+
+    struct GraphicsSettings {
+        VsyncMode vsync = VsyncMode::On;
+        WindowMode windowMode = WindowMode::Windowed;
+        SizeI windowSize{1280, 720}; // the size of the window when it is windowed
+        // A ceiling for anisotropic filtering of every texture (see TextureOptions). 1 turns it off; the graphics card
+        // limits the value (usually 16).
+        float anisotropy = 16.0f;
+        // Anti-aliasing: samples taken inside every pixel, which smooths jagged edges. 1 = off; 2, 4 or 8, as far as the graphics card
+        // supports (see Capabilities). Costs memory and speed in proportion.
+        int msaa = 1;
+        // How bright the picture is, in stops (a stop is a factor of two: +1 doubles the light, -1 halves it), from -8 to 8. The scene is drawn in
+        // HDR, and this decides which part of it the tone mapper brings into the visible range.
+        float exposure = 0.0f;
+        ToneMapper toneMapper = ToneMapper::Aces;
+        // Whether the scene is drawn in HDR (16-bit floating point: light brighter than 1 is kept, and the exposure and the tone mapper decide what
+        // shows). Off, the scene is drawn into an ordinary 8-bit image, like before HDR existed: light above 1 is cut off, the exposure and the tone
+        // mapper have no effect, and the picture takes half the memory.
+        bool hdr = true;
+        // Shadows of the directional light (the sun) on everything the scene draws: Off, or a shadow map of 1024 (Low), 2048 (Medium) or 4096 (High)
+        // pixels. Costs another pass over the scene and the memory of the map.
+        ShadowQuality shadows = ShadowQuality::Medium;
+        // Whether a scene's environment (its sky, see Scene::setEnvironment) is used: it lights, it is reflected and it is the background. Off, the scene
+        // is lit by its ambient colour only, with a flat background, as if it had no environment. For comparing, and for machines that are short of time.
+        bool environment = true;
+    };
+
+    // Developer tools. One master switch turns the visible ones on: the overlay, and the list of the game's controls
+    // in the window's title bar and in the overlay. Everything about them (showing the controls, the overlay and its key)
+    // works only while `enabled` is true, so a released game carries no trace of them.
+    struct DeveloperSettings {
+        bool enabled = false;
+        bool collectStats = true; // measure frame times, memory and so on (see Engine::stats); cheap, but not free. Works without `enabled`
+        // The overlay is a panel the engine draws over the game with frame times, a graph, memory and counters, and the
+        // controls. It is shown while `enabled` and `overlay` are both true.
+        bool overlay = true;
+        // Whether what a game draws with Engine::debug() is shown while `enabled` is true.
+        bool debugDraw = true;
+        // Whether the window title shows the frame time and the frame rate, updated once per second. Works without `enabled`, like
+        // `collectStats`; a window that is not there has no title to show it in.
+        bool frameRateInTitle = false;
+        // A key that shows and hides the overlay while `enabled` is true. The engine reads it for this one purpose; a game that
+        // wants the key for itself sets Key::Count here and changes `overlay` from its own code.
+        Key overlayKey = Key::F3;
+        // The size of the overlay's text relative to its default (1 = 12 points: 12 pixels on an ordinary screen, 24 on a
+        // Retina screen). It does not depend on the size of the window or its mode, so the text looks the same everywhere.
+        float overlayScale = 1.0f;
+    };
+
+    // How the player's hands are read: the mouse and the gamepad. (Which key does what is Actions, which has its own place in the settings file.)
+    inline constexpr float minimumMouseSensitivity = 0.05f;
+    inline constexpr float maximumMouseSensitivity = 20.0f;
+    inline constexpr float maximumGamepadDeadZone = 0.9f;
+
+    struct InputSettings {
+        // How much the mouse moves what is bound to it (an action with Lens::MouseAxis::MoveX or MoveY): the movement in pixels is multiplied by this. 1 is
+        // as it comes; from 0.05 to 20.
+        float mouseSensitivity = 1.0f;
+        // Whether moving the mouse up gives a negative number for MoveY (up on the screen is smaller y) or a positive one: for the players who push the
+        // mouse forward to look down.
+        bool invertY = false;
+        // How far a stick or a trigger has to be moved before it counts, as a share of its whole way, from 0 to 0.9. Takes away the drift of a stick
+        // that does not rest quite at the middle; the rest of the way is stretched to still reach 1 (see Input::axis).
+        float gamepadDeadZone = 0.15f;
+    };
+
+    // How the physics is paced. It runs in steps of a fixed length whatever the framerate is (see Entity::onFixedUpdate), as many of them in a frame as the time that
+    // passed asks for, so a body falls the same way at 30 and at 300 frames a second; the pictures between steps are blended, so it also looks smooth.
+    inline constexpr int minimumStepsPerSecond = 10;
+    inline constexpr int maximumStepsPerSecond = 480;
+    inline constexpr float maximumTimeScale = 10.0f;
+
+    struct PhysicsSettings {
+        // The physics rate, from 10 to 480: more steps are steadier (stacks, fast things) and cost more time; 60 is usual, a game with fast shooting wants 120 or more.
+        int stepsPerSecond = 60;
+        // How fast the physics (and the fixed updates) run compared with real time: 1 as it is, 0.25 slow motion, 0 paused, 2 twice as fast. From 0 to 10. The entities'
+        // onUpdate and the clock are not affected.
+        float timeScale = 1.0f;
+    };
+
+    // How loud things are, from 0 (silent) to 1 (as loud as the sounds are made). A voice is on the Music or the Effects bus (see AudioBus); what is heard is its
+    // own volume times its bus's times the master. For the sliders of an options menu.
+    struct AudioSettings {
+        float master = 1.0f;
+        float music = 1.0f;
+        float effects = 1.0f;
+        bool muted = false; // silences everything, and keeps the volumes (a mute button)
+    };
+
+    struct EngineSettings {
+        GraphicsSettings graphics;
+        InputSettings input;
+        PhysicsSettings physics;
+        AudioSettings audio;
+        DeveloperSettings developer;
+    };
+
+    // What this machine supports. Read only; use it to offer only valid choices.
+    // Window modes: Windowed, Borderless (an undecorated window as big as the screen) and Fullscreen. On macOS Fullscreen is the system's own
+    // full screen (its own Space, the green button of the window), which keeps the screen's native resolution.
+    struct Capabilities {
+        uint32_t vsyncModes = 0;   // bits: 1 << VsyncMode
+        uint32_t windowModes = 0;  // bits: 1 << WindowMode (0 without a window)
+        float maxAnisotropy = 1.0f;
+        uint32_t msaaSamples = 1;  // bits: bit n is set if anti-aliasing with n samples works (1 | 2 | 4 | 8)
+
+        // The flag of a sample count is the count itself, so a machine that does 1, 2 and 4 has the mask 1 | 2 | 4.
+        [[nodiscard]] constexpr bool supportsMsaa(int samples) const
+        {
+            return (samples == 1 || samples == 2 || samples == 4 || samples == 8) && (msaaSamples & static_cast<uint32_t>(samples)) != 0;
+        }
+        [[nodiscard]] constexpr bool supports(VsyncMode mode) const { return (vsyncModes & (1u << static_cast<uint32_t>(mode))) != 0; }
+        [[nodiscard]] constexpr bool supports(WindowMode mode) const { return (windowModes & (1u << static_cast<uint32_t>(mode))) != 0; }
+    };
+
+    // The next mode after `current` that the machine supports, going Off, On, LowLatency and around. For an
+    // "option" button that cycles through the choices.
+    // How many values each enumeration has: the number of its last value plus one. New values go last, and this follows them.
+    namespace detail {
+        inline constexpr uint32_t vsyncModeCount = static_cast<uint32_t>(VsyncMode::LowLatency) + 1;
+        inline constexpr uint32_t windowModeCount = static_cast<uint32_t>(WindowMode::Fullscreen) + 1;
+        inline constexpr uint32_t toneMapperCount = static_cast<uint32_t>(ToneMapper::Linear) + 1;
+        inline constexpr uint32_t shadowQualityCount = static_cast<uint32_t>(ShadowQuality::High) + 1;
+    } // namespace detail
+
+    [[nodiscard]] constexpr VsyncMode nextVsyncMode(const Capabilities& capabilities, VsyncMode current)
+    {
+        for (uint32_t step = 1; step <= detail::vsyncModeCount; ++step) {
+            const auto candidate = static_cast<VsyncMode>((static_cast<uint32_t>(current) + step) % detail::vsyncModeCount);
+            if (capabilities.supports(candidate)) return candidate;
+        }
+        return current;
+    }
+
+    // The next anti-aliasing level after `current` that the machine supports, going 1, 2, 4, 8 and around.
+    [[nodiscard]] constexpr int nextMsaaSamples(const Capabilities& capabilities, int current)
+    {
+        for (const int candidate : {2, 4, 8, 1}) {
+            if (candidate > current && capabilities.supportsMsaa(candidate)) return candidate;
+        }
+        return capabilities.supportsMsaa(1) ? 1 : current; // past the highest: back to the start
+    }
+
+    // The next tone mapper after `current`, going Aces, Reinhard, Neutral, Linear and around.
+    [[nodiscard]] constexpr ToneMapper nextToneMapper(ToneMapper current)
+    {
+        return static_cast<ToneMapper>((static_cast<uint32_t>(current) + 1) % detail::toneMapperCount);
+    }
+
+    // The next shadow quality after `current`, going Off, Low, Medium, High and around.
+    [[nodiscard]] constexpr ShadowQuality nextShadowQuality(ShadowQuality current)
+    {
+        return static_cast<ShadowQuality>((static_cast<uint32_t>(current) + 1) % detail::shadowQualityCount);
+    }
+
+    [[nodiscard]] constexpr WindowMode nextWindowMode(const Capabilities& capabilities, WindowMode current)
+    {
+        for (uint32_t step = 1; step <= detail::windowModeCount; ++step) {
+            const auto candidate = static_cast<WindowMode>((static_cast<uint32_t>(current) + step) % detail::windowModeCount);
+            if (capabilities.supports(candidate)) return candidate;
+        }
+        return current;
+    }
+
+    // What Engine::applySettings did.
+    struct ApplyResult {
+        bool applied = true;    // false if something went wrong (see Lens::lastError())
+        bool adjusted = false;  // true if a value was changed to fit what the machine supports; engine->settings() has the result
+    };
+
+    // Reads settings from a JSON file. Every key is optional: what the file leaves out keeps its value in `*settings`, keys
+    // the engine does not know are ignored, and values that do not fit are limited, not rejected. Returns false (and sets
+    // Lens::lastError()) if the file cannot be read or is not valid JSON.
+    LENS_API bool loadSettings(const char* path, EngineSettings* settings);
+
+    // Writes settings as JSON. Returns false (and sets Lens::lastError()) if the file cannot be written.
+    LENS_API bool saveSettings(const EngineSettings& settings, const char* path);
+
+} // Lens
