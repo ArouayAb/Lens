@@ -82,7 +82,7 @@ Built-in names: mesh `cube`; materials `white`, `checker`.
 
 ```
 graphics:   vsync (off | on | low-latency), windowMode (windowed | borderless | fullscreen), windowSize [w, h], anisotropy, msaa, exposure,
-            toneMapper (aces | reinhard | neutral | linear), hdr, shadows (off | low | medium | high), environment, culling, instancing
+            toneMapper (aces | reinhard | neutral | linear), hdr, shadows (off | low | medium | high), environment, culling, instancing, lightCulling
 input:      mouseSensitivity, invertY, gamepadDeadZone, bindings { action: ["key:J", "pad:B", "padaxis:LeftX+"] }
 physics:    stepsPerSecond, timeScale, maxBodies
 audio:      master, music, effects, muted

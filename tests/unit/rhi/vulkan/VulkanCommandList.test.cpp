@@ -1,6 +1,7 @@
 // Tests of VulkanCommandList: the recording of draws into a Vulkan command buffer, tried through a target on a real GPU.
 #include <doctest/doctest.h>
 
+#include <cstring>
 #include <vector>
 #include "rhi/vulkan/VulkanCommandList.hpp"
 #include "VulkanDeviceFixture.hpp"
@@ -89,11 +90,14 @@ TEST_CASE("the real mesh pipeline draws a triangle, with an instance buffer and 
     const auto pipeline = device->createPipeline(desc);
 
     // A frame whose camera is the identity: the triangle below is already in clip space.
-    std::vector<float> frame(256, 0.0f); // 1024 bytes
+    std::vector<float> frame(2304, 0.0f); // 9216 bytes: the block of the shader
     for (const size_t diagonal : {size_t{0}, size_t{5}, size_t{10}, size_t{15}, size_t{16}, size_t{21}, size_t{26}, size_t{31}}) frame[diagonal] = 1.0f; // view and projection
     frame[34] = -1.0f;                                                                    // the sun's direction must not be zero (it is normalised)
     frame[40] = 1.0f; frame[41] = 1.0f; frame[42] = 1.0f;                                // ambient light: white, so no sun is needed
-    const auto frameBuffer = device->createBuffer({1024, BufferUsage::Uniform, MemoryKind::CpuWritable}, frame.data());
+    const uint32_t pictureSize[2] = {32, 32}; // counts.y and counts.z: the shader finds its tile of lights from the size of the picture
+    std::memcpy(&frame[45], pictureSize, sizeof(pictureSize));
+    std::memset(&frame[1152], 0xFF, 4608); // the lists of lights of the tiles (from byte 4608): all of them empty, ended at once
+    const auto frameBuffer = device->createBuffer({frame.size() * sizeof(float), BufferUsage::Uniform, MemoryKind::CpuWritable}, frame.data());
     // The shadow map: a depth texture that the frame draws into first (nothing: it stays cleared, so nothing is in shadow).
     RenderTextureDesc shadowDesc;
     shadowDesc.extent = {4, 4};

@@ -9,8 +9,8 @@
 
 namespace Lens::Internal {
 
-    // How many point lights the shader has room for. Must match MAX_POINT_LIGHTS in resources/shaders/include/frame.glsl.
-    inline constexpr size_t maxPointLights = 16;
+    // How many point lights the shader has room for (the nearest to the camera are the ones used). Must match MAX_POINT_LIGHTS in resources/shaders/include/frame.glsl.
+    inline constexpr size_t maxPointLights = 128;
 
     // One point light as the shader reads it.
     struct GpuPointLight {

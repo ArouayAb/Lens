@@ -1177,3 +1177,14 @@ Debug, release and sanitizer builds passed before it (1103 tests) and after (111
   frames would be the next step if that shows up.
 - **What a worker must not do** is in `docs/threading.md`. The robustness test of the loaders now also loads damaged files through the background path, on two workers.
 
+## Phase 17 - step 17.3 completed: 128 point lights (2026-11-27)
+
+- **Tiles, not clusters, and made on the CPU.** The picture is cut in 16 by 9 tiles; a tile lists up to 32 lights by number (a byte each, 255 ends a short list). A light's sphere is put in the tiles that the
+  projection of the box around it covers: more than the sphere, never less. A light that reaches the camera is in every tile, and one behind it in none. No depth is used (a tile is a column of the view), which a
+  cluster grid would add; the cost of that shows only when many lights are at very different depths on the same pixels. The rejected options: a compute pass (the rhi has no compute yet) and storage buffers (it has
+  uniform buffers and textures only), so the lists fit in the frame's uniform block: 128 lights (4 KB) and the lists (4.6 KB) make 9.2 KB, under the 16 KB every GPU must allow.
+- **A tile that more than 32 lights reach keeps the 32 nearest to the camera** (the lights are put in nearest first). That is a limit, said in the setting's description, and a GPU test stays under it.
+- **`graphics.lightCulling`** is the off switch for comparing, like culling and instancing: off, every tile lists the 32 nearest lights. My first test of the picture compared the sum of one lamp at a time with
+  all of them: it passed with the tiles broken on purpose, because both sides used the same tiles. The comparison with the switch off is the one that fails when the rectangles are too small.
+- **Result:** the Scene pass at 100,000 cubes is 1.5 ms with 16, 64 or 128 lights; every pixel checking every light takes 2.7 to 3.9 ms. See "Many lights" in `docs/profiling.md`.
+

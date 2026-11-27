@@ -102,7 +102,8 @@ namespace Lens::Internal {
             Field{"shadows", &GraphicsSettings::shadows},
             Field{"environment", &GraphicsSettings::environment},
             Field{"culling", &GraphicsSettings::culling},
-            Field{"instancing", &GraphicsSettings::instancing});
+            Field{"instancing", &GraphicsSettings::instancing},
+            Field{"lightCulling", &GraphicsSettings::lightCulling});
 
         constexpr auto inputFields = std::make_tuple(
             Field{"mouseSensitivity", &InputSettings::mouseSensitivity},

@@ -91,8 +91,9 @@ TEST_CASE("only the point lights nearest to the camera are used, nearest first, 
     EntityTypeRegistry registry;
     SceneImpl scene(assets, registry);
 
-    // 20 lights in a row at x = 0, 1, 2 ... 19. The camera is at x = 0: the 16 nearest are x = 0 .. 15.
-    for (int i = 19; i >= 0; --i) { // created in reverse, so creation order is not distance order
+    // A few more lights than there is room for, in a row at x = 0, 1, 2 ... The camera is at x = 0: the nearest ones are the first x.
+    constexpr int lightCount = static_cast<int>(maxPointLights) + 4;
+    for (int i = lightCount - 1; i >= 0; --i) { // created in reverse, so creation order is not distance order
         addPointLight(scene, {static_cast<float>(i), 0.0f, 0.0f}, PointLight{Color{1, 1, 1}, 1.0f, 100.0f});
     }
     const FrameLights lights = gatherLights(scene, Vec3{0.0f, 0.0f, 0.0f});
@@ -102,9 +103,9 @@ TEST_CASE("only the point lights nearest to the camera are used, nearest first, 
     }
 
     // From the other end the nearest ones are the other ones.
-    const FrameLights other = gatherLights(scene, Vec3{100.0f, 0.0f, 0.0f});
-    CHECK(other.pointLights[0].positionRadius.x == doctest::Approx(19.0f));
-    CHECK(other.pointLights[15].positionRadius.x == doctest::Approx(4.0f));
+    const FrameLights other = gatherLights(scene, Vec3{1000.0f, 0.0f, 0.0f});
+    CHECK(other.pointLights[0].positionRadius.x == doctest::Approx(static_cast<float>(lightCount - 1)));
+    CHECK(other.pointLights[maxPointLights - 1].positionRadius.x == doctest::Approx(static_cast<float>(lightCount - static_cast<int>(maxPointLights))));
 
     // Two lights at the same distance: always the same order (by entity).
     Rhi::Null::NullDevice device2;
@@ -136,7 +137,7 @@ TEST_CASE("a point light under a parent shines from where it is in the world")
     CHECK(lights.pointLights[0].positionRadius.y == doctest::Approx(2.0f));
 }
 
-TEST_CASE("with a thousand lights the nearest sixteen are chosen and put in order, the same as by sorting all of them")
+TEST_CASE("with a thousand lights the nearest ones that there is room for are chosen and put in order, the same as by sorting all of them")
 {
     Rhi::Null::NullDevice device;
     AssetsImpl assets(device);
@@ -148,13 +149,13 @@ TEST_CASE("with a thousand lights the nearest sixteen are chosen and put in orde
     for (const float x : xs) addPointLight(scene, {x, 0.0f, 0.0f}, PointLight{Color{1, 1, 1}, 1.0f, 10.0f});
 
     const FrameLights lights = gatherLights(scene, Vec3{0.0f, 0.0f, 0.0f});
-    REQUIRE(lights.pointLightCount == 16);
+    REQUIRE(lights.pointLightCount == maxPointLights);
     std::vector<float> nearest = xs;
     std::sort(nearest.begin(), nearest.end());
-    for (size_t i = 0; i < 16; ++i) CHECK(lights.pointLights[i].positionRadius.x == doctest::Approx(nearest[i])); // in order, from the nearest
+    for (size_t i = 0; i < maxPointLights; ++i) CHECK(lights.pointLights[i].positionRadius.x == doctest::Approx(nearest[i])); // in order, from the nearest
     // The ties are broken by entity, so the answer does not depend on how the nearest were picked: the same again.
     const FrameLights again = gatherLights(scene, Vec3{0.0f, 0.0f, 0.0f});
-    for (size_t i = 0; i < 16; ++i) CHECK(lights.pointLights[i].positionRadius.x == again.pointLights[i].positionRadius.x);
+    for (size_t i = 0; i < maxPointLights; ++i) CHECK(lights.pointLights[i].positionRadius.x == again.pointLights[i].positionRadius.x);
 }
 
 TEST_CASE("fewer lights than there is room for are all there, in order, and a scratch list that is given is used and kept")

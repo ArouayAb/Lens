@@ -39,7 +39,7 @@ build-release/lens_stress --cubes 5000 --lights 32 --bodies 600 \
 | Option | |
 |---|---|
 | `--cubes N` | cubes standing around the arena (1000) |
-| `--lights N` | moving point lights (16; the engine draws the 16 nearest the camera) |
+| `--lights N` | moving point lights (16; the engine draws the 128 nearest the camera) |
 | `--bodies N` | rigid bodies falling into the arena (200, at most 4000) |
 | `--seed N` | the random numbers of the scene (1) |
 | `--no-sky` | no sky |
@@ -208,6 +208,24 @@ A small scene on this machine shows another thing: at 1,000 cubes the same Tone 
 that has little to do is run at a low clock, and its passes take longer: this is the "machine state" that moves timings between sessions. It is the reason a benchmark must keep the GPU busy, and
 why a small scene's GPU time is not its cost.
 
+## Many lights
+
+The picture is cut into 16 by 9 tiles, and for each tile the renderer lists the point lights that can reach it (their reach, a sphere, seen from the camera; at most 32 a tile, the nearest to the camera first). A pixel
+looks up its tile and goes through that list, not through every light. The engine holds up to **128** lights (the nearest to the camera) where it held 16. The lists are made on the CPU (a few microseconds) and
+sent with the frame's other data (9 KB, under the 16 KB that any GPU allows a uniform block).
+
+GPU time of the Scene pass at 100,000 cubes, 1280 by 720, 4x anti-aliasing, medium shadows, release (`graphics.lightCulling` on and off):
+
+| Lights | Tiles (on) | Every pixel checks every light (off) |
+|---|---|---|
+| 16 | 1.5 ms | 2.7 ms |
+| 64 | 1.5 ms | 3.9 ms |
+| 128 | 1.6 ms | 3.8 ms (the 32 nearest only) |
+
+**128 lights cost what 16 did**, and the 16 are cheaper than before (2.1 ms with the check of reach alone). The picture is the same as with every pixel checking every light, to the last bit, for scenes where
+no tile has more than 32 lights (a GPU test with 12 lights in a grid and 28 scattered ones, which also fails when the rectangle of a light is deliberately made too small). A property test checks, for random
+cameras and lights, that every point inside a light's reach has the light in its tile's list.
+
 ## Threads
 
 The physics simulation runs on worker threads (`settings().performance.threads`, see [docs/threading.md](threading.md)). **Time a step, not a frame:** the simulation runs in real time, so a faster frame owes
@@ -259,7 +277,7 @@ cube is a draw call and nothing is culled. One short run each (30 frames of warm
 | 50,000 | 30.3 ms | 33 fps | 50,005 | 600,060 | 9.5 ms | 8.4 ms | 264 MB |
 | 100,000 | 57.4 ms | 17 fps | 100,005 | 1,200,060 | 19.1 ms | 14.6 ms | 405 MB |
 
-About half a millisecond per thousand cubes once there are many (the small scene is cheaper per cube). The same numbers were measured on battery and plugged in: they do not depend on it for scenes this heavy. The other limits: **`--bodies` at most 20000** (the physics holds `physics.maxBodies` bodies, 4096 by default; the program raises it for what it makes). **Use the release build for many bodies**: a debug build runs Jolt's own checks and profiler, and the build optimises Jolt (`-O2`, which made 2,000 bodies 16 times faster: 148 ms a step without it, 8.9 ms with it) but the step is still about 20 to 100 times slower than release, and it grows faster than the number of bodies once they pile up (8,000 bodies: 225 ms a step in debug, 2 to 6 ms in release). A step that costs more than its 16.7 ms makes every frame run the most steps allowed (8), under 1 frame a second. The bodies start in layers over the whole arena, so they fall together, land and pile: in release, 8,000 bodies, 600 frames from the start, the step went from 1.9 ms (falling) to 2.9 (landing) to 5.8 ms (the pile), and the frame averaged 8.7 ms with a worst of 78 ms. Record from frame 0 with a long profile (`--profile-warmup 0 --profile-frames 600`) to see all three, and **lights beyond 16 are made but not drawn** (the engine draws the 16 nearest the camera).
+About half a millisecond per thousand cubes once there are many (the small scene is cheaper per cube). The same numbers were measured on battery and plugged in: they do not depend on it for scenes this heavy. The other limits: **`--bodies` at most 20000** (the physics holds `physics.maxBodies` bodies, 4096 by default; the program raises it for what it makes). **Use the release build for many bodies**: a debug build runs Jolt's own checks and profiler, and the build optimises Jolt (`-O2`, which made 2,000 bodies 16 times faster: 148 ms a step without it, 8.9 ms with it) but the step is still about 20 to 100 times slower than release, and it grows faster than the number of bodies once they pile up (8,000 bodies: 225 ms a step in debug, 2 to 6 ms in release). A step that costs more than its 16.7 ms makes every frame run the most steps allowed (8), under 1 frame a second. The bodies start in layers over the whole arena, so they fall together, land and pile: in release, 8,000 bodies, 600 frames from the start, the step went from 1.9 ms (falling) to 2.9 (landing) to 5.8 ms (the pile), and the frame averaged 8.7 ms with a worst of 78 ms. Record from frame 0 with a long profile (`--profile-warmup 0 --profile-frames 600`) to see all three, and **lights beyond 128 are made but not drawn** (the engine draws the 128 nearest the camera).
 These are the numbers phase 17 moved: see "Culling" and "Instancing" above for what they are now (the 100,000 cubes of this table draw in 8 calls).
 
 A baseline is only good for the machine it was made on, in the state it was made in (the tool says so when the GPU differs, and when the GPU's time moved for the same drawing). When you work on another machine, record your own first, on the commit before the change.

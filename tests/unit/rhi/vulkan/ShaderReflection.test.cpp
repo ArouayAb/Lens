@@ -71,8 +71,8 @@ TEST_CASE("a uniform struct that drifts from the shader's block is caught with b
 {
     ShaderInterface expected = meshInterface();
     expected.bindings[0].blockSize = sizeof(FrameUniforms) - 32; // as if a light was removed from the C++ struct only
-    CHECK_THROWS_WITH_AS(checkMesh(expected), doctest::Contains("1024 bytes"), std::runtime_error);
-    CHECK_THROWS_WITH_AS(checkMesh(expected), doctest::Contains("992 bytes"), std::runtime_error);
+    CHECK_THROWS_WITH_AS(checkMesh(expected), doctest::Contains((std::to_string(sizeof(FrameUniforms)) + " bytes").c_str()), std::runtime_error);
+    CHECK_THROWS_WITH_AS(checkMesh(expected), doctest::Contains((std::to_string(sizeof(FrameUniforms) - 32) + " bytes").c_str()), std::runtime_error);
     CHECK_THROWS_WITH_AS(checkMesh(expected), doctest::Contains("'mesh'"), std::runtime_error);
 
     expected.bindings[0].blockSize = 0; // not checked
@@ -165,5 +165,5 @@ TEST_CASE("the debug shaders fit what the debug renderer gives them")
 
     expected.bindings[0].blockSize = 64; // a struct that drifted
     CHECK_THROWS_WITH_AS(validateShaderInterface("debug", embeddedSpirv("debug.vert"), embeddedSpirv("debug.frag"), expected),
-                         doctest::Contains("1024 bytes"), std::runtime_error);
+                         doctest::Contains((std::to_string(sizeof(FrameUniforms)) + " bytes").c_str()), std::runtime_error);
 }

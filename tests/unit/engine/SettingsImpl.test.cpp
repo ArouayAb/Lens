@@ -216,6 +216,8 @@ TEST_CASE("every setting is written to the file and read back from it, none is l
     original.graphics.shadows = ShadowQuality::Low;
     original.graphics.environment = false;
     original.graphics.culling = false;
+    original.graphics.instancing = false;
+    original.graphics.lightCulling = false;
     original.physics.stepsPerSecond = 120;
     original.physics.timeScale = 0.5f;
     original.physics.maxBodies = 9000;
@@ -252,6 +254,8 @@ TEST_CASE("every setting is written to the file and read back from it, none is l
     CHECK(loaded.graphics.shadows == original.graphics.shadows);
     CHECK(loaded.graphics.environment == original.graphics.environment);
     CHECK(loaded.graphics.culling == original.graphics.culling);
+    CHECK(loaded.graphics.instancing == original.graphics.instancing);
+    CHECK(loaded.graphics.lightCulling == original.graphics.lightCulling);
     CHECK(loaded.physics.stepsPerSecond == 120);
     CHECK(loaded.physics.timeScale == doctest::Approx(0.5f));
     CHECK(loaded.physics.maxBodies == 9000);

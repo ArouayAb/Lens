@@ -63,7 +63,7 @@ namespace {
         [[nodiscard]] const char* usage() const override
         {
             return "  --cubes N     cubes standing around the arena (default 1000)\n"
-                   "  --lights N    point lights that move (default 16; the engine draws the 16 nearest the camera)\n"
+                   "  --lights N    point lights that move (default 16; the engine draws the 128 nearest the camera)\n"
                    "  --bodies N    rigid bodies that fall into the arena (default 200, at most 20000)\n"
                    "  --seed N      the random numbers of the scene (default 1)\n"
                    "  --no-sky      no sky: the scene is lit by its sun and ambient light only\n";

@@ -29,7 +29,7 @@ TEST_CASE("coins glow gold and hazards red, and a coin takes its glow with it wh
         CHECK(glow.color.g < 0.3f);
         CHECK(glow.intensity > scene.pointLight(game.world().coins()[0]).intensity); // hazards glow stronger than coins
     }
-    // 8 coins and 4 hazards: all of them fit in the 16 lights the renderer uses at a time.
+    // 8 coins and 4 hazards: all of them fit in the 128 lights the renderer uses at a time.
     CHECK(game.world().coins().size() + game.world().hazards().size() <= 16);
 
     const Lens::EntityId coin = game.world().coins()[0];

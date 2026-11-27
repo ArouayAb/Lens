@@ -2,7 +2,13 @@
 // shader of the mesh pipeline, so the two cannot disagree about it. Must match FrameUniforms in internal/engine/Renderer.hpp
 // (the sizes are checked there with static_asserts).
 
-const uint MAX_POINT_LIGHTS = 16;
+const uint MAX_POINT_LIGHTS = 128;
+
+// The point lights that reach each part of the picture: 16 by 9 tiles, a list of up to 32 light numbers (a byte each, 255 ends a short list) for every tile. Must match
+// internal/engine/LightTiles.hpp.
+const uint TILES_X = 16;
+const uint TILES_Y = 9;
+const uint TILE_SLOTS = 32;
 
 struct PointLight {
     vec4 positionRadius; // xyz: where it is, w: how far it reaches
@@ -15,7 +21,7 @@ layout(set = 0, binding = 0) uniform FrameData {
     vec4 lightDirection;   // xyz: the direction the directional light travels
     vec4 lightColor;       // rgb: colour times intensity of the directional light (black if there is none)
     vec4 ambient;          // rgb: light that reaches everything from everywhere
-    uvec4 counts;          // x: how many of the point lights below are used
+    uvec4 counts;          // x: how many of the point lights below are used, y and z: the size of the picture in pixels
     mat4 lightViewProjection; // world -> the directional light's shadow map (x, y: -1..1 across it, z: depth 0..1)
     vec4 shadowParams;     // x: 1 if there is a shadow map to look at (0: nothing is in shadow), y: size of a pixel of it (0..1), z: depth bias, w: normal offset (world units)
     vec4 cameraPosition;   // xyz: where the camera is
@@ -23,4 +29,5 @@ layout(set = 0, binding = 0) uniform FrameData {
     mat4 inverseViewProjection; // clip space -> world, to find what direction a pixel of the background looks in
     vec4 sh[9];            // the light the sky gives a surface, as the nine numbers of SphericalHarmonics.hpp (xyz: red, green, blue)
     PointLight pointLights[MAX_POINT_LIGHTS];
+    uvec4 lightTiles[TILES_X * TILES_Y * TILE_SLOTS / 16]; // 16 bytes in a uvec4: two of them are the list of one tile
 } frame;

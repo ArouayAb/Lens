@@ -70,7 +70,7 @@ namespace Lens {
     };
 
     // A light that shines in all directions from the entity's position and fades to nothing at `radius`.
-    // The scene draws up to 16 of them at a time (the ones closest to the camera).
+    // The scene draws up to 128 of them at a time (the ones closest to the camera); each part of the picture checks only the lights that reach it.
     struct PointLight {
         Color color{1.0f, 1.0f, 1.0f};
         float intensity{4.0f};

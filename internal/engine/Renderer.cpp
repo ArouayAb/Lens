@@ -119,9 +119,12 @@ namespace Lens::Internal {
         uniforms.lightColor = lights.lightColor;
         uniforms.ambient = lights.ambient;
         uniforms.pointLightCount = lights.pointLightCount;
+        uniforms.screenWidth = extent.width;
+        uniforms.screenHeight = extent.height;
         for (uint32_t i = 0; i < lights.pointLightCount; ++i) {
             uniforms.pointLights[i] = lights.pointLights[i];
         }
+        buildLightTiles(lights, uniforms.view, uniforms.projection, camera.nearPlane, settings_.lightCulling, uniforms.lightTiles);
         if (shadow != nullptr) {
             uniforms.lightViewProjection = shadow->viewProjection;
             uniforms.shadowParams = {1.0f, 1.0f / static_cast<float>(shadowPass_->map().extent().width), shadow->depthBias, shadow->normalOffset};
