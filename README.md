@@ -31,6 +31,8 @@ Only `include/` is public and ships with the library; `internal/` is private (it
 library and hidden: the library exports a handful of functions (`createEngine`, `runApplication`, `registerEntityType`, `registerGameType`, `version`, `lastError`, the settings file functions)
 and everything else is reached through abstract interfaces. See "The public API" below.
 
+**New to Lens? Read the [User Guide](docs/guide/README.md)**: a quick start, the concepts, one chapter per system, and a tutorial game.
+
 ## Build and run
 
 Requirements: CMake 3.25+, Ninja, the [LunarG Vulkan SDK](https://vulkan.lunarg.com/sdk/home) (headers, loader and the

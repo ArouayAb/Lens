@@ -139,7 +139,7 @@ private:
 LENS_ENTITY(Climber);   // that is all: the engine now knows a type called "Climber"
 ```
 
-A scene file can now say `{ "type": "Climber", "speed": 2 }`, and code can say `scene.spawn<Climber>("Player", properties...)` or `scene.spawnType("Climber")`.
+A scene file can now say `{ "type": "Climber", "speed": 2 }`, and code can say `scene.spawnType("Climber", "Player")` (default settings). `scene.spawn<T>(name, args...)` passes `args` to T's constructor; `Properties` cannot be built in code, so a class with only the `Properties` constructor cannot be made that way.
 Nothing else: no registration call, no list of classes. `LENS_ENTITY` makes a small global object that tells the library about the type while the program
 starts (the cost is one map insert, once; nothing is looked up by name while the game runs, a frame only calls virtual functions). C++ has no reflection,
 so this macro is what Unreal's generator or Spring's classpath scan do for you elsewhere.

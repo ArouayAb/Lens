@@ -96,7 +96,7 @@ engine->physics().addImpulse(crate, {0, 5, 0});      // a hit: changes the speed
 
 ## Seeing it
 
-While the developer tools and the debug shapes are on (key 9 in Collector), every collider is drawn: green for solid ones, yellow for triggers.
+The engine does not draw colliders by itself. Collector draws them with `engine->debug()` while the developer tools and the debug shapes are on (key 9): green for solid ones, yellow for triggers. The user guide (`docs/guide/13-debugging-and-testing.md`) has a function that does it.
 
 ## How it works, and what it costs
 

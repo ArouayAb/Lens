@@ -1,0 +1,158 @@
+# 12. Settings
+
+**Settings** are what a *player* may change while playing and what a game wants to show in an options menu, save and restore: window mode, vsync, anti-aliasing, volumes, mouse sensitivity, the
+physics rate. The engine provides the mechanism (applying a change, limiting it to what the machine supports, saving and loading); **your game decides** when and how: which keys or menu items.
+
+(What is chosen only once, when the engine is made, is `EngineConfig` instead: the window title, the backend, headless, the clock. See [chapter 3](03-projects-and-building.md#writing-your-own-main).)
+
+## Reading, changing, applying
+
+```cpp
+Lens::EngineSettings settings = engine->settings();          // a copy of what is in force
+settings.graphics.msaa = 4;
+settings.graphics.vsync = Lens::nextVsyncMode(engine->capabilities(), settings.graphics.vsync);   // cycle through what the machine offers
+Lens::ApplyResult result = engine->applySettings(settings);
+
+if (!result.applied) { /* something went wrong: Lens::lastError() */ }
+if (result.adjusted) { /* a value was changed to fit the machine; engine->settings() shows what is really in force */ }
+```
+
+* `engine->settings()` is what is **in force**. After `applySettings`, read it again to see what you really got.
+* **Invalid values are limited, never an error**: the engine clamps to what the machine supports and returns `adjusted = true`.
+* Settings are applied at the next frame, or at once where possible.
+
+## The sections
+
+`EngineSettings` has five sections. Defaults are in brackets.
+
+### `graphics`
+
+| Field | Meaning |
+|---|---|
+| `vsync` | `Off` (frames shown as soon as drawn: fastest, may tear), `On` (waits for the display) [default], `LowLatency` (syncs, but shows the newest finished frame) |
+| `windowMode` | `Windowed` [default], `Borderless` (an undecorated window covering the screen at native resolution), `Fullscreen` |
+| `windowSize` | the size of the window when windowed [1280 x 720] |
+| `anisotropy` | ceiling for anisotropic filtering of every texture [16]; 1 turns it off |
+| `msaa` | anti-aliasing samples: 1 (off) [default], 2, 4, 8 |
+| `exposure` | brightness in stops, -8 to 8 [0] |
+| `toneMapper` | `Aces` [default], `Reinhard`, `Neutral`, `Linear` |
+| `hdr` | draw in HDR [on] |
+| `shadows` | `Off`, `Low`, `Medium` [default], `High` |
+| `environment` | use scenes' sky [on] |
+
+On macOS, `Fullscreen` is the system's own full screen (the green button), which keeps the native resolution.
+
+### `input`
+
+| Field | Meaning |
+|---|---|
+| `mouseSensitivity` | multiplies mouse movement bound to an action [1], 0.05 to 20 |
+| `invertY` | flips vertical mouse movement [false] |
+| `gamepadDeadZone` | how far a stick must move before it counts [0.15], 0 to 0.9 |
+
+(Key bindings are not here: they are the *actions*, saved in the same file. See [chapter 8](08-input.md).)
+
+### `physics`
+
+| Field | Meaning |
+|---|---|
+| `stepsPerSecond` | fixed physics rate [60], 10 to 480 |
+| `timeScale` | speed of physics and fixed updates against real time [1], 0 to 10 (0 pauses; 0.25 is slow motion) |
+
+### `audio`
+
+`master`, `music`, `effects` (0 to 1 each, [1]) and `muted` [false]. See [chapter 10](10-audio.md#buses-and-volumes).
+
+### `developer`
+
+| Field | Meaning |
+|---|---|
+| `enabled` | master switch for the visible tools [false] |
+| `collectStats` | measure frame times, memory and so on [true]. Works without `enabled`. |
+| `overlay` | show the overlay panel while `enabled` [true] |
+| `debugDraw` | show what you draw with `engine->debug()` while `enabled` [true] |
+| `frameRateInTitle` | show frame time and fps in the window title, once a second [false]. Works without `enabled`. |
+| `overlayKey` | key that shows/hides the overlay while `enabled` [F3]; set to `Key::Count` to give the key to your game |
+| `overlayScale` | text size of the overlay, relative to default [1] |
+
+## Capabilities: offer only valid choices
+
+`engine->capabilities()` says what this machine supports, so an options menu never offers something that will not work:
+
+```cpp
+const Lens::Capabilities& caps = engine->capabilities();
+caps.supports(Lens::VsyncMode::LowLatency);     // vsync modes
+caps.supports(Lens::WindowMode::Fullscreen);    // window modes (none without a window)
+caps.supportsMsaa(8);                           // 1, 2, 4 or 8
+caps.maxAnisotropy;                             // usually 16
+```
+
+There are also helpers that cycle through only the valid choices, for an "option" button: `nextVsyncMode(caps, current)`, `nextWindowMode(caps, current)`, `nextMsaaSamples(caps, current)`,
+`nextToneMapper(current)` and `nextShadowQuality(current)`.
+
+## The settings file
+
+A settings file is plain JSON:
+
+```json
+{
+  "graphics":  { "vsync": "low-latency", "windowMode": "borderless", "windowSize": [1920, 1080], "msaa": 4, "shadows": "high", "toneMapper": "aces", "exposure": 0.5 },
+  "input":     { "mouseSensitivity": 1.2, "invertY": false, "gamepadDeadZone": 0.2, "bindings": { "jump": ["key:J"] } },
+  "physics":   { "stepsPerSecond": 120, "timeScale": 1 },
+  "audio":     { "master": 0.8, "music": 0.6, "effects": 1, "muted": false },
+  "developer": { "enabled": false, "overlayKey": "F3" }
+}
+```
+
+(A file the engine writes also has `"version": 1`, and writes every key, in alphabetical order, with the enumerations as names and `windowSize` as `[width, height]`.)
+
+* **Every key is optional.** What a file leaves out keeps its value, so old files keep working when new settings are added.
+* **Keys the engine does not know are ignored; values that do not fit are limited**, not rejected.
+* Enumerations are written as lower-case names: `"off" | "on" | "low-latency"`, `"windowed" | "borderless" | "fullscreen"`, `"aces" | "reinhard" | "neutral" | "linear"`, `"off" | "low" | "medium" | "high"`.
+* The same format is used in the `"settings"` key of `lens.json` (the game's defaults).
+
+### Who reads and writes it
+
+In a game run by `runApplication`, the engine **owns the player's settings file**: it reads it at start (on top of the project's `"settings"`), and you save it when the player changes things:
+
+```cpp
+engine->applySettings(settings);
+engine->saveSettings();                      // writes the settings in force to the file; false (and lastError) if there is no file or it cannot be written
+// later:
+Lens::ApplyResult r = engine->loadSettings();   // reads the file and applies it
+engine->settingsFile();                      // the path, or "" if none
+```
+
+The file is in the user's settings folder, named after the game's title (see [chapter 3](03-projects-and-building.md#how-settings-from-different-places-combine)); `--settings FILE` chooses another.
+A headless run neither reads nor writes the player's file unless named.
+
+With your own `main`, set `EngineConfig::settingsFile` to a path you choose (a file that cannot be read is ignored, with a note on `std::clog`), or use the free functions, which do not need an engine:
+
+```cpp
+Lens::EngineSettings settings;
+if (!Lens::loadSettings("my_settings.json", &settings)) { /* lastError(): cannot read it, or invalid JSON */ }
+Lens::saveSettings(settings, "my_settings.json");
+```
+
+`loadSettings` keeps the values in `*settings` for keys the file leaves out.
+
+## A small options menu
+
+```cpp
+class OptionsKeys {
+public:
+    void update(Lens::Engine& engine)
+    {
+        Lens::EngineSettings s = engine.settings();
+        const Lens::Input& in = engine.input();
+        bool changed = false;
+        if (in.wasPressed(Lens::Key::Num3)) { s.graphics.vsync = Lens::nextVsyncMode(engine.capabilities(), s.graphics.vsync); changed = true; }
+        if (in.wasPressed(Lens::Key::Num7)) { s.graphics.msaa  = Lens::nextMsaaSamples(engine.capabilities(), s.graphics.msaa); changed = true; }
+        if (in.wasPressed(Lens::Key::F5)) engine.saveSettings();
+        if (in.wasPressed(Lens::Key::F9)) engine.loadSettings();
+        if (changed) engine.applySettings(s);
+    }
+};
+```
+
+Collector's `game/SettingsKeys.cpp` is a full example (vsync, window mode, anisotropy, MSAA, shadows, HDR, sky, exposure, tone mapping, save and load on keys).

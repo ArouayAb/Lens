@@ -1,0 +1,20 @@
+{
+  // The parts of the level that never change: light, camera, floor and walls.
+  // The player and the coins are made by the game (game.cpp), so that each round can be different.
+  "ambient": [0.3, 0.3, 0.35],
+  "materials": [
+    { "name": "floor", "baseColor": [0.05, 0.07, 0.1], "roughness": 0.9 },
+    { "name": "wall",  "baseColor": [0.3, 0.3, 0.35], "roughness": 0.6 }
+  ],
+  "entities": [
+    { "name": "Camera", "transform": { "position": [0, 13, 9], "rotation": [-55, 0, 0] }, "camera": { "fov": 50 } },
+    { "name": "Sun",    "light": { "direction": [-0.4, -1, -0.3], "intensity": 0.9 } },
+
+    { "name": "Floor", "mesh": "cube", "material": "floor", "transform": { "position": [0, -0.1, 0], "scale": [20, 0.2, 20] }, "collider": {} },
+
+    { "name": "Wall North", "mesh": "cube", "material": "wall", "transform": { "position": [0, 0.5, -10], "scale": [20.4, 1, 0.4] }, "collider": {} },
+    { "name": "Wall South", "mesh": "cube", "material": "wall", "transform": { "position": [0, 0.5,  10], "scale": [20.4, 1, 0.4] }, "collider": {} },
+    { "name": "Wall West",  "mesh": "cube", "material": "wall", "transform": { "position": [-10, 0.5, 0], "scale": [0.4, 1, 20.4] }, "collider": {} },
+    { "name": "Wall East",  "mesh": "cube", "material": "wall", "transform": { "position": [ 10, 0.5, 0], "scale": [0.4, 1, 20.4] }, "collider": {} }
+  ]
+}
