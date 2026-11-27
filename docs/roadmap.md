@@ -17,10 +17,10 @@ Second backend and ray tracing are low priority.
 | 9a | Own math types in `core` (GLM removed from the engine) |
 | 9b | One shared library with a strict ABI-safe public API (`include/` public, `internal/` private), examples, install and CMake package |
 | 9b+ | Collector, a small game that uses only the public API |
-| 10 (part) | Shaders embedded in the library, CI workflow for Linux, macOS, Windows (Linux and Windows still unverified) |
+| 10 (part) | Shaders embedded in the library; a CI workflow for Linux, macOS and Windows was written and removed on 2026-11-27 (Linux and Windows still unverified) |
 
 ## Phase 10 - Shippable (finish)
-- Run the CI, fix whatever the first Linux and Windows builds show.
+- Build and test on Linux and Windows by hand, and fix whatever the first builds show.
 - Run the "install and use the package" check on every platform.
 - Parked: ship the Vulkan loader next to the library with the system loader as fallback (needs run-time loading, see
   `docs/poc-decisions.md`, phase 9c).
@@ -38,7 +38,7 @@ Before more features, the engine's startup is split so that every part has one r
 | B3 | **(done)** The optional `Game` hook for game-wide logic (`LENS_GAME`), and the CMake helper `lens_add_game` (also in the installed package) |
 | B4 | **(done)** Collector (now with a `CollectorGame`, its old `Game` class is `Round`), hello, demo and textures rewritten on this model; tests and docs (`docs/entities.md` replaces `docs/scripting.md`) |
 | C1 | **(done)** **End-to-end tests as real tests:** a doctest executable `lens_e2e_tests` (in `tests/e2e/*.test.cpp`) with a small cross-platform process helper (run a program, capture output, exit code), the image comparison and golden picture in C++, the window self-tests, and the install-and-use check as test cases; `selftest.sh`, `render_and_compare.py`, `image_diff.py` and the regular-expression `add_test` lines go away |
-| C2 | **(done)** **Tooling in a structured form:** `CMakePresets.json` (debug, release, window and coverage then; debug, release and sanitize now) used by mise and CI alike; `scripts/` becomes `tools/` with a README; obsolete tools removed |
+| C2 | **(done)** **Tooling in a structured form:** `CMakePresets.json` (debug, release, window and coverage then; debug, release and sanitize now) used by mise and an IDE alike; `scripts/` becomes `tools/` with a README; obsolete tools removed |
 
 ## Phase 11 - Graphics: textures and shaders
 Order chosen so that each step is visible, and so that the settings system arrives together with the first options that
@@ -119,9 +119,8 @@ Physics is built in three levels, all of them, one after the other.
   a scene writer, culling and instancing, an editor as a separate tool.
 
 ## Alongside the phases
-- **Tracked goal, low priority (decided 2026-11-26): a green Windows build.** Nobody has built Lens on Windows yet; the CI job is `continue-on-error` and exists to show what
-  is missing. When it is picked up: make the CI Windows job pass (MSVC, the Vulkan SDK from chocolatey), check `CheckExports.cmake` with `dumpbin`, and then remove
-  `continue-on-error`. The Linux sanitizer job has the same status until it has run once on the hosted runners. Until then Windows is not a supported platform.
+- **Tracked goal, low priority (decided 2026-11-26): a green Windows build.** Nobody has built Lens on Windows yet. When it is picked up: build with MSVC and the Vulkan SDK, run the tests, and check `CheckExports.cmake`
+  with `dumpbin`. The CI workflow that was meant to show what is missing was removed on 2026-11-27 (see the decision log); a new one can be written when there is something to run it for. Until then Windows is not a supported platform.
 - **TODO: window modes and macOS full screen** (works, to be polished; found while measuring, see the end of `docs/poc-decisions.md`):
   - Full screen and borderless always use the primary monitor; they should use the monitor the window is on, and remember it.
   - Borderless is an ordinary window covering the screen, so macOS composites it: measured 560 fps (vsync off) and uneven frame times against 945 fps and flat frame times in

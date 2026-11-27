@@ -997,3 +997,10 @@ Debug, release and sanitizer builds passed before it (1103 tests) and after (111
   same add, load, drop, release and find, on top of `AssetPool`; splitting moves the repetition, it does not remove it) and `RigidBodyWorld.cpp` (one wrapper that keeps Jolt's types inside; only its outline was read).
 - **Stale text** was fixed: the debug preset's description, the `scripts/` name in the asset generators, and roadmap lines that listed done work (the window mode test, sanitizer builds and fuzzing) as to do.
 - **Not done:** the default layer of `mise run test` is still `debug`, which is a preset name; it works, and the change is cosmetic.
+
+## CI removed (2026-11-27)
+
+- **`.github/workflows/ci.yml` is gone.** It built Linux, macOS and Windows and a Linux sanitizer job, but only as `continue-on-error` jobs that were meant to show what was missing; the project is never pushed
+  or run on hosted runners, and the checks that matter (debug, release, sanitize and the window tests) run locally from the presets before each commit. The workflow was a file nobody ran.
+  Alternative: keep it for the day Windows is picked up; rejected, because it can be written again then, with what is known by then (the MSVC and Vulkan SDK steps were never tested anyway).
+- **The earlier entries that name the CI stay as they were** (this is a history). The roadmap, the README, `testing.md` and the guide no longer mention it; Linux and Windows remain unverified.
