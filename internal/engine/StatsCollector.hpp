@@ -36,6 +36,7 @@ namespace Lens::Internal {
         void setGpuPasses(const std::vector<Rhi::GpuTiming>& timings);
         void setMemory(const MemoryStats& memory) { stats_.memory = memory; }
         void setPhysics(const PhysicsStats& physics) { stats_.physics = physics; }
+        void setAllocations(const AllocationStats& allocations) { stats_.allocations = allocations; }
         void setCpuLoad(double cores) { stats_.cpuLoad = cores; }
 
         // A frame is complete.

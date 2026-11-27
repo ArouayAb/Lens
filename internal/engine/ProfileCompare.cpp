@@ -39,11 +39,18 @@ namespace Lens::Internal {
             {"physics.stepMsMax", {"physics", "stepMsMax"}, "ms"},
             {"peakMemoryBytes.gpuUsed", {"peakMemoryBytes", "gpuUsed"}, "bytes"},
             {"peakMemoryBytes.process", {"peakMemoryBytes", "process"}, "bytes"},
+            {"allocations.perFrame", {"allocations", "perFrame"}, ""},
+            {"allocations.bytesPerFrame", {"allocations", "bytesPerFrame"}, "bytes"},
         };
 
         const Json* find(const Json& summary, const Metric& metric)
         {
             if (!summary.is_object() || !summary.contains(metric.path[0])) return nullptr;
+            // The allocation numbers mean something only if the run was made by a build that counts them (otherwise they are all 0).
+            if (std::string(metric.path[0]) == "allocations") {
+                const Json& counted = summary["allocations"].is_object() && summary["allocations"].contains("counted") ? summary["allocations"]["counted"] : Json(false);
+                if (!counted.is_boolean() || !counted.get<bool>()) return nullptr;
+            }
             const Json& first = summary[metric.path[0]];
             const Json* value = &first;
             if (metric.path[1] != nullptr) {
@@ -123,6 +130,30 @@ namespace Lens::Internal {
                 notes.push_back(std::format("the runs have different lengths: {} and {} frames", baseline["frames"].dump(), current["frames"].dump()));
             }
             return differs;
+        }
+
+        const CompareRow* rowOf(const std::vector<CompareRow>& rows, const char* metric)
+        {
+            for (const CompareRow& row : rows) {
+                if (row.metric == metric) return &row;
+            }
+            return nullptr;
+        }
+
+        // The GPU's time is the control of a comparison: when the two runs drew exactly the same (the same draw calls and triangles), nothing the program did can change how long the GPU took, so if it
+        // did, the machine was in another state when one of them was made (power, heat, other programs). That has happened here more than once, and the frame times are then not comparable.
+        bool compareMachine(const std::vector<CompareRow>& rows, const CompareOptions& options, std::vector<std::string>& notes)
+        {
+            const CompareRow* gpu = rowOf(rows, "gpuMs");
+            const CompareRow* draws = rowOf(rows, "drawCalls");
+            const CompareRow* triangles = rowOf(rows, "triangles");
+            if (gpu == nullptr || draws == nullptr || triangles == nullptr) return false;
+            if (draws->baseline != draws->current || triangles->baseline != triangles->current) return false; // not the same work: a different GPU time is expected
+            if (gpu->baseline <= 0.0 || std::abs(gpu->changePercent) <= options.maxRegressPercent || std::abs(gpu->current - gpu->baseline) < options.minChangeMs) return false;
+            notes.push_back(std::format("the GPU did the same work ({:.0f} draw calls, {:.0f} triangles) but its time changed by {:+.0f}% ({:.2f} to {:.2f} ms): the machine was in another state when one of the "
+                                        "runs was made (power, heat, other programs), so the frame times are not comparable. Record both again, one after the other",
+                                        draws->current, triangles->current, gpu->changePercent, gpu->baseline, gpu->current));
+            return true;
         }
 
         std::string formatValue(double value, const std::string& unit)
@@ -205,6 +236,7 @@ namespace Lens::Internal {
         for (const auto& [name, times] : ordered) comparison.rows.push_back(makeRow("scope: " + name, "ms", times.first, times.second, false, options));
 
         comparison.setupDiffers = compareSetup(baseline, current, comparison.notes);
+        comparison.machineDiffers = compareMachine(comparison.rows, options, comparison.notes);
         for (const CompareRow& row : comparison.rows) comparison.regressed = comparison.regressed || row.regressed;
         return comparison;
     }
@@ -227,6 +259,7 @@ namespace Lens::Internal {
         for (const std::string& note : comparison.notes) text += "note: " + note + "\n";
         text += comparison.regressed ? std::format("FAILED: a gated number rose by more than {:.1f}%\n", options.maxRegressPercent)
                                      : std::format("ok: no gated number rose by more than {:.1f}%\n", options.maxRegressPercent);
+        if (comparison.machineDiffers) text += "but the machine behaved differently in the two runs (see the note about the GPU): this result may not be a real change\n";
         return text;
     }
 
@@ -295,9 +328,9 @@ namespace Lens::Internal {
                "rose too much, 2 a usage error or a file that cannot be read, 3 the runs were made on another setup and --strict-setup was given.\n"
                "  --max-regress PERCENT  how much a gated number may rise before it fails (default 10)\n"
                "  --min-change-ms MS     a time that moved by less than this is noise (default 0.05)\n"
-               "  --gate NAME,NAME       the numbers that can fail the comparison (default frameMs.average,frameMs.onePercentLow), by their name in the table\n"
+               "  --gate NAME,NAME       the numbers that can fail the comparison (default frameMs.average,frameMs.median), by their name in the table\n"
                "  --scopes N             how many scopes to list, the most expensive (default 8)\n"
-               "  --strict-setup         another GPU, backend or settings is an error, not a note\n"
+               "  --strict-setup         another GPU, backend or settings, or a machine that behaved differently (the GPU took a different time for the same drawing), is an error, not a note\n"
                "  --help                 this text\n";
     }
 

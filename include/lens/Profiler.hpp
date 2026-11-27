@@ -28,6 +28,7 @@ namespace Lens {
         uint32_t depth = 0;    // 0 for a scope that is not inside another
         double startMs = 0.0;  // when it began, in milliseconds from the start of the frame
         double durationMs = 0.0;
+        uint32_t allocations = 0; // allocations made inside it, when this build counts them (see AllocationStats); 0 otherwise
     };
 
     // What one frame cost, in short. The history keeps one for each of the last settings().developer.historyFrames frames.
@@ -39,6 +40,8 @@ namespace Lens {
         uint32_t drawCalls = 0;
         uint64_t triangles = 0;
         PhysicsStats physics;
+        uint64_t allocations = 0;     // allocations in the frame, when this build counts them (see AllocationStats)
+        uint64_t allocatedBytes = 0;
         uint32_t scopeCount = 0;  // how many scopes the frame had (they are kept only for the frames of a hitch)
         bool hitch = false;       // this frame was a hitch
     };

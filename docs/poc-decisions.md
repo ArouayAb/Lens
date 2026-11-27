@@ -1013,10 +1013,16 @@ Debug, release and sanitizer builds passed before it (1103 tests) and after (111
   engine, which is said in the header.
 - **The statistics' totals stay the Scene pass's.** `drawCalls` and `triangles` were what the camera sees; summing every pass would have changed what a number already meant. Each pass has its own row in `passes`.
 - **The tool that compares profiles is C++, not Python.** The project's rule is that a tool a test needs is not Python (`tools/README.md`). Its logic is in `internal/engine/ProfileCompare`, with unit tests.
-- **The default limit of the comparison is 10%, and the first number was wrong.** The first measurement said identical runs differ by 19% (600 frames) and about 7% (1500), and the limit was set to 15%. That
-  noise was the engine's, not the machine's: the rigid-body bugs below made every run do different physics work. After the fixes five identical runs differ by about 2% (the average) and 5% (the 1% low), so
-  the limit is 10% and the baselines were recorded again (`docs/profiling.md` has the table). Lesson: before calling a measurement noisy, check that it measures the same thing each time. The 1% low of a
-  windowed run on macOS is dominated by "Acquire image" and "Present", the display and not the engine.
+- **The comparison fails on the average and the median frame time, by more than 10%, and the numbers that justified it were wrong twice.** First measurement: identical runs differ by 19% (600 frames) and
+  about 7% (1500), limit 15%. That noise was the engine's, not the machine's: the rigid-body bugs below made every run do different physics work. Second: after the fixes, 2% and 5%, limit 10%, gate on the
+  average and the 1% low. Third, and current: those runs were made in a slow state of the machine (on battery, said the player); recorded again in a fast state, the same scene took a third less (2.6 ms a
+  frame, not 3.9), the median repeated within 1%, the average within 3% (6% for short runs), and the **1% low did not repeat at all** (5.7 to 8.2 ms, 40% apart: with the spikes down to one frame in a
+  hundred, it sits on the edge between normal frames and spikes). So the gate is the average and the median, the limit stays 10%, and the baselines were recorded again.
+- **A fourth correction, made the same day: the machine's state is not just the power source.** Measuring the effect of step 16.1 against the new baseline, with the laptop plugged in, the scene took 3.9
+  ms again, with the GPU at 2.5 ms against 1.7 ms for the same drawing and the CPU-side numbers unchanged. The explanation "battery against AC" was therefore too simple (the load of the machine, a charging
+  battery and heat are other candidates; which one it was is not known). What was done: `lens_profile_compare` now treats the **GPU time as the control** (same draw calls and triangles, very different GPU time
+  means a different machine state, and says so; `--strict-setup` makes it an error), and the docs say to compare in one session, alternating the runs, and not to trust a stored baseline across sessions.
+  Lessons: before calling a measurement noisy, check that it measures the same thing each time; and keep a number in the measurement that the change cannot affect, so that drift shows.
 - **Two bugs the stress scene found in the rigid-body world** (`RigidBodyWorld.cpp`); both made a tumbling body forget its speed, and both come from asking whether something "changed" by an exact or a too fine
   comparison, on numbers that had been through a matrix:
   1. `samePose` compared rotations with `|dot| >= 1 - 1e-8`. In 32-bit floats that is `dot == 1`, so a rotation read back from a matrix (a rounding step off) counted as "moved by somebody", and the body was
@@ -1027,3 +1033,23 @@ Debug, release and sanitizer builds passed before it (1103 tests) and after (111
   (the speed built up while the body was held in place). Collector never showed it: its crates barely turn, and an unturned body reads back exactly. The tests: a body in free fall that tumbles must keep gaining
   speed, a body drawn between steps simulates exactly like one drawn at the end of them, and a crowd dropped into an arena must settle and sleep. Each fails on the old code. Lesson kept: a "did it change?" test on
   a value that has been through a matrix needs a tolerance larger than float noise, and a test for the code that says "somebody moved it" must tumble the body.
+
+## Phase 16 - performance foundations, step 16.1 (2026-11-27)
+
+- **Compiler flags were decided by measuring, and most did nothing.** Four builds of the release configuration, three runs of two scenes each, one after the other in one session (the GPU time was flat
+  across them, 8.37 to 8.41 ms, which is how to tell the machine did not drift). In a scene that is bound by the CPU (50,000 cubes) **link-time optimisation made `Prepare shadows` 18% faster** (1.95 to 1.59 ms)
+  and the record stage 5% faster; Jolt's tools off made 1 to 2% (noise). `-mcpu=native` and `-fno-math-errno` added nothing on top of LTO (record stage 8.96 to 8.91 ms), and in a physics scene (3,000 bodies)
+  nothing changed anything: the step is Jolt's own code. So: **LTO is on in the release preset** (`LENS_LTO`), Jolt's own profiler, debug renderer and object stream are **off** (`LENS_JOLT_TOOLS`: Lens uses
+  none of them, they cost speed even when idle, and the check is free), and the options for `native` and `no-math-errno` were **removed** rather than kept unused. Alternative: keep them as opt-in; rejected,
+  because an option nobody can show a gain for is clutter, and `native` makes the library not run on other machines. Worth measuring again `native` once the SIMD kernels of step 16.4 exist.
+- **The first flags experiment was wrong, and the reason is a lesson.** Variants recorded one after the other got steadily faster (frame average 6.40, 6.02, 5.64 ms), which looked like a win for each flag.
+  The median was identical in all of them and the GPU time (which a CPU-side flag cannot change) had fallen by 20%: the machine was moving to a higher power state during the session. The player had said the
+  baselines were recorded on battery (which turned out not to be the whole explanation, see above). The comparison had to be redone in one steady session, with CPU-side numbers only.
+- **Allocation counting is a build option with its own preset** (`profile`), not a setting. It replaces `operator new` and `operator delete` in the library (the symbols are hidden, so the game's own
+  allocations are not touched) and the physics library's allocator, counts calls and bytes in two relaxed atomics, and the frame loop and every profiler scope read them. A normal build has no replacement
+  operators and the functions return 0. Alternatives: a setting (rejected: replacing the operators cannot be switched at run time), the system's malloc statistics (rejected: they give totals, not calls
+  per scope), and tracing every allocation with its call stack (rejected for now: the count per scope found the targets without the cost). The sanitizer preset does not count: replacing `operator new`
+  under AddressSanitizer would hide mismatches from it.
+- **What it found:** the engine allocates 56 to 59 times a frame in the stress scene whatever its size, none of it in the drawing of the scene. The rest is the overlay's text (36), the physics events (10 to 11,
+  and the bytes grow with the bodies), the lights (5 to 6) and the swapchain acquire (4). These are the targets of 16.2.
+- **The default gate of `lens_profile_compare` is the average and the median frame time.** See the profiling entry above: recorded plugged in, the 1% low differs by 40% between identical runs, the median by 1%.

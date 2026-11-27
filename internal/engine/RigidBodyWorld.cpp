@@ -1,4 +1,5 @@
 #include "engine/RigidBodyWorld.hpp"
+#include "util/AllocationCounter.hpp"
 
 #include <Jolt/Jolt.h>
 
@@ -17,6 +18,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <cstdarg>
 #include <cstdio>
 #include <mutex>
@@ -52,6 +54,29 @@ namespace Lens::Internal {
         }
 #endif
 
+        // In a build that counts allocations (util/AllocationCounter.hpp) Jolt's allocator counts too, so what physics allocates shows with the rest. It is malloc, as the
+        // default allocator is; only the counting is added.
+        void countJoltAllocations()
+        {
+#if LENS_COUNT_ALLOCATIONS
+            JPH::Allocate = [](size_t size) -> void* {
+                noteAllocation(size);
+                return std::malloc(size);
+            };
+            JPH::Reallocate = [](void* block, size_t, size_t newSize) -> void* {
+                noteAllocation(newSize);
+                return std::realloc(block, newSize);
+            };
+            JPH::Free = [](void* block) { std::free(block); };
+            JPH::AlignedAllocate = [](size_t size, size_t alignment) -> void* {
+                noteAllocation(size);
+                void* memory = nullptr;
+                return posix_memalign(&memory, alignment, size) == 0 ? memory : nullptr;
+            };
+            JPH::AlignedFree = [](void* block) { std::free(block); };
+#endif
+        }
+
         // Jolt keeps its types in a table that is made once and torn down when the last engine goes.
         std::mutex runtimeLock;
         int runtimeUsers = 0;
@@ -61,6 +86,7 @@ namespace Lens::Internal {
             const std::lock_guard<std::mutex> lock(runtimeLock);
             if (runtimeUsers++ > 0) return;
             JPH::RegisterDefaultAllocator();
+            countJoltAllocations();
             JPH::Trace = joltTrace;
             JPH_IF_ENABLE_ASSERTS(JPH::AssertFailed = joltAssertFailed;)
             JPH::Factory::sInstance = new JPH::Factory();

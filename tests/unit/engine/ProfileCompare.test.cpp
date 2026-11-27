@@ -31,6 +31,7 @@ namespace {
         s["triangles"] = 12000;
         s["physics"] = {{"stepMsAverage", 0.5}, {"stepMsMax", 2.0}};
         s["peakMemoryBytes"] = {{"gpuUsed", 100 * 1024 * 1024}, {"process", 200 * 1024 * 1024}};
+        s["allocations"] = {{"counted", true}, {"perFrame", 100.0}, {"bytesPerFrame", 4096.0}, {"maxPerFrame", 200}};
         s["scopes"] = Json::array({{{"name", "Record scene"}, {"averageMsPerFrame", scopeMs}}, {{"name", "Update"}, {"averageMsPerFrame", 1.0}}});
         return s;
     }
@@ -71,7 +72,8 @@ TEST_CASE("a gated number that rose by more than the limit fails, and one within
     CHECK(slower.regressed);
     CHECK(row(slower, "frameMs.average")->regressed);
     CHECK(row(slower, "frameMs.average")->changePercent == doctest::Approx(20.0));
-    CHECK(row(slower, "frameMs.onePercentLow")->regressed); // gated by default too
+    CHECK(row(slower, "frameMs.median")->regressed);        // gated by default too
+    CHECK_FALSE(row(slower, "frameMs.onePercentLow")->gated); // the 1% low is not: it does not repeat from run to run
 
     CompareOptions strict;
     strict.maxRegressPercent = 5.0;
@@ -231,4 +233,71 @@ TEST_CASE("the usage says what the exit codes mean")
 {
     const std::string usage = compareUsage();
     for (const char* part : {"--max-regress", "--gate", "--strict-setup", "Exit code"}) CHECK(usage.find(part) != std::string::npos);
+}
+
+TEST_CASE("allocations are compared when both runs counted them, and shown as worse when there are more")
+{
+    Json before = summary(10.0);
+    Json after = summary(10.0);
+    after["allocations"]["perFrame"] = 250.0;
+    const Comparison comparison = compareSummaries(before, after, {});
+    REQUIRE(row(comparison, "allocations.perFrame") != nullptr);
+    CHECK(row(comparison, "allocations.perFrame")->changePercent == doctest::Approx(150.0));
+    CHECK_FALSE(row(comparison, "allocations.perFrame")->regressed); // not gated by default
+    CHECK(row(comparison, "allocations.bytesPerFrame") != nullptr);
+
+    CompareOptions options;
+    options.gate = {"allocations.perFrame"};
+    CHECK(compareSummaries(before, after, options).regressed); // but it can be
+}
+
+TEST_CASE("allocations of a run made by a build that does not count are left out: they would all be 0")
+{
+    Json counted = summary(10.0);
+    Json notCounted = summary(10.0);
+    notCounted["allocations"] = {{"counted", false}, {"perFrame", 0.0}, {"bytesPerFrame", 0.0}, {"maxPerFrame", 0}};
+    CHECK(row(compareSummaries(counted, notCounted, {}), "allocations.perFrame") == nullptr);
+    CHECK(row(compareSummaries(notCounted, counted, {}), "allocations.perFrame") == nullptr);
+
+    Json old = summary(10.0);
+    old.erase("allocations"); // a summary from before they existed
+    CHECK(row(compareSummaries(old, counted, {}), "allocations.perFrame") == nullptr);
+}
+
+TEST_CASE("the GPU is the control: the same drawing taking a very different GPU time says the machine was in another state")
+{
+    Json before = summary(10.0);
+    Json after = summary(10.0);
+    after["gpuMs"] = 6.0; // 4.0 before, for exactly the same draw calls and triangles
+    const Comparison comparison = compareSummaries(before, after, {});
+    CHECK(comparison.machineDiffers);
+    CHECK_FALSE(comparison.setupDiffers);
+    CHECK(anyNoteHas(comparison, "the GPU did the same work (1000 draw calls, 12000 triangles) but its time changed by +50%"));
+    CHECK(anyNoteHas(comparison, "not comparable"));
+    CHECK(formatComparison(comparison, {}).find("this result may not be a real change") != std::string::npos);
+    CHECK(formatComparison(compareSummaries(before, summary(10.0), {}), {}).find("may not be a real change") == std::string::npos);
+
+    CHECK_FALSE(compareSummaries(before, summary(10.0), {}).machineDiffers); // the same GPU time: nothing to say
+    Json slightly = summary(10.0);
+    slightly["gpuMs"] = 4.2; // +5%, within the limit
+    CHECK_FALSE(compareSummaries(before, slightly, {}).machineDiffers);
+    Json tiny = summary(10.0);
+    tiny["gpuMs"] = 0.02;
+    Json tinyAfter = summary(10.0);
+    tinyAfter["gpuMs"] = 0.04; // +100% of nothing: under the noise floor
+    tiny["gpuMs"] = 0.02;
+    CHECK_FALSE(compareSummaries(tiny, tinyAfter, {}).machineDiffers);
+}
+
+TEST_CASE("a different GPU time is expected when the drawing is different, and a run without a GPU time says nothing")
+{
+    Json before = summary(10.0);
+    Json moreWork = summary(10.0);
+    moreWork["gpuMs"] = 8.0;
+    moreWork["drawCalls"] = 2000; // twice the draw calls: twice the time is to be expected
+    CHECK_FALSE(compareSummaries(before, moreWork, {}).machineDiffers);
+
+    Json noGpu = summary(10.0);
+    noGpu.erase("gpuMs");
+    CHECK_FALSE(compareSummaries(before, noGpu, {}).machineDiffers);
 }

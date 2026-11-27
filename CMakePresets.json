@@ -22,13 +22,28 @@
       }
     },
     {
+      "name": "profile",
+      "displayName": "Profile: the release build with allocations counted (what the engine allocates, per frame and per scope), for finding allocations. Not for timing",
+      "inherits": "base",
+      "binaryDir": "${sourceDir}/build-profile",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "LENS_WARNINGS_AS_ERRORS": "ON",
+        "LENS_LTO": "ON",
+        "LENS_JOLT_TOOLS": "OFF",
+        "LENS_COUNT_ALLOCATIONS": "ON"
+      }
+    },
+    {
       "name": "release",
-      "displayName": "Release: optimised, warnings are errors, logging off",
+      "displayName": "Release: optimised with link-time optimisation, warnings are errors, logging off",
       "inherits": "base",
       "binaryDir": "${sourceDir}/build-release",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
-        "LENS_WARNINGS_AS_ERRORS": "ON"
+        "LENS_WARNINGS_AS_ERRORS": "ON",
+        "LENS_LTO": "ON",
+        "LENS_JOLT_TOOLS": "OFF"
       }
     },
     {
@@ -50,6 +65,10 @@
     {
       "name": "release",
       "configurePreset": "release"
+    },
+    {
+      "name": "profile",
+      "configurePreset": "profile"
     },
     {
       "name": "sanitize",
@@ -156,6 +175,16 @@
           "label": "^window$"
         }
       }
+    },
+    {
+      "name": "profile",
+      "inherits": "base",
+      "configurePreset": "profile",
+      "filter": {
+        "exclude": {
+          "label": "^window$"
+        }
+      }
     }
   ],
   "workflowPresets": [
@@ -190,6 +219,23 @@
         {
           "type": "test",
           "name": "sanitize"
+        }
+      ]
+    },
+    {
+      "name": "profile",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "profile"
+        },
+        {
+          "type": "build",
+          "name": "profile"
+        },
+        {
+          "type": "test",
+          "name": "profile"
         }
       ]
     }

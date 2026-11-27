@@ -57,6 +57,11 @@ set(CPP_RTTI_ENABLED ON CACHE BOOL "" FORCE)
 set(CPP_EXCEPTIONS_ENABLED ON CACHE BOOL "" FORCE)
 set(FLOATING_POINT_EXCEPTIONS_ENABLED OFF CACHE BOOL "" FORCE)
 set(USE_STATIC_MSVC_RUNTIME_LIBRARY OFF CACHE BOOL "" FORCE)
+# Jolt's own profiler, debug renderer and object stream are in its optimised builds unless asked not to be. Lens uses none of them (it has its own profiler and its own
+# debug drawing, and does not save bodies to files), and they cost speed even when idle. Debug builds keep them.
+set(PROFILER_IN_DEBUG_AND_RELEASE ${LENS_JOLT_TOOLS} CACHE BOOL "" FORCE)
+set(DEBUG_RENDERER_IN_DEBUG_AND_RELEASE ${LENS_JOLT_TOOLS} CACHE BOOL "" FORCE)
+set(ENABLE_OBJECT_STREAM ${LENS_JOLT_TOOLS} CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(glfw vma entt json stb cgltf spirv_reflect miniaudio jolt)
 
 if(LENS_LOGGING)

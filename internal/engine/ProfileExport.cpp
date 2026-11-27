@@ -9,6 +9,7 @@
 #include <ostream>
 #include <stdexcept>
 #include "engine/SettingsImpl.hpp"
+#include "util/AllocationCounter.hpp"
 
 namespace Lens::Internal {
 
@@ -79,6 +80,7 @@ namespace Lens::Internal {
             uint64_t count{0};
             double totalMs{0.0};
             double maxMs{0.0};
+            uint64_t allocations{0};
         };
 
         // The numbers of a series, as they appear in the summary.
@@ -104,13 +106,13 @@ namespace Lens::Internal {
     {
         prepare(out);
         out.precision(4);
-        out << "frame,startMs,frameMs,eventsMs,entitiesMs,acquireMs,recordMs,presentMs,gpuMs,drawCalls,triangles,physicsBodies,physicsAwakeBodies,physicsSteps,physicsStepMs,scopes,hitch\n";
+        out << "frame,startMs,frameMs,eventsMs,entitiesMs,acquireMs,recordMs,presentMs,gpuMs,drawCalls,triangles,physicsBodies,physicsAwakeBodies,physicsSteps,physicsStepMs,allocations,allocatedBytes,scopes,hitch\n";
         for (size_t i = 0; i < run.frameCount(); ++i) {
             const RunRecorder::Frame& frame = run.frame(i);
             const FrameSample& s = frame.sample;
             out << s.frame << ',' << frame.startMs << ',' << s.frameMs << ',' << s.stages.events << ',' << s.stages.entities << ',' << s.stages.acquire << ','
                 << s.stages.record << ',' << s.stages.present << ',' << s.gpuMs << ',' << s.drawCalls << ',' << s.triangles << ',' << s.physics.bodies << ','
-                << s.physics.awakeBodies << ',' << s.physics.steps << ',' << s.physics.stepMs << ',' << s.scopeCount << ',' << (s.hitch ? 1 : 0) << '\n';
+                << s.physics.awakeBodies << ',' << s.physics.steps << ',' << s.physics.stepMs << ',' << s.allocations << ',' << s.allocatedBytes << ',' << s.scopeCount << ',' << (s.hitch ? 1 : 0) << '\n';
         }
     }
 
@@ -134,6 +136,7 @@ namespace Lens::Internal {
             out << ",\"args\":{\"frame\":" << frame.sample.frame << ",\"hitch\":" << (frame.sample.hitch ? "true" : "false") << "}}";
             for (const ProfileScopeRecord& scope : run.scopesOf(frame)) {
                 event(cpuTrack, quoted(scope.name), frame.startMs + scope.startMs, scope.durationMs);
+                if (scope.allocations > 0) out << ",\"args\":{\"allocations\":" << scope.allocations << '}';
                 out << "}";
             }
             double gpuStart = frame.startMs;
@@ -155,6 +158,7 @@ namespace Lens::Internal {
         double stageTotals[5] = {};
         double gpuTotal = 0.0, drawCallsTotal = 0.0, trianglesTotal = 0.0, physicsStepTotal = 0.0, physicsStepMax = 0.0;
         uint32_t bodiesMax = 0, awakeMax = 0, hitches = 0;
+        uint64_t allocationsTotal = 0, allocatedBytesTotal = 0, allocationsMax = 0;
         size_t worst = 0;
         std::map<std::string, ScopeTotals> scopes; // by the text of the name, because the same literal can exist in several places
         for (size_t i = 0; i < run.frameCount(); ++i) {
@@ -175,11 +179,15 @@ namespace Lens::Internal {
             bodiesMax = std::max(bodiesMax, s.physics.bodies);
             awakeMax = std::max(awakeMax, s.physics.awakeBodies);
             if (s.hitch) ++hitches;
+            allocationsTotal += s.allocations;
+            allocatedBytesTotal += s.allocatedBytes;
+            allocationsMax = std::max(allocationsMax, s.allocations);
             for (const ProfileScopeRecord& scope : run.scopesOf(frame)) {
                 ScopeTotals& totals = scopes[scope.name];
                 ++totals.count;
                 totals.totalMs += scope.durationMs;
                 totals.maxMs = std::max(totals.maxMs, scope.durationMs);
+                totals.allocations += scope.allocations;
             }
         }
         const size_t count = run.frameCount();
@@ -210,6 +218,8 @@ namespace Lens::Internal {
         summary["drawCalls"] = average(drawCallsTotal, count);
         summary["triangles"] = average(trianglesTotal, count);
         summary["physics"] = {{"bodiesMax", bodiesMax}, {"awakeBodiesMax", awakeMax}, {"stepMsAverage", average(physicsStepTotal, count)}, {"stepMsMax", physicsStepMax}};
+        // What the run allocated, when the build counts (see util/AllocationCounter.hpp): per frame, and for each scope below.
+        summary["allocations"] = {{"counted", allocationsAreCounted()}, {"perFrame", average(static_cast<double>(allocationsTotal), count)}, {"bytesPerFrame", average(static_cast<double>(allocatedBytesTotal), count)}, {"maxPerFrame", allocationsMax}};
         const MemoryStats& peak = run.peakMemory();
         summary["peakMemoryBytes"] = {{"gpuUsed", peak.gpuUsed}, {"process", peak.process}, {"meshes", peak.meshBytes}, {"textures", peak.textureBytes}};
 
@@ -222,7 +232,9 @@ namespace Lens::Internal {
                             {"count", totals.count},
                             {"totalMs", totals.totalMs},
                             {"averageMsPerFrame", totals.totalMs / static_cast<double>(count)},
-                            {"maxMs", totals.maxMs}});
+                            {"maxMs", totals.maxMs},
+                            {"allocations", totals.allocations},
+                            {"allocationsPerFrame", static_cast<double>(totals.allocations) / static_cast<double>(count)}});
         }
         summary["scopes"] = list;
         return summary;

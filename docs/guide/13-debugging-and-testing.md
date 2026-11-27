@@ -49,6 +49,7 @@ The numbers are plain data you can read from code, in tests, and in a headless e
 | `entities`, `meshes`, `materials` | counts |
 | `memory` | `gpuUsed`, `gpuBudget`, `meshBytes`, `textureBytes`, `process` (bytes) |
 | `cpuLoad` | CPU time of the program per second of real time: 1.0 = one core fully busy |
+| `allocations` | what the engine allocated in the frame: `counted` (false in a normal build: counting is a build option, see [docs/profiling.md](../profiling.md)), `allocations` and `bytes`. A profiler scope has the same, `allocations`, for what was allocated inside it |
 | `physics` | the rigid-body simulation of the frame: `bodies`, `awakeBodies` (the others sleep), `steps` run in the frame and `stepMs`, the time they took together |
 
 ```cpp

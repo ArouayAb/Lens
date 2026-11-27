@@ -27,6 +27,7 @@ namespace Lens::Internal {
             collector_.setPasses(passes, figures.drawn.passCount);
             if (figures.target) collector_.setGpuPasses(figures.target->gpuTimings());
             collector_.setPhysics(physics_);
+            collector_.setAllocations(allocations_);
             collector_.setCounts(figures.entities, figures.meshes, figures.materials);
             sampleSlowStats();
             // What the assets use is known exactly and costs nothing to read, so it is always current.

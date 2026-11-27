@@ -38,6 +38,8 @@ namespace Lens::Internal {
         void setEntitiesTime(double milliseconds) { stages_.entities = milliseconds; }
         // The rigid-body simulation of the frame, measured by the caller (the steps are run by the frame, not by the renderer).
         void setPhysics(const PhysicsStats& physics) { physics_ = physics; }
+        // What the frame allocated (see util/AllocationCounter.hpp), measured by the caller from the start of the frame to its end.
+        void setAllocations(const AllocationStats& allocations) { allocations_ = allocations; }
 
         // The frame is complete. With `collect`, the figures are recorded; without, only the frame counter moves.
         void frameFinished(bool collect, const FrameFigures& figures);
@@ -50,6 +52,7 @@ namespace Lens::Internal {
         StatsCollector collector_;
         StageTimes stages_;
         PhysicsStats physics_;
+        AllocationStats allocations_;
         MemoryStats memory_; // the slow part (operating system, driver) is refreshed about once a second
         std::chrono::steady_clock::time_point lastSlowSample_{};
         double lastCpuSeconds_{0.0};

@@ -111,3 +111,19 @@ TEST_CASE("the statistics keep what each pass drew, as many as fit, and none fro
     collector.setPasses(many.data(), many.size());
     CHECK(collector.stats().passCount == static_cast<uint32_t>(maxPassStats));
 }
+
+TEST_CASE("the statistics keep what the frame allocated, and whether this build counts")
+{
+    StatsCollector collector;
+    CHECK_FALSE(collector.stats().allocations.counted);
+    CHECK(collector.stats().allocations.allocations == 0);
+
+    AllocationStats allocations;
+    allocations.counted = true;
+    allocations.allocations = 120;
+    allocations.bytes = 4096;
+    collector.setAllocations(allocations);
+    CHECK(collector.stats().allocations.counted);
+    CHECK(collector.stats().allocations.allocations == 120);
+    CHECK(collector.stats().allocations.bytes == 4096);
+}

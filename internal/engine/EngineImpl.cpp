@@ -8,6 +8,7 @@
 #include "platform/KeyNames.hpp"
 #include "platform/ProcessInfo.hpp"
 #include "engine/SettingsImpl.hpp"
+#include "util/AllocationCounter.hpp"
 #include "util/Errors.hpp"
 #include "util/Pixels.hpp"
 
@@ -132,6 +133,7 @@ namespace Lens::Internal {
         thread_.check("Engine::beginFrame");
         profiler_->configure(static_cast<size_t>(settings_->current().developer.historyFrames), settings_->current().developer.hitchMs);
         profiler_->startFrame(settings_->current().developer.profiler);
+        allocationsAtStart_ = allocationTotals();
         updateCanvasScreen(); // the window may have been resized or moved to another screen since the last frame
         const bool collect = settings_->current().developer.collectStats;
         auto stageStart = std::chrono::steady_clock::now();
@@ -247,6 +249,8 @@ namespace Lens::Internal {
         }
         {
             LENS_PROFILE(*profiler_, "Statistics");
+            const AllocationTotals allocationsNow = allocationTotals();
+            stats_->setAllocations({allocationsAreCounted(), allocationsNow.allocations - allocationsAtStart_.allocations, allocationsNow.bytes - allocationsAtStart_.bytes});
             stats_->frameFinished(developer.collectStats, figures);
         }
         profiler_->finishFrame(stats_->stats());

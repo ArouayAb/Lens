@@ -181,13 +181,13 @@ TEST_CASE("the stress program builds its scene from the options, and says what t
 namespace {
 
     // A summary with just what the tool needs: a frame time, a GPU and a setting.
-    std::filesystem::path writeSummary(const std::string& name, double averageMs, const std::string& gpu = "GPU A")
+    std::filesystem::path writeSummary(const std::string& name, double averageMs, const std::string& gpu = "GPU A", double gpuMs = 4.0)
     {
         const std::filesystem::path folder = Programs::scratchFile(name);
         std::filesystem::remove_all(folder);
         std::filesystem::create_directories(folder);
         std::ofstream(folder / "summary.json") << "{ \"engine\": \"0.2.0\", \"backend\": \"vulkan\", \"gpu\": \"" << gpu << "\", \"settings\": { \"graphics\": { \"msaa\": 4 } }, "
-                                               << "\"frames\": 100, \"frameMs\": { \"average\": " << averageMs << ", \"onePercentLow\": " << averageMs * 1.5 << " } }";
+                                               << "\"frames\": 100, \"gpuMs\": " << gpuMs << ", \"drawCalls\": 1000, \"triangles\": 12000, \"frameMs\": { \"average\": " << averageMs << ", \"median\": " << averageMs << ", \"onePercentLow\": " << averageMs * 1.5 << " } }";
         return folder;
     }
 
@@ -236,6 +236,15 @@ TEST_CASE("the compare tool notes another GPU and fails for it only when asked t
     CHECK(noted.exitCode == 0);
     CHECK(matches(noted.output, "note: gpu differs: GPU A / GPU B"));
     CHECK(runProcess(Programs::profileCompare, {before.string(), other.string(), "--strict-setup"}).exitCode == 3);
+
+    // The same drawing, and a GPU that took twice as long: the machine was not the same, and --strict-setup says so with the same exit code.
+    const std::filesystem::path drifted = writeSummary("compare_drifted", 10.0, "GPU A", /*gpuMs=*/9.0);
+    const std::filesystem::path steady = writeSummary("compare_steady", 10.0, "GPU A", /*gpuMs=*/4.0);
+    const ProcessResult drift = runProcess(Programs::profileCompare, {steady.string(), drifted.string()});
+    CHECK(drift.exitCode == 0);
+    CHECK(matches(drift.output, "the machine was in another state"));
+    CHECK(runProcess(Programs::profileCompare, {steady.string(), drifted.string(), "--strict-setup"}).exitCode == 3);
+    for (const auto& folder : {drifted, steady}) std::filesystem::remove_all(folder);
 
     CHECK(runProcess(Programs::profileCompare, {before.string(), (before / "nothing").string()}).exitCode == 2);
     CHECK(runProcess(Programs::profileCompare, {before.string(), other.string(), "--gate", "nonsense"}).exitCode == 2);

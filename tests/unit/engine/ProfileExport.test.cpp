@@ -9,6 +9,7 @@
 #include <sstream>
 #include <string>
 #include "engine/ProfileExport.hpp"
+#include "util/AllocationCounter.hpp"
 #include "TestResources.hpp"
 
 using namespace Lens;
@@ -47,8 +48,12 @@ namespace {
             sample.physics.bodies = static_cast<uint32_t>(i);
             sample.physics.stepMs = 0.5;
             sample.gpuMs = 1.5;
+            sample.allocations = 100 + i;
+            sample.allocatedBytes = 4096;
             sample.scopeCount = 2;
-            const ProfileScopeRecord scopes[] = {scope("Update", 0, 0.0, last ? 3.0 : 1.0), scope("Think \"hard\"", 1, 0.5, 0.25)};
+            ProfileScopeRecord update = scope("Update", 0, 0.0, last ? 3.0 : 1.0);
+            update.allocations = 7;
+            const ProfileScopeRecord scopes[] = {update, scope("Think \"hard\"", 1, 0.5, 0.25)};
             EngineStats stats;
             stats.gpuPassCount = 2;
             std::strcpy(stats.gpuPasses[0].name, "Frame");
@@ -90,7 +95,8 @@ TEST_CASE("the frames file has a header and one row for each frame, with the num
     }
     CHECK(rows == 10);
     CHECK(header.rfind("frame,startMs,frameMs,", 0) == 0);
-    CHECK(first == "1,0.0000,10.0000,0.0000,0.0000,0.0000,2.0000,0.0000,1.5000,4,100,1,0,0,0.5000,2,0");
+    CHECK(header.find(",allocations,allocatedBytes,scopes,hitch") != std::string::npos);
+    CHECK(first == "1,0.0000,10.0000,0.0000,0.0000,0.0000,2.0000,0.0000,1.5000,4,100,1,0,0,0.5000,101,4096,2,0");
     CHECK(last.rfind("10,90.0000,40.0000,", 0) == 0);
     CHECK(last.back() == '1'); // the hitch flag
     // As many columns in every row as in the header.
@@ -131,6 +137,20 @@ TEST_CASE("the trace holds a frame event with the scopes of the frame inside it,
     CHECK(thinks == 10);
     CHECK(gpuFrame == 10);
     CHECK(gpuScene == 10);
+
+    // A scope that allocated says how often, in the arguments of its event; one that did not has none.
+    int withAllocations = 0, withoutArguments = 0;
+    for (const nlohmann::json& event : events) {
+        if (event["ph"] != "X") continue;
+        if (event["name"] == "Update") {
+            REQUIRE(event.contains("args"));
+            CHECK(event["args"]["allocations"] == 7);
+            ++withAllocations;
+        }
+        if (event["name"] == "Think \"hard\"" && !event.contains("args")) ++withoutArguments;
+    }
+    CHECK(withAllocations == 10);
+    CHECK(withoutArguments == 10);
 
     // The times are in microseconds, and a scope starts inside its frame: frame 2 begins at 10 ms, and its scope "Think" 0.5 ms after that.
     for (const nlohmann::json& event : events) {
@@ -197,6 +217,12 @@ TEST_CASE("the summary has the run, the frame times, the lows, the worst frame, 
     CHECK(summary["physics"]["stepMsAverage"].get<double>() == doctest::Approx(0.5));
     CHECK(summary["peakMemoryBytes"]["process"] == 10000);
 
+    // The allocations of the run: per frame and for each scope. (Whether this build counts them is the build's, so that is what the summary says.)
+    CHECK(summary["allocations"]["counted"] == allocationsAreCounted());
+    CHECK(summary["allocations"]["perFrame"].get<double>() == doctest::Approx(105.5)); // 101 to 110
+    CHECK(summary["allocations"]["bytesPerFrame"].get<double>() == doctest::Approx(4096.0));
+    CHECK(summary["allocations"]["maxPerFrame"] == 110);
+
     // "Update" cost 9 x 1 ms + 3 ms; "Think" 10 x 0.25 ms. The one that costs most is first.
     const nlohmann::json& scopes = summary["scopes"];
     REQUIRE(scopes.size() == 2);
@@ -205,6 +231,9 @@ TEST_CASE("the summary has the run, the frame times, the lows, the worst frame, 
     CHECK(scopes[0]["totalMs"].get<double>() == doctest::Approx(12.0));
     CHECK(scopes[0]["averageMsPerFrame"].get<double>() == doctest::Approx(1.2));
     CHECK(scopes[0]["maxMs"].get<double>() == doctest::Approx(3.0));
+    CHECK(scopes[0]["allocations"] == 70);                                        // 7 in each of the 10 frames
+    CHECK(scopes[0]["allocationsPerFrame"].get<double>() == doctest::Approx(7.0));
+    CHECK(scopes[1]["allocations"] == 0);
     CHECK(scopes[1]["name"] == "Think \"hard\"");
     CHECK(scopes[1]["totalMs"].get<double>() == doctest::Approx(2.5));
 }

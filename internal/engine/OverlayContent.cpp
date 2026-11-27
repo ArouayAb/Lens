@@ -32,7 +32,8 @@ namespace Lens::Internal {
 
         std::string scopeText(const ProfileScopeRecord& scope)
         {
-            return std::format("{}{} {:.2f} ms", std::string(scope.depth * 2, ' '), scope.name, scope.durationMs);
+            const std::string allocations = scope.allocations > 0 ? std::format(" | {} allocs", scope.allocations) : std::string();
+            return std::format("{}{} {:.2f} ms{}", std::string(scope.depth * 2, ' '), scope.name, scope.durationMs, allocations);
         }
 
         std::vector<OverlayLine> scopeLines(const Profiler* profiler, const EngineStats& stats)
@@ -213,6 +214,7 @@ namespace Lens::Internal {
             lines.push_back(gpu + " ms");
         }
         lines.push_back(std::format("draws {} | triangles {}", stats.drawCalls, formatCount(stats.triangles)));
+        if (stats.allocations.counted) lines.push_back(std::format("allocs {} | {} a frame", stats.allocations.allocations, formatBytes(stats.allocations.bytes)));
         lines.push_back(std::format("entities {} | meshes {} | materials {}", stats.entities, stats.meshes, stats.materials));
         if (memory.gpuBudget > 0) {
             lines.push_back(std::format("gpu memory {} of {}", formatBytes(memory.gpuUsed), formatBytes(memory.gpuBudget)));

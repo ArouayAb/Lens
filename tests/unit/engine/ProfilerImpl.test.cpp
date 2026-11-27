@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <string>
 #include <thread>
+#include <vector>
 #include "engine/ProfilerImpl.hpp"
 #include "util/Errors.hpp"
 #include "TestResources.hpp"
@@ -349,4 +350,46 @@ TEST_CASE("the profiler says what a hitch is right now: the setting, or what it 
         automatic.finishFrame();
     }
     CHECK(automatic.hitchThresholdMs() == doctest::Approx(HitchDetector::minimumAutomaticMs)); // frames this short: the floor
+}
+
+TEST_CASE("a scope says how many allocations were made inside it, in a build that counts them, and an inner scope's are part of the outer one's")
+{
+    ProfilerImpl profiler;
+    profiler.startFrame(true);
+    profiler.begin("Outer");
+    std::vector<int*> blocks;
+    blocks.reserve(8); // one allocation, in Outer
+    profiler.begin("Inner");
+    for (int i = 0; i < 5; ++i) blocks.push_back(new int(i)); // five, in Inner
+    profiler.end();
+    profiler.end();
+    profiler.begin("Quiet");
+    profiler.end();
+    profiler.finishFrame();
+    for (int* block : blocks) delete block;
+
+    REQUIRE(profiler.scopeCount() == 3);
+    const ProfileScopeRecord* scopes = profiler.scopes();
+#if LENS_COUNT_ALLOCATIONS
+    CHECK(scopes[1].allocations == 5);
+    CHECK(scopes[0].allocations == 6);
+    CHECK(scopes[2].allocations == 0);
+#else
+    CHECK(scopes[0].allocations == 0);
+    CHECK(scopes[1].allocations == 0);
+#endif
+}
+
+TEST_CASE("frames go into the history with what they allocated")
+{
+    ProfilerImpl profiler;
+    EngineStats stats;
+    stats.allocations.counted = true;
+    stats.allocations.allocations = 250;
+    stats.allocations.bytes = 8192;
+    profiler.startFrame(true);
+    profiler.finishFrame(stats);
+    REQUIRE(profiler.historyCount() == 1);
+    CHECK(profiler.historyAt(0).allocations == 250);
+    CHECK(profiler.historyAt(0).allocatedBytes == 8192);
 }

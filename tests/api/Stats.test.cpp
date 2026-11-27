@@ -183,3 +183,20 @@ TEST_CASE("the statistics count the rigid bodies, the awake ones, and the steps 
     CHECK(physics.bodies == 2);
     CHECK(physics.awakeBodies == 1); // the floor never wakes
 }
+
+TEST_CASE("the statistics say whether this build counts allocations, and if it does, a frame that makes entities allocated")
+{
+    auto engine = makeNullEngine();
+    REQUIRE(engine->beginFrame());
+    for (int i = 0; i < 50; ++i) engine->scene().create("Thing");
+    engine->endFrame();
+
+    const AllocationStats& allocations = engine->stats().allocations;
+    if (allocations.counted) {
+        CHECK(allocations.allocations > 0);
+        CHECK(allocations.bytes > 0);
+    } else {
+        CHECK(allocations.allocations == 0); // a build that does not count has nothing to say, and says so
+        CHECK(allocations.bytes == 0);
+    }
+}

@@ -19,7 +19,7 @@ namespace Lens::Internal {
 
     // The writers of a recording. They write to a stream, so they can be tested without files; saveProfile() puts them into a folder.
 
-    // One row for each frame, with a header row. Times in milliseconds.
+    // One row for each frame, with a header row. Times in milliseconds. The allocation columns are 0 in a build that does not count them.
     void writeFramesCsv(const RunRecorder& run, std::ostream& out);
 
     // Every scope of every frame, as Chrome trace events ("X": a name, a start and a length in microseconds): a track for the CPU, with a "Frame N" event

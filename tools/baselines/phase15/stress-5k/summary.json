@@ -1,198 +1,198 @@
 {
   "backend": "vulkan",
   "drawCalls": 5605.0,
-  "durationSeconds": 9.639530292,
+  "durationSeconds": 8.670644625000001,
   "engine": "0.2.0",
   "fps": {
-    "average": 155.6540968713359,
-    "onePercentLow": 66.66684888938696,
-    "pointOnePercentLow": 54.55673687864105
+    "average": 173.0458504515342,
+    "onePercentLow": 79.90863566232912,
+    "pointOnePercentLow": 53.66606292345878
   },
   "frameMs": {
-    "average": 6.4245016360000005,
-    "maximum": 18.522833,
-    "median": 5.507417,
-    "minimum": 4.994666,
-    "onePercentLow": 14.999959,
-    "pointOnePercentLow": 18.329542
+    "average": 5.7788152526666625,
+    "maximum": 19.545792,
+    "median": 5.581833,
+    "minimum": 5.45425,
+    "onePercentLow": 12.514292,
+    "pointOnePercentLow": 18.63375
   },
   "frames": 1500,
   "gpu": "Apple M4 Pro",
-  "gpuMs": 3.343370969333337,
-  "hitches": 86,
+  "gpuMs": 2.6030311519999993,
+  "hitches": 24,
   "peakMemoryBytes": {
     "gpuUsed": 264848144,
     "meshes": 1296,
-    "process": 142295040,
+    "process": 142213120,
     "textures": 349536
   },
   "physics": {
     "awakeBodiesMax": 598,
     "bodiesMax": 605,
-    "stepMsAverage": 0.32133336066666657,
-    "stepMsMax": 5.4115
+    "stepMsAverage": 0.32285460999999993,
+    "stepMsMax": 4.624958
   },
   "scopes": [
     {
-      "averageMsPerFrame": 5.874688731333327,
+      "averageMsPerFrame": 5.227448919333332,
       "count": 1500,
-      "maxMs": 18.303708,
+      "maxMs": 17.476041000000002,
       "name": "Render",
-      "totalMs": 8812.03309699999
+      "totalMs": 7841.173378999998
     },
     {
-      "averageMsPerFrame": 3.5114893760000068,
+      "averageMsPerFrame": 2.7732543933333345,
       "count": 1500,
-      "maxMs": 15.851208,
+      "maxMs": 7.704834,
       "name": "Acquire image",
-      "totalMs": 5267.23406400001
+      "totalMs": 4159.881590000002
     },
     {
-      "averageMsPerFrame": 1.315638034666667,
+      "averageMsPerFrame": 1.3555910340000015,
       "count": 1500,
-      "maxMs": 14.259708,
+      "maxMs": 15.18075,
       "name": "Present",
-      "totalMs": 1973.4570520000004
+      "totalMs": 2033.386551000002
     },
     {
-      "averageMsPerFrame": 0.5518275940000006,
+      "averageMsPerFrame": 0.5633177500000007,
       "count": 1500,
-      "maxMs": 1.4974170000000004,
+      "maxMs": 1.5142500000000005,
       "name": "Record scene",
-      "totalMs": 827.7413910000008
+      "totalMs": 844.976625000001
     },
     {
-      "averageMsPerFrame": 0.3213496626666669,
-      "count": 578,
-      "maxMs": 5.412083,
+      "averageMsPerFrame": 0.32286918533333353,
+      "count": 520,
+      "maxMs": 4.625208,
       "name": "Physics step",
-      "totalMs": 482.02449400000035
+      "totalMs": 484.3037780000003
     },
     {
-      "averageMsPerFrame": 0.2780574960000003,
+      "averageMsPerFrame": 0.29936555666666714,
       "count": 1500,
-      "maxMs": 0.9584159999999997,
+      "maxMs": 0.9269170000000013,
       "name": "Record shadows",
-      "totalMs": 417.0862440000005
+      "totalMs": 449.04833500000075
     },
     {
-      "averageMsPerFrame": 0.20345882799999992,
+      "averageMsPerFrame": 0.22203057799999962,
       "count": 1500,
-      "maxMs": 0.5848750000000003,
+      "maxMs": 0.556750000000001,
       "name": "Prepare shadows",
-      "totalMs": 305.1882419999999
+      "totalMs": 333.0458669999994
     },
     {
-      "averageMsPerFrame": 0.11350261066666673,
+      "averageMsPerFrame": 0.1151481346666666,
       "count": 1500,
-      "maxMs": 0.42262500000000003,
+      "maxMs": 0.41008399999999945,
       "name": "Physics events",
-      "totalMs": 170.2539160000001
+      "totalMs": 172.7222019999999
     },
     {
-      "averageMsPerFrame": 0.07323164266666667,
+      "averageMsPerFrame": 0.071703228,
       "count": 1500,
-      "maxMs": 0.1563749999999997,
+      "maxMs": 0.15395800000000026,
       "name": "Debug shapes",
-      "totalMs": 109.847464
+      "totalMs": 107.554842
     },
     {
-      "averageMsPerFrame": 0.019220449999999986,
+      "averageMsPerFrame": 0.019201229999999944,
       "count": 1500,
-      "maxMs": 0.332792,
+      "maxMs": 0.343541,
       "name": "Events",
-      "totalMs": 28.830674999999978
+      "totalMs": 28.801844999999915
     },
     {
-      "averageMsPerFrame": 0.012310600666666614,
+      "averageMsPerFrame": 0.012560547999999982,
       "count": 1500,
-      "maxMs": 0.13712500000000016,
+      "maxMs": 0.12112500000000015,
       "name": "Stress: animate",
-      "totalMs": 18.46590099999992
+      "totalMs": 18.840821999999974
     },
     {
-      "averageMsPerFrame": 0.011115896000000014,
+      "averageMsPerFrame": 0.011043990666666746,
       "count": 1500,
-      "maxMs": 0.0741669999999992,
+      "maxMs": 0.0675410000000003,
       "name": "Record canvas and overlay",
-      "totalMs": 16.67384400000002
+      "totalMs": 16.56598600000012
     },
     {
-      "averageMsPerFrame": 0.006883292000000033,
+      "averageMsPerFrame": 0.006722384000000031,
       "count": 1500,
-      "maxMs": 0.0352920000000001,
+      "maxMs": 0.02645799999999987,
       "name": "Physics interpolate",
-      "totalMs": 10.32493800000005
+      "totalMs": 10.083576000000047
     },
     {
-      "averageMsPerFrame": 0.0013812319999999916,
+      "averageMsPerFrame": 0.0013745746666666608,
       "count": 1500,
-      "maxMs": 0.01387499999999875,
+      "maxMs": 0.011791000000000551,
       "name": "Gather lights",
-      "totalMs": 2.0718479999999873
+      "totalMs": 2.061861999999991
     },
     {
-      "averageMsPerFrame": 0.00045320333333334693,
+      "averageMsPerFrame": 0.00040977200000000323,
       "count": 1500,
-      "maxMs": 0.007165999999999784,
+      "maxMs": 0.006416999999999007,
       "name": "Record tone mapping",
-      "totalMs": 0.6798050000000204
+      "totalMs": 0.6146580000000048
     },
     {
-      "averageMsPerFrame": 0.0004204146666666665,
+      "averageMsPerFrame": 0.00040917400000000113,
       "count": 1500,
-      "maxMs": 0.009457999999999994,
+      "maxMs": 0.012374999999999997,
       "name": "Audio",
-      "totalMs": 0.6306219999999998
+      "totalMs": 0.6137610000000017
     },
     {
-      "averageMsPerFrame": 0.000241886000000003,
+      "averageMsPerFrame": 0.0001589746666666718,
       "count": 1500,
-      "maxMs": 0.004708000000000823,
+      "maxMs": 0.008332999999999924,
       "name": "Update uniforms",
-      "totalMs": 0.3628290000000045
+      "totalMs": 0.23846200000000772
     },
     {
-      "averageMsPerFrame": 0.00013206666666666737,
+      "averageMsPerFrame": 0.00012661733333333084,
       "count": 1500,
-      "maxMs": 0.008334000000000508,
+      "maxMs": 0.011958999999999165,
       "name": "Statistics",
-      "totalMs": 0.19810000000000105
+      "totalMs": 0.18992599999999626
     },
     {
-      "averageMsPerFrame": 4.372600000000186e-05,
+      "averageMsPerFrame": 3.0378666666666674e-05,
       "count": 1500,
-      "maxMs": 0.002041999999999433,
-      "name": "Adapt",
-      "totalMs": 0.06558900000000278
-    },
-    {
-      "averageMsPerFrame": 3.0672666666666736e-05,
-      "count": 1500,
-      "maxMs": 0.0009160000000000001,
+      "maxMs": 0.0006249999999999867,
       "name": "Actions",
-      "totalMs": 0.046009000000000105
+      "totalMs": 0.04556800000000001
     },
     {
-      "averageMsPerFrame": 3.0027333333332842e-05,
+      "averageMsPerFrame": 2.758399999999591e-05,
       "count": 1500,
-      "maxMs": 0.005499999999999998,
-      "name": "Update",
-      "totalMs": 0.04504099999999926
-    },
-    {
-      "averageMsPerFrame": 2.2683999999998152e-05,
-      "count": 1500,
-      "maxMs": 0.00045800000000006946,
+      "maxMs": 0.0005830000000006663,
       "name": "Record environment",
-      "totalMs": 0.034025999999997225
+      "totalMs": 0.04137599999999386
     },
     {
-      "averageMsPerFrame": 2.0183333333333317e-05,
-      "count": 578,
-      "maxMs": 0.0010419999999999874,
+      "averageMsPerFrame": 2.530866666666576e-05,
+      "count": 1500,
+      "maxMs": 0.0005420000000002645,
+      "name": "Update",
+      "totalMs": 0.03796299999999864
+    },
+    {
+      "averageMsPerFrame": 2.2588666666666e-05,
+      "count": 1500,
+      "maxMs": 0.0027090000000011827,
+      "name": "Adapt",
+      "totalMs": 0.033882999999999
+    },
+    {
+      "averageMsPerFrame": 1.8548000000000013e-05,
+      "count": 520,
+      "maxMs": 0.0008330000000000004,
       "name": "Fixed update",
-      "totalMs": 0.030274999999999976
+      "totalMs": 0.027822000000000017
     }
   ],
   "settings": {
@@ -241,16 +241,16 @@
     }
   },
   "stagesMs": {
-    "acquire": 3.5115223600000016,
-    "entities": 0.44234012000000045,
-    "events": 0.019265678666666643,
-    "present": 1.315690306666667,
-    "record": 1.047258222666669
+    "acquire": 2.7732809733333337,
+    "entities": 0.44531819466666717,
+    "events": 0.019245887333333295,
+    "present": 1.3556464279999993,
+    "record": 1.0983089879999999
   },
   "triangles": 67260.0,
   "warmupFramesSkipped": 300,
   "worstFrame": {
-    "frame": 371,
-    "frameMs": 18.522833
+    "frame": 482,
+    "frameMs": 19.545792
   }
 }

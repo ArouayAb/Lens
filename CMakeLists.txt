@@ -35,6 +35,11 @@ else()
 endif()
 option(LENS_LOGGING "Log the start and end of every function, with its arguments and result" ${LENS_LOGGING_DEFAULT})
 
+# Speed options (what they gave, measured: the decision log, "Phase 16"). They only matter for optimised builds.
+option(LENS_JOLT_TOOLS "Keep Jolt's own profiler, debug drawing and object stream in optimised builds (Lens uses none of them; they cost speed)" OFF)
+option(LENS_LTO "Link-time optimisation of the engine (optimised builds; the release preset turns it on)" OFF)
+option(LENS_COUNT_ALLOCATIONS "Count what the engine allocates, per frame and per scope (see util/AllocationCounter.hpp; the profile preset turns it on). Costs a little on every allocation" OFF)
+
 # --- Dependencies and generated sources -----------------------------
 include(cmake/Dependencies.cmake) # GLFW, VMA, EnTT, ... fetched and pinned
 include(cmake/Shaders.cmake)      # the shaders and the font, compiled and embedded
@@ -74,7 +79,7 @@ target_include_directories(lens_objects
     PRIVATE ${CMAKE_SOURCE_DIR}/internal)
 target_include_directories(lens_objects SYSTEM PRIVATE ${stb_SOURCE_DIR} ${cgltf_SOURCE_DIR} ${miniaudio_SOURCE_DIR})
 target_link_libraries(lens_objects PUBLIC glfw Vulkan::Vulkan EnTT::EnTT nlohmann_json::nlohmann_json GPUOpen::VulkanMemoryAllocator lens_spirv_reflect lens_stb_vorbis Jolt)
-target_compile_definitions(lens_objects PUBLIC MA_NO_RESOURCE_MANAGER MA_NO_ENCODING MA_NO_GENERATION LENS_BUILDING_LIBRARY LENS_LOGGING=$<BOOL:${LENS_LOGGING}>)
+target_compile_definitions(lens_objects PUBLIC MA_NO_RESOURCE_MANAGER MA_NO_ENCODING MA_NO_GENERATION LENS_BUILDING_LIBRARY LENS_LOGGING=$<BOOL:${LENS_LOGGING}> LENS_COUNT_ALLOCATIONS=$<BOOL:${LENS_COUNT_ALLOCATIONS}>)
 if(LENS_LOGGING)
     target_link_libraries(lens_objects PRIVATE spdlog::spdlog_header_only)
 endif()
@@ -89,6 +94,17 @@ set_target_properties(lens_objects PROPERTIES
     CXX_VISIBILITY_PRESET hidden
     VISIBILITY_INLINES_HIDDEN ON)
 lens_enable_warnings(lens_objects)
+if(LENS_LTO)
+    include(CheckIPOSupported)
+    check_ipo_supported(RESULT LENS_IPO_SUPPORTED OUTPUT LENS_IPO_OUTPUT LANGUAGES CXX)
+    if(LENS_IPO_SUPPORTED)
+        # Only the optimised configurations: a debug build is for stepping through the code.
+        set_property(TARGET lens_objects PROPERTY INTERPROCEDURAL_OPTIMIZATION_RELEASE TRUE)
+        set_property(TARGET lens_objects PROPERTY INTERPROCEDURAL_OPTIMIZATION_RELWITHDEBINFO TRUE)
+    else()
+        message(WARNING "LENS_LTO: link-time optimisation is not supported here: ${LENS_IPO_OUTPUT}")
+    endif()
+endif()
 
 add_library(lens SHARED $<TARGET_OBJECTS:lens_objects>)
 add_library(Lens::lens ALIAS lens)

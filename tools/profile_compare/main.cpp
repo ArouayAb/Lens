@@ -20,7 +20,7 @@ int main(int argc, char** argv)
         const nlohmann::json current = readSummary(parsed.current);
         const Comparison comparison = compareSummaries(baseline, current, parsed.options);
         std::cout << formatComparison(comparison, parsed.options);
-        if (parsed.options.strictSetup && comparison.setupDiffers) return 3;
+        if (parsed.options.strictSetup && (comparison.setupDiffers || comparison.machineDiffers)) return 3;
         return comparison.regressed ? 1 : 0;
     } catch (const std::invalid_argument& error) {
         std::cerr << error.what() << "\n\n" << compareUsage();

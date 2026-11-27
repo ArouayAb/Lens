@@ -58,6 +58,7 @@ namespace Lens::Internal {
         std::vector<ProfileScopeRecord> recording_; // the frame that is running
         std::vector<ProfileScopeRecord> finished_;  // the last frame that finished
         std::vector<size_t> open_;                  // the indexes in recording_ of the scopes that have begun and not ended, innermost last
+        std::vector<uint64_t> allocationsAtBegin_;  // for each of them, the allocation count when it began
         uint32_t droppedInside_{0};                 // scopes that did not fit and are still open, so that their ends are matched
         uint32_t dropped_{0};                       // scopes of this frame that did not fit
         uint32_t finishedDropped_{0};

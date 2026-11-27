@@ -4,6 +4,7 @@
 #include <span>
 #include <stdexcept>
 #include <utility>
+#include "util/AllocationCounter.hpp"
 #include "util/Errors.hpp"
 
 namespace Lens::Internal {
@@ -13,6 +14,7 @@ namespace Lens::Internal {
         recording_.reserve(maxScopes);
         finished_.reserve(maxScopes);
         open_.reserve(maxScopes);
+        allocationsAtBegin_.reserve(maxScopes);
     }
 
     double ProfilerImpl::millisecondsNow() const
@@ -31,6 +33,7 @@ namespace Lens::Internal {
         enabled_ = enabled;
         recording_.clear();
         open_.clear();
+        allocationsAtBegin_.clear();
         droppedInside_ = 0;
         dropped_ = 0;
         frameStart_ = Clock::now();
@@ -44,8 +47,13 @@ namespace Lens::Internal {
             return;
         }
         const double now = millisecondsNow();
-        for (const size_t index : open_) recording_[index].durationMs = now - recording_[index].startMs;
+        const uint64_t allocationsNow = allocationTotals().allocations;
+        for (size_t i = 0; i < open_.size(); ++i) {
+            recording_[open_[i]].durationMs = now - recording_[open_[i]].startMs;
+            recording_[open_[i]].allocations = static_cast<uint32_t>(allocationsNow - allocationsAtBegin_[i]);
+        }
         open_.clear();
+        allocationsAtBegin_.clear();
         droppedInside_ = 0;
         std::swap(recording_, finished_);
         finishedDropped_ = dropped_;
@@ -60,6 +68,8 @@ namespace Lens::Internal {
         sample.drawCalls = stats.drawCalls;
         sample.triangles = stats.triangles;
         sample.physics = stats.physics;
+        sample.allocations = stats.allocations.allocations;
+        sample.allocatedBytes = stats.allocations.bytes;
         sample = history_.add(sample, finished_.data(), finished_.size());
         run_.add(sample, frameStart_, finished_, stats);
     }
@@ -100,6 +110,7 @@ namespace Lens::Internal {
         record.depth = static_cast<uint32_t>(open_.size());
         record.startMs = millisecondsNow();
         open_.push_back(recording_.size());
+        allocationsAtBegin_.push_back(allocationTotals().allocations);
         recording_.push_back(record);
     }
 
@@ -113,7 +124,9 @@ namespace Lens::Internal {
         if (open_.empty()) return; // an end with no begin (or the frame that began it is over): ignored
         ProfileScopeRecord& record = recording_[open_.back()];
         record.durationMs = millisecondsNow() - record.startMs;
+        record.allocations = static_cast<uint32_t>(allocationTotals().allocations - allocationsAtBegin_.back());
         open_.pop_back();
+        allocationsAtBegin_.pop_back();
     }
 
 } // Lens::Internal

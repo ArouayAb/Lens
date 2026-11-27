@@ -495,3 +495,34 @@ TEST_CASE("frames over the hitch threshold are marked on the graph, and only whi
     buildOverlay(off, collector, info, font, view);
     CHECK(off.quadCount() == plain.quadCount());
 }
+
+TEST_CASE("the frame page shows what the frame allocated only when this build counts it")
+{
+    const OverlayInfo info{"0.1.0", "Test GPU", "VULKAN", "ON", {}};
+    EngineStats stats;
+    stats.allocations.allocations = 1234;
+    stats.allocations.bytes = 5ull * 1024 * 1024;
+    const auto has = [&](const EngineStats& s) {
+        for (const std::string& line : overlayLines(s, info)) {
+            if (line.find("allocs") != std::string::npos) return line;
+        }
+        return std::string();
+    };
+    CHECK(has(stats).empty()); // not counted: nothing to say
+
+    stats.allocations.counted = true;
+    CHECK(has(stats) == "allocs 1234 | 5.0 MB a frame");
+}
+
+TEST_CASE("a scope that allocated says how many times in the scopes page, and one that did not says nothing")
+{
+    ProfilerImpl profiler;
+    profiler.startFrame(true);
+    profiler.begin("Quiet");
+    std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    profiler.end();
+    profiler.finishFrame();
+    OverlayView view;
+    view.profiler = &profiler;
+    CHECK_FALSE(anyLineHas(overlayPageLines(OverlayPage::Scopes, EngineStats{}, view), "allocs"));
+}

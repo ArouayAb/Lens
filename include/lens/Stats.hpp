@@ -58,6 +58,14 @@ namespace Lens {
         double stepMs = 0.0;      // the time all of those steps took together
     };
 
+    // What the engine allocated in the last frame, when this build of Lens counts (it is a build option; `counted` says). A steady frame that allocates nothing is the aim. It counts
+    // what the engine's own code allocates and what the physics library does; not the graphics driver, the sound library or plain malloc.
+    struct AllocationStats {
+        bool counted = false;      // false: this build does not count, and the numbers below are 0
+        uint64_t allocations = 0;  // calls, between the start of the frame and its end
+        uint64_t bytes = 0;        // what they asked for
+    };
+
     struct EngineStats {
         uint64_t frame = 0;          // frames completed
         double fps = 0.0;            // 1000 / average frame time
@@ -77,6 +85,7 @@ namespace Lens {
         uint32_t materials = 0;
         MemoryStats memory;
         PhysicsStats physics;
+        AllocationStats allocations;
         double cpuLoad = 0.0;        // CPU time of the program per second of real time: 1.0 = one core fully busy
     };
 

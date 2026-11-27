@@ -6,6 +6,7 @@
 #include <memory>
 #include <string>
 #include "engine/Bootstrap.hpp"
+#include "util/AllocationCounter.hpp"
 #include "util/ThreadGuard.hpp"
 
 namespace Lens::Internal {
@@ -87,6 +88,7 @@ namespace Lens::Internal {
         std::unique_ptr<StatsRecorder> stats_;
         std::unique_ptr<DeveloperTools> tools_;
         std::unique_ptr<FrameLoop> frame_;
+        AllocationTotals allocationsAtStart_; // what had been allocated when the frame began
         uint64_t actionsRevision_{0}; // the revision of the actions the list of controls was made from
     };
 

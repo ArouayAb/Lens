@@ -17,10 +17,12 @@ namespace Lens::Internal {
         // A time that moved by less than this many milliseconds is noise whatever its share is: 0.02 ms to 0.04 ms is +100% and means nothing.
         double minChangeMs{0.05};
         // The numbers that can make the comparison fail, by their name in the table ("frameMs.average"). The others are shown but never fail it.
-        std::vector<std::string> gate{"frameMs.average", "frameMs.onePercentLow"};
+        // The average and the median, because they are the two that repeat: on the machine the baselines come from, identical runs differ by 3% and 1% in them,
+        // and by 40% in the 1% low (a few slow frames more or fewer put it in or out of the spikes). Name the 1% low with --gate to gate on it.
+        std::vector<std::string> gate{"frameMs.average", "frameMs.median"};
         // How many scopes to list, the ones that cost most in either run.
         size_t scopes{8};
-        // Treat runs made on another GPU, backend or with other settings as an error and not as a note.
+        // Treat runs made on another GPU, backend or with other settings, or on a machine that behaved differently (see Comparison::machineDiffers), as an error and not as a note.
         bool strictSetup{false};
     };
 
@@ -39,6 +41,7 @@ namespace Lens::Internal {
         std::vector<std::string> notes; // what differs between the two runs besides the numbers: the GPU, the version, the settings
         bool regressed{false};          // any row regressed
         bool setupDiffers{false};       // the backend, the GPU or the settings are not the same
+        bool machineDiffers{false};     // the GPU did the same work in both runs but took much longer in one: the machine was in another state, and the times are not comparable
     };
 
     // Reads a summary: `path` is the file, or a folder that holds summary.json. Throws std::runtime_error, naming the file, when it cannot be read or is not

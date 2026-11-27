@@ -85,6 +85,27 @@ TEST_CASE("what each pass drew is recorded with the frame, with the names cut to
     CHECK(stats.passes[1].entitiesDrawn == 4);
 }
 
+TEST_CASE("what the frame allocated is recorded with it, and not when nothing is collected")
+{
+    const auto device = Backends::createDevice(Rhi::BackendKind::Null, {});
+    AllocationStats allocations;
+    allocations.counted = true;
+    allocations.allocations = 33;
+    allocations.bytes = 999;
+
+    StatsRecorder off(*device);
+    off.setAllocations(allocations);
+    off.frameFinished(false, someFigures());
+    CHECK_FALSE(off.stats().allocations.counted);
+
+    StatsRecorder on(*device);
+    on.setAllocations(allocations);
+    on.frameFinished(true, someFigures());
+    CHECK(on.stats().allocations.counted);
+    CHECK(on.stats().allocations.allocations == 33);
+    CHECK(on.stats().allocations.bytes == 999);
+}
+
 TEST_CASE("the physics numbers of the frame are recorded with it, and not when nothing is collected")
 {
     const auto device = Backends::createDevice(Rhi::BackendKind::Null, {});
