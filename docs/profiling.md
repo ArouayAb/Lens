@@ -358,6 +358,12 @@ GPU time of the Scene pass at 100,000 cubes, 1280 by 720, 4x anti-aliasing, medi
 no tile has more than 32 lights (a GPU test with 12 lights in a grid and 28 scattered ones, which also fails when the rectangle of a light is deliberately made too small). A property test checks, for random
 cameras and lights, that every point inside a light's reach has the light in its tile's list.
 
+## Light probes
+
+Baked on the CPU, at the request of the game (`Engine::bakeLightProbes`): each probe is six renders of 64 by 64 pixels by a second renderer, read back and reduced to six colours. Release build, Apple M4 Pro,
+a 7 by 3 by 7 volume (147 probes) in a small scene: **0.7 s for one bounce, 1.2 s for two** (each extra bounce renders everything again, seeing the previous probes), about 4.6 ms a probe. Nothing is paid
+per frame except one texture read of eight probes (six texels each) per lit pixel while the camera is inside a baked box; the shader cost was not measured separately.
+
 ## Threads
 
 The physics simulation runs on worker threads (`settings().performance.threads`, see [docs/threading.md](threading.md)). **Time a step, not a frame:** the simulation runs in real time, so a faster frame owes

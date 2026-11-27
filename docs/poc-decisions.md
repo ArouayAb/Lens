@@ -1313,3 +1313,15 @@ Debug, release and sanitizer builds passed before it (1103 tests) and after (111
 - **I misread the stale numbers in my own docs:** the scene guide still said "at most 16 are drawn" from before the tiles; it now says 128 for both kinds.
 - **Not done:** shadows from spot lights (the cascaded map is the sun's; a spot would need a map of its own, and each costs a pass), and cookies.
 
+## Phase 19 - step 19.10: light probes (2026-11-27)
+
+- **Ambient cube, not spherical harmonics.** The roadmap said SH. Six colours a probe (one per axis direction, weighted by the normal squared) are simpler to bake and to read in the shader, cannot ring or go negative,
+  and for diffuse light look much the same. Six RGBE texels a probe in an `Rgba8Unorm` texture (nearest sampling; the shader blends the eight probes itself, so a probe's light never leaks through linear filtering
+  between cells and faces).
+- **Baked on the CPU, by a nested renderer, on request.** There is no compute and no 3D texture in the rendering interface, so a probe is six renders (64 by 64, exposure -4 stops so bright lights do not clip in the 8-bit readback,
+  decoded times 16) projected with cosine and solid-angle weights (`accumulateProbeFace`). Directions that show only the background take the scene's ambient colour. Bounces (1 to 3) re-bake with the previous probes lit.
+- **The baked light replaces the sky and ambient inside the box** (the shader subtracts what it would have added and adds the probes), blended out one cell beyond the edge. Only the first baked volume is used: more would mean
+  more textures per frame and a rule for overlaps, which nothing asks for yet.
+- **A bug that was not a bug, and one that was.** The second-bounce test failed because the floor it looked at has its normal up and reads the *up* face, which sees nothing the second bounce adds; a block whose side faces the floor
+  shows it. The real bug found on the way: the renderer rebound the probe texture only when the pointer changed, and a re-baked texture can take the old one's address, so frames kept the old data. Each baked texture now has a generation.
+- **Not done:** several volumes at once, probes that update while playing (a bake blocks for a second), occlusion of probes by walls (a probe in a wall leaks light into the next room), and specular from probes (reflections still come from the sky and the screen).

@@ -8,13 +8,14 @@ using namespace Lens::Internal;
 
 TEST_CASE("the frame uniforms have the size and layout the shader expects")
 {
-    CHECK(sizeof(FrameUniforms) == 896 + 48 * 128 + 4608);
+    CHECK(sizeof(FrameUniforms) == 944 + 48 * 128 + 4608);
     CHECK(maxPointLights == 128);
     CHECK(sizeof(FrameUniforms) <= 16384); // the smallest a uniform block may be on any GPU
     CHECK(offsetof(FrameUniforms, lightViewProjection) == 192); // the sun's shadow map: a matrix for each of its cascades...
     CHECK(offsetof(FrameUniforms, cascadeSplits) == 448);       // ...where each ends and how it is laid out in the map...
     CHECK(offsetof(FrameUniforms, shadowParams) == 608);        // ...and how many there are
-    CHECK(offsetof(FrameUniforms, fogColor) == 864);                // the fog: a colour and three numbers
-    CHECK(offsetof(FrameUniforms, pointLights) == 896);
-    CHECK(offsetof(FrameUniforms, lightTiles) == 896 + 48 * 128);          // the lists of lights of each tile of the picture
+    CHECK(offsetof(FrameUniforms, probeMin) == 864);                // the light probes: the corner, the size and the counts
+    CHECK(offsetof(FrameUniforms, fogColor) == 912);                // the fog: a colour and three numbers
+    CHECK(offsetof(FrameUniforms, pointLights) == 944);
+    CHECK(offsetof(FrameUniforms, lightTiles) == 944 + 48 * 128);          // the lists of lights of each tile of the picture
 }

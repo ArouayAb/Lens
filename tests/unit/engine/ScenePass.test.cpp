@@ -25,6 +25,7 @@ namespace {
         ShadowPass shadow{device, 2};
         std::unique_ptr<Rhi::RenderTexture> emptyCube;
         std::unique_ptr<Rhi::RenderTexture> occlusion; // one white pixel: no ambient occlusion
+        std::unique_ptr<Rhi::Texture> probes;          // one empty pixel: no light probes
         std::unique_ptr<Rhi::BindGroupLayout> layout;
         std::unique_ptr<Rhi::Buffer> uniforms;
         std::unique_ptr<Rhi::BindGroup> group;
@@ -38,7 +39,8 @@ namespace {
                                                     {1, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment},
                                                     {2, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment},
                                                     {3, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment},
-                                                    {4, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment}}});
+                                                    {4, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment},
+                                                    {5, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment}}});
             Rhi::RenderTextureDesc cube;
             cube.cube = true;
             cube.colorFormat = Rhi::Format::Rgba16Float;
@@ -48,8 +50,10 @@ namespace {
             white.colorFormat = Rhi::Format::Rgba8Unorm;
             white.extent = {1, 1};
             occlusion = device.createRenderTexture(white);
+            const uint8_t noProbe[4] = {0, 0, 0, 0};
+            probes = device.createTexture({1, 1, Rhi::Format::Rgba8Unorm, 1, {}}, noProbe);
             uniforms = device.createBuffer({sizeof(FrameUniforms), Rhi::BufferUsage::Uniform, Rhi::MemoryKind::CpuWritable}, nullptr);
-            const Rhi::BindGroupEntry entries[] = {{0, uniforms.get(), nullptr}, {1, nullptr, &shadow.map()}, {2, nullptr, emptyCube.get()}, {3, nullptr, emptyCube.get()}, {4, nullptr, occlusion.get()}};
+            const Rhi::BindGroupEntry entries[] = {{0, uniforms.get(), nullptr}, {1, nullptr, &shadow.map()}, {2, nullptr, emptyCube.get()}, {3, nullptr, emptyCube.get()}, {4, nullptr, occlusion.get()}, {5, nullptr, probes.get()}};
             group = device.createBindGroup(*layout, entries);
         }
 

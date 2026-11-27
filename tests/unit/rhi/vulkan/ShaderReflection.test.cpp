@@ -25,6 +25,7 @@ namespace {
             {0, 1, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment, 0}, // the shadow map
             {0, 2, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment, 0}, // the blurred cube of the environment
             {0, 4, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment, 0}, // the ambient occlusion
+            {0, 5, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment, 0}, // the light probes
             {1, 0, Rhi::BindingType::UniformBuffer, Rhi::ShaderStage::Fragment, sizeof(MaterialUniforms)},
             {1, 1, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment, 0}, // base colour
             {1, 2, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment, 0}, // metallic-roughness
@@ -111,7 +112,7 @@ TEST_CASE("every resource the shaders use must be bound, as the right kind, and 
     }
     SUBCASE("the wrong kind of resource") {
         ShaderInterface expected = meshInterface();
-        expected.bindings[5].type = Rhi::BindingType::UniformBuffer; // the base colour texture bound as a buffer
+        expected.bindings[6].type = Rhi::BindingType::UniformBuffer; // the base colour texture bound as a buffer
         CHECK_THROWS_WITH_AS(checkMesh(expected), doctest::Contains("declares something else"), std::runtime_error);
     }
     SUBCASE("a resource hidden from the stage that uses it") {

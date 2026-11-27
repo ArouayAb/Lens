@@ -123,12 +123,13 @@ namespace Lens::Internal {
                 const char* name;
                 void (SceneReader::*read)(EntityId, const Json& value) const;
             };
-            static const std::array<PartKey, 8>& partKeys()
+            static const std::array<PartKey, 9>& partKeys()
             {
-                static const std::array<PartKey, 8> keys{{{"camera", &SceneReader::readCamera},
+                static const std::array<PartKey, 9> keys{{{"camera", &SceneReader::readCamera},
                                                           {"light", &SceneReader::readLight},
                                                           {"pointLight", &SceneReader::readPointLight},
                                                           {"spotLight", &SceneReader::readSpotLight},
+                                                          {"lightProbeVolume", &SceneReader::readLightProbeVolume},
                                                           {"collider", &SceneReader::readCollider},
                                                           {"rigidBody", &SceneReader::readRigidBody},
                                                           {"audioSource", &SceneReader::readAudioSource},
@@ -288,6 +289,30 @@ namespace Lens::Internal {
                 if (settings.contains("color")) light.color = reader.lightColor(settings["color"], "light color");
                 light.intensity = reader.nonNegative(settings, "intensity", light.intensity, "light");
                 scene.setLight(entity, light);
+            }
+
+            // A box of light probes: "size" ([x, y, z] metres), "count" ([x, y, z] probes along each axis, at least 2, at most 4096 together) and "intensity".
+            void readLightProbeVolume(EntityId entity, const Json& settings) const
+            {
+                if (!settings.is_object()) reader.fail("lightProbeVolume must be an object");
+                LightProbeVolume volume;
+                if (settings.contains("size")) volume.size = reader.vec3(settings["size"], "lightProbeVolume size");
+                if (!(volume.size.x > 0.0f && volume.size.y > 0.0f && volume.size.z > 0.0f)) reader.fail("lightProbeVolume size must be more than 0 on every axis");
+                if (settings.contains("count")) {
+                    const Json& count = settings["count"];
+                    if (!count.is_array() || count.size() != 3) reader.fail("lightProbeVolume count must be [x, y, z]");
+                    uint32_t values[3];
+                    for (size_t i = 0; i < 3; ++i) {
+                        if (!count[i].is_number_integer() || count[i].get<int64_t>() < 2 || count[i].get<int64_t>() > maxLightProbes) reader.fail("lightProbeVolume count must be whole numbers, at least 2");
+                        values[i] = static_cast<uint32_t>(count[i].get<int64_t>());
+                    }
+                    volume.countX = values[0];
+                    volume.countY = values[1];
+                    volume.countZ = values[2];
+                }
+                if (static_cast<uint64_t>(volume.countX) * volume.countY * volume.countZ > maxLightProbes) reader.fail("lightProbeVolume has more than " + std::to_string(maxLightProbes) + " probes");
+                volume.intensity = reader.nonNegative(settings, "intensity", volume.intensity, "lightProbeVolume");
+                scene.setLightProbeVolume(entity, volume);
             }
 
             // A light in a cone: "color", "intensity", "radius", "innerAngle" and "outerAngle" (degrees, the half angles of the cone: the inner one is full light, at the outer one it is gone).

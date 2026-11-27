@@ -25,6 +25,7 @@ layout(set = 0, binding = 1) uniform sampler2D shadowMap;
 // The blurred cube of the scene's environment (set 0, binding 2): level 0 is the sky as it is, the last level the sky blurred as much as the roughest
 // surface does. Declared here because only this shader reads it.
 layout(set = 0, binding = 2) uniform samplerCube environmentSpecular;
+layout(set = 0, binding = 5) uniform sampler2D lightProbes; // the baked probes (one black pixel and not read when there are none)
 layout(set = 0, binding = 4) uniform sampler2D ambientOcclusion; // 1 where nothing hides the sky (white and one pixel when there is no ambient occlusion)
 
 layout(location = 0) in vec3 worldNormal;
@@ -38,6 +39,8 @@ const float PI = 3.14159265359;
 
 // The light a surface that faces `n` collects from the whole sky, as a number to multiply its colour by (the nine numbers of the sky: see
 // SphericalHarmonics.hpp for what they are).
+#include "probes.glsl"
+
 vec3 skyDiffuse(vec3 n) {
     float basis[9] = float[9](0.282095, 0.488603 * n.y, 0.488603 * n.z, 0.488603 * n.x, 1.092548 * n.x * n.y, 1.092548 * n.y * n.z,
                               0.315392 * (3.0 * n.z * n.z - 1.0), 1.092548 * n.x * n.z, 0.546274 * (n.x * n.x - n.y * n.y));
@@ -220,6 +223,15 @@ void main() {
         light = (skyDiffuse(N) * diffuseColor + reflection * ambientSpecular(F0, roughness, max(dot(N, V), 0.0))) * frame.environmentParams.z * occlusion;
     } else {
         light = frame.ambient.rgb * (diffuseColor + ambientSpecular(F0, roughness, max(dot(N, V), 0.0))) * occlusion;
+    }
+    // Light probes: inside their box the light they baked replaces the sky's or the ambient light for diffuse surfaces (blended out one cell beyond the box).
+    if (frame.probeCounts.w > 0.5) {
+        float probeWeight;
+        vec3 probes = probeIndirect(worldPosition, N, probeWeight);
+        if (probeWeight > 0.0) {
+            vec3 replaced = frame.environmentParams.x > 0.5 ? skyDiffuse(N) * frame.environmentParams.z : frame.ambient.rgb;
+            light += (probes * frame.probeMin.w - replaced) * probeWeight * diffuseColor * occlusion;
+        }
     }
     light += direct(N, V, -normalize(frame.lightDirection.xyz), frame.lightColor.rgb * sunVisibility(worldPosition, N), diffuseColor, F0, roughness);
 

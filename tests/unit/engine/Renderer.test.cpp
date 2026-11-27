@@ -19,7 +19,7 @@ TEST_CASE("the renderer creates its resources once and draws the whole scene eve
 
     const Rhi::Null::NullStats created = world.device.stats();
     CHECK(created.pipelines == 7);        // opaque and blended, each with back faces culled or drawn, the sky, the tone mapping and the shadow pass
-    CHECK(created.textures == 4);         // the three stand-ins (white colour, white data, flat normal) and the demo's checkerboard
+    CHECK(created.textures == 5);         // the three stand-ins (white colour, white data, flat normal), the demo's checkerboard and the empty pixel of the light probes
     CHECK(created.renderTextures == 4);   // the HDR image the scene is drawn into, the shadow map (one pixel while there are no shadows), the empty cube and the white pixel of the ambient occlusion
     CHECK(created.bindGroupLayouts == 5); // frame uniforms, materials, the tone mapping's source, the environment builder's and the uniforms alone (the ambient occlusion's depth pass)
     CHECK(created.bindGroups == 6);       // two materials and, for each frame in flight, one with everything and one with the uniforms alone (the tone mapping makes its own at its first draw)

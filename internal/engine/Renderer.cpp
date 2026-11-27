@@ -41,6 +41,7 @@ namespace Lens::Internal {
             {2, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment}, // the blurred cube of the environment
             {3, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment}, // the sky cube
             {4, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment}, // the ambient occlusion
+            {5, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment}, // the light probes
         }});
         uniformsLayout_ = device.createBindGroupLayout({{{0, Rhi::BindingType::UniformBuffer, Rhi::ShaderStage::Vertex | Rhi::ShaderStage::Fragment}}});
 
@@ -55,6 +56,13 @@ namespace Lens::Internal {
         aoDesc.extent = {1, 1};
         emptyAo_ = device.createRenderTexture(aoDesc);
         boundAo_ = emptyAo_.get();
+        const uint8_t noProbe[4] = {0, 0, 0, 0};
+        Rhi::TextureDesc probeDesc;
+        probeDesc.width = probeDesc.height = 1;
+        probeDesc.format = Rhi::Format::Rgba8Unorm;
+        probeDesc.mipLevels = 1;
+        emptyProbes_ = device.createTexture(probeDesc, noProbe);
+        boundProbes_ = emptyProbes_.get();
         shadowPass_ = std::make_unique<ShadowPass>(device, target.framesInFlight());
         scenePass_ = std::make_unique<ScenePass>(device, assets, *frameLayout_, target.framesInFlight(), target.extent(), settings_);
         toneMap_ = std::make_unique<ToneMapPass>(device, target);
@@ -84,14 +92,23 @@ namespace Lens::Internal {
         for (FrameResources& frame : frames_) {
             const Rhi::Texture* specular = boundEnvironment_ != nullptr ? &boundEnvironment_->specularCube() : emptyCube_.get();
             const Rhi::Texture* sky = boundEnvironment_ != nullptr ? &boundEnvironment_->skyCube() : emptyCube_.get();
-            const Rhi::BindGroupEntry entries[] = {{0, frame.uniforms.get(), nullptr}, {1, nullptr, &shadowPass_->map()}, {2, nullptr, specular}, {3, nullptr, sky}, {4, nullptr, boundAo_}};
+            const Rhi::BindGroupEntry entries[] = {{0, frame.uniforms.get(), nullptr}, {1, nullptr, &shadowPass_->map()}, {2, nullptr, specular}, {3, nullptr, sky}, {4, nullptr, boundAo_}, {5, nullptr, boundProbes_}};
             frame.bindGroup = device_.createBindGroup(*frameLayout_, entries);
         }
     }
 
-    void Renderer::adapt(const Environment* environment)
+    void Renderer::adapt(const Environment* environment, const LightProbes::Baked* probes)
     {
         if (scenePass_->adapt(target_.extent(), settings_)) useSceneImage();
+        // The light probes of the scene (or the empty pixel): the groups point to their texture.
+        const Rhi::Texture* wantedProbes = probes != nullptr ? probes->texture.get() : emptyProbes_.get();
+        const uint64_t wantedGeneration = probes != nullptr ? probes->generation : 0;
+        if (wantedProbes != boundProbes_ || wantedGeneration != boundProbesGeneration_) {
+            device_.waitIdle(); // frames in flight still read the old one through their groups
+            boundProbes_ = wantedProbes;
+            boundProbesGeneration_ = wantedGeneration;
+            createFrameGroups();
+        }
         if (shadowPass_->adapt(settings_.shadows)) createFrameGroups();
         // The ambient occlusion: its images are made when it is first on, and again for a new size; the groups point to them (or to the white pixel when it is off).
         bool aoChanged = false;
@@ -150,6 +167,7 @@ namespace Lens::Internal {
 
     Camera Renderer::cameraOf(const SceneImpl& scene) const
     {
+        if (cameraOverride_ != nullptr) return *cameraOverride_;
         Camera camera;
         const EntityId cameraEntity = scene.activeCamera();
         if (scene.hasCamera(cameraEntity)) {
@@ -165,7 +183,7 @@ namespace Lens::Internal {
         return camera;
     }
 
-    void Renderer::updateUniforms(uint32_t frame, const Camera& camera, const FrameLights& lights, const ShadowSet* shadows, const Environment* environment, const Fog& fog)
+    void Renderer::updateUniforms(uint32_t frame, const Camera& camera, const FrameLights& lights, const ShadowSet* shadows, const Environment* environment, const Fog& fog, const LightProbes::Baked* probes, float probeIntensity)
     {
         const Rhi::Extent extent = target_.extent();
         const float aspect = static_cast<float>(extent.width) / static_cast<float>(extent.height);
@@ -198,6 +216,12 @@ namespace Lens::Internal {
         }
         uniforms.fogColor = {fog.color.r, fog.color.g, fog.color.b, 0.0f};
         uniforms.fogParams = {fog.density, fog.start, fog.heightFalloff, 0.0f};
+        if (probes != nullptr && probeIntensity > 0.0f) {
+            const LightProbeVolume& volume = probes->volume;
+            uniforms.probeMin = {probes->center.x - volume.size.x * 0.5f, probes->center.y - volume.size.y * 0.5f, probes->center.z - volume.size.z * 0.5f, probeIntensity};
+            uniforms.probeSize = {volume.size.x, volume.size.y, volume.size.z, 0.0f};
+            uniforms.probeCounts = {static_cast<float>(volume.countX), static_cast<float>(volume.countY), static_cast<float>(volume.countZ), 1.0f};
+        }
         uniforms.cameraPosition = {camera.position.x, camera.position.y, camera.position.z, 1.0f};
         uniforms.inverseViewProjection = (uniforms.projection * uniforms.view).inverse();
         if (environment != nullptr) {
@@ -231,9 +255,10 @@ namespace Lens::Internal {
         }
 
         Environment* environment = settings_.environmentLighting ? assets_.environment(scene.environment()) : nullptr;
+        const LightProbes::Baked* baked = probes_ != nullptr ? probes_->active(scene) : nullptr;
         {
             LENS_PROFILE(profiler_, "Adapt");
-            adapt(environment);
+            adapt(environment, baked);
         }
         const uint32_t frame = target_.frameIndex();
         const Camera camera = cameraOf(scene);
@@ -257,7 +282,7 @@ namespace Lens::Internal {
         }
         {
             LENS_PROFILE(profiler_, "Update uniforms");
-            updateUniforms(frame, camera, lights, shadowPass_->shadows(), environment, scene.fog());
+            updateUniforms(frame, camera, lights, shadowPass_->shadows(), environment, scene.fog(), baked, baked != nullptr ? LightProbes::intensityOf(scene, probes_->activeEntity(scene)) : 0.0f);
         }
 
         // Named regions: capture tools show them, and the GPU time of each is measured. "Frame" is all of it.

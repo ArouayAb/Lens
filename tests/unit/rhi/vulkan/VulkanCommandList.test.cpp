@@ -77,7 +77,8 @@ TEST_CASE("the real mesh pipeline draws a triangle, with an instance buffer and 
                                                                   {1, BindingType::SampledTexture, ShaderStage::Fragment},
                                                                   {2, BindingType::SampledTexture, ShaderStage::Fragment},
                                                                   {3, BindingType::SampledTexture, ShaderStage::Fragment},
-                                                              {4, BindingType::SampledTexture, ShaderStage::Fragment}}}); // the uniforms, the shadow map, the two cubes and the occlusion
+                                                              {4, BindingType::SampledTexture, ShaderStage::Fragment},
+                                                              {5, BindingType::SampledTexture, ShaderStage::Fragment}}}); // the uniforms, the shadow map, the two cubes, the occlusion and the probes
         std::vector<BindingDesc> materialBindings{{0, BindingType::UniformBuffer, ShaderStage::Fragment}};
         for (uint32_t binding = 1; binding <= 5; ++binding) materialBindings.push_back({binding, BindingType::SampledTexture, ShaderStage::Fragment});
         const auto materialLayout = device->createBindGroupLayout({materialBindings});
@@ -118,7 +119,9 @@ TEST_CASE("the real mesh pipeline draws a triangle, with an instance buffer and 
     occlusionDesc.colorFormat = Format::Rgba8Unorm;
     occlusionDesc.extent = {1, 1};
     const auto occlusion = device->createRenderTexture(occlusionDesc);
-        const BindGroupEntry frameEntries[] = {{0, frameBuffer.get(), nullptr}, {1, nullptr, shadowMap.get()}, {2, nullptr, emptyCube.get()}, {3, nullptr, emptyCube.get()}, {4, nullptr, occlusion.get()}};
+    const uint8_t noProbe[4] = {0, 0, 0, 0}; // no light probes: one empty pixel
+    const auto probes = device->createTexture({1, 1, Format::Rgba8Unorm, 1, {}}, noProbe);
+        const BindGroupEntry frameEntries[] = {{0, frameBuffer.get(), nullptr}, {1, nullptr, shadowMap.get()}, {2, nullptr, emptyCube.get()}, {3, nullptr, emptyCube.get()}, {4, nullptr, occlusion.get()}, {5, nullptr, probes.get()}};
         const auto frameGroup = device->createBindGroup(*frameLayout, frameEntries);
 
         std::vector<float> material{1, 1, 1, 1, 0, 0, 0, 1, 0, 1, 1, 0.5f, 0, 0, 0, 0}; // white, rough, opaque

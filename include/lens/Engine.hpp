@@ -208,6 +208,19 @@ namespace Lens {
             return pixels;
         }
 
+        // --- Light probes ---------------------------------------------------------------------------------------
+        // Fills the probes of every LightProbeVolume of the scene (see LightProbeVolume) by looking at the scene from each probe in six directions: the scene's lights, shadows, fog and sky are seen, and what is
+        // seen is kept as the light that surfaces will get there. Call it when the scene is built, and again when a light or a wall that matters has moved (the probes do not follow: they are a picture
+        // taken once). `bounces` from 1 to 3: with 2 or more the second picture is lit by what the first one found, so a red wall's light reaches the floor and what the floor then lights. It takes about a second
+        // for a hundred probes. Returns the number of probes baked, 0 when there is no volume (and lastError() says why when a volume cannot be baked: a size of 0, fewer than two probes on an axis, more than
+        // maxLightProbes). Must be called from the engine's thread, never inside a frame.
+        virtual size_t bakeLightProbes(int bounces) = 0;
+        size_t bakeLightProbes() { return bakeLightProbes(1); }
+        // Forgets what was baked: the scene is lit as it was without probes.
+        virtual void clearLightProbes() = 0;
+        // How many probes are baked now, in all the volumes.
+        [[nodiscard]] virtual size_t lightProbeCount() const = 0;
+
         // --- Creating an engine -------------------------------------------------------------------------------
         // Throws Lens::Error if the engine cannot be created (no window, no usable graphics device, ...).
         [[nodiscard]] static inline Ptr<Engine> create(const EngineConfig& config = {});

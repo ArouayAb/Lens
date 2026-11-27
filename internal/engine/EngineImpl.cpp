@@ -4,6 +4,8 @@
 #include <algorithm>
 #include <stdexcept>
 #include "engine/PhysicsDebug.hpp"
+#include "engine/ProbeBaker.hpp"
+#include "engine/ProbeMath.hpp"
 #include "platform/ImageIO.hpp"
 #include "platform/KeyNames.hpp"
 #include "platform/ProcessInfo.hpp"
@@ -57,6 +59,7 @@ namespace Lens::Internal {
         scene_(std::move(parts.scene)),
         bodies_(std::move(parts.bodies)),
         particles_(std::make_unique<ParticleSystem>(*scene_)),
+        lightProbes_(std::make_unique<LightProbes>(*device_)),
         physics_(std::move(parts.physics)),
         audio_(std::move(parts.audio)),
         renderer_(std::move(parts.renderer)),
@@ -65,6 +68,7 @@ namespace Lens::Internal {
         frame_(std::move(parts.frame))
     {
         updateCanvasScreen();
+        if (renderer_) renderer_->setLightProbes(lightProbes_.get());
         profiler_->setInfoProvider([this] {
             return ProfileRunInfo{version(), backend_ == Backend::Vulkan ? "vulkan" : "null", gpuName_, settings_->current()};
         });
@@ -306,6 +310,7 @@ namespace Lens::Internal {
             ImageData image;
             {
                 Renderer renderer(*device_, *target, *assets_, renderSettingsFrom(settings_->current().graphics)); // a picture looks like the window
+                renderer.setLightProbes(lightProbes_.get());
                 // The canvas is shown at the size that fits it in the picture (the same as the window's when the picture has the window's size).
                 const Size screen = canvas_->size();
                 const float fit = screen.width > 0.0f && screen.height > 0.0f
@@ -320,6 +325,55 @@ namespace Lens::Internal {
             std::copy(image.pixels.begin(), image.pixels.end(), rgba);
             return true;
         });
+    }
+
+    size_t EngineImpl::bakeLightProbes(int bounces)
+    {
+        thread_.check("Engine::bakeLightProbes");
+        return guarded(size_t{0}, [&] {
+            struct Job {
+                EntityId entity;
+                LightProbeVolume volume;
+                Vec3 center;
+            };
+            std::vector<Job> jobs;
+            for (const auto [handle, volume] : scene_->registry().view<const LightProbeVolume>().each()) {
+                const EntityId entity{static_cast<uint32_t>(entt::to_integral(handle))};
+                if (!isValidVolume(volume)) {
+                    throw std::invalid_argument("the light probe volume of '" + std::string(scene_->name(entity)) + "' cannot be baked: it needs a size, at least two probes on each axis and at most " + std::to_string(maxLightProbes) + " together");
+                }
+                jobs.push_back({entity, volume, scene_->worldTransform(entity).position});
+            }
+            if (jobs.empty()) return size_t{0};
+            lightProbes_->clear(); // the first picture is taken without any probes: the light that is there without them
+            size_t baked = 0;
+            for (int bounce = 0; bounce < std::clamp(bounces, 1, 3); ++bounce) {
+                baked = 0;
+                for (const Job& job : jobs) {
+                    const HdrImage image = bakeProbes(*device_, *assets_, *scene_, job.volume, job.center, bounce == 0 ? nullptr : lightProbes_.get());
+                    lightProbes_->set(job.entity, job.volume, job.center, image);
+                    baked += static_cast<size_t>(probeCount(job.volume));
+                }
+            }
+            LENS_LOG(info, "Light probes baked: {} in {} volume(s), {} bounce(s)", baked, jobs.size(), std::clamp(bounces, 1, 3));
+            return baked;
+        });
+    }
+
+    void EngineImpl::clearLightProbes()
+    {
+        thread_.check("Engine::clearLightProbes");
+        guardedVoid([&] { lightProbes_->clear(); });
+    }
+
+    size_t EngineImpl::lightProbeCount() const
+    {
+        size_t total = 0;
+        for (const auto [handle, volume] : scene_->registry().view<const LightProbeVolume>().each()) {
+            const EntityId entity{static_cast<uint32_t>(entt::to_integral(handle))};
+            if (lightProbes_->has(entity)) total += static_cast<size_t>(probeCount(volume));
+        }
+        return total;
     }
 
     bool EngineImpl::renderToFile(SizeI size, const char* pngPath)

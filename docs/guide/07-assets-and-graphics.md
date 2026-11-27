@@ -202,13 +202,14 @@ The setting `graphics.environment` turns every environment off and on (for compa
 
 ## Lighting
 
-Lighting has four sources, which add up:
+Lighting has five sources, which add up:
 
 | Source | Set with | Notes |
 |---|---|---|
 | **Sun** (`DirectionalLight`) | `scene.create("Sun").setLight({.direction = ..., .color = ..., .intensity = 0.75f})` | one direction everywhere; only the direction matters, not the entity's position. The scene uses the **first** directional light. It casts shadows. |
 | **Point lights** (`PointLight`) | `setPointLight({.color, .intensity = 4, .radius = 8})` | shine in all directions from the entity's place (its **world** place), fade to nothing at `radius`. **At most 16** are drawn at once (the closest to the camera). |
 | **Spot** (`SpotLight`) | `scene.create("Torch").setSpotLight({.intensity = 12, .radius = 20, .innerAngle = 15, .outerAngle = 30})` | a cone along the entity's forward direction (turn the entity to aim it); shares the 128 lights with the point lights; casts no shadows yet |
+| **Light probes** (`LightProbeVolume`) | `scene.create("Room").setLightProbeVolume({.size = {12, 4, 12}, .countX = 7, .countY = 3, .countZ = 7})`, then `engine->bakeLightProbes()` | light that bounced, baked: see [Light probes](#light-probes) |
 | **Ambient** | `scene.setAmbient(color)` | reaches every surface equally (default 0.25) |
 | **Environment** | `scene.setEnvironment(handle)` | the sky, as above |
 
@@ -228,6 +229,24 @@ scene.setAmbient({0.1f, 0.1f, 0.15f});
   material: `desc.baseColor = Lens::Color::fromHex(0xC8A040).toLinear();`.
 * **Pictures** loaded as colour (`image`, `emissiveImage`) are read as sRGB and converted by the GPU for you.
 * **Things drawn flat on screen** (canvas text and rectangles, debug lines) are sRGB, "as you see them".
+
+### Light probes
+
+A light does not light the things it does not reach, and a red wall does not tint the floor next to it. **Light probes** fix that by baking: a `LightProbeVolume` on an entity is a box with a grid of points (probes)
+in it. `engine->bakeLightProbes()` goes to each point, looks at the scene in six directions and keeps what light arrives from each (an *ambient cube*: one colour for each of +X, -X, +Y, -Y, +Z, -Z). Afterwards a
+surface inside the box is lit by the probes around it, blended, with the colour of what is near it.
+
+```cpp
+scene.create("Room").setLightProbeVolume({.size = {12, 4, 12}, .countX = 7, .countY = 3, .countZ = 7, .intensity = 1.0f}).transform().position = {0, 2, 0};
+engine->bakeLightProbes();     // one bounce; bakeLightProbes(2) lets the light bounce twice, up to 3
+```
+
+* The bake is **not automatic**: do it once the scene is set up, and again after moving lights or things. It takes about 5 ms a probe (147 probes: 0.7 s), plus about the same again for each extra bounce.
+* The baked light **replaces** the ambient colour and the sky's diffuse light inside the box, and fades out one grid cell beyond its edge. Only the **first** baked volume is used. If the volume is moved, resized or
+  given other counts after the bake, it is not used until baked again (changing `intensity` is fine, and 0 turns it off).
+* Probes capture what the sun, lamps and glowing materials light. Things that move are not in them: a probe is a picture of the scene as it was at the bake.
+* `engine->clearLightProbes()` forgets them; `engine->lightProbeCount()` says how many probes are held. In a scene file the component is `"lightProbeVolume": { "size": [12, 4, 12], "count": [7, 3, 7], "intensity": 1 }`.
+* At most 4096 probes in a volume (`maxLightProbes`). Each probe is six pixels of a small texture.
 
 ## Picture quality: settings
 

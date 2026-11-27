@@ -54,6 +54,7 @@ Every entry of `"entities"` makes one entity. All keys are optional.
 | `"camera"` | `{ "fov": 50, "near": 0.1, "far": 100 }`: makes it a camera. `fov` is the full vertical angle, in degrees. The camera is made the **active** one (the last one in the file wins; `"active": false` skips it). |
 | `"light"` | The sun: `{ "direction": [x, y, z], "color": [r, g, b], "intensity": 0.75 }` |
 | `"pointLight"` | A lamp: `{ "color": [r, g, b], "intensity": 4, "radius": 8 }` |
+| `"lightProbeVolume"` | A box of light probes, baked with `engine->bakeLightProbes()`: `{ "size": [12, 4, 12], "count": [7, 3, 7], "intensity": 1 }` |
 | `"spotLight"` | A lamp in a cone, along the entity's forward direction: `{ "color": [r, g, b], "intensity": 8, "radius": 15, "innerAngle": 20, "outerAngle": 35 }` |
 | `"collider"` | A shape things can touch (see [Physics](09-physics.md#colliders)) |
 | `"rigidBody"` | The engine simulates this entity (see [Physics](09-physics.md#rigid-bodies)) |
@@ -184,6 +185,7 @@ Pictures other than `image` and `emissiveImage` are read as *data*, not as colou
 * `"light"` is the **sun**: it shines in one direction everywhere, with a `color` and an `intensity`. The scene uses the first directional light it finds, and it casts shadows.
 * `"pointLight"` shines in all directions from the entity's position and fades to nothing at `radius`. **At most 128** lights (point and spot together) are drawn at a time (the ones closest to the camera).
 * `"spotLight"` shines in a cone from the entity's position along its forward direction (where a camera on it would look): full light inside `innerAngle`, fading to nothing at `outerAngle` (both half angles, in degrees, the inner one less), and nothing beyond `radius`. It casts no shadows yet.
+* `"lightProbeVolume"` is a box (centred on the entity) with `count` probes along x, y and z (each at least 2); the light that bounced in the scene is baked into them by `engine->bakeLightProbes()` (see [Assets and lighting](07-assets-and-graphics.md#light-probes)).
 * `"ambient"` is light that reaches everything, so nothing is pitch black.
 * `"fog"` is `{ "color": [r, g, b], "density": 0.02, "start": 5, "heightFalloff": 0.1 }`: the air between the camera and what it sees (see [Assets and lighting](07-assets-and-graphics.md#fog)). No density, no fog.
 * `"environment"` (opt-in) is a **sky**: made from colours (`"sky"`) or from an equirectangular Radiance picture (`{ "file": "sky.hdr", "intensity": 1 }`). It lights the scene from

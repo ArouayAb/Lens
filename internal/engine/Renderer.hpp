@@ -15,6 +15,7 @@
 #include "engine/Environment.hpp"
 #include "engine/EnvironmentBuilder.hpp"
 #include "engine/FrameUniforms.hpp"
+#include "engine/LightProbes.hpp"
 #include "engine/MaterialUniforms.hpp"
 #include "engine/RenderSettings.hpp"
 #include "engine/ScenePass.hpp"
@@ -88,6 +89,15 @@ namespace Lens::Internal {
         void setSettings(const RenderSettings& settings) override;
         [[nodiscard]] const RenderSettings& settings() const noexcept { return settings_; }
 
+        // The baked light probes to light the scene with (see LightProbes), or null for none. Not owned; it must outlive the renderer.
+        void setLightProbes(const LightProbes* probes) noexcept { probes_ = probes; }
+
+        // Draws the scene from this camera instead of the scene's active one (a picture for a light probe, for example), or from the scene's own when null. Not owned.
+        void setCameraOverride(const Camera* camera) noexcept { cameraOverride_ = camera; }
+
+        // The image the scene was drawn into (HDR, before the tone mapping): readable once a frame has been drawn.
+        [[nodiscard]] const Rhi::RenderTexture& sceneImage() const noexcept { return scenePass_->image(); }
+
         // Where the parts of a frame time themselves (see Profiler). Optional, and not owned; null for none.
         void setProfiler(Profiler* profiler) noexcept { profiler_ = profiler; }
 
@@ -109,12 +119,12 @@ namespace Lens::Internal {
         // The camera of the scene (its active camera entity, or a default viewpoint when there is none).
         [[nodiscard]] Camera cameraOf(const SceneImpl& scene) const;
         // Writes the frame's uniforms. `shadow` is what the sun's shadow map was fitted with, or null when nothing is in shadow.
-        void updateUniforms(uint32_t frame, const Camera& camera, const FrameLights& lights, const ShadowSet* shadows, const Environment* environment, const Fog& fog);
+        void updateUniforms(uint32_t frame, const Camera& camera, const FrameLights& lights, const ShadowSet* shadows, const Environment* environment, const Fog& fog, const LightProbes::Baked* probes, float probeIntensity);
         // The groups of the frames: the uniforms, the shadow map and the two cubes of `boundEnvironment_` (or an empty cube when it is null).
         void createFrameGroups();
         // Makes what depends on the target's size, the settings or the scene's environment again, if it changed. Waits for the GPU when it does, because
         // frames in flight still use the old ones. After the target's beginFrame: the target may have been rebuilt for a new window size.
-        void adapt(const Environment* environment);
+        void adapt(const Environment* environment, const LightProbes::Baked* probes);
         // The scene image is new (or the first): what reads it, the bloom and the tone mapping, reads that one.
         void useSceneImage();
         // Makes the bloom pass if there is none, and the images of its chain for the scene image if they are not made yet, and tells the tone mapping where the glow is. Called when bloom is on.
@@ -140,6 +150,11 @@ namespace Lens::Internal {
         std::unique_ptr<Rhi::RenderTexture> emptyAo_;          // one pixel, white: what the scene reads when there is no ambient occlusion
         bool emptyAoNeedsClear_{true};
         const Rhi::Texture* boundAo_{nullptr};                 // the occlusion the frame groups point to
+        const LightProbes* probes_{nullptr};                   // the baked light probes (not owned)
+        const Camera* cameraOverride_{nullptr};                // a camera to draw from instead of the scene's (not owned)
+        std::unique_ptr<Rhi::Texture> emptyProbes_;            // one pixel: what the scene reads when no probes are baked
+        uint64_t boundProbesGeneration_{0};                    // the generation of those (0 for the empty pixel)
+        const Rhi::Texture* boundProbes_{nullptr};             // the probes the frame groups point to
         std::unique_ptr<DofPass> dof_;                         // made the first time depth of field is on
         bool dofIsForImages_{false};
         std::unique_ptr<SsrPass> ssr_;                         // made the first time reflections are on

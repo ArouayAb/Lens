@@ -6,6 +6,7 @@
 #include <memory>
 #include <string>
 #include "engine/Bootstrap.hpp"
+#include "engine/LightProbes.hpp"
 #include "engine/ParticleSystem.hpp"
 #include "util/AllocationCounter.hpp"
 #include "util/ThreadGuard.hpp"
@@ -59,6 +60,9 @@ namespace Lens::Internal {
 
         bool renderToImage(SizeI size, uint8_t* rgba, size_t capacity) override;
         bool renderToFile(SizeI size, const char* pngPath) override;
+        size_t bakeLightProbes(int bounces) override;
+        void clearLightProbes() override;
+        size_t lightProbeCount() const override;
 
     private:
         explicit EngineImpl(Subsystems&& parts);
@@ -84,6 +88,7 @@ namespace Lens::Internal {
         std::unique_ptr<SceneImpl> scene_;
         std::unique_ptr<RigidBodyWorld> bodies_;
         std::unique_ptr<ParticleSystem> particles_; // after the scene it reads
+        std::unique_ptr<LightProbes> lightProbes_;  // after the device it makes textures with
         std::unique_ptr<PhysicsImpl> physics_;
         std::unique_ptr<AudioImpl> audio_; // after the scene and the assets it reads; before the renderer is irrelevant
         std::unique_ptr<Renderer> renderer_;

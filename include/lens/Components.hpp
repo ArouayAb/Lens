@@ -90,6 +90,26 @@ namespace Lens {
         friend constexpr bool operator==(const SpotLight&, const SpotLight&) = default;
     };
 
+    // The most light probes one volume can have (all axes together).
+    inline constexpr uint32_t maxLightProbes = 4096;
+
+    // A box of the world that holds a grid of light probes: points that know what light arrives from every direction, so that indirect light (the light that bounces: a red wall tints the floor beside it, a room
+    // with a window is bright near it and dark at the back) reaches things that are not lit by the sun or a lamp directly. The box is centred on the entity's place and is not turned or scaled by it: `size` is
+    // in metres in the world's axes.
+    //
+    // The probes start empty. `Engine::bakeLightProbes` fills them by looking at the scene from each probe in six directions, once (and again when it is called again: a moved light or wall is not seen
+    // until then). Inside the box the baked light replaces the sky's and the ambient light for diffuse surfaces, blended out over one cell beyond its edge; outside that nothing changes. The first
+    // volume that has been baked is the one used; the others are ignored.
+    struct LightProbeVolume {
+        Vec3 size{10.0f, 5.0f, 10.0f};   // metres
+        uint32_t countX{5};              // probes along each axis, at least 2; the three multiplied at most maxLightProbes
+        uint32_t countY{3};
+        uint32_t countZ{5};
+        float intensity{1.0f};           // multiplies the light the probes give: 0 turns it off, 1 as it was seen
+
+        friend constexpr bool operator==(const LightProbeVolume&, const LightProbeVolume&) = default;
+    };
+
     enum class ColliderShape : uint8_t { Box, Sphere, Capsule };
 
     // Gives an entity a shape that things can touch: for rays, for overlap tests, for events when things touch, and for a character that is moved and
@@ -220,6 +240,7 @@ namespace Lens {
         DirectionalLight,
         PointLight,
         SpotLight,
+        LightProbeVolume,
         Collider,
         RigidBody,
         AudioSource,
@@ -253,6 +274,10 @@ namespace Lens {
     template<>
     struct ComponentTraits<SpotLight> {
         static constexpr ComponentKind kind = ComponentKind::SpotLight;
+    };
+    template<>
+    struct ComponentTraits<LightProbeVolume> {
+        static constexpr ComponentKind kind = ComponentKind::LightProbeVolume;
     };
     template<>
     struct ComponentTraits<Collider> {
