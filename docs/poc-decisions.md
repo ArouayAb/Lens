@@ -1013,8 +1013,10 @@ Debug, release and sanitizer builds passed before it (1103 tests) and after (111
   engine, which is said in the header.
 - **The statistics' totals stay the Scene pass's.** `drawCalls` and `triangles` were what the camera sees; summing every pass would have changed what a number already meant. Each pass has its own row in `passes`.
 - **The tool that compares profiles is C++, not Python.** The project's rule is that a tool a test needs is not Python (`tools/README.md`). Its logic is in `internal/engine/ProfileCompare`, with unit tests.
-- **The default limit of the comparison is 15%, because identical runs differ.** Five runs of the same scene on the same machine: 19% apart with 600 frames and 120 of warm-up, about 7% apart with 1500 and 300
-  (`docs/profiling.md` has the table). The 1% low of a windowed run on macOS is dominated by "Acquire image" and "Present", the display and not the engine.
+- **The default limit of the comparison is 10%, and the first number was wrong.** The first measurement said identical runs differ by 19% (600 frames) and about 7% (1500), and the limit was set to 15%. That
+  noise was the engine's, not the machine's: the rigid-body bugs below made every run do different physics work. After the fixes five identical runs differ by about 2% (the average) and 5% (the 1% low), so
+  the limit is 10% and the baselines were recorded again (`docs/profiling.md` has the table). Lesson: before calling a measurement noisy, check that it measures the same thing each time. The 1% low of a
+  windowed run on macOS is dominated by "Acquire image" and "Present", the display and not the engine.
 - **Two bugs the stress scene found in the rigid-body world** (`RigidBodyWorld.cpp`); both made a tumbling body forget its speed, and both come from asking whether something "changed" by an exact or a too fine
   comparison, on numbers that had been through a matrix:
   1. `samePose` compared rotations with `|dot| >= 1 - 1e-8`. In 32-bit floats that is `dot == 1`, so a rotation read back from a matrix (a rounding step off) counted as "moved by somebody", and the body was

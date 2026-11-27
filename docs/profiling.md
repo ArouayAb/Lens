@@ -48,29 +48,35 @@ most expensive scopes), then notes about what differs between the runs (the GPU,
 * **Exit code:** 0 as good; **1** a gated number rose by more than the limit; 2 a usage error or a file that cannot be read; 3 the setup differs and `--strict-setup` was given.
 * **Gated numbers** are the ones that can fail it: by default `frameMs.average` and `frameMs.onePercentLow` (`--gate NAME,NAME` for others, by their name in the table). The rest is shown,
   with "worse" and "better" beside a change over the limit, but never fails it.
-* **The limit** is `--max-regress PERCENT` (15 by default), and a time that moved by less than `--min-change-ms` (0.05) is noise whatever its share is.
+* **The limit** is `--max-regress PERCENT` (10 by default), and a time that moved by less than `--min-change-ms` (0.05) is noise whatever its share is.
 * A change of **settings, GPU or backend** is noted. The numbers of two such runs are not comparable, and you will see it. Settings under `developer` (the profiler is on, the overlay is shown) are not
   counted: they are not what is measured.
 
 ## How much two identical runs differ
 
-This is why the limit is 15%, and why runs are long. On the machine the baselines were made on (an Apple M4 Pro, a window of 1280x720, release build), `lens_stress` with 1000 cubes was recorded five
+This is why the limit is 10%, and why runs are long. On the machine the baselines were made on (an Apple M4 Pro, a window of 1280x720, release build), `lens_stress` with 1000 cubes was recorded five
 times, with nothing changed:
 
 | Run | Frames (after warm-up) | Average | Median | 1% low | GPU |
 |---|---|---|---|---|---|
-| a | 600 (120) | 5.67 ms | 4.64 | 17.1 | 3.51 |
-| b | 600 (120) | 4.58 | 3.32 | 16.5 | 3.00 |
-| c | 1500 (300) | 4.14 | 2.96 | 15.6 | 2.75 |
-| d | 1500 (300) | 4.72 | 3.25 | 15.7 | 3.09 |
-| e | 1500 (300) | 4.33 | 3.17 | 15.3 | 2.83 |
+| short a | 600 (120) | 3.87 ms | 2.87 | 14.8 | 2.48 |
+| short b | 600 (120) | 3.94 | 2.80 | 16.4 | 2.56 |
+| c | 1500 (300) | 3.90 | 2.87 | 15.6 | 2.51 |
+| d | 1500 (300) | 3.95 | 2.87 | 15.5 | 2.56 |
+| e | 1500 (300) | 3.92 | 2.92 | 15.0 | 2.48 |
 
-* The two short runs differ by 19% on the average and 28% on the median: the machine had not settled (clocks, the first frames after a start). With **300 frames of warm-up and 1500 recorded**
-  the average varied by about ±7%, the median by about ±5% and the 1% low by about ±2%.
-* So **a change smaller than about 10% on the average cannot be seen in a single run**. To see a small change, record several runs of each and compare their medians, or find the number that
-  the change should move (a scope, a stage, `drawCalls`) instead of the frame time.
-* The 5000-cube scene is noisier still (the median of three runs went from 5.5 ms to 9.1 ms), which looks like the GPU changing its power state.
-* **The frames before the warm-up count are skipped**: do not record the start of a program.
+* The **average varies by about 2%** between identical runs, the median by about 1%, the GPU time by about 3%, and the 1% low by about 5% (14.8 to 16.4 ms: it is the display, see below). The 5000-cube
+  scene is the same: three runs, the average within 2.6% of each other.
+* So **a change of more than about 5% on the average is real**, and the default limit of 10% leaves room beyond that. Changes smaller than a few percent need several runs of each side, or a number that the
+  change should move (a scope, a stage, `drawCalls`) instead of the frame time.
+* **The frames before the warm-up count are skipped**: do not record the start of a program. A warm-up of 120 frames was enough here; 300 is what the baselines use.
+* **Draw calls, triangles and memory are exact**: they do not vary at all.
+
+### A lesson about noise
+
+The first version of this table said that identical runs differed by 19% (short runs) and about 7% (long ones). That was **not the machine**: it was the engine. The rigid-body world then had two bugs
+that made a tumbling body forget its speed (see "Two bugs the stress scene found" in `docs/poc-decisions.md`): bodies never went to sleep, some fell through the floor, and every run did a different amount
+of physics work. With those fixed the same measurement varies by 2%. When a measurement is noisy, check that the thing measured is the same thing each time before blaming the machine.
 
 ### The spikes of the 1% low
 
@@ -88,8 +94,23 @@ build-release/lens_stress --cubes 1000 --lights 16 --bodies 300 --profile-out ru
 build-release/lens_stress --cubes 5000 --lights 32 --bodies 600 --profile-out runs/stress-5k --profile-warmup 300 --profile-frames 1500
 ```
 
-What they show about the engine today (1000 cubes): a frame takes about 4.3 ms on average and 3.2 ms in the middle; a **draw call for every entity** (1305 draws for 1305 entities, 5605 for 5000 cubes), no culling,
+What they show about the engine today (1000 cubes): a frame takes about 3.9 ms on average and 2.9 ms in the middle; a **draw call for every entity** (1305 draws for 1305 entities, 5605 for 5000 cubes), no culling,
 no instancing; and the "Scene" pass is what costs most, which is what phase 16 changes. Compare a new run with them with the command above: the **draw calls, triangles and memory are exact**
-(they do not vary), so a change in them is real; the times are as noisy as the table says.
+(they do not vary), so a change in them is real; the times vary by about 2% from run to run, as the table says.
+
+### How far the scene goes today
+
+`--cubes` has no limit of its own (it is the number of entities: 500,000 take 0.06 s and 74 MB to make without a window). What limits it is the frame time, and it grows in a straight line, because every
+cube is a draw call and nothing is culled. One short run each (30 frames of warm-up, 90 recorded, 16 lights, no bodies, the same machine and settings as the baselines), so these are about, not exact:
+
+| Cubes | Frame | | Draw calls | Triangles | CPU recording | GPU | Process memory |
+|---|---|---|---|---|---|---|---|
+| 1,000 (the baseline, with 300 bodies) | 3.9 ms | 255 fps | 1,305 | 15,660 | 0.3 ms | 2.5 ms | 114 MB |
+| 20,000 | 13.7 ms | 73 fps | 20,005 | 240,060 | 3.7 ms | 4.6 ms | 197 MB |
+| 50,000 | 30.0 ms | 33 fps | 50,005 | 600,060 | 9.4 ms | 8.5 ms | 267 MB |
+| 100,000 | 57.0 ms | 18 fps | 100,005 | 1,200,060 | 18.9 ms | 14.6 ms | 406 MB |
+
+About half a millisecond per thousand cubes. The other limits: **`--bodies` at most 4000** (the physics holds 4096 bodies), and **lights beyond 16 are made but not drawn** (the engine draws the 16 nearest the camera).
+These are the numbers that phase 17 (culling and instancing) is meant to move.
 
 A baseline is only good for the machine it was made on (the tool says so when the GPU differs). When you work on another machine, record your own first, on the commit before the change.

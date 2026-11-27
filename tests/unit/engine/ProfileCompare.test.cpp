@@ -66,7 +66,7 @@ TEST_CASE("the same run compared with itself has no change and passes")
 
 TEST_CASE("a gated number that rose by more than the limit fails, and one within it does not")
 {
-    CHECK_FALSE(compareSummaries(summary(10.0), summary(11.4), {}).regressed); // +14%, the limit is 15%
+    CHECK_FALSE(compareSummaries(summary(10.0), summary(10.9), {}).regressed); // +9%, the limit is 10%
     const Comparison slower = compareSummaries(summary(10.0), summary(12.0), {});
     CHECK(slower.regressed);
     CHECK(row(slower, "frameMs.average")->regressed);
@@ -75,7 +75,7 @@ TEST_CASE("a gated number that rose by more than the limit fails, and one within
 
     CompareOptions strict;
     strict.maxRegressPercent = 5.0;
-    CHECK(compareSummaries(summary(10.0), summary(11.4), strict).regressed);
+    CHECK(compareSummaries(summary(10.0), summary(10.9), strict).regressed);
 }
 
 TEST_CASE("getting faster never fails")
@@ -172,12 +172,12 @@ TEST_CASE("the table has a row for each number, marks the failed one, and ends b
     CHECK(text.find("frameMs.average") != std::string::npos);
     CHECK(text.find("+30.0%") != std::string::npos);
     CHECK(text.find("REGRESSED") != std::string::npos);
-    CHECK(text.find("FAILED: a gated number rose by more than 15.0%") != std::string::npos);
+    CHECK(text.find("FAILED: a gated number rose by more than 10.0%") != std::string::npos);
 
     const Comparison passed = compareSummaries(summary(10.0), summary(10.0), options);
     const std::string good = formatComparison(passed, options);
     CHECK(good.find("REGRESSED") == std::string::npos);
-    CHECK(good.find("ok: no gated number rose by more than 15.0%") != std::string::npos);
+    CHECK(good.find("ok: no gated number rose by more than 10.0%") != std::string::npos);
 }
 
 TEST_CASE("a summary is read from its file or from the folder that holds it, and a wrong file is explained")
@@ -209,7 +209,7 @@ TEST_CASE("the command line takes two runs and the options, with a value after a
     CHECK(parsed.options.strictSetup);
 
     const CompareArguments defaults = parseCompareArguments({"a", "b"});
-    CHECK(defaults.options.maxRegressPercent == 15.0);
+    CHECK(defaults.options.maxRegressPercent == 10.0);
     CHECK_FALSE(defaults.options.strictSetup);
     CHECK(defaults.options.gate.size() == 2);
     CHECK(parseCompareArguments({"--help"}).help);

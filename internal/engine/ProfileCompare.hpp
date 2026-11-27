@@ -12,8 +12,8 @@ namespace Lens::Internal {
 
     struct CompareOptions {
         // A gated number that rose by more than this share (in percent) makes the comparison fail. Two runs of the same program on the same machine differ: the
-        // average frame time of 1500 frames varied by about 7% (see docs/profiling.md), so 15% is what can be told from noise.
-        double maxRegressPercent{15.0};
+        // average frame time of 1500 frames varied by about 2% (see docs/profiling.md), so 10% is a change that can be told from noise.
+        double maxRegressPercent{10.0};
         // A time that moved by less than this many milliseconds is noise whatever its share is: 0.02 ms to 0.04 ms is +100% and means nothing.
         double minChangeMs{0.05};
         // The numbers that can make the comparison fail, by their name in the table ("frameMs.average"). The others are shown but never fail it.

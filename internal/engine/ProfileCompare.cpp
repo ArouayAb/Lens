@@ -293,7 +293,7 @@ namespace Lens::Internal {
         return "usage: lens_profile_compare BASELINE CURRENT [options]\n"
                "Compares two saved runs (summary.json, or the folder that holds it, from --profile-out). Exit code: 0 the current run is as good, 1 a gated number\n"
                "rose too much, 2 a usage error or a file that cannot be read, 3 the runs were made on another setup and --strict-setup was given.\n"
-               "  --max-regress PERCENT  how much a gated number may rise before it fails (default 15)\n"
+               "  --max-regress PERCENT  how much a gated number may rise before it fails (default 10)\n"
                "  --min-change-ms MS     a time that moved by less than this is noise (default 0.05)\n"
                "  --gate NAME,NAME       the numbers that can fail the comparison (default frameMs.average,frameMs.onePercentLow), by their name in the table\n"
                "  --scopes N             how many scopes to list, the most expensive (default 8)\n"
