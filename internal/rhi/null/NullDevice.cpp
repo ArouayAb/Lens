@@ -152,10 +152,11 @@ namespace Lens::Rhi::Null {
         };
         class NullPipeline final : public Rhi::Pipeline {
         public:
-            NullPipeline(uint32_t samples, Format colorFormat, Format depthFormat, bool needsVertices) :
-                samples_(samples), colorFormat_(colorFormat), depthFormat_(depthFormat), needsVertices_(needsVertices) {
+            NullPipeline(uint32_t samples, Format colorFormat, Format depthFormat, bool needsVertices, bool needsInstances) :
+                samples_(samples), colorFormat_(colorFormat), depthFormat_(depthFormat), needsVertices_(needsVertices), needsInstances_(needsInstances) {
             }
             [[nodiscard]] bool needsVertices() const noexcept { return needsVertices_; }
+            [[nodiscard]] bool needsInstances() const noexcept { return needsInstances_; }
             [[nodiscard]] Format colorFormat() const noexcept { return colorFormat_; }
             [[nodiscard]] Format depthFormat() const noexcept { return depthFormat_; }
             [[nodiscard]] uint32_t samples() const noexcept { return samples_; }
@@ -165,6 +166,7 @@ namespace Lens::Rhi::Null {
             Format colorFormat_;
             Format depthFormat_;
             bool needsVertices_;
+            bool needsInstances_;
         };
 
         class NullCommandList final : public Rhi::CommandList {
@@ -180,6 +182,7 @@ namespace Lens::Rhi::Null {
                 pipelineSet_ = false;
                 vertexBuffer_ = false;
                 indexBuffer_ = false;
+                instanceBuffer_ = false;
                 openRegions_ = 0;
                 regions_.clear();
             }
@@ -284,6 +287,7 @@ namespace Lens::Rhi::Null {
                 }
                 pipelineSet_ = true;
                 pipelineNeedsVertices_ = nullPipeline->needsVertices();
+                pipelineNeedsInstances_ = nullPipeline->needsInstances();
                 ++stats_.pipelineBinds;
             }
 
@@ -313,6 +317,11 @@ namespace Lens::Rhi::Null {
                 requireRendering("setVertexBuffer");
                 vertexBuffer_ = true;
             }
+            void setInstanceBuffer(const Rhi::Buffer&) override
+            {
+                requireRendering("setInstanceBuffer");
+                instanceBuffer_ = true;
+            }
             void setIndexBuffer(const Rhi::Buffer&) override
             {
                 requireRendering("setIndexBuffer");
@@ -329,13 +338,17 @@ namespace Lens::Rhi::Null {
                 stats_.vertices += vertexCount;
             }
 
-            void drawIndexed(uint32_t indexCount) override
+            void drawIndexed(uint32_t indexCount) override { drawIndexedInstanced(indexCount, 1, 0); }
+
+            void drawIndexedInstanced(uint32_t indexCount, uint32_t instanceCount, uint32_t) override
             {
                 requireRendering("drawIndexed");
                 if (!pipelineSet_) throw std::logic_error("drawIndexed before setPipeline");
                 if (!vertexBuffer_ || !indexBuffer_) throw std::logic_error("drawIndexed without vertex and index buffers");
+                if (pipelineNeedsInstances_ && !instanceBuffer_) throw std::logic_error("drawIndexed without an instance buffer, for a pipeline that has per-instance data");
                 ++stats_.draws;
-                stats_.indices += indexCount;
+                stats_.indices += static_cast<size_t>(indexCount) * instanceCount;
+                stats_.instances += instanceCount;
             }
 
         private:
@@ -354,6 +367,8 @@ namespace Lens::Rhi::Null {
             bool rendering_{false};
             bool pipelineSet_{false};
             bool pipelineNeedsVertices_{true};
+            bool pipelineNeedsInstances_{false};
+            bool instanceBuffer_{false};
             bool vertexBuffer_{false};
             bool indexBuffer_{false};
         };
@@ -547,6 +562,23 @@ namespace Lens::Rhi::Null {
                 }
             }
         }
+        if (!desc.instanceLayout.attributes.empty()) {
+            if (desc.instanceLayout.stride == 0) throw std::invalid_argument("An instance layout needs a stride");
+            for (size_t i = 0; i < desc.instanceLayout.attributes.size(); ++i) {
+                const VertexAttribute& attribute = desc.instanceLayout.attributes[i];
+                if (attribute.offset + vertexFormatSize(attribute.format) > desc.instanceLayout.stride) {
+                    throw std::invalid_argument("An instance attribute reaches past the end of the instance");
+                }
+                for (const VertexAttribute& other : desc.vertexLayout.attributes) {
+                    if (other.location == attribute.location) throw std::invalid_argument("An instance attribute uses the same shader input as a vertex attribute");
+                }
+                for (size_t j = i + 1; j < desc.instanceLayout.attributes.size(); ++j) {
+                    if (desc.instanceLayout.attributes[j].location == attribute.location) throw std::invalid_argument("Two instance attributes use the same shader input");
+                }
+            }
+        } else if (desc.instanceLayout.stride != 0) {
+            throw std::invalid_argument("An instance layout with a stride needs attributes");
+        }
         requireSupportedSamples(desc.samples);
         for (const UniformBlockSize& block : desc.uniformBlockSizes) {
             // A size for a binding that is not a uniform buffer of the pipeline's layouts is a mistake.
@@ -565,7 +597,7 @@ namespace Lens::Rhi::Null {
         }
         ++stats_.pipelines;
         if (desc.blend == BlendMode::Alpha) ++stats_.blendedPipelines;
-        return std::make_unique<NullPipeline>(desc.samples, desc.colorFormat, desc.depthFormat, !desc.vertexLayout.none);
+        return std::make_unique<NullPipeline>(desc.samples, desc.colorFormat, desc.depthFormat, !desc.vertexLayout.none, !desc.instanceLayout.attributes.empty());
     }
 
     std::unique_ptr<Rhi::RenderTarget> NullDevice::createWindowTarget(const Rhi::NativeWindow& window)

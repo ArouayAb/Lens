@@ -40,6 +40,7 @@ if (result.adjusted) { /* a value was changed to fit the machine; engine->settin
 | `shadows` | `Off`, `Low`, `Medium` [default], `High` |
 | `environment` | use scenes' sky [on] |
 | `culling` | leave out what the camera cannot see [on]: an object entirely outside the view is not given to the GPU, and a shadow that cannot fall on anything in view is not drawn. The picture is identical (a test compares them pixel for pixel); off is for comparing, and costs a draw call for everything outside |
+| `instancing` | draw the objects that share a mesh and a material in one call [on]: a thousand identical cubes are one draw call, with a matrix for each. Glass (blended) is still drawn one by one, farthest first. The picture is identical (a test compares them pixel for pixel); off draws a call for each object, for comparing |
 
 On macOS, `Fullscreen` is the system's own full screen (the green button), which keeps the native resolution.
 

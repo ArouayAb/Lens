@@ -54,7 +54,7 @@ TEST_CASE("a windowed engine has a window, runs frames, and counts what it drew"
     engine->scene().loadFile(demoScene);
     frames(*engine, 5);
     CHECK(engine->frameCount() == 5);
-    CHECK(engine->stats().drawCalls == 3);
+    CHECK(engine->stats().drawCalls == 1); // the three objects share a mesh and a material: one instanced draw
     CHECK(engine->stats().triangles == 3 * 12);
     CHECK(engine->stats().entities == 5); // three objects, the camera and the sun
 }

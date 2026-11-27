@@ -18,7 +18,8 @@ namespace {
     ShaderInterface meshInterface()
     {
         ShaderInterface expected;
-        expected.vertexInputs = {{0, 3}, {1, 3}, {2, 2}, {3, 4}};         // position, normal, uv, tangent
+        expected.vertexInputs = {{0, 3}, {1, 3}, {2, 2}, {3, 4},           // position, normal, uv, tangent
+                                 {4, 4}, {5, 4}, {6, 4}, {7, 4}};         // and the columns of the model matrix, which each instance brings
         expected.bindings = {
             {0, 0, Rhi::BindingType::UniformBuffer, Rhi::ShaderStage::Vertex | Rhi::ShaderStage::Fragment, sizeof(FrameUniforms)},
             {0, 1, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment, 0}, // the shadow map
@@ -30,8 +31,7 @@ namespace {
             {1, 4, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment, 0}, // emissive
             {1, 5, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment, 0}, // occlusion
         };
-        expected.pushConstantSize = sizeof(MeshPushConstants);
-        return expected;
+        return expected;                                                    // no push constants: the matrix is per-instance data
     }
 
     // What the overlay renderer promises the overlay shaders.
@@ -60,13 +60,11 @@ TEST_CASE("the real shaders fit what the renderer gives them")
 TEST_CASE("the shadow shaders fit what the shadow pass gives them: positions, one matrix, nothing bound")
 {
     ShaderInterface expected;
-    expected.vertexInputs = {{0, 3}}; // positions only
-    expected.pushConstantSize = sizeof(Mat4);
+    expected.vertexInputs = {{0, 3}, {4, 4}, {5, 4}, {6, 4}, {7, 4}}; // positions, and the four columns of the matrix that each instance brings
     CHECK_NOTHROW(validateShaderInterface("shadow", embeddedSpirv("shadow.vert"), embeddedSpirv("shadow.frag"), expected));
 
-    expected.pushConstantSize = 16; // a push struct of another size is caught
-    CHECK_THROWS_WITH_AS(validateShaderInterface("shadow", embeddedSpirv("shadow.vert"), embeddedSpirv("shadow.frag"), expected), doctest::Contains("64 bytes"),
-                         std::runtime_error);
+    expected.vertexInputs.pop_back(); // a pass that gives only three columns is caught
+    CHECK_THROWS_WITH_AS(validateShaderInterface("shadow", embeddedSpirv("shadow.vert"), embeddedSpirv("shadow.frag"), expected), doctest::Contains("location 7"), std::runtime_error);
 }
 
 TEST_CASE("a uniform struct that drifts from the shader's block is caught with both sizes")
@@ -97,7 +95,7 @@ TEST_CASE("the vertex layout must give every input of the vertex shader")
     }
     SUBCASE("an attribute the shader does not read is harmless") {
         ShaderInterface expected = meshInterface();
-        expected.vertexInputs.push_back({7, 4});
+        expected.vertexInputs.push_back({9, 4});
         CHECK_NOTHROW(checkMesh(expected));
     }
 }
@@ -125,15 +123,17 @@ TEST_CASE("every resource the shaders use must be bound, as the right kind, and 
 
 TEST_CASE("the push constants must have the size of the struct that is sent")
 {
-    ShaderInterface expected = meshInterface();
+    // The mesh shaders have none now (the matrix is per-instance data); the overlay's shader still does: a struct of two floats.
+    const auto checkOverlay = [](const ShaderInterface& expected) { validateShaderInterface("overlay", embeddedSpirv("overlay.vert"), embeddedSpirv("overlay.frag"), expected); };
+    ShaderInterface expected = overlayInterface();
     SUBCASE("the wrong size") {
         expected.pushConstantSize = 16;
-        CHECK_THROWS_WITH_AS(checkMesh(expected), doctest::Contains("64 bytes"), std::runtime_error);
-        CHECK_THROWS_WITH_AS(checkMesh(expected), doctest::Contains("16 bytes"), std::runtime_error);
+        CHECK_THROWS_WITH_AS(checkOverlay(expected), doctest::Contains("8 bytes"), std::runtime_error);
+        CHECK_THROWS_WITH_AS(checkOverlay(expected), doctest::Contains("16 bytes"), std::runtime_error);
     }
     SUBCASE("none at all") {
         expected.pushConstantSize = 0;
-        CHECK_THROWS_WITH_AS(checkMesh(expected), doctest::Contains("without any"), std::runtime_error);
+        CHECK_THROWS_WITH_AS(checkOverlay(expected), doctest::Contains("without any"), std::runtime_error);
     }
 }
 

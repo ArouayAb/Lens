@@ -64,7 +64,7 @@ TEST_CASE("an anti-aliased pass into a render texture is recorded with the resol
     CHECK_NOTHROW(static_cast<void>(target->readback())); // waits for the GPU: the resolve and the layout changes were valid
 }
 
-TEST_CASE("the real mesh pipeline draws a triangle, with push constants and both buffers")
+TEST_CASE("the real mesh pipeline draws a triangle, with an instance buffer and both buffers")
 {
     REQUIRE_VULKAN_DEVICE(device);
     const auto target = device->createOffscreenTarget({32, 32});
@@ -83,7 +83,8 @@ TEST_CASE("the real mesh pipeline draws a triangle, with push constants and both
     desc.colorFormat = target->colorFormat();
     desc.depthFormat = target->depthFormat();
     desc.bindGroupLayouts = {frameLayout.get(), materialLayout.get()};
-    desc.pushConstantSize = 64;
+    desc.instanceLayout.stride = 64; // the model matrix, as four columns at the inputs 4 to 7
+    for (uint32_t column = 0; column < 4; ++column) desc.instanceLayout.attributes.push_back({4 + column, VertexFormat::Float4, column * 16});
     desc.cull = CullMode::None; // whichever way the triangle is wound, it is drawn
     const auto pipeline = device->createPipeline(desc);
 
@@ -138,8 +139,9 @@ TEST_CASE("the real mesh pipeline draws a triangle, with push constants and both
     commands->setBindGroup(0, *frameGroup);
     commands->setBindGroup(1, *materialGroup);
     const float identity[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
-    commands->pushConstants(identity, sizeof(identity));
+    const auto instanceBuffer = device->createBuffer({sizeof(identity), BufferUsage::Vertex, MemoryKind::CpuWritable}, identity);
     commands->setVertexBuffer(*vertexBuffer);
+    commands->setInstanceBuffer(*instanceBuffer);
     commands->setIndexBuffer(*indexBuffer);
     commands->drawIndexed(3);
     commands->endRendering();

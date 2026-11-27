@@ -61,6 +61,9 @@ namespace Lens {
         // Whether what the camera cannot see is left out of the drawing: an object whose box is entirely outside the view is not given to the GPU at all. It changes nothing about the picture (there
         // is a test that it does not) and saves a draw call for everything outside; off, everything is drawn and the GPU leaves out what is outside itself, which costs the draw calls. For comparing.
         bool culling = true;
+        // Whether objects that are drawn the same way (the same mesh and the same material) are drawn together, in one call to the GPU with one instance for each: a thousand crates are one draw
+        // call and not a thousand. The picture is the same (a test compares them); off, every object is a draw call of its own, which is what the GPU's driver pays for. For comparing.
+        bool instancing = true;
     };
 
     inline constexpr int minimumHistoryFrames = 60;

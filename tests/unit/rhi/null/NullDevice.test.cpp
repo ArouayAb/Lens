@@ -612,3 +612,54 @@ TEST_CASE("a cube texture needs a colour format, square faces, one sample, no de
     CHECK_THROWS_AS(static_cast<void>(make([](Rhi::RenderTextureDesc& d) { d.cube = false; d.mipLevels = 2; })), std::invalid_argument);
 }
 
+
+TEST_CASE("the null backend checks instance layouts, and a draw with per-instance data needs a buffer for it")
+{
+    Rhi::Null::NullDevice nullDevice;
+    Rhi::Device& device = nullDevice;
+    Rhi::PipelineDesc desc;
+    desc.shader = "overlay";
+
+    SUBCASE("a good layout") {
+        desc.instanceLayout = {16, {{4, Rhi::VertexFormat::Float4, 0}}};
+        CHECK_NOTHROW(static_cast<void>(device.createPipeline(desc)));
+    }
+    SUBCASE("an attribute that reaches past the instance") {
+        desc.instanceLayout = {16, {{4, Rhi::VertexFormat::Float4, 4}}};
+        CHECK_THROWS_AS(static_cast<void>(device.createPipeline(desc)), std::invalid_argument);
+    }
+    SUBCASE("two attributes for the same input") {
+        desc.instanceLayout = {32, {{4, Rhi::VertexFormat::Float4, 0}, {4, Rhi::VertexFormat::Float4, 16}}};
+        CHECK_THROWS_AS(static_cast<void>(device.createPipeline(desc)), std::invalid_argument);
+    }
+    SUBCASE("an input that the vertex layout has too") {
+        desc.vertexLayout = {16, {{0, Rhi::VertexFormat::Float4, 0}}};
+        desc.instanceLayout = {16, {{0, Rhi::VertexFormat::Float4, 0}}};
+        CHECK_THROWS_AS(static_cast<void>(device.createPipeline(desc)), std::invalid_argument);
+    }
+    SUBCASE("a stride without attributes, and attributes without a stride") {
+        desc.instanceLayout = {16, {}};
+        CHECK_THROWS_AS(static_cast<void>(device.createPipeline(desc)), std::invalid_argument);
+        desc.instanceLayout = {0, {{4, Rhi::VertexFormat::Float4, 0}}};
+        CHECK_THROWS_AS(static_cast<void>(device.createPipeline(desc)), std::invalid_argument);
+    }
+    SUBCASE("drawing without the buffer of the instances") {
+        desc.instanceLayout = {16, {{4, Rhi::VertexFormat::Float4, 0}}};
+        const auto pipeline = device.createPipeline(desc);
+        const auto vertices = device.createBuffer({64, Rhi::BufferUsage::Vertex, Rhi::MemoryKind::CpuWritable}, nullptr);
+        const auto indices = device.createBuffer({12, Rhi::BufferUsage::Index, Rhi::MemoryKind::CpuWritable}, nullptr);
+        const auto instances = device.createBuffer({64, Rhi::BufferUsage::Vertex, Rhi::MemoryKind::CpuWritable}, nullptr);
+        auto target = device.createOffscreenTarget({16, 16});
+        Rhi::CommandList* commands = target->beginFrame();
+        REQUIRE(commands != nullptr);
+        commands->beginRendering({{0, 0, 0, 1}, 1.0f});
+        commands->setPipeline(*pipeline);
+        commands->setVertexBuffer(*vertices);
+        commands->setIndexBuffer(*indices);
+        CHECK_THROWS_AS(commands->drawIndexed(3), std::logic_error);
+        commands->setInstanceBuffer(*instances);
+        CHECK_NOTHROW(commands->drawIndexedInstanced(3, 4, 0));
+        CHECK(nullDevice.stats().instances == 4);
+        CHECK(nullDevice.stats().indices == 12);
+    }
+}

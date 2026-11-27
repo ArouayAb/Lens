@@ -15,6 +15,7 @@ namespace Lens::Internal {
         ShadowQuality shadows{ShadowQuality::Off};
         bool environmentLighting{true};           // off: the scene's environment, if it has one, is ignored (the ambient light lights things)
         bool culling{true};                       // off: everything is drawn, in view or not
+        bool instancing{true};                    // off: every object is a draw call of its own
         friend bool operator==(const RenderSettings&, const RenderSettings&) = default;
     };
 
@@ -29,7 +30,7 @@ namespace Lens::Internal {
     // The renderer's settings for the graphics settings of the engine.
     [[nodiscard]] inline RenderSettings renderSettingsFrom(const GraphicsSettings& graphics)
     {
-        return {static_cast<uint32_t>(graphics.msaa), graphics.exposure, graphics.toneMapper, graphics.hdr, graphics.shadows, graphics.environment, graphics.culling};
+        return {static_cast<uint32_t>(graphics.msaa), graphics.exposure, graphics.toneMapper, graphics.hdr, graphics.shadows, graphics.environment, graphics.culling, graphics.instancing};
     }
 
 } // Lens::Internal

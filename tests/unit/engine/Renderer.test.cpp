@@ -35,8 +35,8 @@ TEST_CASE("the renderer creates its resources once and draws the whole scene eve
     CHECK(drawn.unindexedDraws == 3);      // that triangle has no vertex data
     CHECK(drawn.indices == 9u * 36u);
     CHECK(drawn.bindGroupBinds == 9);      // per frame: the frame's data and a material, and the tone mapping's source
-    CHECK(drawn.pushConstantBytes == 9u * 64u + 3u * 8u); // a model matrix per object, and the exposure and the curve per frame
-    CHECK(drawn.buffers == created.buffers);
+    CHECK(drawn.pushConstantBytes == 3u * 8u); // the exposure and the curve per frame (the objects' matrices are instance data, not push constants)
+    CHECK(drawn.buffers == created.buffers + 2);
     CHECK(drawn.pipelines == created.pipelines);
 }
 
@@ -100,7 +100,7 @@ TEST_CASE("an entity whose mesh or material was released is skipped or drawn pla
     assets.dropMesh(shape);
     assets.dropMaterial(paint);
     const RenderStats after = renderer.drawFrame(scene);
-    CHECK(after.drawCalls == 2); // the released mesh is not drawn; the released material is replaced by the default one
+    CHECK(after.drawCalls == 1); // the released mesh is not drawn; the released material is replaced by the default one, so the two cubes left share a draw
 }
 
 TEST_CASE("the renderer reports what it drew")
@@ -212,6 +212,10 @@ TEST_CASE("with shadows on, the casters are drawn from the sun into a shadow map
 TEST_CASE("the shadow map takes the memory of its quality, and gives it back when the quality goes down")
 {
     NullWorld world;
+    // Once the shadow pass has drawn, it keeps its instance buffers (they are small and the next shadows need them): draw with shadows and back, so that they are counted before the measure.
+    changeSettings(world.renderer, [](RenderSettings& s) { s.shadows = ShadowQuality::Low; });
+    world.renderer.drawFrame(world.scene);
+    changeSettings(world.renderer, [](RenderSettings& s) { s.shadows = ShadowQuality::Off; });
     world.renderer.drawFrame(world.scene);
     const size_t withoutShadows = world.device.stats().bytesInUse;
     changeSettings(world.renderer, [](RenderSettings& s) { s.shadows = ShadowQuality::High; });

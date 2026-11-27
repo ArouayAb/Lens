@@ -13,7 +13,7 @@ namespace Lens::Internal {
 
     } // namespace
 
-    ShadowPass::ShadowPass(Rhi::Device& device) : device_(device)
+    ShadowPass::ShadowPass(Rhi::Device& device, uint32_t framesInFlight) : device_(device), instanceBuffers_(device, framesInFlight)
     {
         // The pass draws meshes with only their positions, seen from the sun, and nothing else: no bind groups, no colour.
         Rhi::PipelineDesc desc;
@@ -25,8 +25,7 @@ namespace Lens::Internal {
         desc.cull = Rhi::CullMode::None; // thin and one-sided things cast shadows too
         desc.vertexLayout.stride = sizeof(Vertex);
         desc.vertexLayout.attributes = {{0, Rhi::VertexFormat::Float3, static_cast<uint32_t>(offsetof(Vertex, position))}};
-        desc.pushConstantSize = sizeof(Push);
-        desc.pushConstantStages = Rhi::ShaderStage::Vertex;
+        desc.instanceLayout = matrixInstanceLayout(); // the sun's matrix times the caster's, for each instance
         pipeline_ = device.createPipeline(desc);
 
         createMap(shadowMapResolution(ShadowQuality::Off)); // no shadows yet: a map of one pixel, so that there is something to bind
@@ -124,21 +123,47 @@ namespace Lens::Internal {
         });
     }
 
-    PassCount ShadowPass::record(Rhi::CommandList& commandList, ShadowQuality quality)
+    PassCount ShadowPass::record(Rhi::CommandList& commandList, ShadowQuality quality, uint32_t frame, bool instancing)
     {
         PassCount drawn;
         if (quality == ShadowQuality::Off && !needsClear_) return drawn;
         commandList.beginRegion("Shadows");
         commandList.beginRendering(*map_, {{0.0f, 0.0f, 0.0f, 1.0f}, 1.0f});
         if (shadow_) {
-            commandList.setPipeline(*pipeline_);
+            // The casters in groups by mesh (or each its own), and where each group's matrices go: the groups one after the other.
+            groups_.clear();
+            groupIndex_.clear();
+            casterGroup_.clear();
             for (const Caster& caster : casters_) {
-                const Push push{shadow_->viewProjection * caster.model};
-                commandList.pushConstants(&push, sizeof(push));
-                caster.mesh->draw(commandList);
-                ++drawn.drawCalls;
-                ++drawn.entitiesDrawn;
-                drawn.triangles += caster.mesh->indexCount() / 3;
+                uint32_t group = static_cast<uint32_t>(groups_.size());
+                bool isNew = true;
+                if (instancing) group = groupIndex_.groupOf(reinterpret_cast<uintptr_t>(caster.mesh), 0, isNew);
+                if (isNew) groups_.push_back({caster.mesh, 0, 0, 0});
+                ++groups_[group].count;
+                casterGroup_.push_back(group);
+            }
+            uint32_t next = 0;
+            for (Group& group : groups_) {
+                group.first = next;
+                group.cursor = 0;
+                next += group.count;
+            }
+            instanceData_.resize(casters_.size());
+            for (size_t i = 0; i < casters_.size(); ++i) {
+                Group& group = groups_[casterGroup_[i]];
+                instanceData_[group.first + group.cursor++] = shadow_->viewProjection * casters_[i].model; // worked out here, so the depths do not depend on how the casters are drawn
+            }
+
+            if (!casters_.empty()) {
+                commandList.setPipeline(*pipeline_);
+                commandList.setInstanceBuffer(instanceBuffers_.upload(frame, instanceData_.data(), instanceData_.size()));
+                for (const Group& group : groups_) {
+                    group.mesh->bind(commandList);
+                    group.mesh->drawInstances(commandList, group.count, group.first);
+                    ++drawn.drawCalls;
+                    drawn.entitiesDrawn += group.count;
+                    drawn.triangles += static_cast<uint64_t>(group.mesh->indexCount() / 3) * group.count;
+                }
             }
             drawn.entitiesSeen = seen_;
         }

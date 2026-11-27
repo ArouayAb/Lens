@@ -21,6 +21,9 @@ namespace Lens::Rhi::Vulkan {
         uint32_t vertexStride{0};
         std::vector<VkVertexInputAttributeDescription> vertexAttributes;
         bool noVertexInput{false}; // no vertex buffer at all: the vertex shader makes its own positions
+        // Per-instance data, in a second binding (1) that advances once for each instance. Empty `instanceAttributes`: none.
+        uint32_t instanceStride{0};
+        std::vector<VkVertexInputAttributeDescription> instanceAttributes;
         bool alphaBlend{false};
         uint32_t samples{1};      // anti-aliasing: must equal the target's
         std::vector<VkDescriptorSetLayout> setLayouts;   // index = set number in the shader

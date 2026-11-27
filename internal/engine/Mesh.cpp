@@ -24,9 +24,19 @@ namespace Lens::Internal {
 
     void Mesh::draw(Rhi::CommandList& commandList) const
     {
+        bind(commandList);
+        commandList.drawIndexed(indexCount_);
+    }
+
+    void Mesh::bind(Rhi::CommandList& commandList) const
+    {
         commandList.setVertexBuffer(*vertices_);
         commandList.setIndexBuffer(*indices_);
-        commandList.drawIndexed(indexCount_);
+    }
+
+    void Mesh::drawInstances(Rhi::CommandList& commandList, uint32_t instanceCount, uint32_t firstInstance) const
+    {
+        commandList.drawIndexedInstanced(indexCount_, instanceCount, firstInstance);
     }
 
 } // Lens::Internal

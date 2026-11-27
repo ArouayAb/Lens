@@ -40,6 +40,6 @@ TEST_CASE("a model placed several times is drawn several times and uploads nothi
     changeSettings(world.renderer, [](RenderSettings& s) { s.culling = false; });
     const RenderStats stats = world.renderer.drawFrame(world.scene);
     CHECK(stats.drawCalls == 3 + 4 * 2);
-    CHECK(world.device.stats().buffers == buffers);   // the same meshes
+    CHECK(world.device.stats().buffers == buffers + 1); // the same meshes: only the scene's instance buffer is new (made by the first frame that draws)
     CHECK(world.device.stats().textures == textures); // and the same textures
 }

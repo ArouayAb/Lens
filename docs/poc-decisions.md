@@ -1110,3 +1110,19 @@ Debug, release and sanitizer builds passed before it (1103 tests) and after (111
   the frame is the driver's per-draw cost, which instancing (17.2) is for.
 - **Findings for 17.3 (capacity):** the descriptor pool holds 256 sets for all bind groups, so the engine supports about 240 materials and the 241st fails with `vkAllocateDescriptorSets failed`, an error
   that does not say why (found by a test of mine that made 400 materials). The physics queries still gather every collider for every call. Both are limits a scene of thousands of objects or queries meets.
+
+## Phase 17 - step 17.2: GPU instancing (2026-11-27)
+
+- **One shader path, not two.** The model matrix is per-instance vertex data (binding 1, input rate instance, as four `vec4` at locations 4 to 7: four vec4 and not a mat4 so that the interface check, which
+  compares one component set per location, stays simple). With `graphics.instancing` off a draw has one instance. Two shaders (push constant and instanced) would have doubled what is tested and let them drift apart.
+- **Grouping is by mesh and material, with a stamped hash (`GroupIndex`)** that is cleared by incrementing a stamp, so a frame allocates nothing once the lists have their room. Blended objects are not grouped
+  (order matters for them); they are sorted farthest first and drawn after the sky, as before.
+- **The shadow pass puts the sun's matrix times the model in the instance data, computed on the CPU in float** exactly as the shader did, so the depths are identical and the pictures with shadows stay
+  identical (tested on a real GPU, on and off, Medium and High).
+- **The instance buffers are CPU-writable vertex buffers, one per frame in flight**, replaced by a bigger one (doubling) when a frame needs more. That is memory in a mapped buffer written every frame, 64 bytes an
+  instance: 6.4 MB for 100,000 objects, twice (two frames). A GPU-side matrix buffer that is updated only for what moved is a later idea, when a scene is mostly still.
+- **Test changes this forced:** the null-device test world turns instancing off, because most older tests count draws per object; tests of the instanced path assert the groups. The test that checks memory
+  with and without shadows now draws once with shadows first, because the shadow pass keeps its small instance buffers.
+- **A mistake caught late:** a designated initializer out of the declaration's order compiled in debug and failed the release and profile builds (`-Werror`): another reason all presets run before a commit.
+- **Result:** 100,000 cubes, 67,594 draw calls to 8, frame 45.3 to 9.5 ms (4.8x); 1,000 cubes unchanged. See "Instancing" in `docs/profiling.md`.
+

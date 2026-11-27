@@ -18,7 +18,7 @@ namespace {
         AssetsImpl assets{device};
         EntityTypeRegistry registry;
         SceneImpl scene{assets, registry};
-        ShadowPass pass{device};
+        ShadowPass pass{device, 2};
         std::unique_ptr<Rhi::OffscreenTarget> target = device.createOffscreenTarget({64, 64});
 
         EntityId addCube(const Vec3& position, MaterialHandle material = {})
@@ -35,7 +35,7 @@ namespace {
         {
             Rhi::CommandList* commandList = target->beginFrame();
             REQUIRE(commandList != nullptr);
-            const PassCount drawn = pass.record(*commandList, quality);
+            const PassCount drawn = pass.record(*commandList, quality, 0);
             target->endFrame();
             return drawn;
         }
@@ -129,7 +129,7 @@ TEST_CASE("a mesh that was released casts nothing and does not stop the others")
     CHECK(f.device.stats().draws == 1); // only the cube
 }
 
-TEST_CASE("with shadows on the map is drawn every frame, one draw for each caster")
+TEST_CASE("with shadows on the map is drawn every frame, one draw for each mesh that casts, however many casters share it")
 {
     Fixture f;
     f.pass.adapt(ShadowQuality::Low);
@@ -140,7 +140,7 @@ TEST_CASE("with shadows on the map is drawn every frame, one draw for each caste
         f.pass.prepare(ShadowQuality::Low, f.scene, f.assets, f.sun());
         f.record(ShadowQuality::Low);
         CHECK(f.device.stats().renderTexturePasses == static_cast<size_t>(frame));
-        CHECK(f.device.stats().draws == static_cast<size_t>(2 * frame));
+        CHECK(f.device.stats().draws == static_cast<size_t>(frame)); // two cubes, one mesh: one instanced draw
     }
 }
 
@@ -204,7 +204,7 @@ TEST_CASE("the pass says what it drew: the casters it drew, their triangles, and
 
     f.pass.prepare(ShadowQuality::Medium, f.scene, f.assets, f.sun());
     const PassCount drawn = f.record(ShadowQuality::Medium);
-    CHECK(drawn.drawCalls == 2);
+    CHECK(drawn.drawCalls == 1); // the two cubes share a mesh: one instanced draw
     CHECK(drawn.triangles == 2u * 12u);
     CHECK(drawn.entitiesDrawn == 2);
     CHECK(drawn.entitiesSeen == 3);
@@ -387,4 +387,39 @@ TEST_CASE("a caster that is left out never shadows a point of the view: random s
     CHECK(wronglyDropped == 0);
     CHECK(dropped > 300); // most casters are far from the view, and are dropped,
     CHECK(kept > 100);    // and some are near enough to stay
+}
+
+TEST_CASE("casters of different meshes have a draw each, and the same mesh is drawn once with all its casters")
+{
+    Fixture f;
+    f.pass.adapt(ShadowQuality::Medium);
+    MeshData triangle;
+    triangle.vertices = {{{0, 0, 0}, {0, 0, 1}, {0, 0}}, {{1, 0, 0}, {0, 0, 1}, {1, 0}}, {{0, 1, 0}, {0, 0, 1}, {0, 1}}};
+    triangle.indices = {0, 1, 2};
+    const MeshHandle other = f.assets.addMesh(triangle);
+    for (int i = 0; i < 4; ++i) f.addCube({static_cast<float>(i) * 3.0f, 0, 0});
+    for (int i = 0; i < 2; ++i) f.scene.setMesh(f.scene.createEntity("Triangle"), other);
+
+    f.pass.prepare(ShadowQuality::Medium, f.scene, f.assets, f.sun());
+    const PassCount drawn = f.record(ShadowQuality::Medium);
+    CHECK(drawn.drawCalls == 2);
+    CHECK(drawn.entitiesDrawn == 6);
+    CHECK(drawn.triangles == 4u * 12u + 2u * 1u);
+}
+
+TEST_CASE("with instancing off every caster is drawn on its own, and the same things are counted")
+{
+    Fixture f;
+    f.pass.adapt(ShadowQuality::Medium);
+    for (int i = 0; i < 5; ++i) f.addCube({static_cast<float>(i) * 3.0f, 0, 0});
+    f.pass.prepare(ShadowQuality::Medium, f.scene, f.assets, f.sun());
+    Rhi::CommandList* commandList = f.target->beginFrame();
+    REQUIRE(commandList != nullptr);
+    const PassCount off = f.pass.record(*commandList, ShadowQuality::Medium, 0, false);
+    f.target->endFrame();
+    const PassCount on = f.record(ShadowQuality::Medium);
+    CHECK(off.drawCalls == 5);
+    CHECK(on.drawCalls == 1);
+    CHECK(off.entitiesDrawn == on.entitiesDrawn);
+    CHECK(off.triangles == on.triangles);
 }

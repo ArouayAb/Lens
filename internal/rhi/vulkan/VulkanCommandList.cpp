@@ -209,6 +209,13 @@ namespace Lens::Rhi::Vulkan {
         vkCmdBindVertexBuffers(commandBuffer_, 0, 1, vertexBuffers, offsets);
     }
 
+    void VulkanCommandList::setInstanceBuffer(const Rhi::Buffer& buffer)
+    {
+        const VkBuffer instanceBuffers[] = {expect<VulkanBuffer>(buffer).native().handle()};
+        const VkDeviceSize offsets[] = {0};
+        vkCmdBindVertexBuffers(commandBuffer_, 1, 1, instanceBuffers, offsets);
+    }
+
     void VulkanCommandList::setIndexBuffer(const Rhi::Buffer& buffer)
     {
         vkCmdBindIndexBuffer(commandBuffer_, expect<VulkanBuffer>(buffer).native().handle(), 0, VK_INDEX_TYPE_UINT32);
@@ -222,6 +229,11 @@ namespace Lens::Rhi::Vulkan {
     void VulkanCommandList::drawIndexed(uint32_t indexCount)
     {
         vkCmdDrawIndexed(commandBuffer_, indexCount, 1, 0, 0, 0);
+    }
+
+    void VulkanCommandList::drawIndexedInstanced(uint32_t indexCount, uint32_t instanceCount, uint32_t firstInstance)
+    {
+        vkCmdDrawIndexed(commandBuffer_, indexCount, instanceCount, 0, 0, firstInstance);
     }
 
 } // Lens::Rhi::Vulkan

@@ -7,6 +7,7 @@
 #include "engine/ScenePass.hpp"
 #include "engine/ShadowPass.hpp"
 #include "rhi/null/NullDevice.hpp"
+#include "util/AllocationCounter.hpp"
 
 using namespace Lens;
 using namespace Lens::Internal;
@@ -21,7 +22,7 @@ namespace {
         AssetsImpl assets{device};
         EntityTypeRegistry registry;
         SceneImpl scene{assets, registry};
-        ShadowPass shadow{device};
+        ShadowPass shadow{device, 2};
         std::unique_ptr<Rhi::RenderTexture> emptyCube;
         std::unique_ptr<Rhi::BindGroupLayout> layout;
         std::unique_ptr<Rhi::Buffer> uniforms;
@@ -57,19 +58,19 @@ namespace {
             return entity;
         }
         // Records the pass in one frame.
-        ScenePass::Drawn record(ScenePass& pass, bool sky = false, const std::vector<DebugVertex>* lines = nullptr, const Frustum* frustum = nullptr)
+        ScenePass::Drawn record(ScenePass& pass, bool sky = false, const std::vector<DebugVertex>* lines = nullptr, const Frustum* frustum = nullptr, bool instancing = true)
         {
             Rhi::CommandList* commandList = target->beginFrame();
             REQUIRE(commandList != nullptr);
             if (!bindingsReadable) { // what set 0 binds has been drawn into before the scene reads it, as the renderer's frame does
-                shadow.record(*commandList, ShadowQuality::Off);
+                shadow.record(*commandList, ShadowQuality::Off, 0);
                 for (uint32_t face = 0; face < 6; ++face) {
                     commandList->beginRendering(*emptyCube, face, 0, {});
                     commandList->endRendering();
                 }
                 bindingsReadable = true;
             }
-            const ScenePass::Drawn drawn = pass.record(*commandList, scene, {0, *group, {0, 0, 5}, sky, frustum, lines});
+            const ScenePass::Drawn drawn = pass.record(*commandList, scene, {0, *group, {0, 0, 5}, sky, frustum, instancing, lines});
             target->endFrame();
             return drawn;
         }
@@ -147,9 +148,9 @@ TEST_CASE("every mesh with a place is drawn, and the pass says how much")
     f.addCube();
     f.scene.createEntity("No mesh at all");
 
-    f.record(*pass); // the first frame also makes the bound textures readable (see the fixture)
+    f.record(*pass, false, nullptr, nullptr, false); // the first frame also makes the bound textures readable (see the fixture); one draw for each object: instancing is off
     const size_t passesBefore = f.device.stats().renderTexturePasses;
-    const ScenePass::Drawn drawn = f.record(*pass);
+    const ScenePass::Drawn drawn = f.record(*pass, false, nullptr, nullptr, false);
     CHECK(drawn.drawCalls == 2);
     CHECK(drawn.triangles == 2u * 12u); // a cube has 12 triangles
     CHECK(f.device.stats().renderTexturePasses == passesBefore + 1); // one pass into the scene image
@@ -219,8 +220,8 @@ TEST_CASE("the pass counts the entities it looked at and the ones it drew, and l
     f.scene.setMesh(f.scene.createEntity("Released"), gone);
     f.assets.dropMesh(gone);
 
-    f.record(*pass); // the first frame also makes the bound textures readable
-    const ScenePass::Drawn drawn = f.record(*pass);
+    f.record(*pass, false, nullptr, nullptr, false); // the first frame also makes the bound textures readable
+    const ScenePass::Drawn drawn = f.record(*pass, false, nullptr, nullptr, false);
     CHECK(drawn.entitiesSeen == 3);  // the released mesh is not an entity to look at
     CHECK(drawn.entitiesDrawn == 3); // glass is drawn too, after the others
     CHECK(drawn.drawCalls == 3);
@@ -258,14 +259,14 @@ TEST_CASE("with a frustum, what is entirely outside the view is not drawn at all
     f.scene.transform(above).position = {0, 100, 0};
     const Frustum frustum = viewFromTheFront();
 
-    f.record(*pass, false, nullptr, &frustum); // the first frame also makes the bound textures readable
-    const ScenePass::Drawn drawn = f.record(*pass, false, nullptr, &frustum);
+    f.record(*pass, false, nullptr, &frustum, false); // the first frame also makes the bound textures readable
+    const ScenePass::Drawn drawn = f.record(*pass, false, nullptr, &frustum, false);
     CHECK(drawn.entitiesSeen == 5);
     CHECK(drawn.entitiesDrawn == 1);
     CHECK(drawn.drawCalls == 1);
     CHECK(drawn.triangles == 12u);
 
-    const ScenePass::Drawn everything = f.record(*pass); // no frustum: all of them
+    const ScenePass::Drawn everything = f.record(*pass, false, nullptr, nullptr, false); // no frustum: all of them
     CHECK(everything.entitiesSeen == 5);
     CHECK(everything.entitiesDrawn == 5);
     CHECK(everything.drawCalls == 5);
@@ -344,3 +345,100 @@ TEST_CASE("the sky and the debug lines are drawn whatever the frustum leaves out
     CHECK(drawn.entitiesDrawn == 0);                                         // the only cube is behind the camera
     CHECK(f.device.stats().unindexedDraws == unindexedBefore + 2);           // and still the sky and the lines
 }
+
+TEST_CASE("objects that share a mesh and a material are drawn in one call, and each other kind in a call of its own")
+{
+    Fixture f;
+    const auto pass = f.makePass();
+    MaterialDesc red;
+    red.baseColor = {1, 0, 0, 1};
+    const MaterialHandle redHandle = f.assets.addMaterial(red, "red");
+    for (int i = 0; i < 5; ++i) f.addCube();           // the default material
+    for (int i = 0; i < 3; ++i) f.addCube(redHandle);  // another material: another group
+
+    f.record(*pass);
+    const size_t instancesBefore = f.device.stats().instances;
+    const ScenePass::Drawn drawn = f.record(*pass);
+    CHECK(drawn.drawCalls == 2);
+    CHECK(drawn.entitiesDrawn == 8);
+    CHECK(drawn.triangles == 8u * 12u); // every instance counts its triangles
+    CHECK(f.device.stats().instances - instancesBefore == 8); // the instances the device was asked to draw: one for each object
+}
+
+TEST_CASE("with instancing off every object has a draw call of its own, and the picture data is the same")
+{
+    Fixture f;
+    const auto pass = f.makePass();
+    for (int i = 0; i < 6; ++i) f.addCube();
+    f.record(*pass, false, nullptr, nullptr, false);
+    const ScenePass::Drawn off = f.record(*pass, false, nullptr, nullptr, false);
+    const ScenePass::Drawn on = f.record(*pass);
+    CHECK(off.drawCalls == 6);
+    CHECK(on.drawCalls == 1);
+    CHECK(off.entitiesDrawn == on.entitiesDrawn);
+    CHECK(off.triangles == on.triangles);
+}
+
+TEST_CASE("what is blended is not grouped: it is drawn one by one, farthest first, after the opaque groups")
+{
+    Fixture f;
+    const auto pass = f.makePass();
+    MaterialDesc glass;
+    glass.alphaMode = AlphaMode::Blend;
+    const MaterialHandle glassHandle = f.assets.addMaterial(glass, "glass");
+    for (int i = 0; i < 4; ++i) f.addCube();
+    for (int i = 0; i < 3; ++i) f.scene.transform(f.addCube(glassHandle)).position = {0, 0, -static_cast<float>(i) - 1.0f};
+
+    f.record(*pass);
+    const ScenePass::Drawn drawn = f.record(*pass);
+    CHECK(drawn.drawCalls == 1 + 3); // one group of opaque cubes, three panes of glass
+    CHECK(drawn.entitiesDrawn == 7);
+}
+
+TEST_CASE("a frame with more instances than the buffer holds makes a bigger buffer, once")
+{
+    Fixture f;
+    const auto pass = f.makePass();
+    for (int i = 0; i < 300; ++i) f.addCube();
+    f.record(*pass);
+    const size_t buffers = f.device.stats().buffers;
+    const size_t bytes = f.device.stats().bytesInUse;
+    const ScenePass::Drawn drawn = f.record(*pass);
+    CHECK(drawn.drawCalls == 1);
+    CHECK(drawn.entitiesDrawn == 300);
+    f.record(*pass);
+    f.record(*pass);
+    CHECK(f.device.stats().buffers >= buffers);
+    CHECK(f.device.stats().bytesInUse >= bytes);
+    const size_t settledBuffers = f.device.stats().buffers;
+    f.record(*pass);
+    f.record(*pass);
+    CHECK(f.device.stats().buffers == settledBuffers); // a steady scene makes no more buffers
+}
+
+#if LENS_COUNT_ALLOCATIONS
+TEST_CASE("once its lists and its buffer have their room, recording the scene allocates nothing, instanced or not")
+{
+    for (const bool instancing : {true, false}) {
+        Fixture f;
+        const auto pass = f.makePass();
+        MaterialDesc red;
+        red.baseColor = {1, 0, 0, 1};
+        MaterialDesc glass;
+        glass.alphaMode = AlphaMode::Blend;
+        const MaterialHandle redHandle = f.assets.addMaterial(red, "red");
+        const MaterialHandle glassHandle = f.assets.addMaterial(glass, "glass");
+        for (int i = 0; i < 200; ++i) f.addCube(i % 3 == 0 ? redHandle : (i % 7 == 0 ? glassHandle : MaterialHandle{}));
+
+        f.record(*pass, false, nullptr, nullptr, instancing); // the lists grow and the buffers are made
+        f.record(*pass, false, nullptr, nullptr, instancing);
+        Rhi::CommandList* commandList = f.target->beginFrame();
+        REQUIRE(commandList != nullptr);
+        const AllocationTotals before = allocationTotals();
+        static_cast<void>(pass->record(*commandList, f.scene, {0, *f.group, {0, 0, 5}, false, nullptr, instancing, nullptr}));
+        const AllocationTotals after = allocationTotals();
+        f.target->endFrame();
+        CHECK(after.allocations == before.allocations);
+    }
+}
+#endif

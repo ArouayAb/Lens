@@ -47,7 +47,7 @@ namespace Lens::Internal {
         emptyDesc.colorFormat = Rhi::Format::Rgba16Float;
         emptyDesc.extent = {1, 1};
         emptyCube_ = device.createRenderTexture(emptyDesc);
-        shadowPass_ = std::make_unique<ShadowPass>(device);
+        shadowPass_ = std::make_unique<ShadowPass>(device, target.framesInFlight());
         scenePass_ = std::make_unique<ScenePass>(device, assets, *frameLayout_, target.framesInFlight(), target.extent(), settings_);
         toneMap_ = std::make_unique<ToneMapPass>(device, target);
         toneMap_->setSource(scenePass_->image());
@@ -199,7 +199,7 @@ namespace Lens::Internal {
         PassCount shadowsDrawn;
         {
             LENS_PROFILE(profiler_, "Record shadows");
-            shadowsDrawn = shadowPass_->record(*commandList, settings_.shadows);
+            shadowsDrawn = shadowPass_->record(*commandList, settings_.shadows, frame, settings_.instancing);
         }
         const auto countPass = [&](const char* name, const PassCount& count) {
             stats.passes[stats.passCount++] = {name, count};
@@ -209,7 +209,7 @@ namespace Lens::Internal {
         ScenePass::Drawn drawn;
         {
             LENS_PROFILE(profiler_, "Record scene");
-            drawn = scenePass_->record(*commandList, scene, {frame, *frames_[frame].bindGroup, camera.position, environment != nullptr, settings_.culling ? &frustum : nullptr, debugLines});
+            drawn = scenePass_->record(*commandList, scene, {frame, *frames_[frame].bindGroup, camera.position, environment != nullptr, settings_.culling ? &frustum : nullptr, settings_.instancing, debugLines});
         }
         stats.drawCalls = drawn.drawCalls;
         stats.triangles = drawn.triangles;

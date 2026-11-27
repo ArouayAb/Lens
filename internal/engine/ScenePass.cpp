@@ -19,7 +19,7 @@ namespace Lens::Internal {
 
     ScenePass::ScenePass(Rhi::Device& device, const AssetsImpl& assets, const Rhi::BindGroupLayout& frameLayout, uint32_t framesInFlight, Rhi::Extent extent,
                          const RenderSettings& settings) :
-        device_(device), assets_(assets), frameLayout_(frameLayout), framesInFlight_(framesInFlight)
+        device_(device), assets_(assets), frameLayout_(frameLayout), framesInFlight_(framesInFlight), instanceBuffers_(device, framesInFlight)
     {
         createImage(extent, settings);
         createPipelines(settings);
@@ -47,13 +47,12 @@ namespace Lens::Internal {
                     .depthTest = true,
                     .depthWrite = !blended, // what is seen through glass must not be hidden by the glass
                     .cull = doubleSided ? Rhi::CullMode::None : Rhi::CullMode::Back,
+                    .instanceLayout = matrixInstanceLayout(), // the model matrix of each instance
                     .blend = blended ? Rhi::BlendMode::Alpha : Rhi::BlendMode::None,
                     .samples = pipelineSamples_,
                     .bindGroupLayouts = {&frameLayout_, &assets_.materialLayout()},
                     // Checked against the blocks in the shaders when the pipeline is made.
                     .uniformBlockSizes = {{0, 0, sizeof(FrameUniforms)}, {1, 0, sizeof(MaterialUniforms)}},
-                    .pushConstantSize = sizeof(MeshPushConstants),
-                    .pushConstantStages = Rhi::ShaderStage::Vertex,
                 });
             }
         }
@@ -102,12 +101,57 @@ namespace Lens::Internal {
         commandList.beginRegion("Scene");
         commandList.beginRendering(*image_, {backgroundColor, 1.0f});
 
+        // What the things of the scene are, before anything is drawn: the opaque ones in groups (or each its own), the blended ones in a list. The lists are kept from frame to frame.
+        blended_.clear();
+        items_.clear();
+        groups_.clear();
+        groupIndex_.clear();
+        for (const auto [entity, renderer] : scene.registry().view<const MeshRenderer>().each()) {
+            const Mesh* mesh = assets_.tryMesh(renderer.mesh); // null for a mesh that was released: that entity is not drawn
+            if (mesh == nullptr) continue;
+            ++drawn.entitiesSeen;
+            const Mat4 model = scene.worldMatrixOf(entity);
+            // What is entirely outside the view is not drawn at all: no state is bound for it, nothing is written, no draw is recorded. The box is the mesh's, placed as the entity is.
+            if (frame.frustum != nullptr && !frame.frustum->intersects(transformBounds(mesh->boundsMin(), mesh->boundsMax(), model))) continue;
+            const Material& material = assets_.materialOrDefault(renderer.material);
+            if (material.alphaMode() == AlphaMode::Blend) {
+                blended_.push_back({model, mesh, &material, length(model[3].xyz() - frame.cameraPosition)});
+                continue;
+            }
+            uint32_t group = static_cast<uint32_t>(groups_.size());
+            bool isNew = true;
+            if (frame.instancing) group = groupIndex_.groupOf(reinterpret_cast<uintptr_t>(mesh), reinterpret_cast<uintptr_t>(&material), isNew);
+            if (isNew) groups_.push_back({mesh, &material, 0, 0, 0});
+            ++groups_[group].count;
+            items_.push_back({model, group});
+        }
+
+        // The blended things, farthest first, because each needs what is behind it already in the image.
+        std::stable_sort(blended_.begin(), blended_.end(), [](const Blended& a, const Blended& b) { return a.distance > b.distance; });
+
+        // The matrices of the frame, in the order they are drawn: the groups one after the other (each group's members together), then the blended things. A group's matrices start where the one
+        // before it ended.
+        uint32_t next = 0;
+        for (Group& group : groups_) {
+            group.first = next;
+            group.cursor = 0;
+            next += group.count;
+        }
+        instanceData_.resize(items_.size() + blended_.size());
+        for (const OpaqueItem& item : items_) {
+            Group& group = groups_[item.group];
+            instanceData_[group.first + group.cursor++] = item.model;
+        }
+        for (size_t i = 0; i < blended_.size(); ++i) instanceData_[items_.size() + i] = blended_[i].model;
+        const bool anything = !instanceData_.empty();
+        if (anything) commandList.setInstanceBuffer(instanceBuffers_.upload(frame.index, instanceData_.data(), instanceData_.size()));
+
         const Rhi::Pipeline* boundPipeline = nullptr;
         const Rhi::BindGroup* boundMaterial = nullptr;
-        std::vector<Blended>& blended = blended_; // kept from frame to frame, so a scene with glass allocates only the first time
-        blended.clear();
+        const Mesh* boundMesh = nullptr;
 
-        const auto draw = [&](const Mat4& model, const Mesh& mesh, const Material& material) {
+        // `count` instances of the mesh with the material, whose matrices are at `first` and after it.
+        const auto draw = [&](const Mesh& mesh, const Material& material, uint32_t count, uint32_t first) {
             const Rhi::Pipeline& pipeline = pipelineFor(material);
             if (&pipeline != boundPipeline) {
                 commandList.setPipeline(pipeline);
@@ -119,28 +163,17 @@ namespace Lens::Internal {
                 commandList.setBindGroup(1, material.bindGroup());
                 boundMaterial = &material.bindGroup();
             }
-            const MeshPushConstants push{model};
-            commandList.pushConstants(&push, sizeof(push));
-            mesh.draw(commandList);
+            if (&mesh != boundMesh) {
+                mesh.bind(commandList);
+                boundMesh = &mesh;
+            }
+            mesh.drawInstances(commandList, count, first);
             ++drawn.drawCalls;
-            ++drawn.entitiesDrawn;
-            drawn.triangles += mesh.indexCount() / 3;
+            drawn.entitiesDrawn += count;
+            drawn.triangles += static_cast<uint64_t>(mesh.indexCount() / 3) * count;
         };
 
-        for (const auto [entity, renderer] : scene.registry().view<const MeshRenderer>().each()) {
-            const Mesh* mesh = assets_.tryMesh(renderer.mesh); // null for a mesh that was released: that entity is not drawn
-            if (mesh == nullptr) continue;
-            ++drawn.entitiesSeen;
-            const Mat4 model = scene.worldMatrixOf(entity);
-            // What is entirely outside the view is not drawn at all: no state is bound for it, nothing is pushed, no draw is recorded. The box is the mesh's, placed as the entity is.
-            if (frame.frustum != nullptr && !frame.frustum->intersects(transformBounds(mesh->boundsMin(), mesh->boundsMax(), model))) continue;
-            const Material& material = assets_.materialOrDefault(renderer.material);
-            if (material.alphaMode() == AlphaMode::Blend) {
-                blended.push_back({model, mesh, &material, length(model[3].xyz() - frame.cameraPosition)});
-            } else {
-                draw(model, *mesh, material);
-            }
-        }
+        for (const Group& group : groups_) draw(*group.mesh, *group.material, group.count, group.first);
         // The sky, behind everything opaque; what is seen through glass is the sky too, so it comes before the blended ones.
         if (frame.sky) {
             commandList.setPipeline(*skyPipeline_);
@@ -149,10 +182,7 @@ namespace Lens::Internal {
             boundPipeline = nullptr;
             boundMaterial = nullptr;
         }
-        std::stable_sort(blended.begin(), blended.end(), [](const Blended& a, const Blended& b) { return a.distance > b.distance; });
-        for (const Blended& item : blended) {
-            draw(item.model, *item.mesh, *item.material);
-        }
+        for (size_t i = 0; i < blended_.size(); ++i) draw(*blended_[i].mesh, *blended_[i].material, 1, static_cast<uint32_t>(items_.size() + i));
 
         // Debug lines, in the world: after the scene, so they are tested against its depth (and tone mapped with it).
         if (frame.debugLines != nullptr && frame.debugLines->size() >= 2) {

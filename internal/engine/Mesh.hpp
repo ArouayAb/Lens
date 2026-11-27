@@ -21,8 +21,12 @@ namespace Lens::Internal {
         [[nodiscard]] const Vec3& boundsMin() const noexcept { return boundsMin_; }
         [[nodiscard]] const Vec3& boundsMax() const noexcept { return boundsMax_; }
 
-        // Binds the buffers and draws all triangles. A pipeline must be set already.
+        // Binds the buffers and draws all triangles once. A pipeline must be set already.
         void draw(Rhi::CommandList& commandList) const;
+        // The two steps of it apart, for drawing the mesh many times: bind its buffers (once), then draw `instanceCount` instances of it (as many times as the draws need), instance i reading the
+        // per-instance data at position firstInstance + i. A pipeline must be set, and an instance buffer if it has per-instance data.
+        void bind(Rhi::CommandList& commandList) const;
+        void drawInstances(Rhi::CommandList& commandList, uint32_t instanceCount, uint32_t firstInstance) const;
 
     private:
         std::unique_ptr<Rhi::Buffer> vertices_;

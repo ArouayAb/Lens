@@ -156,6 +156,29 @@ The culling itself costs less than it saves: the CPU time to record the scene we
 (1,500 random suns, cameras and casters: a caster that is dropped is never hit by a ray from a point in the view towards the sun), and a render on a real GPU with culling on and off, which is
 identical to the last pixel, shadows included. Both property tests and the GPU test were each shown to fail when the culling was deliberately broken.
 
+## Instancing
+
+Objects that share a mesh **and** a material are drawn in one call (`graphics.instancing`, on by default): the engine groups them, writes their model matrices into one vertex buffer (one per frame in flight,
+growing by doubling), and the GPU reads a matrix per instance instead of the CPU sending one per draw. The shadow pass groups by mesh alone and writes, per instance, the sun's matrix times the model, computed on
+the CPU so that the shadow depths are the same bits as before. Glass (blended) is not grouped: it is drawn one by one, farthest first, so that what is seen through it stays right. With the setting off every
+object is an instance of its own (the same shader, one instance per draw), which is what the comparison tests use.
+
+**What it gave** (alternating the build before it, `ddc0b11`, against the working tree, two runs each, release, 16 lights, same session; the GPU time is the control: same triangles, same machine state):
+
+| Scene | Scene draw calls | Frame (average) | GPU |
+|---|---|---|---|
+| 100,000 cubes | 67,594 to 8 | 45.3 to 9.5 ms (**4.8x**) | 12.7 to 5.0 ms |
+| 100,000 cubes, 4,000 bodies | 71,562 to 8 | 47.7 to 10.1 ms (**4.7x**) | 13.3 to 5.2 ms |
+| 5,000 cubes, 300 bodies | 3,781 to 8 | 6.2 to 5.0 ms (-19%) | 3.7 to 3.9 ms |
+| 1,000 cubes, 300 bodies | 1,013 to 8 | 5.0 to 5.0 ms (no change) | 3.7 to 3.8 ms |
+
+The 8 calls are the few meshes and materials of the stress scene. **Small scenes gain nothing** (the 1,000-cube frame is dominated by the physics and the GPU here, and its median moves from run to run);
+the gain is the per-draw cost of the driver, which is what the 100,000 cubes pay. The GPU also got faster at 100,000 cubes (fewer state changes, one draw for many). The machine was in its slower state for these
+runs (GPU 3.7 ms for the 1,000-cube scene instead of 1.7), identically for both builds, which is why they are compared with each other and not with the stored baselines.
+
+**It must not change the picture:** a render on a real GPU with instancing on and off, glass and shadows included, is identical to the last pixel. A steady frame allocates nothing (counted in the `profile`
+build), and the buffers are made once (tests of the grouping, of the buffer growth and of the counts of draws and instances).
+
 ## Threads
 
 The physics simulation runs on worker threads (`settings().performance.threads`, see [docs/threading.md](threading.md)). **Time a step, not a frame:** the simulation runs in real time, so a faster frame owes
@@ -192,7 +215,7 @@ build-release/lens_stress --cubes 5000 --lights 32 --bodies 600 --profile-out ru
 ```
 
 What they show about the engine today (1000 cubes): a frame takes about 2.6 ms on average and 2.4 ms in the middle (382 frames a second); a **draw call for every entity** (1305 draws for 1305 entities, 5605 for 5000 cubes), no culling,
-no instancing; and the "Scene" pass is what costs most, which is what phase 16 changes. Compare a new run with them with the command above: the **draw calls, triangles and memory are exact**
+no instancing (these baselines were recorded before phases 17.1 and 17.2: a new run draws far fewer); and the "Scene" pass is what costs most, which is what phase 16 changes. Compare a new run with them with the command above: the **draw calls, triangles and memory are exact**
 (they do not vary), so a change in them is real; the times vary by about 2% from run to run, as the table says.
 
 ### How far the scene goes today
@@ -208,6 +231,6 @@ cube is a draw call and nothing is culled. One short run each (30 frames of warm
 | 100,000 | 57.4 ms | 17 fps | 100,005 | 1,200,060 | 19.1 ms | 14.6 ms | 405 MB |
 
 About half a millisecond per thousand cubes once there are many (the small scene is cheaper per cube). The same numbers were measured on battery and plugged in: they do not depend on it for scenes this heavy. The other limits: **`--bodies` at most 4000** (the physics holds 4096 bodies), and **lights beyond 16 are made but not drawn** (the engine draws the 16 nearest the camera).
-These are the numbers that phase 17 (culling and instancing) is meant to move.
+These are the numbers phase 17 moved: see "Culling" and "Instancing" above for what they are now (the 100,000 cubes of this table draw in 8 calls).
 
 A baseline is only good for the machine it was made on, in the state it was made in (the tool says so when the GPU differs, and when the GPU's time moved for the same drawing). When you work on another machine, record your own first, on the commit before the change.

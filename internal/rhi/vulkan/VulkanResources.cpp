@@ -218,6 +218,10 @@ namespace Lens::Rhi::Vulkan {
             for (const VertexAttribute& attribute : desc.vertexLayout.attributes) {
                 info.vertexAttributes.push_back({attribute.location, 0, toVk(attribute.format), attribute.offset});
             }
+            info.instanceStride = desc.instanceLayout.stride;
+            for (const VertexAttribute& attribute : desc.instanceLayout.attributes) {
+                info.instanceAttributes.push_back({attribute.location, 1, toVk(attribute.format), attribute.offset});
+            }
             uint32_t setIndex = 0;
             for (const BindGroupLayout* layout : desc.bindGroupLayouts) {
                 const VulkanBindGroupLayout& vulkanLayout = expect<VulkanBindGroupLayout>(*layout);

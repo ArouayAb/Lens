@@ -33,7 +33,9 @@ namespace Lens::Rhi::Vulkan {
         void pushConstants(const void* data, uint32_t size) override;
         void setVertexBuffer(const Rhi::Buffer& buffer) override;
         void setIndexBuffer(const Rhi::Buffer& buffer) override;
+        void setInstanceBuffer(const Rhi::Buffer& buffer) override;
         void drawIndexed(uint32_t indexCount) override;
+        void drawIndexedInstanced(uint32_t indexCount, uint32_t instanceCount, uint32_t firstInstance) override;
         void draw(uint32_t vertexCount) override;
 
     private:

@@ -143,6 +143,14 @@ namespace Lens::Rhi {
         bool none{false};
     };
 
+    // Per-instance data: a second vertex buffer (set with CommandList::setInstanceBuffer) whose values change once for each *instance* of a draw and not for each vertex, so that one draw
+    // call can draw the same mesh many times, each time with its own values (a matrix of its own). `stride` bytes per instance, with these attributes in them; the attributes' locations
+    // continue after the vertex layout's. No attributes: the pipeline has no per-instance data.
+    struct InstanceLayout {
+        uint32_t stride{0};
+        std::vector<VertexAttribute> attributes;
+    };
+
     // The size in bytes of the C++ struct that is written into a uniform buffer bound at a set and binding. A backend that can read
     // its shaders checks it against the shader's own idea of the block, so a struct that drifts from the shader is caught when the
     // pipeline is made.
@@ -163,6 +171,7 @@ namespace Lens::Rhi {
         Topology topology{Topology::Triangles};
         CullMode cull{CullMode::Back};
         VertexLayout vertexLayout{};  // empty = the mesh layout
+        InstanceLayout instanceLayout{}; // empty = no per-instance data
         BlendMode blend{BlendMode::None};
         uint32_t samples{1};          // must equal the sample count of the target it draws into
         std::vector<const BindGroupLayout*> bindGroupLayouts; // index in this list = set index in the shader

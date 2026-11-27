@@ -28,6 +28,8 @@ namespace Lens::Rhi::Vulkan {
         struct VertexLayout {
             VkVertexInputBindingDescription binding{};
             std::vector<VkVertexInputAttributeDescription> attributes;
+            VkVertexInputBindingDescription instanceBinding{}; // binding 1, when there are instance attributes
+            bool instanced{false};
         };
 
         VertexLayout vertexLayoutOf(const MeshPipelineInfo& info)
@@ -48,6 +50,16 @@ namespace Lens::Rhi::Vulkan {
                 };
             } else {
                 layout.binding.stride = info.vertexStride;
+            }
+            if (!info.instanceAttributes.empty()) {
+                layout.instanced = true;
+                layout.instanceBinding.binding = 1;
+                layout.instanceBinding.stride = info.instanceStride;
+                layout.instanceBinding.inputRate = VK_VERTEX_INPUT_RATE_INSTANCE;
+                for (VkVertexInputAttributeDescription attribute : info.instanceAttributes) {
+                    attribute.binding = 1;
+                    layout.attributes.push_back(attribute);
+                }
             }
             return layout;
         }
@@ -120,10 +132,12 @@ namespace Lens::Rhi::Vulkan {
         stages[0].module = vertexShader.handle();
         stages[1].module = fragmentShader.handle();
 
+        const std::array<VkVertexInputBindingDescription, 2> bindings{vertexLayout.binding, vertexLayout.instanceBinding};
         VkPipelineVertexInputStateCreateInfo vertexInput{};
         vertexInput.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
-        vertexInput.vertexBindingDescriptionCount = info.noVertexInput ? 0 : 1;
-        vertexInput.pVertexBindingDescriptions = &vertexLayout.binding;
+        // The vertex buffer is binding 0 (none when the shader makes its own positions); the per-instance buffer, when there is one, is binding 1.
+        vertexInput.vertexBindingDescriptionCount = (info.noVertexInput ? 0u : 1u) + (vertexLayout.instanced ? 1u : 0u);
+        vertexInput.pVertexBindingDescriptions = info.noVertexInput && vertexLayout.instanced ? &bindings[1] : bindings.data();
         vertexInput.vertexAttributeDescriptionCount = static_cast<uint32_t>(vertexLayout.attributes.size());
         vertexInput.pVertexAttributeDescriptions = vertexLayout.attributes.data();
 

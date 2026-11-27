@@ -8,6 +8,8 @@
 #include <vector>
 #include "engine/AssetsImpl.hpp"
 #include "engine/Frustum.hpp"
+#include "engine/GroupIndex.hpp"
+#include "engine/InstanceBuffers.hpp"
 #include "engine/Lights.hpp"
 #include "engine/SceneImpl.hpp"
 #include "engine/ShadowMath.hpp"
@@ -33,7 +35,8 @@ namespace Lens::Internal {
     // record() then draws the map.
     class ShadowPass : Immovable {
     public:
-        explicit ShadowPass(Rhi::Device& device);
+        // `framesInFlight` is the number of frames the target has under way at once: the pass keeps a buffer of instance data for each.
+        ShadowPass(Rhi::Device& device, uint32_t framesInFlight);
 
         // Makes the map the size the quality asks for. Returns true if it was made again: whatever binds the map has to bind the new one. Then the GPU is
         // waited for, because frames in flight still read the old map.
@@ -53,7 +56,9 @@ namespace Lens::Internal {
         // Draws the map: cleared to "nothing in the way", then the casters. With shadows off, the one-pixel map is only cleared, once, so that it can be read
         // like a real one; after that this does nothing.
         // Returns what it drew (nothing when it only cleared the map).
-        PassCount record(Rhi::CommandList& commandList, ShadowQuality quality);
+        //
+        // With `instancing` the casters that share a mesh are drawn together, one draw call for each mesh with an instance for each caster; without, one for each caster. `frame` is the frame in flight.
+        PassCount record(Rhi::CommandList& commandList, ShadowQuality quality, uint32_t frame, bool instancing = true);
 
         [[nodiscard]] const Rhi::RenderTexture& map() const noexcept { return *map_; }
 
@@ -63,9 +68,13 @@ namespace Lens::Internal {
             const Mesh* mesh;
             Bounds bounds; // the box it takes up in the world
         };
-        // What the shadow pipeline takes per object: the sun's view and projection times the object's model matrix. Must match `Push` in shadow.vert.
-        struct Push {
-            Mat4 lightModel;
+        // The casters that share a mesh, drawn in one call. The matrices (the sun's view and projection times each caster's model matrix, which shadow.vert reads as the per-instance data) are written
+        // into one buffer in the order of the groups.
+        struct Group {
+            const Mesh* mesh;
+            uint32_t count;
+            uint32_t first;
+            uint32_t cursor;
         };
 
         void createMap(uint32_t resolution);
@@ -77,6 +86,11 @@ namespace Lens::Internal {
         std::unique_ptr<Rhi::RenderTexture> map_; // depth only
         bool needsClear_{true};                   // a map that is not drawn every frame (no shadows) is cleared once, so it can be read
         std::vector<Caster> casters_;
+        std::vector<Group> groups_;
+        std::vector<uint32_t> casterGroup_; // for each caster, the group it is in
+        GroupIndex groupIndex_;
+        std::vector<Mat4> instanceData_;
+        InstanceBuffers instanceBuffers_;
         uint32_t seen_{0}; // the entities with a mesh that prepare() looked at, casting or not
         std::optional<DirectionalShadow> shadow_;
     };

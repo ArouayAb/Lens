@@ -39,7 +39,11 @@ namespace Lens::Rhi {
 
         virtual void setVertexBuffer(const Buffer& buffer) = 0;
         virtual void setIndexBuffer(const Buffer& buffer) = 0; // 32-bit indices
+        // The per-instance data of the next draws (a pipeline with an instance layout needs it): `buffer` holds one instance's values after another, as the pipeline's instance layout says.
+        virtual void setInstanceBuffer(const Buffer& buffer) = 0;
         virtual void drawIndexed(uint32_t indexCount) = 0;
+        // Draws the indexed mesh `instanceCount` times, in one call. Instance i reads the values at position firstInstance + i of the instance buffer.
+        virtual void drawIndexedInstanced(uint32_t indexCount, uint32_t instanceCount, uint32_t firstInstance) = 0;
         // Draws `vertexCount` vertices of the vertex buffer in order, without an index buffer (what lines are drawn with).
         virtual void draw(uint32_t vertexCount) = 0;
     };
