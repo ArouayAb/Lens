@@ -52,9 +52,17 @@ namespace Lens {
         // shows). Off, the scene is drawn into an ordinary 8-bit image, like before HDR existed: light above 1 is cut off, the exposure and the tone
         // mapper have no effect, and the picture takes half the memory.
         bool hdr = true;
-        // Shadows of the directional light (the sun) on everything the scene draws: Off, or a shadow map of 1024 (Low), 2048 (Medium) or 4096 (High)
+        // Shadows of the directional light (the sun) on everything the scene draws: Off, or a shadow map of 1024 (Low), 2048 (Medium) or 4096 (High) pixels across, shared by the cascades (below)
         // pixels. Costs another pass over the scene and the memory of the map.
         ShadowQuality shadows = ShadowQuality::Medium;
+        // The sun's shadow is cut into cascades: slices of what the camera sees, by distance, each with a part of the shadow map of its own, so the near ones (which are small) get many pixels for
+        // each metre and the far ones fewer. 1 to 4: more are sharper near the camera and cost more draws. With one the whole range shares the map.
+        int shadowCascades = 3;
+        // How far in front of the camera the sun's shadows reach, in metres (no further than the camera's far plane). Beyond it everything is lit.
+        float shadowDistance = 100.0f;
+        // How soft the edges of the sun's shadows are: the size the sun has in the sky, in degrees (the real one is 0.53). A shadow is sharp where the thing that casts it touches what it falls on, and softer the
+        // further apart they are (the shadow of a tree is sharp at its foot and blurred at its top). 0 is the sharpest the shadow map can give (the edge is only smoothed over a pixel or two). From 0 to 10.
+        float shadowSoftness = 1.0f;
         // Whether a scene's environment (its sky, see Scene::setEnvironment) is used: it lights, it is reflected and it is the background. Off, the scene
         // is lit by its ambient colour only, with a flat background, as if it had no environment. For comparing, and for machines that are short of time.
         bool environment = true;
@@ -123,6 +131,10 @@ namespace Lens {
 
     // How the physics is paced. It runs in steps of a fixed length whatever the framerate is (see Entity::onFixedUpdate), as many of them in a frame as the time that
     // passed asks for, so a body falls the same way at 30 and at 300 frames a second; the pictures between steps are blended, so it also looks smooth.
+    inline constexpr int maximumShadowCascades = 4;
+    inline constexpr float maximumShadowSoftness = 10.0f;
+    inline constexpr float minimumShadowDistance = 1.0f;
+    inline constexpr float maximumShadowDistance = 5000.0f;
     inline constexpr int minimumStepsPerSecond = 10;
     inline constexpr int maximumStepsPerSecond = 480;
     inline constexpr int minimumBodyLimit = 16;

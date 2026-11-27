@@ -89,6 +89,22 @@ namespace Lens::Rhi::Vulkan {
         vkCmdSetScissor(commandBuffer_, 0, 1, &scissor);
     }
 
+    void VulkanCommandList::setViewport(uint32_t x, uint32_t y, uint32_t width, uint32_t height)
+    {
+        if (width == 0 || height == 0) throw std::invalid_argument("setViewport needs a rectangle with some size");
+        VkViewport viewport{};
+        viewport.x = static_cast<float>(x);
+        viewport.y = static_cast<float>(y);
+        viewport.width = static_cast<float>(width);
+        viewport.height = static_cast<float>(height);
+        viewport.maxDepth = 1.0f;
+        vkCmdSetViewport(commandBuffer_, 0, 1, &viewport);
+        VkRect2D scissor{};
+        scissor.offset = {static_cast<int32_t>(x), static_cast<int32_t>(y)};
+        scissor.extent = {width, height};
+        vkCmdSetScissor(commandBuffer_, 0, 1, &scissor);
+    }
+
     void VulkanCommandList::beginRendering(const RenderingDesc& desc)
     {
         drawingInto_ = nullptr;

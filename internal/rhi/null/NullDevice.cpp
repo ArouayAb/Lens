@@ -272,6 +272,19 @@ namespace Lens::Rhi::Null {
                 passTexture_ = nullptr;
             }
 
+            void setViewport(uint32_t x, uint32_t y, uint32_t width, uint32_t height) override
+            {
+                requireRendering("setViewport");
+                if (width == 0 || height == 0) throw std::invalid_argument("setViewport needs a rectangle with some size");
+                if (passTexture_ != nullptr) {
+                    const Rhi::Extent extent = passTexture_->extent();
+                    if (static_cast<uint64_t>(x) + width > extent.width || static_cast<uint64_t>(y) + height > extent.height) {
+                        throw std::invalid_argument("setViewport: the rectangle is not inside the render texture");
+                    }
+                }
+                ++stats_.viewports;
+            }
+
             void setPipeline(const Rhi::Pipeline& pipeline) override
             {
                 requireRendering("setPipeline");

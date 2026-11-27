@@ -208,6 +208,40 @@ A small scene on this machine shows another thing: at 1,000 cubes the same Tone 
 that has little to do is run at a low clock, and its passes take longer: this is the "machine state" that moves timings between sessions. It is the reason a benchmark must keep the GPU busy, and
 why a small scene's GPU time is not its cost.
 
+## Cascaded shadows
+
+The sun's shadow map used to be fitted around *all the casters* of the scene: a city 400 metres across shared one map, and a pixel of it was 20 centimetres of ground wherever the camera was. It is now cut
+by the camera: the view, from the near plane to `graphics.shadowDistance`, is cut into 3 slices by distance (`graphics.shadowCascades`; 1 to 4), and each slice has a part of the map, a quarter of it
+when there are two or more. A slice's size is the sphere around it (which does not change when the camera turns, so the pixels do not crawl) and the sun's view is fitted to that, moved by whole
+pixels. The first slice is small and has as many pixels as the last, which is big: **the near shadow is far sharper** (a pixel of the first cascade is about 2 centimetres of ground, and a single map over the same
+range has 12; a test checks it is under a quarter). The shader picks the slice by the distance of the pixel from the camera, blends it into the next over the last tenth of its depth (the last into light, where the shadows
+end), and never reads outside its own tile.
+
+A caster is drawn into the cascades whose slice its shadow can fall on (the box of the caster, seen along the sun, against the slice's sphere, widened by what the filter can reach): the old culling, per
+cascade. A property test (random suns, cameras and casters, rays from points of each slice towards the sun) checks that a caster that is left out never shadows its slice, and a GPU test that the picture is
+identical with the culling off.
+
+Cost (100,000 cubes, 1280 by 720, release, one run each, same session): the **GPU time of the Shadows pass is 0.15, 0.10 and 0.10 ms with 1, 3 and 4 cascades** (it was 0.67 ms for the whole-scene map
+before: a camera that sees a part of the world draws only what can shadow that part). The CPU time to prepare the shadows goes from 1.5 to 1.8 and 2.0 ms (each cascade looks through the casters once). The map
+does not grow: the same memory for any number of cascades.
+
+## Soft shadows
+
+The shader's filter was 3 by 3 pixels of the shadow map: every edge was the same, hard width. The sun is not a point, and a real shadow is sharp where the thing touches the ground and blurred where it is high
+above it. It is now percentage-closer soft shadows: for a pixel, look around it at 16 points of a disc for what is between it and the sun (the blockers), take their mean distance above the pixel, and
+blur by that distance times the size of the sun in the sky (`graphics.shadowSoftness`, in degrees, 1 by default), over 16 more points. The disc is turned a little differently at each pixel (a noise of
+the pixel's place), so the points show as fine grain and not as bands; the blur is between one pixel and 12 pixels of the map. A wide blur reads the map far from the point, where a tilted
+surface is deeper or shallower, so the bias grows with the blur.
+
+Tests, on a GPU: the edge of a shadow takes more pixels of the picture the softer the sun is (147, 196 and 694 pixels for 0, 1 and 4 degrees); a shadow of a cube touching the floor has a sharp edge
+and that of a cube 6 metres above it a soft one (120 against 472 pixels); and a lit face of a cube and the floor stay flat to within 3 of 255 for any softness and 1 or 3 cascades (that test fails with the
+bias taken out, which is what it is for).
+
+**Cost: none that could be measured.** The Scene pass at 100,000 cubes took 2.3 to 2.6 ms with softness 0, 1 or 4 (three runs each, alternating): the number of lookups is the same whatever the blur.
+Compared with shadows off, the numbers are not a measure of the cost: the same scene without shadows took 2.9 to 3.8 ms, *longer*, because the GPU runs at a lower clock when a frame gives it
+less to do (the machine state of the Instancing section). The shadows are in the frame time of any scene that has them, and this one has them in 0.15 ms of the Shadows pass and a lookup in the Scene pass that
+the clock hides.
+
 ## Many lights
 
 The picture is cut into 16 by 9 tiles, and for each tile the renderer lists the point lights that can reach it (their reach, a sphere, seen from the camera; at most 32 a tile, the nearest to the camera first). A pixel

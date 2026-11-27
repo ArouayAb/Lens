@@ -44,23 +44,89 @@ vec3 skyDiffuse(vec3 n) {
     return max(light, vec3(0.0)); // the nine numbers ring a little below zero next to a bright edge
 }
 
-// How much of the directional light reaches a point: 1 in the light, 0 in shadow. Looks the point up in the light's shadow map (moved a little along
-// the surface's normal, so a surface does not shadow itself), and takes the mean of 3 by 3 comparisons so that edges are soft. Points outside the
-// map are lit.
-float sunVisibility(vec3 position, vec3 normal) {
-    if (frame.shadowParams.x < 0.5) return 1.0;
-    vec4 inLight = frame.lightViewProjection * vec4(position + normal * frame.shadowParams.w, 1.0);
+// Sixteen points spread evenly over a disc of radius 1 (a Poisson disc): where the soft shadow's filter looks. Fewer than a grid needs for the same blur, and with no lines of them.
+const vec2 DISC[16] = vec2[16](
+    vec2(-0.94201624, -0.39906216), vec2(0.94558609, -0.76890725), vec2(-0.09418410, -0.92938870), vec2(0.34495938, 0.29387760),
+    vec2(-0.91588581, 0.45771432), vec2(-0.81544232, -0.87912464), vec2(-0.38277543, 0.27676845), vec2(0.97484398, 0.75648379),
+    vec2(0.44323325, -0.97511554), vec2(0.53742981, -0.47373420), vec2(-0.26496911, -0.41893023), vec2(0.79197514, 0.19090188),
+    vec2(-0.24188840, 0.99706507), vec2(-0.81409955, 0.91437590), vec2(0.19984126, 0.78641367), vec2(0.14383161, -0.14100790));
+
+// A number from 0 to 1 that is different for neighbouring pixels without a pattern the eye picks out (interleaved gradient noise). It turns the disc a little differently at each pixel, so the
+// sixteen points are not seen as banding but as fine grain.
+float pixelNoise(vec2 pixel) {
+    return fract(52.9829189 * fract(dot(pixel, vec2(0.06711056, 0.00583715))));
+}
+
+// How much of the directional light reaches a point, by one cascade of the shadow map: 1 in the light, 0 in shadow. Soft shadows, as the sun is not a point: a point on a surface sees the sun as a
+// disc, and the shadow edge is as wide as that disc is where the blocker is above the surface (percentage-closer soft shadows):
+//   1. look around the point for what is nearer to the light than it (the blockers) and take their mean depth: the further above the point they are, the wider the blur;
+//   2. blur by that much, taking the fraction of the sixteen points of a disc that are not shadowed.
+// The point is moved a little along the surface's normal first, so a surface does not shadow itself, and nothing is read outside the cascade's tile. Points outside the cascade are lit.
+float cascadeVisibility(uint cascade, vec3 position, vec3 normal) {
+    vec4 params = frame.cascadeParams[cascade];
+    vec4 atlas = frame.cascadeAtlas[cascade];
+    vec4 inLight = frame.lightViewProjection[cascade] * vec4(position + normal * params.y, 1.0);
     vec3 coordinate = vec3(inLight.xy * 0.5 + 0.5, inLight.z);
     if (any(lessThan(coordinate.xy, vec2(0.0))) || any(greaterThan(coordinate.xy, vec2(1.0))) || coordinate.z > 1.0) return 1.0;
-    float lit = 0.0;
-    for (int y = -1; y <= 1; ++y) {
-        for (int x = -1; x <= 1; ++x) {
-            vec2 around = coordinate.xy + vec2(float(x), float(y)) * frame.shadowParams.y;
-            // Lit if nothing the light saw is nearer than this point (less a little bias).
-            lit += texture(shadowMap, around).r >= coordinate.z - frame.shadowParams.z ? 1.0 : 0.0;
+
+    vec2 tileStart = atlas.xy;
+    float pixel = params.z;
+    vec2 inMap = tileStart + coordinate.xy * atlas.z;
+    vec2 lowest = tileStart + vec2(0.5 * pixel);
+    vec2 highest = tileStart + vec2(atlas.z - 0.5 * pixel);
+    float receiver = coordinate.z;
+    float turn = pixelNoise(gl_FragCoord.xy) * 6.2831853;
+    mat2 spin = mat2(cos(turn), sin(turn), -sin(turn), cos(turn));
+
+    // How far, in pixels of the map, the blur can reach: the sun's size over the whole way from the light to the point, and never more than 12 pixels or less than a pixel and a half.
+    const float widest = 12.0;
+    float metresPerDepth = params.w;
+    float worldPerPixel = atlas.w;
+    float tanHalf = frame.shadowParams.y;
+    float searchPixels = clamp(tanHalf * receiver * metresPerDepth / worldPerPixel, 1.5, widest);
+
+    float blockerDepth = 0.0;
+    float blockers = 0.0;
+    for (int i = 0; i < 16; ++i) {
+        vec2 around = clamp(inMap + spin * DISC[i] * searchPixels * pixel, lowest, highest);
+        float stored = texture(shadowMap, around).r;
+        if (stored < receiver - params.x) {
+            blockerDepth += stored;
+            blockers += 1.0;
         }
     }
-    return lit / 9.0;
+    if (blockers < 0.5) return 1.0; // nothing between this point and the light, as far as the blur can reach
+
+    // The blur: how far the blockers are above the point (in metres), times how wide the sun is, over the size of a pixel. At least a pixel, so that the edge is never a staircase.
+    float above = (receiver - blockerDepth / blockers) * metresPerDepth;
+    float blurPixels = clamp(above * tanHalf / worldPerPixel, 1.0, widest);
+    // A wide blur reads the map far from the point, where a tilted surface is deeper or shallower than the point: the bias grows with it, so that the surface does not shadow itself.
+    float bias = params.x * (1.0 + 0.5 * blurPixels);
+    float lit = 0.0;
+    for (int i = 0; i < 16; ++i) {
+        vec2 around = clamp(inMap + spin * DISC[i] * blurPixels * pixel, lowest, highest);
+        lit += texture(shadowMap, around).r >= receiver - bias ? 1.0 : 0.0;
+    }
+    return lit / 16.0;
+}
+
+// How much of the directional light reaches a point: the cascade that its distance from the camera is in, blended into the next near where they meet (the last one into light, where the
+// shadows end). Beyond the shadows everything is lit.
+float sunVisibility(vec3 position, vec3 normal) {
+    uint count = uint(frame.shadowParams.x + 0.5);
+    if (count == 0u) return 1.0;
+    float depth = -(frame.view * vec4(position, 1.0)).z;
+    uint cascade = 0u;
+    while (cascade + 1u < count && depth > frame.cascadeSplits[cascade]) ++cascade;
+    if (depth > frame.cascadeSplits[cascade]) return 1.0; // past the last: lit
+    float visibility = cascadeVisibility(cascade, position, normal);
+    float start = frame.cascadeBlendStart[cascade];
+    if (depth > start) {
+        float blend = (depth - start) / max(frame.cascadeSplits[cascade] - start, 1e-4);
+        float next = cascade + 1u < count ? cascadeVisibility(cascade + 1u, position, normal) : 1.0;
+        visibility = mix(visibility, next, blend);
+    }
+    return visibility;
 }
 
 // How many of the tiny mirrors that make up the surface face the half-way direction (GGX). Rough surfaces spread them out.

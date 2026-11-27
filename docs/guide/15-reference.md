@@ -82,7 +82,7 @@ Built-in names: mesh `cube`; materials `white`, `checker`.
 
 ```
 graphics:   vsync (off | on | low-latency), windowMode (windowed | borderless | fullscreen), windowSize [w, h], anisotropy, msaa, exposure,
-            toneMapper (aces | reinhard | neutral | linear), hdr, shadows (off | low | medium | high), environment, culling, instancing, lightCulling
+            toneMapper (aces | reinhard | neutral | linear), hdr, shadows (off | low | medium | high), shadowCascades, shadowDistance, shadowSoftness, environment, culling, instancing, lightCulling
 input:      mouseSensitivity, invertY, gamepadDeadZone, bindings { action: ["key:J", "pad:B", "padaxis:LeftX+"] }
 physics:    stepsPerSecond, timeScale, maxBodies
 audio:      master, music, effects, muted
@@ -100,7 +100,7 @@ developer:  enabled, collectStats, profiler, historyFrames, hitchMs, overlay, de
 |---|---|
 | Point lights drawn | 16 (nearest to the camera) |
 | Directional lights used | the first one |
-| Shadow map | off, 1024, 2048 (default), 4096 |
+| Shadow map | off, 1024, 2048 (default), 4096 pixels across, shared by up to 4 cascades (3 by default) |
 | Voices | 64 at once |
 | Sound in memory | 128 MB decoded; longer: stream |
 | Rigid bodies | 4096 |

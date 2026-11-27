@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <cmath>
 #include <stdexcept>
 #include <string>
 #include "engine/CameraMath.hpp"
@@ -107,7 +108,7 @@ namespace Lens::Internal {
         return camera;
     }
 
-    void Renderer::updateUniforms(uint32_t frame, const Camera& camera, const FrameLights& lights, const DirectionalShadow* shadow, const Environment* environment)
+    void Renderer::updateUniforms(uint32_t frame, const Camera& camera, const FrameLights& lights, const ShadowSet* shadows, const Environment* environment)
     {
         const Rhi::Extent extent = target_.extent();
         const float aspect = static_cast<float>(extent.width) / static_cast<float>(extent.height);
@@ -125,9 +126,18 @@ namespace Lens::Internal {
             uniforms.pointLights[i] = lights.pointLights[i];
         }
         buildLightTiles(lights, uniforms.view, uniforms.projection, camera.nearPlane, settings_.lightCulling, uniforms.lightTiles);
-        if (shadow != nullptr) {
-            uniforms.lightViewProjection = shadow->viewProjection;
-            uniforms.shadowParams = {1.0f, 1.0f / static_cast<float>(shadowPass_->map().extent().width), shadow->depthBias, shadow->normalOffset};
+        if (shadows != nullptr) {
+            // y: how wide the light is, as the tangent of half the sun's size in the sky (a point on a surface sees the sun as a disc this wide, so the shadow edge is this much wider for each metre between the
+            // thing and the surface)
+            uniforms.shadowParams = {static_cast<float>(shadows->count), std::tan(Angle::degrees(settings_.shadowSoftness * 0.5f).radians()), 0.0f, 0.0f};
+            for (uint32_t i = 0; i < shadows->count; ++i) {
+                const ShadowCascade& cascade = shadows->cascades[i];
+                uniforms.lightViewProjection[i] = cascade.viewProjection;
+                uniforms.cascadeSplits[i] = cascade.splitFar;
+                uniforms.cascadeBlendStart[i] = cascade.blendStart;
+                uniforms.cascadeParams[i] = {cascade.depthBias, cascade.normalOffset, cascade.uvTexel, cascade.depthRange};
+                uniforms.cascadeAtlas[i] = {cascade.uvOffsetX, cascade.uvOffsetY, cascade.uvScale, cascade.texelWorldSize};
+            }
         }
         uniforms.cameraPosition = {camera.position.x, camera.position.y, camera.position.z, 1.0f};
         uniforms.inverseViewProjection = (uniforms.projection * uniforms.view).inverse();
@@ -179,11 +189,16 @@ namespace Lens::Internal {
         const Frustum frustum(camera.projection(aspect) * camera.view());
         {
             LENS_PROFILE(profiler_, "Prepare shadows");
-            shadowPass_->prepare(settings_.shadows, scene, assets_, lights, settings_.culling ? &frustum : nullptr);
+            ShadowView shadowView;
+            shadowView.camera = {camera.view(), std::tan(camera.fovY.radians() * 0.5f), aspect, camera.nearPlane, camera.farPlane};
+            shadowView.cascades = settings_.shadowCascades;
+            shadowView.distance = settings_.shadowDistance;
+            shadowView.cull = settings_.culling;
+            shadowPass_->prepare(settings_.shadows, shadowView, scene, assets_, lights);
         }
         {
             LENS_PROFILE(profiler_, "Update uniforms");
-            updateUniforms(frame, camera, lights, shadowPass_->shadow(), environment);
+            updateUniforms(frame, camera, lights, shadowPass_->shadows(), environment);
         }
 
         // Named regions: capture tools show them, and the GPU time of each is measured. "Frame" is all of it.

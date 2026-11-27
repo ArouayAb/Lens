@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace Lens::Internal {
 
@@ -45,35 +46,89 @@ namespace Lens::Internal {
         return result;
     }
 
-    DirectionalShadow fitDirectionalShadow(const Bounds& casters, const Vec3& lightDirection, uint32_t resolution)
+    std::array<float, maxShadowCascades> cascadeSplits(float nearPlane, float farthest, uint32_t count, float lambda)
     {
-        DirectionalShadow shadow;
-        if (casters.empty() || resolution == 0 || length(lightDirection) < 1e-6f) {
-            return shadow;
+        std::array<float, maxShadowCascades> splits{};
+        count = std::clamp<uint32_t>(count, 1, maxShadowCascades);
+        const float near = std::max(nearPlane, 1e-3f);
+        const float far = std::max(farthest, near);
+        for (uint32_t i = 0; i < count; ++i) {
+            const float fraction = static_cast<float>(i + 1) / static_cast<float>(count);
+            const float even = near + (far - near) * fraction;
+            const float growing = near * std::pow(far / near, fraction);
+            splits[i] = lambda * growing + (1.0f - lambda) * even;
+        }
+        splits[count - 1] = far; // the last ends exactly where the shadows end
+        return splits;
+    }
+
+    SliceSphere sliceSphere(const ShadowCamera& camera, float sliceNear, float sliceFar)
+    {
+        // The slice is a piece of a pyramid: at the distance d it is a rectangle of 2*d*tan*aspect by 2*d*tan. The smallest sphere on its axis that holds its eight corners touches the four
+        // far corners, and the near ones too when the slice is deep; when it is shallow, the sphere around the far rectangle is the answer. (The same as the way of Dimitrov, 2007.)
+        const float tanY = camera.tanHalfFovY;
+        const float tanX = tanY * camera.aspect;
+        const float k2 = tanX * tanX + tanY * tanY;
+        float depth = 0.5f * (sliceNear + sliceFar) * (1.0f + k2);
+        if (depth > sliceFar) depth = sliceFar;
+        const float radius = std::sqrt(k2 * sliceFar * sliceFar + (sliceFar - depth) * (sliceFar - depth));
+
+        // The camera's place and the way it looks, from the view matrix (a rigid motion: the inverse is the transpose of the turn).
+        const Mat4 world = camera.view.inverse();
+        const Vec3 position = world[3].xyz();
+        const Vec3 forward = -world[2].xyz();
+        return {position + forward * depth, radius};
+    }
+
+    LightAxes lightAxes(const Vec3& lightDirection)
+    {
+        LightAxes axes;
+        axes.direction = normalize(lightDirection);
+        // Two directions across the light's view; the world's up unless the light shines straight up or down.
+        const Vec3 worldUp = std::abs(axes.direction.y) > 0.99f ? Vec3::unitZ() : Vec3::unitY();
+        axes.right = normalize(cross(axes.direction, worldUp));
+        axes.up = cross(axes.right, axes.direction);
+        return axes;
+    }
+
+    ShadowCascade fitCascade(const SliceSphere& slice, const Bounds& casters, const Vec3& lightDirection, uint32_t resolution)
+    {
+        ShadowCascade cascade;
+        if (!(slice.radius > 0.0f) || resolution == 0 || length(lightDirection) < 1e-6f) {
+            return cascade;
         }
 
-        const Vec3 direction = normalize(lightDirection);
-        const float radius = std::max(casters.radius(), 0.001f);
-        // Two directions across the light's view; the world's up unless the light shines straight up or down.
-        const Vec3 worldUp = std::abs(direction.y) > 0.99f ? Vec3::unitZ() : Vec3::unitY();
-        const Vec3 right = normalize(cross(direction, worldUp));
-        const Vec3 up = cross(right, direction);
-
-        shadow.texelWorldSize = 2.0f * radius / static_cast<float>(resolution);
+        const LightAxes axes = lightAxes(lightDirection);
+        const float radius = slice.radius;
+        cascade.texelWorldSize = 2.0f * radius / static_cast<float>(resolution);
 
         // Move the centre to a whole number of pixels along the two directions across the view, so that a pixel of the map always covers the same
-        // part of the world: nothing crawls along the edges of a shadow when the casters move a little.
-        Vec3 center = casters.center();
-        const float across = dot(center, right);
-        const float upward = dot(center, up);
-        center = center - right * std::fmod(across, shadow.texelWorldSize) - up * std::fmod(upward, shadow.texelWorldSize);
+        // part of the world: nothing crawls along the edges of a shadow when the camera moves a little.
+        Vec3 center = slice.center;
+        const float across = dot(center, axes.right);
+        const float upward = dot(center, axes.up);
+        center = center - axes.right * std::fmod(across, cascade.texelWorldSize) - axes.up * std::fmod(upward, cascade.texelWorldSize);
 
-        const Mat4 view = Mat4::lookAt(center - direction * radius, center, up);
-        const Mat4 projection = Mat4::orthographic(-radius, radius, -radius, radius, 0.0f, 2.0f * radius);
-        shadow.viewProjection = projection * view;
-        shadow.normalOffset = 1.5f * shadow.texelWorldSize;
-        shadow.depthBias = 2.0f * shadow.texelWorldSize / (2.0f * radius); // two pixels' worth of depth
-        return shadow;
+        // How deep the box is along the light: from the sphere's side that faces the light, or the farthest caster toward the light if that is further, to the sphere's far side.
+        const float along = dot(center, axes.direction);
+        float start = along - radius;
+        if (!casters.empty()) {
+            float nearest = std::numeric_limits<float>::max();
+            for (int corner = 0; corner < 8; ++corner) {
+                const Vec3 point{(corner & 1) != 0 ? casters.max.x : casters.min.x, (corner & 2) != 0 ? casters.max.y : casters.min.y, (corner & 4) != 0 ? casters.max.z : casters.min.z};
+                nearest = std::min(nearest, dot(point, axes.direction));
+            }
+            start = std::min(start, nearest);
+        }
+        const float depth = along + radius - start;
+
+        const Mat4 view = Mat4::lookAt(center - axes.direction * (along - start), center, axes.up);
+        const Mat4 projection = Mat4::orthographic(-radius, radius, -radius, radius, 0.0f, depth);
+        cascade.viewProjection = projection * view;
+        cascade.normalOffset = 1.5f * cascade.texelWorldSize;
+        cascade.depthBias = 2.0f * cascade.texelWorldSize / depth; // two pixels' worth of depth
+        cascade.depthRange = depth;
+        return cascade;
     }
 
 } // Lens::Internal

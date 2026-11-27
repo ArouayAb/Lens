@@ -32,6 +32,10 @@ namespace Lens::Rhi {
         // moves to the readable state when its pass ends; the cube can be read once all of them have been drawn.
         virtual void beginRendering(RenderTexture& target, uint32_t face, uint32_t mip, const RenderingDesc& desc) = 0;
         virtual void endRendering() = 0;
+        // Limits the drawing of the pass that is open to a rectangle of the target, in pixels from its top left corner: what the next draws put on the picture goes only there, and the
+        // depth range stays 0 to 1. A pass starts with the whole target, so this is only needed to draw into a part of it (the tile of an atlas). Throws for an empty rectangle, or one that is not
+        // inside a render texture that is being drawn into.
+        virtual void setViewport(uint32_t x, uint32_t y, uint32_t width, uint32_t height) = 0;
 
         virtual void setPipeline(const Pipeline& pipeline) = 0;
         virtual void setBindGroup(uint32_t set, const BindGroup& group) = 0;

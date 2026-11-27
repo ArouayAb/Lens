@@ -5,6 +5,7 @@
 #include <lens/core/Math.hpp>
 #include "engine/LightTiles.hpp"
 #include "engine/Lights.hpp"
+#include "engine/ShadowMath.hpp"
 
 namespace Lens::Internal {
 
@@ -20,8 +21,12 @@ namespace Lens::Internal {
         uint32_t screenWidth;                         // the picture's size in pixels: the shader finds its tile from them (counts.y and counts.z)
         uint32_t screenHeight;
         uint32_t padding;                             // the end of the uvec4 `counts` in the shader
-        Mat4 lightViewProjection;                     // world -> the shadow map of the directional light
-        Vec4 shadowParams;                            // x: 1 with a shadow map, y: size of one pixel of it, z: depth bias, w: normal offset
+        Mat4 lightViewProjection[maxShadowCascades];  // world -> the tile of each cascade of the sun's shadow map
+        Vec4 cascadeSplits;                           // where each cascade ends: its distance in front of the camera
+        Vec4 cascadeBlendStart;                       // where each starts to blend into the next (or into light)
+        Vec4 cascadeParams[maxShadowCascades];        // x: depth bias, y: normal offset (world units), z: the size of one pixel of the map (0..1), w: how deep the cascade is in world units
+        Vec4 cascadeAtlas[maxShadowCascades];         // xy: where the tile starts in the map (0..1), z: how much of the map it is across, w: how much of the world one pixel covers
+        Vec4 shadowParams;                            // x: how many cascades there are (0: nothing is in shadow), y: the tangent of half the sun's size in the sky
         Vec4 cameraPosition;                          // xyz
         Vec4 environmentParams;                       // x: 1 with an environment, y: last level of the blurred cube, z: multiplies its light, w: 1 for a sky background
         Mat4 inverseViewProjection;                   // clip -> world, for the background
@@ -31,11 +36,13 @@ namespace Lens::Internal {
     };
     static_assert(offsetof(FrameUniforms, lightDirection) == 128 && offsetof(FrameUniforms, lightColor) == 144 &&
                           offsetof(FrameUniforms, ambient) == 160 && offsetof(FrameUniforms, pointLightCount) == 176 &&
-                          offsetof(FrameUniforms, lightViewProjection) == 192 && offsetof(FrameUniforms, shadowParams) == 256 &&
-                          offsetof(FrameUniforms, cameraPosition) == 272 && offsetof(FrameUniforms, environmentParams) == 288 &&
-                          offsetof(FrameUniforms, inverseViewProjection) == 304 && offsetof(FrameUniforms, skyCoefficients) == 368 &&
-                          offsetof(FrameUniforms, pointLights) == 512 && offsetof(FrameUniforms, lightTiles) == 512 + 32 * maxPointLights,
+                          offsetof(FrameUniforms, lightViewProjection) == 192 && offsetof(FrameUniforms, cascadeSplits) == 448 &&
+                          offsetof(FrameUniforms, cascadeBlendStart) == 464 && offsetof(FrameUniforms, cascadeParams) == 480 &&
+                          offsetof(FrameUniforms, cascadeAtlas) == 544 && offsetof(FrameUniforms, shadowParams) == 608 &&
+                          offsetof(FrameUniforms, cameraPosition) == 624 && offsetof(FrameUniforms, environmentParams) == 640 &&
+                          offsetof(FrameUniforms, inverseViewProjection) == 656 && offsetof(FrameUniforms, skyCoefficients) == 720 &&
+                          offsetof(FrameUniforms, pointLights) == 864 && offsetof(FrameUniforms, lightTiles) == 864 + 32 * maxPointLights,
                   "FrameUniforms must have the layout of FrameData in frame.glsl");
-    static_assert(sizeof(FrameUniforms) == 512 + 32 * maxPointLights + sizeof(LightTileData), "FrameUniforms must have the size of FrameData in frame.glsl");
+    static_assert(sizeof(FrameUniforms) == 864 + 32 * maxPointLights + sizeof(LightTileData), "FrameUniforms must have the size of FrameData in frame.glsl");
 
 } // Lens::Internal

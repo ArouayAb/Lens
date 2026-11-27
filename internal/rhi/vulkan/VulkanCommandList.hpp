@@ -28,6 +28,7 @@ namespace Lens::Rhi::Vulkan {
         void beginRendering(Rhi::RenderTexture& target, const RenderingDesc& desc) override;
         void beginRendering(Rhi::RenderTexture& target, uint32_t face, uint32_t mip, const RenderingDesc& desc) override;
         void endRendering() override;
+        void setViewport(uint32_t x, uint32_t y, uint32_t width, uint32_t height) override;
         void setPipeline(const Rhi::Pipeline& pipeline) override;
         void setBindGroup(uint32_t set, const Rhi::BindGroup& group) override;
         void pushConstants(const void* data, uint32_t size) override;

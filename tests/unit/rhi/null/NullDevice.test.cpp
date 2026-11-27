@@ -663,3 +663,28 @@ TEST_CASE("the null backend checks instance layouts, and a draw with per-instanc
         CHECK(nullDevice.stats().indices == 12);
     }
 }
+
+TEST_CASE("the null backend checks the viewport of a pass: it needs a pass, some size and, for a render texture, a place inside it")
+{
+    Rhi::Null::NullDevice nullDevice;
+    Rhi::Device& device = nullDevice;
+    auto target = device.createOffscreenTarget({16, 16});
+    Rhi::CommandList* commands = target->beginFrame();
+    REQUIRE(commands != nullptr);
+    CHECK_THROWS_AS(commands->setViewport(0, 0, 8, 8), std::logic_error); // no pass is open
+
+    Rhi::RenderTextureDesc desc;
+    desc.extent = {64, 64};
+    desc.colorFormat = Rhi::Format::Undefined;
+    desc.depthFormat = Rhi::Format::Depth32Float;
+    const auto atlas = device.createRenderTexture(desc);
+    commands->beginRendering(*atlas, {{0, 0, 0, 1}, 1.0f});
+    CHECK_NOTHROW(commands->setViewport(0, 0, 32, 32));
+    CHECK_NOTHROW(commands->setViewport(32, 32, 32, 32)); // the last quarter
+    CHECK_THROWS_AS(commands->setViewport(0, 0, 0, 8), std::invalid_argument);
+    CHECK_THROWS_AS(commands->setViewport(33, 0, 32, 32), std::invalid_argument); // reaches past the right edge
+    CHECK_THROWS_AS(commands->setViewport(0, 40, 8, 32), std::invalid_argument);  // and the bottom
+    CHECK(nullDevice.stats().viewports == 2);
+    commands->endRendering();
+    target->endFrame();
+}

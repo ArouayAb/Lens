@@ -103,7 +103,7 @@ namespace Lens::Internal {
         // The camera of the scene (its active camera entity, or a default viewpoint when there is none).
         [[nodiscard]] Camera cameraOf(const SceneImpl& scene) const;
         // Writes the frame's uniforms. `shadow` is what the sun's shadow map was fitted with, or null when nothing is in shadow.
-        void updateUniforms(uint32_t frame, const Camera& camera, const FrameLights& lights, const DirectionalShadow* shadow, const Environment* environment);
+        void updateUniforms(uint32_t frame, const Camera& camera, const FrameLights& lights, const ShadowSet* shadows, const Environment* environment);
         // The groups of the frames: the uniforms, the shadow map and the two cubes of `boundEnvironment_` (or an empty cube when it is null).
         void createFrameGroups();
         // Makes what depends on the target's size, the settings or the scene's environment again, if it changed. Waits for the GPU when it does, because

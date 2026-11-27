@@ -54,12 +54,15 @@ namespace LensTest {
         Renderer renderer{device, *target, assets};
 
         // The renderer draws one call for each object, as the draw counts of the tests that use this world count them: the engine draws objects that share a mesh and a material together
-        // (graphics.instancing), and the tests of that turn it on with `changeSettings`.
+        // (graphics.instancing), and the tests of that turn it on with `changeSettings`. The same for the sun's shadow: one cascade, so a caster is one draw (the cascades have tests of their own).
         NullWorld()
         {
             registerBuiltinEntities(registry);
             loadSceneFile(demoScene, scene, assets, registry);
-            changeSettings(renderer, [](RenderSettings& settings) { settings.instancing = false; });
+            changeSettings(renderer, [](RenderSettings& settings) {
+                settings.instancing = false;
+                settings.shadowCascades = 1;
+            });
         }
     };
 

@@ -33,6 +33,7 @@ namespace Lens::Rhi::Null {
         size_t bindGroupBinds{0};
         size_t pushConstantBytes{0};
         size_t regions{0};         // beginRegion calls
+        size_t viewports{0};       // setViewport calls
         size_t draws{0};           // drawIndexed calls
         size_t indices{0};         // total indices drawn (the indices of the mesh, times its instances)
         size_t instances{0};       // total instances drawn: a draw call draws one or many

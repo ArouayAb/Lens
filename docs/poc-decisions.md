@@ -1188,3 +1188,29 @@ Debug, release and sanitizer builds passed before it (1103 tests) and after (111
   all of them: it passed with the tiles broken on purpose, because both sides used the same tiles. The comparison with the switch off is the one that fails when the rectangles are too small.
 - **Result:** the Scene pass at 100,000 cubes is 1.5 ms with 16, 64 or 128 lights; every pixel checking every light takes 2.7 to 3.9 ms. See "Many lights" in `docs/profiling.md`.
 
+## Phase 19 - step 19.1: cascaded shadow maps (2026-11-27)
+
+- **An atlas, not a texture array.** The rendering interface has no array textures, and a depth atlas of 2 by 2 tiles needs only one new call (`CommandList::setViewport`, which also sets the scissor): each
+  cascade is drawn into its tile, and the shader reads the tile. With one cascade the tile is the whole map. A tile is half the map across, so 3 or 4 cascades have a quarter of the pixels each; the
+  memory does not change with the number of cascades.
+- **The slice's sphere, not its box.** A box fitted to the slice's corners in the sun's view changes size when the camera turns, and the shadows shimmer; the sphere around the slice does not. It costs
+  some pixels (a sphere holds more than the slice) and buys steady edges. The sun's view is moved by whole pixels, as before.
+- **The depth range holds the casters toward the sun** that the slice's culling kept: a tower above the view still shadows it. Casters behind the slice, away from the sun, do not widen the range.
+- **A mistake the picture showed me.** I gave the shader the size of a pixel of the tile instead of a pixel of the map, so the 3 by 3 filter stepped over two pixels each time and a striped pattern of
+  self-shadowing covered the faces of the cubes. Every test of shadows passed (they count pixels that changed, and stripes are pixels that changed); I found it by writing the picture to a file and looking
+  at it. A test of the pictures of shadows should compare against something that would be different if the filter were wrong; the one that did is the comparison of culling on and off, which passed too,
+  since both sides had the stripes. The number is now made where it can be tested (`ShadowCascade::uvTexel`, checked to be a pixel of the map for any number of cascades).
+- **Slices overlap by a tenth** so the shader can blend between cascades where they meet: the next slice starts where the blend of this one begins.
+- **What it left as it was:** the filter (3 by 3, no slope-scaled bias), and a shadow that crosses from one cascade to the next is blended, not continuous (the cascades have different pixel sizes).
+- **Settings:** `graphics.shadowCascades` (1 to 4, 3) and `graphics.shadowDistance` (100 metres). The tests that count draws per object use one cascade (`NullWorld`), where a caster is one draw.
+
+
+- **Soft shadows (PCSS), asked for while the cascades were fresh.** The sun's size in degrees is the setting, because that is what physically makes the edge width (the width is the distance between the
+  blocker and the receiver times the tangent of half the angle). Sixteen points to search for blockers and sixteen to filter, a Poisson disc turned per pixel by interleaved gradient noise: fine grain instead
+  of the banding of fewer regular taps. Capped at 12 pixels of the map, and at least a pixel and a half to look and a pixel to blur, so that no edge is a staircase, even with softness 0.
+- **Not done:** the blur is a disc of a fixed number of points, so a very wide penumbra (a high thing, a big sun) shows the grain; more points, or a cheaper blur of the shadow in screen space, would be the next
+  step. The blur is capped at 12 pixels of the map, so a high thing with a big sun has a shadow edge that is softer in the world for a coarser cascade (the pixel is bigger there): the far cascades blur
+  more metres. Contact hardening is physically right and is what the picture shows (a cube on the floor has a sharp foot).
+- **The measurement that did not work:** the GPU ran the scene without shadows more slowly than with them, which is the clock of the GPU following the load. The cost of softness is shown by the three
+  softnesses taking the same time, and not by comparing with no shadows.
+

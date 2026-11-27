@@ -3,6 +3,7 @@
 // (the sizes are checked there with static_asserts).
 
 const uint MAX_POINT_LIGHTS = 128;
+const uint MAX_CASCADES = 4; // must match maxShadowCascades in internal/engine/ShadowMath.hpp
 
 // The point lights that reach each part of the picture: 16 by 9 tiles, a list of up to 32 light numbers (a byte each, 255 ends a short list) for every tile. Must match
 // internal/engine/LightTiles.hpp.
@@ -22,8 +23,12 @@ layout(set = 0, binding = 0) uniform FrameData {
     vec4 lightColor;       // rgb: colour times intensity of the directional light (black if there is none)
     vec4 ambient;          // rgb: light that reaches everything from everywhere
     uvec4 counts;          // x: how many of the point lights below are used, y and z: the size of the picture in pixels
-    mat4 lightViewProjection; // world -> the directional light's shadow map (x, y: -1..1 across it, z: depth 0..1)
-    vec4 shadowParams;     // x: 1 if there is a shadow map to look at (0: nothing is in shadow), y: size of a pixel of it (0..1), z: depth bias, w: normal offset (world units)
+    mat4 lightViewProjection[MAX_CASCADES]; // world -> each cascade of the sun's shadow map (x, y: -1..1 across it, z: depth 0..1)
+    vec4 cascadeSplits;     // where each cascade ends: its distance in front of the camera
+    vec4 cascadeBlendStart; // where each starts to blend into the next (the last: into light)
+    vec4 cascadeParams[MAX_CASCADES]; // x: depth bias, y: normal offset (world units), z: size of a pixel of the map (0..1), w: how deep the cascade is (world units)
+    vec4 cascadeAtlas[MAX_CASCADES];  // xy: where the cascade's tile starts in the map (0..1), z: how much of the map it is across, w: how much of the world a pixel of it covers
+    vec4 shadowParams;     // x: how many cascades there are (0: nothing is in shadow), y: the tangent of half the size of the sun in the sky (0: a point)
     vec4 cameraPosition;   // xyz: where the camera is
     vec4 environmentParams; // x: 1 if the scene's environment lights things and is reflected by them, y: the last level of the blurred cube (what the roughest surface reads), z: multiplies the light of the sky, w: 1 if the sky is the background
     mat4 inverseViewProjection; // clip space -> world, to find what direction a pixel of the background looks in
