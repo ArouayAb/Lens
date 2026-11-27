@@ -15,6 +15,8 @@ namespace LensTest::Programs {
     inline const std::filesystem::path hello = LENS_HELLO_EXE;
     inline const std::filesystem::path demo = LENS_DEMO_EXE;
     inline const std::filesystem::path textures = LENS_TEXTURES_EXE;
+    inline const std::filesystem::path stress = LENS_STRESS_EXE;
+    inline const std::filesystem::path profileCompare = LENS_PROFILE_COMPARE_EXE;
 
     // A file name in the temporary folder that no other test uses, with nothing in it.
     [[nodiscard]] inline std::filesystem::path scratchFile(const std::string& name)

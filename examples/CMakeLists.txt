@@ -19,5 +19,6 @@ endfunction()
 lens_add_example(lens_hello hello/main.cpp PROJECT hello/lens.json)             # one Entity class and a scene: a spinning cube
 lens_add_example(lens_demo demo/main.cpp PROJECT demo/lens.json)                # the windowed demo (mise run run)
 lens_add_example(lens_textures textures/main.cpp PROJECT textures/lens.json)    # mipmaps, anisotropy, nearest vs linear
+lens_add_example(lens_stress stress/main.cpp PROJECT stress/lens.json)              # many cubes, lights and bodies, sized on the command line, for the profiler
 lens_add_example(lens_offscreen offscreen/main.cpp)                             # renders to a PNG without a window
 lens_add_example(lens_inspect inspect/main.cpp)                                 # lists what a scene or model contains

@@ -142,6 +142,7 @@ include(cmake/LensTesting.cmake) # lens_add_test_suite()
 enable_testing()
 add_subdirectory(tests)
 add_subdirectory(examples)
+add_subdirectory(tools)
 add_subdirectory(games/collector) # a small game built on the public API (also serves as a test of the engine)
 
 include(cmake/Install.cmake)

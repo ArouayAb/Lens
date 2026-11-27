@@ -79,6 +79,8 @@ for (size_t i = 0; i < profiler.scopeCount(); ++i) {
 }
 ```
 
+How to use these together, how to compare two runs and how much identical runs differ is in [docs/profiling.md](../profiling.md).
+
 ### The last frames, and the slow ones
 
 While the profiler is on it also remembers the last frames, and keeps the scopes of the frames around a **hitch**, a frame much slower than the ones before it. That is how to find the one slow frame of a

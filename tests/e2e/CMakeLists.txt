@@ -4,7 +4,7 @@
 # read (that is fine: the targets are only looked up when the build files are written).
 
 # The programs the tests run, and the files the tests need. Each program is told to the tests as LENS_<NAME>_EXE ("lens_hello" -> LENS_HELLO_EXE).
-set(LENS_E2E_PROGRAMS lens_collector lens_hello lens_inspect lens_offscreen lens_demo lens_textures)
+set(LENS_E2E_PROGRAMS lens_collector lens_hello lens_inspect lens_offscreen lens_demo lens_textures lens_stress lens_profile_compare)
 set(LENS_E2E_DEFINES LENS_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/golden")
 foreach(program ${LENS_E2E_PROGRAMS})
     string(TOUPPER ${program} program_name)

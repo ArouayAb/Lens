@@ -144,3 +144,105 @@ TEST_CASE("a Lens program records its run with the profiler and saves a table, a
     CHECK(matches(summary, "\"onePercentLow\""));
     std::filesystem::remove_all(folder);
 }
+
+namespace {
+
+    // Runs the stress program headless on the null backend and saves its profile into `folder`.
+    ProcessResult recordStress(const std::filesystem::path& folder, const std::vector<std::string>& more = {})
+    {
+        std::vector<std::string> arguments{"--headless", "--backend", "null", "--cubes", "200", "--bodies", "20", "--lights", "4", "--profile-out", folder.string(), "--profile-frames", "40"};
+        arguments.insert(arguments.end(), more.begin(), more.end());
+        return runProcess(Programs::stress, arguments);
+    }
+
+} // namespace
+
+TEST_CASE("the stress program builds its scene from the options, and says what they are with --help")
+{
+    const ProcessResult help = runProcess(Programs::stress, {"--help"});
+    CHECK(help.exitCode == 0);
+    for (const char* option : {"--cubes", "--lights", "--bodies", "--seed", "--no-sky"}) CHECK(matches(help.output, option));
+
+    const std::filesystem::path folder = Programs::scratchFile("stress");
+    std::filesystem::remove_all(folder);
+    const ProcessResult result = recordStress(folder, {"--seed", "7", "--no-sky"});
+    REQUIRE(result.started);
+    CHECK(result.exitCode == 0);
+    CHECK(matches(result.output, "Profile of 40 frames saved to"));
+    std::ifstream file(folder / "summary.json");
+    const std::string summary((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+    CHECK(matches(summary, "\"name\": \"Stress: animate\"")); // the game timed its own code
+    std::filesystem::remove_all(folder);
+
+    const ProcessResult wrong = runProcess(Programs::stress, {"--cubes", "many"});
+    CHECK(wrong.exitCode == 2);
+}
+
+namespace {
+
+    // A summary with just what the tool needs: a frame time, a GPU and a setting.
+    std::filesystem::path writeSummary(const std::string& name, double averageMs, const std::string& gpu = "GPU A")
+    {
+        const std::filesystem::path folder = Programs::scratchFile(name);
+        std::filesystem::remove_all(folder);
+        std::filesystem::create_directories(folder);
+        std::ofstream(folder / "summary.json") << "{ \"engine\": \"0.2.0\", \"backend\": \"vulkan\", \"gpu\": \"" << gpu << "\", \"settings\": { \"graphics\": { \"msaa\": 4 } }, "
+                                               << "\"frames\": 100, \"frameMs\": { \"average\": " << averageMs << ", \"onePercentLow\": " << averageMs * 1.5 << " } }";
+        return folder;
+    }
+
+} // namespace
+
+TEST_CASE("the compare tool passes a run against itself, and a recorded run is one it can read")
+{
+    const std::filesystem::path first = Programs::scratchFile("compare_first");
+    std::filesystem::remove_all(first);
+    REQUIRE(recordStress(first).exitCode == 0);
+
+    const ProcessResult same = runProcess(Programs::profileCompare, {first.string(), (first / "summary.json").string()}); // a folder and a file both work
+    REQUIRE(same.started);
+    CHECK(same.exitCode == 0);
+    CHECK(matches(same.output, "frameMs.average"));
+    CHECK(matches(same.output, "scope: "));
+    CHECK(matches(same.output, "ok: no gated number rose"));
+    std::filesystem::remove_all(first);
+}
+
+TEST_CASE("the compare tool exits with 1 when a gated number rose too much, 0 when it did not, and says what changed")
+{
+    const std::filesystem::path before = writeSummary("compare_before", 10.0);
+    const std::filesystem::path slower = writeSummary("compare_slower", 15.0);
+    const std::filesystem::path faster = writeSummary("compare_faster", 5.0);
+
+    const ProcessResult worse = runProcess(Programs::profileCompare, {before.string(), slower.string()});
+    CHECK(worse.exitCode == 1);
+    CHECK(matches(worse.output, "REGRESSED"));
+    CHECK(matches(worse.output, "\\+50\\.0%"));
+    CHECK(matches(worse.output, "FAILED"));
+
+    CHECK(runProcess(Programs::profileCompare, {before.string(), faster.string()}).exitCode == 0);
+    CHECK(runProcess(Programs::profileCompare, {before.string(), slower.string(), "--max-regress", "60"}).exitCode == 0); // within a looser limit
+    CHECK(runProcess(Programs::profileCompare, {before.string(), slower.string(), "--gate", "gpuMs"}).exitCode == 0);      // frame time is not gated now
+
+    for (const auto& folder : {before, slower, faster}) std::filesystem::remove_all(folder);
+}
+
+TEST_CASE("the compare tool notes another GPU and fails for it only when asked to, with 3, and unreadable or wrong input is 2")
+{
+    const std::filesystem::path before = writeSummary("compare_gpu_a", 10.0, "GPU A");
+    const std::filesystem::path other = writeSummary("compare_gpu_b", 10.0, "GPU B");
+
+    const ProcessResult noted = runProcess(Programs::profileCompare, {before.string(), other.string()});
+    CHECK(noted.exitCode == 0);
+    CHECK(matches(noted.output, "note: gpu differs: GPU A / GPU B"));
+    CHECK(runProcess(Programs::profileCompare, {before.string(), other.string(), "--strict-setup"}).exitCode == 3);
+
+    CHECK(runProcess(Programs::profileCompare, {before.string(), (before / "nothing").string()}).exitCode == 2);
+    CHECK(runProcess(Programs::profileCompare, {before.string(), other.string(), "--gate", "nonsense"}).exitCode == 2);
+    CHECK(runProcess(Programs::profileCompare, {"only-one"}).exitCode == 2);
+    const ProcessResult help = runProcess(Programs::profileCompare, {"--help"});
+    CHECK(help.exitCode == 0);
+    CHECK(matches(help.output, "Exit code"));
+
+    for (const auto& folder : {before, other}) std::filesystem::remove_all(folder);
+}

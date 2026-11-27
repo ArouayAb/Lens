@@ -1,0 +1,256 @@
+{
+  "backend": "vulkan",
+  "drawCalls": 5605.0,
+  "durationSeconds": 12.166647541,
+  "engine": "0.2.0",
+  "fps": {
+    "average": 123.31632195249803,
+    "onePercentLow": 66.61596303666735,
+    "pointOnePercentLow": 50.971971787013615
+  },
+  "frameMs": {
+    "average": 8.109226614666664,
+    "maximum": 24.182292,
+    "median": 8.259791,
+    "minimum": 5.118417,
+    "onePercentLow": 15.011417,
+    "pointOnePercentLow": 19.618625
+  },
+  "frames": 1500,
+  "gpu": "Apple M4 Pro",
+  "gpuMs": 4.7714771586666656,
+  "hitches": 63,
+  "peakMemoryBytes": {
+    "gpuUsed": 264848144,
+    "meshes": 1296,
+    "process": 142147584,
+    "textures": 349536
+  },
+  "physics": {
+    "awakeBodiesMax": 584,
+    "bodiesMax": 605,
+    "stepMsAverage": 1.4471873359999992,
+    "stepMsMax": 8.242415999999999
+  },
+  "scopes": [
+    {
+      "averageMsPerFrame": 6.417401719999998,
+      "count": 1500,
+      "maxMs": 23.127291,
+      "name": "Render",
+      "totalMs": 9626.102579999997
+    },
+    {
+      "averageMsPerFrame": 3.7709973646666692,
+      "count": 1500,
+      "maxMs": 15.076875,
+      "name": "Acquire image",
+      "totalMs": 5656.496047000004
+    },
+    {
+      "averageMsPerFrame": 1.4472095133333323,
+      "count": 731,
+      "maxMs": 5.825375,
+      "name": "Physics step",
+      "totalMs": 2170.8142699999985
+    },
+    {
+      "averageMsPerFrame": 1.441567914666665,
+      "count": 1500,
+      "maxMs": 14.847791,
+      "name": "Present",
+      "totalMs": 2162.3518719999975
+    },
+    {
+      "averageMsPerFrame": 0.6282378693333337,
+      "count": 1500,
+      "maxMs": 1.5179160000000014,
+      "name": "Record scene",
+      "totalMs": 942.3568040000006
+    },
+    {
+      "averageMsPerFrame": 0.3206450099999998,
+      "count": 1500,
+      "maxMs": 1.2937499999999993,
+      "name": "Record shadows",
+      "totalMs": 480.96751499999965
+    },
+    {
+      "averageMsPerFrame": 0.24018699066666646,
+      "count": 1500,
+      "maxMs": 5.457833000000001,
+      "name": "Prepare shadows",
+      "totalMs": 360.2804859999997
+    },
+    {
+      "averageMsPerFrame": 0.1221892293333333,
+      "count": 1500,
+      "maxMs": 0.405209,
+      "name": "Physics events",
+      "totalMs": 183.28384399999996
+    },
+    {
+      "averageMsPerFrame": 0.07594462066666668,
+      "count": 1500,
+      "maxMs": 0.1520419999999998,
+      "name": "Debug shapes",
+      "totalMs": 113.91693100000002
+    },
+    {
+      "averageMsPerFrame": 0.020654802000000007,
+      "count": 1500,
+      "maxMs": 0.417875,
+      "name": "Events",
+      "totalMs": 30.98220300000001
+    },
+    {
+      "averageMsPerFrame": 0.012930804666666669,
+      "count": 1500,
+      "maxMs": 0.13770800000000005,
+      "name": "Stress: animate",
+      "totalMs": 19.396207000000004
+    },
+    {
+      "averageMsPerFrame": 0.012573403999999988,
+      "count": 1500,
+      "maxMs": 0.07708399999999926,
+      "name": "Record canvas and overlay",
+      "totalMs": 18.86010599999998
+    },
+    {
+      "averageMsPerFrame": 0.009134313333333303,
+      "count": 1500,
+      "maxMs": 0.12129199999999998,
+      "name": "Physics interpolate",
+      "totalMs": 13.701469999999954
+    },
+    {
+      "averageMsPerFrame": 0.0015782800000000007,
+      "count": 1500,
+      "maxMs": 0.014750000000001151,
+      "name": "Gather lights",
+      "totalMs": 2.367420000000001
+    },
+    {
+      "averageMsPerFrame": 0.0004337966666666689,
+      "count": 1500,
+      "maxMs": 0.006166999999999978,
+      "name": "Audio",
+      "totalMs": 0.6506950000000034
+    },
+    {
+      "averageMsPerFrame": 0.0004259973333333396,
+      "count": 1500,
+      "maxMs": 0.007750000000001478,
+      "name": "Record tone mapping",
+      "totalMs": 0.6389960000000094
+    },
+    {
+      "averageMsPerFrame": 0.00024048266666666003,
+      "count": 1500,
+      "maxMs": 0.009958000000000133,
+      "name": "Update uniforms",
+      "totalMs": 0.36072399999999005
+    },
+    {
+      "averageMsPerFrame": 0.00015197866666666115,
+      "count": 1500,
+      "maxMs": 0.00849999999999973,
+      "name": "Statistics",
+      "totalMs": 0.22796799999999173
+    },
+    {
+      "averageMsPerFrame": 5.820933333333193e-05,
+      "count": 1500,
+      "maxMs": 0.006292000000000186,
+      "name": "Adapt",
+      "totalMs": 0.0873139999999979
+    },
+    {
+      "averageMsPerFrame": 3.603933333333331e-05,
+      "count": 1500,
+      "maxMs": 0.005125000000000001,
+      "name": "Actions",
+      "totalMs": 0.05405899999999997
+    },
+    {
+      "averageMsPerFrame": 3.430800000000005e-05,
+      "count": 731,
+      "maxMs": 0.0005420000000000008,
+      "name": "Fixed update",
+      "totalMs": 0.05146200000000008
+    },
+    {
+      "averageMsPerFrame": 2.9311333333331838e-05,
+      "count": 1500,
+      "maxMs": 0.0006249999999999867,
+      "name": "Update",
+      "totalMs": 0.04396699999999776
+    },
+    {
+      "averageMsPerFrame": 2.3948000000000747e-05,
+      "count": 1500,
+      "maxMs": 0.00029199999999995896,
+      "name": "Record environment",
+      "totalMs": 0.03592200000000112
+    }
+  ],
+  "settings": {
+    "audio": {
+      "effects": 1.0,
+      "master": 1.0,
+      "music": 1.0,
+      "muted": false
+    },
+    "developer": {
+      "collectStats": true,
+      "debugDraw": true,
+      "enabled": true,
+      "frameRateInTitle": false,
+      "historyFrames": 600,
+      "hitchMs": 0.0,
+      "overlay": true,
+      "overlayKey": "F3",
+      "overlayPageKey": "F4",
+      "overlayScale": 1.0,
+      "profiler": true
+    },
+    "graphics": {
+      "anisotropy": 16.0,
+      "environment": true,
+      "exposure": 0.0,
+      "hdr": true,
+      "msaa": 4,
+      "shadows": "medium",
+      "toneMapper": "aces",
+      "vsync": "off",
+      "windowMode": "windowed",
+      "windowSize": [
+        1280,
+        720
+      ]
+    },
+    "input": {
+      "gamepadDeadZone": 0.15000000596046448,
+      "invertY": false,
+      "mouseSensitivity": 1.0
+    },
+    "physics": {
+      "stepsPerSecond": 60,
+      "timeScale": 1.0
+    }
+  },
+  "stagesMs": {
+    "acquire": 3.771032388666666,
+    "entities": 1.579186744000001,
+    "events": 0.020708927333333356,
+    "present": 1.441624929999999,
+    "record": 1.204500025333333
+  },
+  "triangles": 67260.0,
+  "warmupFramesSkipped": 300,
+  "worstFrame": {
+    "frame": 834,
+    "frameMs": 24.182292
+  }
+}

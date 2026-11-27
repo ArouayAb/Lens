@@ -93,7 +93,7 @@ code, tests and the headless engine; the on-screen overlay only arrives once the
 | **T3 On-screen overlay** | Frame-time graph and the T1/T2 numbers drawn over the game, an optional feature of the engine itself, switched by a developer setting (and an optional toggle key, F3 by default, which a game can disable); an engine log shown on screen | 11.2, with a built-in bitmap font so it needs no font file; GPU times join it at 11.5 |
 | **T4 Debug drawing** | Lines, boxes, spheres and axes drawn for one frame by code (`engine->debug().line(...)`); bounding boxes, cameras, lights; physics colliders and contacts when physics arrives | after 11.5 (needs the generalised pipelines); colliders with 12.4 |
 | **T5 Inspection** | List of entities and their components, asset list, setting values, printable as text and shown in the overlay; screenshot and "capture the next frame" helpers (offscreen rendering exists already) | 12.2 onward |
-| **T6 Profiler hooks** | Scoped timers games can place in their own code, shown next to the engine's (**done in 15.1**: `engine->profiler()`, `LENS_PROFILE`, `developer.profiler`); **15.2 done:** the history of the last frames and the hitch captures; **15.3 done:** the recording of a run, `Profiler::save` and `--profile-out` (CSV, Chrome trace, summary); **15.4 done:** per-pass counters and the overlay pages (scopes, GPU and passes, physics, hitch marks on the graph) | phase 15 |
+| **T6 Profiler hooks** | Scoped timers games can place in their own code, shown next to the engine's (**done in 15.1**: `engine->profiler()`, `LENS_PROFILE`, `developer.profiler`); **15.2 done:** the history of the last frames and the hitch captures; **15.3 done:** the recording of a run, `Profiler::save` and `--profile-out` (CSV, Chrome trace, summary); **15.4 done:** per-pass counters and the overlay pages (scopes, GPU and passes, physics, hitch marks on the graph); **15.5 done:** `lens_profile_compare`, the stress program `lens_stress` and the baselines in `tools/baselines/phase15` (`docs/profiling.md`) | phase 15 |
 
 Limits to be honest about: a portable "GPU usage percent" does not exist in Vulkan; what we can report honestly is GPU
 frame time per pass and GPU memory use and budget. CPU load and process memory use platform calls (one small
@@ -112,11 +112,36 @@ Physics is built in three levels, all of them, one after the other.
 | 12.6 | **(done)** **Audio.** Sounds as assets (WAV, MP3, FLAC, Ogg Vorbis; in memory or streamed), `Audio` with `play`, `playAt`, `playMusic` (crossfade), voices as handles, two buses, 64 voices, the `AudioSource` part that follows its entity, the active camera as listener, the `audio` settings (master, music, effects, muted), scene files with `sounds` and `audioSource`; no device is not an error | miniaudio (one header) and stb_vorbis, hidden inside `internal/` (`AudioImpl`, `SoundFile`). Collector has real sounds (CC0) and music, and the volume key `F7`. Effects, occlusion and Doppler are follow-ups. See `docs/audio.md` |
 | 12.7 | **(done)** **Physics level 3: rigid-body dynamics.** `RigidBody` (static, dynamic, kinematic; mass, friction, restitution, damping, gravity scale, lock rotation, continuous), gravity, forces, impulses, torques, velocities, sleeping, stacking; the physics runs in fixed steps at a rate that is a setting (`physics.stepsPerSecond`, `physics.timeScale`) and is drawn blended between steps | Jolt Physics, wrapped inside `internal/` (`RigidBodyWorld`). The same `Collider` gives the shape. Joints are a follow-up. See `docs/physics.md` |
 
+## Phase 15 - Profiling (done, 2026-11-27)
+Measure first, so that every later step is justified by a number. See `docs/profiling.md`.
+
+| Step | What |
+|---|---|
+| 15.1 | **(done)** Scoped timers (`engine->profiler()`, `LENS_PROFILE`, `developer.profiler`), the engine's own parts timed, and the physics statistics |
+| 15.2 | **(done)** The history of the last frames and the capture of the frames around a hitch (`developer.historyFrames`, `developer.hitchMs`) |
+| 15.3 | **(done)** Recording a whole run and saving it: `frames.csv`, `trace.json` (Perfetto) and `summary.json`; `--profile-out`, `--profile-frames`, `--profile-warmup` |
+| 15.4 | **(done)** What each pass drew in the statistics, and the overlay pages (scopes, GPU and passes, physics) with hitch marks on the graph (`developer.overlayPageKey`) |
+| 15.5 | **(done)** `lens_profile_compare`, the stress program `lens_stress`, and the baselines of the engine before the work on speed (`tools/baselines/phase15`), with a measure of how much identical runs differ |
+
+## Phases 16 to 20 - Speed, scale and a benchmark (planned, decided 2026-11-27)
+The aim: push the engine to its limits (a benchmark with scenes and movement, in the manner of 3DMark), after the engine has been made fast, since the sooner the speed work is done the less of
+it every later feature needs. Phases 13 and 14 are deferred for this. The order: the foundations for speed first, so that the features after them are written on them.
+
+| Phase | What |
+|---|---|
+| **16 Performance foundations** | Build flags and allocation counters; a per-frame arena and the memory layout of the scene; a job system (a thread pool inside the engine; the public API stays on one thread) with Jolt on it; SIMD kernels with scalar versions and tests that they agree; a ThreadSanitizer preset and a test that the result does not depend on the number of workers |
+| **17 Scale** | Frustum culling (main pass and shadow pass); GPU instancing; capacity: more point lights (clustered, or a tile grid), and the rigid-body limit (4096 today) as a setting |
+| **18 Performance, engine-wide** | Recording the passes in parallel; loading assets in the background; GPU and memory work: a saved pipeline cache, compressed textures (BC7 and ASTC through KTX2), quantised vertices, aliased render targets, optional dynamic resolution |
+| **19 Graphics** | Cascaded shadow maps for the sun, bloom, SSAO, screen-space reflections, particles (simulated on the CPU, drawn instanced). Each is a setting and a pass, so it shows in the profile |
+| **20 Benchmark** (`games/bench`) | A deterministic run (fixed seed, fixed step, a camera on a path): scenes for physics (an avalanche of rigid bodies), geometry and lighting (a city with hundreds of lights), queries (raycasts and characters), fill rate (transparency, big textures, particles) and all of them at once; a score as a weighted geometric mean; and a stress ramp that adds load until a frame passes 33 ms and reports where it broke |
+
+Not decided yet, and not in the numbers above: spot lights and shadows for point lights, fog, FXAA, joints and convex or mesh colliders (all of which would make the benchmark harder), and skeletal animation.
+
 ## Low priority
 - **Phase 13:** a second real backend (Metal on this Mac, maybe DX12), and with it the shader-language decision.
   Hardware ray tracing would go through Metal on this machine (MoltenVK does not expose it).
 - **Phase 14:** ray tracing (a CPU ray tracer for stills first, then a compute version), hot reload of scenes and scripts,
-  a scene writer, culling and instancing, an editor as a separate tool.
+  a scene writer, an editor as a separate tool. (Culling and instancing moved to phase 17.)
 
 ## Alongside the phases
 - **Tracked goal, low priority (decided 2026-11-26): a green Windows build.** Nobody has built Lens on Windows yet. When it is picked up: build with MSVC and the Vulkan SDK, run the tests, and check `CheckExports.cmake`
