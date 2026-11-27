@@ -46,7 +46,7 @@ namespace Collector {
                 const Lens::Vec3 centre = face.normal * hn;
                 const auto base = static_cast<uint32_t>(mesh.vertices.size());
                 // bottom-left, bottom-right, top-right, top-left
-                for (const auto [su, sv] : {std::pair{-1.0f, -1.0f}, {1.0f, -1.0f}, {1.0f, 1.0f}, {-1.0f, 1.0f}}) {
+                for (const auto& [su, sv] : {std::pair{-1.0f, -1.0f}, {1.0f, -1.0f}, {1.0f, 1.0f}, {-1.0f, 1.0f}}) {
                     mesh.vertices.push_back({centre + face.u * (su * hu) + face.v * (sv * hv), face.normal,
                                              {(su * hu + hu) / tileSize, (hv - sv * hv) / tileSize}});
                 }

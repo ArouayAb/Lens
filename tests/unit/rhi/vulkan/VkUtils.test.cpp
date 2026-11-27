@@ -1,6 +1,7 @@
 // Tests of VkUtils: readable Vulkan results and the check that turns a failure into an exception.
 #include <doctest/doctest.h>
 
+#include <stdexcept>
 #include <string>
 #include "rhi/vulkan/VkUtils.hpp"
 

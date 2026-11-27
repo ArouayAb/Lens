@@ -358,7 +358,9 @@ namespace Lens::Internal {
     size_t AudioImpl::playingCount() const
     {
         size_t count = 0;
-        for (const VoiceSlot& slot : state_->slots) count += AudioState::occupying(slot) ? 1 : 0;
+        for (const VoiceSlot& slot : state_->slots) {
+            if (AudioState::occupying(slot)) ++count;
+        }
         return count;
     }
 

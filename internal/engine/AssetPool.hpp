@@ -77,7 +77,9 @@ namespace Lens::Internal {
             if (!slot.name.empty()) names_.erase(slot.name);
             if (!slot.key.empty()) keys_.erase(slot.key);
             result.last = std::move(slot.asset);
-            slot = Slot{.generation = slot.generation + 1}; // the next asset in this slot is not the one the old handles meant
+            const auto nextGeneration = slot.generation + 1; // the next asset in this slot is not the one the old handles meant
+            slot = Slot{};
+            slot.generation = nextGeneration;
             free_.push_back(handle.index);
             --live_;
             return result;

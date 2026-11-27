@@ -12,7 +12,7 @@ namespace {
 
     struct ThingTag;
     struct Thing {
-        explicit Thing(int value) : value(value) {}
+        explicit Thing(int initial) : value(initial) {}
         int value;
     };
     using Pool = AssetPool<ThingTag, Thing>;

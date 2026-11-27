@@ -115,7 +115,7 @@ namespace {
         int loaded = 0;
         for (int round = 0; round < rounds; ++round) {
             Bytes copy = seed;
-            for (uint32_t i = 0, n = 1 + random() % 3; i < n; ++i) copy = damage(std::move(copy), random);
+            for (uint32_t i = 0, n = static_cast<uint32_t>(1 + random() % 3); i < n; ++i) copy = damage(std::move(copy), random);
             writeFile(path, copy);
             INFO(name, ": round ", round, " of ", rounds, ", ", copy.size(), " bytes");
             const auto start = std::chrono::steady_clock::now();
