@@ -1,5 +1,6 @@
 #include "engine/CommandLine.hpp"
 
+#include <lens/Profiler.hpp>
 #include <stdexcept>
 #include "engine/EnumNames.hpp"
 
@@ -78,9 +79,23 @@ namespace Lens::Internal {
             }
             else if (name == "--devtools") options.devtools = true;
             else if (name == "--screenshot") options.screenshot = value();
+            else if (name == "--profile-out") options.profileOut = value();
+            else if (name == "--profile-frames") {
+                options.profileFrames = toNumber(name, value());
+                if (options.profileFrames < 0 || options.profileFrames > static_cast<long long>(Profiler::maxRecordedFrames)) {
+                    throw std::invalid_argument("--profile-frames needs a number from 0 to " + std::to_string(Profiler::maxRecordedFrames));
+                }
+            }
+            else if (name == "--profile-warmup") {
+                options.profileWarmup = toNumber(name, value());
+                if (options.profileWarmup < 0) throw std::invalid_argument("--profile-warmup needs a number that is not negative");
+            }
             else if (name == "--fixed-time") options.fixedTime = toSeconds(name, value());
             else if (name == "--help" || name == "-h") options.help = true;
             else parsed.rest.push_back(arguments[i]);
+        }
+        if (options.profileOut.empty() && (options.profileFrames > 0 || options.profileWarmup > 0)) {
+            throw std::invalid_argument("--profile-frames and --profile-warmup need --profile-out");
         }
         return parsed;
     }
@@ -97,6 +112,9 @@ namespace Lens::Internal {
             "  --msaa N            anti-aliasing: 1, 2, 4 or 8 samples per pixel (limited to what the GPU supports)\n"
             "  --devtools          turn the developer tools on: the overlay, the list of controls, the settings keys\n"
             "  --screenshot FILE   save the last frame as a PNG when done (needs the Vulkan backend)\n"
+            "  --profile-out DIR   record every frame with the profiler and save frames.csv, trace.json (open it in ui.perfetto.dev) and summary.json into DIR\n"
+            "  --profile-frames N  with --profile-out: stop after N recorded frames\n"
+            "  --profile-warmup N  with --profile-out: do not record the first N frames\n"
             "  --fixed-time S      make the time constant, so every run draws the same picture\n"
             "  --help              this text\n");
     }

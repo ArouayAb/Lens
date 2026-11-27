@@ -22,8 +22,9 @@ namespace Lens::Internal {
         // The hitch threshold, in milliseconds; 0 for the automatic one (see HitchDetector).
         void setHitchThreshold(double milliseconds) { detector_.setThreshold(milliseconds); }
 
-        // A frame is complete. `scopes` are its scopes (copied when they are needed). Fills in sample.scopeCount and sample.hitch.
-        void add(FrameSample sample, const ProfileScopeRecord* scopes, size_t scopeCount);
+        // A frame is complete. `scopes` are its scopes (copied when they are needed). Fills in sample.scopeCount and sample.hitch, and returns the sample
+        // as it was kept.
+        FrameSample add(FrameSample sample, const ProfileScopeRecord* scopes, size_t scopeCount);
 
         // The samples, oldest first.
         [[nodiscard]] size_t count() const { return count_; }

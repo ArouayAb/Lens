@@ -3,6 +3,8 @@
 
 #include <algorithm>
 #include <chrono>
+#include <filesystem>
+#include <fstream>
 #include <string>
 #include <thread>
 #include <lens/lens.hpp>
@@ -192,4 +194,44 @@ TEST_CASE("a game that never hitches has no hitches, and the history needs the p
     for (int i = 0; i < 50; ++i) runFrame(*on);
     CHECK(on->profiler().historyCount() == 50);
     CHECK(on->profiler().hitchCount() == 0);
+}
+
+TEST_CASE("a recording of a run is saved as a table, a trace and a summary")
+{
+    auto engine = makeProfiledEngine();
+    Profiler& profiler = engine->profiler();
+    CHECK_FALSE(profiler.isRecording());
+    profiler.startRecording(2);
+    CHECK(profiler.isRecording());
+    for (int frame = 0; frame < 12; ++frame) runFrame(*engine);
+    CHECK(profiler.recordedFrames() == 10);
+
+    const std::filesystem::path folder = std::filesystem::temp_directory_path() / uniqueName("lens_api_profile");
+    REQUIRE(profiler.save(folder.string().c_str()));
+    for (const char* name : {"frames.csv", "trace.json", "summary.json"}) CHECK(std::filesystem::exists(folder / name));
+
+    std::ifstream summaryFile(folder / "summary.json");
+    const std::string summary((std::istreambuf_iterator<char>(summaryFile)), std::istreambuf_iterator<char>());
+    CHECK(summary.find("\"frames\": 10") != std::string::npos);
+    CHECK(summary.find("\"engine\": \"" + std::string(version()) + "\"") != std::string::npos);
+    CHECK(summary.find("\"backend\": \"null\"") != std::string::npos);
+    CHECK(summary.find("\"name\": \"Update\"") != std::string::npos);
+    std::filesystem::remove_all(folder);
+}
+
+TEST_CASE("saving with nothing recorded, or nowhere to save to, fails and says why")
+{
+    auto engine = makeProfiledEngine();
+    Profiler& profiler = engine->profiler();
+    const std::filesystem::path folder = std::filesystem::temp_directory_path() / uniqueName("lens_api_profile_none");
+
+    runFrame(*engine);
+    CHECK_FALSE(profiler.save(folder.string().c_str())); // no recording was started
+    CHECK(std::string(lastError()).find("nothing was recorded") != std::string::npos);
+    CHECK_FALSE(std::filesystem::exists(folder));
+
+    profiler.startRecording(0);
+    runFrame(*engine);
+    CHECK_FALSE(profiler.save(nullptr));
+    CHECK(std::string(lastError()).find("needs a folder") != std::string::npos);
 }

@@ -2,9 +2,12 @@
 #include <doctest/doctest.h>
 
 #include <chrono>
+#include <filesystem>
 #include <string>
 #include <thread>
 #include "engine/ProfilerImpl.hpp"
+#include "util/Errors.hpp"
+#include "TestResources.hpp"
 
 using namespace Lens;
 using namespace Lens::Internal;
@@ -269,4 +272,62 @@ TEST_CASE("a slow frame becomes a hitch with its scopes, and the settings decide
 
     profiler.configure(2, 50.0);
     CHECK(profiler.historyCount() == 2);
+}
+
+TEST_CASE("a recording keeps every frame after the warm-up, with its scopes")
+{
+    ProfilerImpl profiler;
+    CHECK_FALSE(profiler.isRecording());
+    profiler.startRecording(2);
+    CHECK(profiler.isRecording());
+    for (uint64_t frame = 1; frame <= 6; ++frame) {
+        profiler.startFrame(true);
+        {
+            LENS_PROFILE(profiler, "Work");
+        }
+        EngineStats stats;
+        stats.frame = frame;
+        profiler.finishFrame(stats);
+    }
+    CHECK(profiler.recordedFrames() == 4);
+
+    profiler.stopRecording();
+    profiler.startFrame(true);
+    profiler.finishFrame();
+    CHECK(profiler.recordedFrames() == 4);
+    CHECK_FALSE(profiler.isRecording());
+}
+
+TEST_CASE("a profiler that is off records nothing, even while a recording is started")
+{
+    ProfilerImpl profiler;
+    profiler.startRecording(0);
+    profiler.startFrame(false);
+    profiler.finishFrame();
+    CHECK(profiler.recordedFrames() == 0);
+}
+
+TEST_CASE("saving writes the files with what the engine says about itself, and an empty recording is an error with a message")
+{
+    ProfilerImpl profiler;
+    profiler.setInfoProvider([] {
+        ProfileRunInfo info;
+        info.engineVersion = "1.2.3";
+        info.gpu = "Some GPU";
+        return info;
+    });
+    const std::filesystem::path folder = std::filesystem::temp_directory_path() / LensTest::uniqueName("lens_profiler_save");
+
+    profiler.startRecording(0);
+    CHECK_FALSE(profiler.save(folder.string().c_str()));
+    CHECK(std::string(Lens::lastError()).find("nothing was recorded") != std::string::npos);
+
+    profiler.startFrame(true);
+    profiler.finishFrame();
+    CHECK(profiler.save(folder.string().c_str()));
+    CHECK(std::filesystem::exists(folder / "summary.json"));
+    std::filesystem::remove_all(folder);
+
+    CHECK_FALSE(profiler.save(nullptr));
+    CHECK_FALSE(profiler.save(""));
 }

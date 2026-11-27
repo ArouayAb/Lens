@@ -90,7 +90,7 @@ developer:  enabled, collectStats, profiler, historyFrames, hitchMs, overlay, de
 
 ## Command line
 
-`--project FILE` · `--headless` · `--backend auto|vulkan|null` · `--frames N` · `--settings FILE` · `--msaa N` · `--devtools` · `--screenshot FILE` · `--fixed-time S` · `--help`.
+`--project FILE` · `--headless` · `--backend auto|vulkan|null` · `--frames N` · `--settings FILE` · `--msaa N` · `--devtools` · `--screenshot FILE` · `--profile-out DIR` · `--profile-frames N` · `--profile-warmup N` · `--fixed-time S` · `--help`.
 
 ## Limits and defaults
 

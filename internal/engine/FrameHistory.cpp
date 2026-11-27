@@ -53,7 +53,7 @@ namespace Lens::Internal {
         refresh(capture);
     }
 
-    void FrameHistory::add(FrameSample sample, const ProfileScopeRecord* scopes, size_t scopeCount)
+    FrameSample FrameHistory::add(FrameSample sample, const ProfileScopeRecord* scopes, size_t scopeCount)
     {
         sample.scopeCount = static_cast<uint32_t>(scopeCount);
         sample.hitch = detector_.check(sample.frameMs);
@@ -79,6 +79,7 @@ namespace Lens::Internal {
         } else if (sample.hitch) {
             openCapture(slot);
         }
+        return sample;
     }
 
 } // Lens::Internal

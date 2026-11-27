@@ -89,8 +89,27 @@ namespace Lens {
         [[nodiscard]] virtual size_t hitchCount() const = 0;
         [[nodiscard]] virtual const HitchCapture& hitchAt(size_t index) const = 0; // index must be less than hitchCount()
 
-        // The most scopes a frame records.
+        // --- Recording a whole run, and saving it -------------------------------------------------------------------
+        // The history above only holds the last frames. To keep every frame of a run (a benchmark, a long test), start a recording: from then on, each frame
+        // that the profiler records (it must be on: settings().developer.profiler) is kept with all its scopes, after the first `warmupFrames` of them,
+        // which are skipped because the start of a program is not typical. A recording stops by itself at maxRecordedFrames. Starting again throws the earlier
+        // recording away.
+        virtual void startRecording(uint32_t warmupFrames) = 0;
+        virtual void stopRecording() = 0;
+        [[nodiscard]] virtual bool isRecording() const = 0;
+        [[nodiscard]] virtual uint32_t recordedFrames() const = 0; // the frames kept so far (not the warm-up ones)
+
+        // Writes what was recorded into a folder (made if it is not there), as three files:
+        //   frames.csv    one row for each frame: its time, the stages, the GPU time, draw calls, triangles, the physics
+        //   trace.json    every scope of every frame, in the Chrome trace format: open it in https://ui.perfetto.dev or chrome://tracing
+        //   summary.json  the run in a few numbers (average, 1% and 0.1% lows, the worst frame, peak memory, the time of every scope) with the version, the
+        //                 GPU and the settings, so that two runs can be compared
+        // Returns false, and sets Lens::lastError(), if nothing was recorded or a file cannot be written.
+        virtual bool save(const char* directory) = 0;
+
+        // The most scopes a frame records, and the most frames a recording keeps.
         static constexpr size_t maxScopes = 4096;
+        static constexpr size_t maxRecordedFrames = 36000;
         // How many hitches are kept, and how many frames before and after the slow one.
         static constexpr size_t maxHitches = 16;
         static constexpr size_t contextFrames = 5;

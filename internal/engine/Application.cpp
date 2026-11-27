@@ -1,7 +1,9 @@
 #include "engine/Application.hpp"
 #include "util/Log.hpp"
 
+#include <algorithm>
 #include <exception>
+#include <limits>
 #include <iostream>
 #include <lens/Application.hpp>
 #include <lens/Engine.hpp>
@@ -95,10 +97,12 @@ namespace Lens::Internal {
 
             // The options of the command line win over the player's settings file, which the engine has just read on top of the project's settings: so they are
             // applied now, and not put into the configuration above.
-            if (options.devtools || options.msaa > 0) {
+            const bool profiling = !options.profileOut.empty();
+            if (options.devtools || options.msaa > 0 || profiling) {
                 EngineSettings settings = engine->settings();
                 if (options.devtools) settings.developer.enabled = true;
                 if (options.msaa > 0) settings.graphics.msaa = options.msaa;
+                if (profiling) settings.developer.profiler = true;
                 static_cast<void>(engine->applySettings(settings));
             }
 
@@ -107,12 +111,21 @@ namespace Lens::Internal {
             const std::string directory = project.directory.string();
             if (game != nullptr) game->onStart(*engine, GameInfo{project.title.c_str(), directory.c_str()});
 
+            if (profiling) engine->profiler().startRecording(static_cast<uint32_t>(std::min<long long>(options.profileWarmup, std::numeric_limits<uint32_t>::max())));
+
             long long frame = 0;
             engine->run([&](Engine& running, double deltaTime) {
                 if (game != nullptr) game->onUpdate(deltaTime);
                 if (options.frames >= 0 && ++frame >= options.frames) running.requestQuit();
+                // This frame is recorded when it ends, so it is the last one wanted when all the others are in.
+                if (profiling && options.profileFrames > 0 && running.profiler().recordedFrames() + 1 >= options.profileFrames) running.requestQuit();
             });
             if (game != nullptr) game->onShutdown();
+            if (profiling) {
+                engine->profiler().stopRecording();
+                if (!engine->profiler().save(options.profileOut.c_str())) throw Error(lastError());
+                out << "Profile of " << engine->profiler().recordedFrames() << " frames saved to " << options.profileOut << '\n';
+            }
             LENS_LOG(info, "The game stopped after {} frames", engine->frameCount());
 
             if (!options.screenshot.empty() && !engine->renderToFile(screenshotSize, options.screenshot.c_str())) throw Error(lastError());

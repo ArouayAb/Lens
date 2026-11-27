@@ -105,6 +105,9 @@ Every program run by the engine understands these. Run any of them with `--help`
 | `--msaa N` | anti-aliasing: 1, 2, 4 or 8 samples (limited to what the GPU supports) |
 | `--devtools` | turn on the developer tools: overlay, list of controls (see [chapter 13](13-debugging-and-testing.md)) |
 | `--screenshot FILE` | save the last frame as a PNG when the program is done (needs the Vulkan backend) |
+| `--profile-out DIR` | record every frame with the profiler and save `frames.csv`, `trace.json` and `summary.json` into DIR when done (see chapter 13) |
+| `--profile-frames N` | with `--profile-out`: stop after N recorded frames |
+| `--profile-warmup N` | with `--profile-out`: do not record the first N frames |
 | `--fixed-time S` | make `time()` constant, so every run draws the same picture |
 | `--help`, `-h` | print the options (the options of your `Game` follow, if it has any) |
 

@@ -1,6 +1,10 @@
 #include "engine/ProfilerImpl.hpp"
 
+#include <filesystem>
+#include <span>
+#include <stdexcept>
 #include <utility>
+#include "util/Errors.hpp"
 
 namespace Lens::Internal {
 
@@ -56,7 +60,30 @@ namespace Lens::Internal {
         sample.drawCalls = stats.drawCalls;
         sample.triangles = stats.triangles;
         sample.physics = stats.physics;
-        history_.add(sample, finished_.data(), finished_.size());
+        sample = history_.add(sample, finished_.data(), finished_.size());
+        run_.add(sample, frameStart_, finished_, stats);
+    }
+
+    void ProfilerImpl::startRecording(uint32_t warmupFrames)
+    {
+        thread_.check("Profiler::startRecording");
+        run_.start(warmupFrames);
+    }
+
+    void ProfilerImpl::stopRecording()
+    {
+        thread_.check("Profiler::stopRecording");
+        run_.stop();
+    }
+
+    bool ProfilerImpl::save(const char* directory)
+    {
+        thread_.check("Profiler::save");
+        return guarded(false, [&] {
+            if (directory == nullptr || *directory == '\0') throw std::invalid_argument("Profiler::save needs a folder");
+            saveProfile(run_, infoProvider_ ? infoProvider_() : ProfileRunInfo{}, std::filesystem::path(directory));
+            return true;
+        });
     }
 
     void ProfilerImpl::begin(const char* name)

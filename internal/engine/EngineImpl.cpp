@@ -59,6 +59,9 @@ namespace Lens::Internal {
         frame_(std::move(parts.frame))
     {
         updateCanvasScreen();
+        profiler_->setInfoProvider([this] {
+            return ProfileRunInfo{version(), backend_ == Backend::Vulkan ? "vulkan" : "null", gpuName_, settings_->current()};
+        });
         LENS_LOG(info, "Engine {} created: {} backend, GPU \"{}\"{}", version(), backend_ == Backend::Vulkan ? "Vulkan" : "null", gpuName_,
                  window_ ? ", with a window" : ", headless");
     }

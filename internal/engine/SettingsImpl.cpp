@@ -229,16 +229,22 @@ namespace Lens::Internal {
         readSection(root, "developer", settings.developer, developerFields);
     }
 
-    void saveSettingsFile(const std::filesystem::path& path, const EngineSettings& settings, const ActionsImpl* actions)
+    nlohmann::json settingsToJson(const EngineSettings& settings)
     {
         Json root;
-        root["version"] = settingsFileVersion;
         root["graphics"] = writeSection(settings.graphics, graphicsFields);
         root["input"] = writeSection(settings.input, inputFields);
         root["physics"] = writeSection(settings.physics, physicsFields);
         root["audio"] = writeSection(settings.audio, audioFields);
-        if (actions != nullptr) root["input"]["bindings"] = actions->overrides();
         root["developer"] = writeSection(settings.developer, developerFields);
+        return root;
+    }
+
+    void saveSettingsFile(const std::filesystem::path& path, const EngineSettings& settings, const ActionsImpl* actions)
+    {
+        Json root = settingsToJson(settings);
+        root["version"] = settingsFileVersion;
+        if (actions != nullptr) root["input"]["bindings"] = actions->overrides();
 
         std::ofstream file(path);
         if (!file) {

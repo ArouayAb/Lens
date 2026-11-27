@@ -89,6 +89,31 @@ for (size_t i = 0; i < profiler.hitchCount(); ++i) {
 * A capture holds up to 5 frames before the slow one, the slow one, and 5 after it with their scopes; a second hitch in those 5 joins the same capture. The last 16 captures are kept
   (`Profiler::maxHitches`).
 
+### Recording a run and saving it
+
+The history holds the last frames only. To keep **every** frame of a run, record it, and save it:
+
+```sh
+./mygame --profile-out runs/before --profile-warmup 60 --profile-frames 1800     # 60 frames to settle, then 1800 recorded, then quit and save
+```
+
+```cpp
+engine->profiler().startRecording(60);        // from code: the same, with the profiler on (settings().developer.profiler)
+// ... run ...
+engine->profiler().save("runs/before");       // returns false, with Lens::lastError(), if nothing was recorded or a file cannot be written
+```
+
+It writes three files into the folder:
+
+| File | What |
+|---|---|
+| `frames.csv` | one row for each frame: the time, the stages, the GPU time, draw calls, triangles, the physics, the number of scopes and whether it was a hitch. Open it in a spreadsheet. |
+| `trace.json` | every scope of every frame in the Chrome trace format. Open it in <https://ui.perfetto.dev> (or `chrome://tracing`): a track for the CPU with a "Frame N" event holding its scopes, and a track for the GPU. The GPU's times are of frames a little behind and have no start of their own, so they are laid one after the other: how long, not when. |
+| `summary.json` | the run in a few numbers: frame time (average, median, minimum, maximum, 1% and 0.1% lows, with the same rule as `stats()`) and the same as frames per second, the worst frame, the hitches, the average of each stage, the GPU time, draw calls, triangles, physics, peak memory, **every scope with its count, total, average per frame and maximum**, the engine version, the backend, the GPU and **all the settings**: what two runs need to be compared. |
+
+`--profile-out` turns the profiler on by itself. A recording keeps at most `Profiler::maxRecordedFrames` (36000) frames, which is ten minutes at 60 frames per second, and then stops. Everything that is
+recorded is kept in memory until it is saved (a few hundred bytes a frame, and 32 more for each scope), so save the run you want and not an hour of the game.
+
 Names must be string literals (they are kept, not copied). A frame holds at most `Profiler::maxScopes` (4096) scopes; the rest are counted in `droppedScopes()`. A scope must end in the frame it began in.
 
 To put the frame rate in the window title, set `developer.frameRateInTitle` (works without `enabled`).

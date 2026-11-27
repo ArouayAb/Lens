@@ -17,6 +17,9 @@ namespace Lens::Internal {
         int msaa{0};                 // --msaa N: anti-aliasing samples per pixel (0 = what the settings say)
         bool devtools{false};        // --devtools: turn the developer tools on
         std::string screenshot;      // --screenshot FILE: save the last frame as a PNG when done (needs the Vulkan backend)
+        std::string profileOut;      // --profile-out DIR: record every frame with the profiler and save frames.csv, trace.json and summary.json into DIR when done
+        long long profileFrames{0};  // --profile-frames N: with --profile-out, stop after N recorded frames (0 = until the program ends some other way)
+        long long profileWarmup{0};  // --profile-warmup N: with --profile-out, the first N frames are not recorded
         std::optional<double> fixedTime; // --fixed-time SECONDS: make time() constant (the same picture every run)
         bool help{false};            // --help
     };

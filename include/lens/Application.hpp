@@ -9,7 +9,7 @@ namespace Lens {
     // It reads the command line and the project file (lens.json), creates the engine with the game's settings and the player's settings file,
     // loads the startup scene, runs the frame loop until the window is closed (or --frames is reached), saves a screenshot if asked, and returns what the
     // program should return. Every Lens program understands the same options (--headless, --frames, --backend, --settings, --msaa, --devtools,
-    // --screenshot, --fixed-time, --project, --help); run any of them with --help.
+    // --screenshot, --profile-out, --fixed-time, --project, --help); run any of them with --help.
     //
     // A game normally does not call this: it links `Lens::main`, whose main() does:
     //

@@ -1,7 +1,9 @@
 // End-to-end: the programs that need neither a window nor a GPU, run as a user would run them.
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <filesystem>
+#include <fstream>
 #include "platform/ImageIO.hpp"
 #include "Programs.hpp"
 
@@ -118,4 +120,27 @@ TEST_CASE("lens_offscreen refuses an option it does not know")
     REQUIRE(result.started);
     CHECK(result.exitCode != 0);
     CHECK(matches(result.output, "--bogus"));
+}
+
+TEST_CASE("a Lens program records its run with the profiler and saves a table, a trace and a summary, with the options of the engine")
+{
+    const std::filesystem::path folder = Programs::scratchFile("profile");
+    std::filesystem::remove_all(folder);
+    const ProcessResult result = runProcess(Programs::collector, {"--headless", "--backend", "null", "--profile-out", folder.string(), "--profile-warmup", "10", "--profile-frames", "50"});
+    REQUIRE(result.started);
+    CHECK(result.exitCode == 0);
+    CHECK(matches(result.output, "Profile of 50 frames saved to"));
+
+    const auto read = [&](const char* name) {
+        std::ifstream file(folder / name);
+        return std::string((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+    };
+    const std::string table = read("frames.csv");
+    CHECK(std::count(table.begin(), table.end(), '\n') == 51); // the header and a row for each frame
+    CHECK(matches(read("trace.json"), "\"name\":\"Physics events\""));
+    const std::string summary = read("summary.json");
+    CHECK(matches(summary, "\"frames\": 50"));
+    CHECK(matches(summary, "\"name\": \"Update\""));
+    CHECK(matches(summary, "\"onePercentLow\""));
+    std::filesystem::remove_all(folder);
 }

@@ -269,3 +269,53 @@ TEST_CASE("a game that has no use for an option it was offered, or claims more t
     const WithGame withGame;
     CHECK(run(with(headlessNull, {"--seed"})).code == 2); // --seed with no value: the game returns 0 for it
 }
+
+TEST_CASE("--profile-out records the run, stops after the frames asked for, and saves the three files")
+{
+    const Project project(R"({ "name": "T", "type": "ApplicationTicker" })");
+    const fs::path folder = fs::temp_directory_path() / uniqueName("lens_game_profile");
+    REQUIRE(registerEntityType("ApplicationTicker", &makeTicker, nullptr));
+    frames = 0;
+    const Run result = run(with(headlessNull, {"--project", project.file(), "--profile-out", folder.string(), "--profile-warmup", "3", "--profile-frames", "20"}));
+    CHECK(result.err.empty());
+    CHECK(result.code == 0);
+    CHECK(frames == 23); // three frames of warm-up that are not kept, and twenty that are
+    CHECK(result.out.find("Profile of 20 frames saved to") != std::string::npos);
+    for (const char* name : {"frames.csv", "trace.json", "summary.json"}) CHECK(fs::exists(folder / name));
+
+    std::ifstream summary(folder / "summary.json");
+    const std::string text((std::istreambuf_iterator<char>(summary)), std::istreambuf_iterator<char>());
+    CHECK(text.find("\"frames\": 20") != std::string::npos);
+    CHECK(text.find("\"warmupFramesSkipped\": 3") != std::string::npos);
+    CHECK(text.find("\"profiler\": true") != std::string::npos); // the profiler was turned on for the run
+    fs::remove_all(folder);
+}
+
+TEST_CASE("--profile-out without --profile-frames records until the program ends")
+{
+    const Project project(R"({ "name": "T", "type": "ApplicationTicker" })");
+    const fs::path folder = fs::temp_directory_path() / uniqueName("lens_game_profile_all");
+    REQUIRE(registerEntityType("ApplicationTicker", &makeTicker, nullptr));
+    const Run result = run(with(headlessNull, {"--project", project.file(), "--profile-out", folder.string(), "--frames", "7"}));
+    CHECK(result.code == 0);
+    CHECK(result.out.find("Profile of 7 frames saved to") != std::string::npos);
+    fs::remove_all(folder);
+}
+
+TEST_CASE("a profile that cannot be saved fails the program with the reason")
+{
+    const Project project(R"({ "name": "T", "type": "ApplicationTicker" })");
+    const fs::path file = writeTempFile("lens_profile_target_is_a_file.txt", "x");
+    REQUIRE(registerEntityType("ApplicationTicker", &makeTicker, nullptr));
+    const Run result = run(with(headlessNull, {"--project", project.file(), "--profile-out", (file / "inside").string(), "--frames", "3"}));
+    CHECK(result.code == 1);
+    CHECK(result.err.find("cannot be made") != std::string::npos);
+    fs::remove(file);
+}
+
+TEST_CASE("the profile options without --profile-out are a usage error")
+{
+    const Run result = run(with(headlessNull, {"--profile-frames", "10"}));
+    CHECK(result.code == 2);
+    CHECK(result.err.find("--profile-out") != std::string::npos);
+}

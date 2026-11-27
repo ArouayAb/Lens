@@ -1,9 +1,13 @@
 #pragma once
 
 #include <chrono>
+#include <functional>
 #include <lens/Profiler.hpp>
 #include <vector>
 #include "engine/FrameHistory.hpp"
+#include "engine/ProfileExport.hpp"
+#include "engine/RunRecorder.hpp"
+#include "util/ThreadGuard.hpp"
 
 namespace Lens::Internal {
 
@@ -15,6 +19,9 @@ namespace Lens::Internal {
     class ProfilerImpl final : public Profiler {
     public:
         ProfilerImpl();
+
+        // What a saved run says about where it comes from (the engine's version, the GPU, the settings in force). Asked when saving.
+        void setInfoProvider(std::function<ProfileRunInfo()> provider) { infoProvider_ = std::move(provider); }
 
         // How many frames the history keeps and what a hitch is (see DeveloperSettings::historyFrames and hitchMs). Cheap to call every frame.
         void configure(size_t historyFrames, double hitchMs);
@@ -35,6 +42,11 @@ namespace Lens::Internal {
         [[nodiscard]] const FrameSample& historyAt(size_t index) const override { return history_.at(index); }
         [[nodiscard]] size_t hitchCount() const override { return history_.hitchCount(); }
         [[nodiscard]] const HitchCapture& hitchAt(size_t index) const override { return history_.hitch(index); }
+        void startRecording(uint32_t warmupFrames) override;
+        void stopRecording() override;
+        [[nodiscard]] bool isRecording() const override { return run_.recording(); }
+        [[nodiscard]] uint32_t recordedFrames() const override { return static_cast<uint32_t>(run_.frameCount()); }
+        bool save(const char* directory) override;
 
     private:
         using Clock = std::chrono::steady_clock;
@@ -49,6 +61,9 @@ namespace Lens::Internal {
         uint32_t dropped_{0};                       // scopes of this frame that did not fit
         uint32_t finishedDropped_{0};
         FrameHistory history_;
+        RunRecorder run_;
+        std::function<ProfileRunInfo()> infoProvider_;
+        ThreadGuard thread_; // the recording and saving are called from the engine's thread
     };
 
 } // Lens::Internal

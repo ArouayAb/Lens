@@ -89,3 +89,26 @@ TEST_CASE("the usage lists every option")
         CHECK(usage.find(option) != std::string::npos);
     }
 }
+
+TEST_CASE("the profile options are read, and the ones that only make sense with an output folder are refused without it")
+{
+    const ParsedCommandLine parsed = parse({"--profile-out", "runs/one", "--profile-frames", "600", "--profile-warmup=60"});
+    CHECK(parsed.options.profileOut == "runs/one");
+    CHECK(parsed.options.profileFrames == 600);
+    CHECK(parsed.options.profileWarmup == 60);
+
+    CHECK(parse({}).options.profileFrames == 0);
+    CHECK_THROWS_WITH_AS(parse({"--profile-frames", "10"}), doctest::Contains("--profile-out"), std::invalid_argument);
+    CHECK_THROWS_WITH_AS(parse({"--profile-warmup", "10"}), doctest::Contains("--profile-out"), std::invalid_argument);
+    CHECK_THROWS_AS(parse({"--profile-out", "d", "--profile-frames", "-1"}), std::invalid_argument);
+    CHECK_THROWS_AS(parse({"--profile-out", "d", "--profile-frames", "1000000"}), std::invalid_argument);
+    CHECK_THROWS_AS(parse({"--profile-out", "d", "--profile-warmup", "-5"}), std::invalid_argument);
+    CHECK_THROWS_AS(parse({"--profile-out", "d", "--profile-frames", "many"}), std::invalid_argument);
+    CHECK_THROWS_AS(parse({"--profile-out"}), std::invalid_argument);
+}
+
+TEST_CASE("the help text lists the profile options")
+{
+    const std::string usage = engineUsage();
+    for (const char* option : {"--profile-out", "--profile-frames", "--profile-warmup"}) CHECK(usage.find(option) != std::string::npos);
+}

@@ -31,6 +31,9 @@ namespace Lens::Internal {
     // what the object leaves out keeps its value. Used for the settings file and for the settings inside a project file.
     void applySettingsJson(const nlohmann::json& root, EngineSettings& settings);
 
+    // The settings as a settings file writes them ({ "graphics": {...}, "input": {...}, ... }), without the player's key bindings.
+    [[nodiscard]] nlohmann::json settingsToJson(const EngineSettings& settings);
+
     inline constexpr int settingsFileVersion = 1;
 
 } // Lens::Internal
