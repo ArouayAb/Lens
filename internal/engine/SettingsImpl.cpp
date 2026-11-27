@@ -121,6 +121,8 @@ namespace Lens::Internal {
             Field{"enabled", &DeveloperSettings::enabled},
             Field{"collectStats", &DeveloperSettings::collectStats},
             Field{"profiler", &DeveloperSettings::profiler},
+            Field{"historyFrames", &DeveloperSettings::historyFrames},
+            Field{"hitchMs", &DeveloperSettings::hitchMs},
             Field{"overlay", &DeveloperSettings::overlay},
             Field{"debugDraw", &DeveloperSettings::debugDraw},
             Field{"frameRateInTitle", &DeveloperSettings::frameRateInTitle},
@@ -197,6 +199,8 @@ namespace Lens::Internal {
         limit(result.audio.music, 0.0f, 1.0f, 1.0f);
         limit(result.audio.effects, 0.0f, 1.0f, 1.0f);
 
+        fix(result.developer.historyFrames, std::clamp(result.developer.historyFrames, minimumHistoryFrames, maximumHistoryFrames));
+        limit(result.developer.hitchMs, 0.0f, maximumHitchMs, 0.0f);
         limit(result.developer.overlayScale, minimumOverlayScale, maximumOverlayScale, 1.0f);
         if (static_cast<size_t>(result.developer.overlayKey) > static_cast<size_t>(Key::Count)) fix(result.developer.overlayKey, Key::Count);
 

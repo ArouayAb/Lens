@@ -95,6 +95,18 @@ TEST_CASE("fullscreen becomes borderless where it is not offered, and windowed w
 TEST_CASE("the overlay scale is limited and survives a file")
 {
     EngineSettings wanted;
+    wanted.developer.historyFrames = 5;
+    CHECK(clampSettings(wanted, windowCapabilities(), nullptr).developer.historyFrames == minimumHistoryFrames);
+    wanted.developer.historyFrames = 1000000;
+    CHECK(clampSettings(wanted, windowCapabilities(), nullptr).developer.historyFrames == maximumHistoryFrames);
+    wanted.developer.historyFrames = 600;
+    wanted.developer.hitchMs = -3.0f;
+    CHECK(clampSettings(wanted, windowCapabilities(), nullptr).developer.hitchMs == 0.0f);
+    wanted.developer.hitchMs = std::nanf("");
+    CHECK(clampSettings(wanted, windowCapabilities(), nullptr).developer.hitchMs == 0.0f);
+    wanted.developer.hitchMs = 1.0e9f;
+    CHECK(clampSettings(wanted, windowCapabilities(), nullptr).developer.hitchMs == doctest::Approx(maximumHitchMs));
+    wanted.developer.hitchMs = 0.0f;
     wanted.developer.overlayScale = 100.0f;
     CHECK(clampSettings(wanted, windowCapabilities(), nullptr).developer.overlayScale == doctest::Approx(maximumOverlayScale));
     wanted.developer.overlayScale = 0.0f;
@@ -201,6 +213,8 @@ TEST_CASE("every setting is written to the file and read back from it, none is l
     original.developer.enabled = true;
     original.developer.collectStats = false;
     original.developer.profiler = true;
+    original.developer.historyFrames = 1200;
+    original.developer.hitchMs = 33.5f;
     original.developer.overlay = false;
     original.developer.debugDraw = false;
     original.developer.frameRateInTitle = true;
@@ -231,6 +245,8 @@ TEST_CASE("every setting is written to the file and read back from it, none is l
     CHECK(loaded.developer.enabled == original.developer.enabled);
     CHECK(loaded.developer.collectStats == original.developer.collectStats);
     CHECK(loaded.developer.profiler == original.developer.profiler);
+    CHECK(loaded.developer.historyFrames == original.developer.historyFrames);
+    CHECK(loaded.developer.hitchMs == doctest::Approx(original.developer.hitchMs));
     CHECK(loaded.developer.overlay == original.developer.overlay);
     CHECK(loaded.developer.debugDraw == original.developer.debugDraw);
     CHECK(loaded.developer.frameRateInTitle == original.developer.frameRateInTitle);

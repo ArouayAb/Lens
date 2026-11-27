@@ -127,6 +127,7 @@ namespace Lens::Internal {
     bool EngineImpl::beginFrame()
     {
         thread_.check("Engine::beginFrame");
+        profiler_->configure(static_cast<size_t>(settings_->current().developer.historyFrames), settings_->current().developer.hitchMs);
         profiler_->startFrame(settings_->current().developer.profiler);
         updateCanvasScreen(); // the window may have been resized or moved to another screen since the last frame
         const bool collect = settings_->current().developer.collectStats;
@@ -244,7 +245,7 @@ namespace Lens::Internal {
             LENS_PROFILE(*profiler_, "Statistics");
             stats_->frameFinished(developer.collectStats, figures);
         }
-        profiler_->finishFrame();
+        profiler_->finishFrame(stats_->stats());
     }
 
     bool EngineImpl::registerEntity(const char* name, EntityFactory factory, void* userData)

@@ -67,6 +67,28 @@ for (size_t i = 0; i < profiler.scopeCount(); ++i) {
 }
 ```
 
+### The last frames, and the slow ones
+
+While the profiler is on it also remembers the last frames, and keeps the scopes of the frames around a **hitch**, a frame much slower than the ones before it. That is how to find the one slow frame of a
+long run, which an average hides:
+
+```cpp
+const Lens::Profiler& profiler = engine->profiler();
+const Lens::FrameSample& last = profiler.historyAt(profiler.historyCount() - 1);   // oldest first; last.frameMs, last.stages, last.gpuMs, last.drawCalls, last.physics ...
+
+for (size_t i = 0; i < profiler.hitchCount(); ++i) {
+    const Lens::HitchCapture& hitch = profiler.hitchAt(i);                          // the frames around a slow one, oldest first
+    const Lens::CapturedFrame& slow = hitch.frames[hitch.hitchIndex];               // slow.sample.frameMs; slow.scopes[0 .. slow.sample.scopeCount): what it did
+}
+```
+
+* `developer.historyFrames` (60 to 36000, 600 by default) is how many frames the history keeps; a frame's sample is a few dozen bytes. `FrameSample::frameMs` is the time from the start of
+  `beginFrame` to the end of `endFrame`, so your own code in between and the wait for vsync count.
+* A hitch is a frame longer than `developer.hitchMs`. With 0 (the default) the engine decides: **twice the median of the last 120 frames, and at least 8 ms**, and none are found in the first 30
+  frames, which are always slow. The median is used so that a few hitches do not raise what counts as normal.
+* A capture holds up to 5 frames before the slow one, the slow one, and 5 after it with their scopes; a second hitch in those 5 joins the same capture. The last 16 captures are kept
+  (`Profiler::maxHitches`).
+
 Names must be string literals (they are kept, not copied). A frame holds at most `Profiler::maxScopes` (4096) scopes; the rest are counted in `droppedScopes()`. A scope must end in the frame it began in.
 
 To put the frame rate in the window title, set `developer.frameRateInTitle` (works without `enabled`).

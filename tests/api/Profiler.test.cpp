@@ -138,3 +138,58 @@ TEST_CASE("the profiler can be switched on while the game runs, from the next fr
     runFrame(*engine);
     CHECK(engine->profiler().scopeCount() == 0);
 }
+
+TEST_CASE("the history holds the last frames, and a frame that was slow is found with its scopes")
+{
+    EngineConfig config;
+    config.headless = true;
+    config.device.backend = Backend::Null;
+    config.settings.developer.profiler = true;
+    config.settings.developer.historyFrames = 60;
+    config.settings.developer.hitchMs = 50.0f; // far above what an empty frame takes, even on a busy machine
+    auto engine = Engine::create(config);
+
+    for (int frame = 0; frame < 90; ++frame) {
+        REQUIRE(engine->beginFrame());
+        if (frame == 40) {
+            LENS_PROFILE(engine->profiler(), "The slow part");
+            std::this_thread::sleep_for(std::chrono::milliseconds(80));
+        }
+        engine->endFrame();
+    }
+
+    const Profiler& profiler = engine->profiler();
+    REQUIRE(profiler.historyCount() == 60);
+    CHECK(profiler.historyAt(59).frame == 90);
+    CHECK(profiler.historyAt(0).frame == 31);
+    CHECK(profiler.historyAt(59).frameMs < 50.0);
+
+    REQUIRE(profiler.hitchCount() == 1);
+    const HitchCapture& hitch = profiler.hitchAt(0);
+    CHECK(hitch.frame == 41);
+    CHECK(hitch.frameMs >= 79.0);
+    CHECK(hitch.thresholdMs == 50.0);
+    CHECK(hitch.frameCount == 11); // five frames before, the slow one and five after
+    const CapturedFrame& slowFrame = hitch.frames[hitch.hitchIndex];
+    CHECK(slowFrame.sample.hitch);
+    bool found = false;
+    for (uint32_t i = 0; i < slowFrame.sample.scopeCount; ++i) {
+        if (std::string(slowFrame.scopes[i].name) == "The slow part") {
+            found = true;
+            CHECK(slowFrame.scopes[i].durationMs >= 79.0);
+        }
+    }
+    CHECK(found); // the capture says what the slow frame did
+}
+
+TEST_CASE("a game that never hitches has no hitches, and the history needs the profiler to be on")
+{
+    auto off = makeProfiledEngine(false);
+    for (int i = 0; i < 5; ++i) runFrame(*off);
+    CHECK(off->profiler().historyCount() == 0);
+
+    auto on = makeProfiledEngine();
+    for (int i = 0; i < 50; ++i) runFrame(*on);
+    CHECK(on->profiler().historyCount() == 50);
+    CHECK(on->profiler().hitchCount() == 0);
+}

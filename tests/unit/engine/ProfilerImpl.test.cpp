@@ -204,3 +204,69 @@ TEST_CASE("a null name is recorded as an empty one, and a null profiler pointer 
     REQUIRE(profiler.scopeCount() == 1);
     CHECK(std::string(profiler.scopes()[0].name).empty());
 }
+
+TEST_CASE("frames go into the history with their time and the figures of the engine, while the profiler is on")
+{
+    ProfilerImpl profiler;
+    EngineStats stats;
+    stats.frame = 7;
+    stats.stages.record = 1.5;
+    stats.drawCalls = 12;
+    stats.triangles = 3400;
+    stats.physics.bodies = 9;
+    stats.gpuPassCount = 1;
+    stats.gpuPasses[0].milliseconds = 2.5;
+
+    profiler.startFrame(true);
+    wait(3);
+    profiler.finishFrame(stats);
+
+    REQUIRE(profiler.historyCount() == 1);
+    const FrameSample& sample = profiler.historyAt(0);
+    CHECK(sample.frame == 7);
+    CHECK(sample.frameMs >= 2.5); // it waited 3 ms since the frame started
+    CHECK(sample.stages.record == 1.5);
+    CHECK(sample.gpuMs == 2.5);
+    CHECK(sample.drawCalls == 12);
+    CHECK(sample.triangles == 3400);
+    CHECK(sample.physics.bodies == 9);
+    CHECK(sample.scopeCount == 0);
+}
+
+TEST_CASE("frames of a profiler that is off do not go into the history")
+{
+    ProfilerImpl profiler;
+    profiler.startFrame(false);
+    profiler.finishFrame();
+    CHECK(profiler.historyCount() == 0);
+}
+
+TEST_CASE("a slow frame becomes a hitch with its scopes, and the settings decide how many frames are kept and what is slow")
+{
+    ProfilerImpl profiler;
+    profiler.configure(100, 50.0);
+    for (uint64_t frame = 1; frame <= 5; ++frame) {
+        profiler.startFrame(true);
+        {
+            LENS_PROFILE(profiler, "Work");
+            if (frame == 3) wait(80);
+        }
+        EngineStats stats;
+        stats.frame = frame;
+        profiler.finishFrame(stats);
+    }
+
+    REQUIRE(profiler.hitchCount() == 1);
+    const HitchCapture& capture = profiler.hitchAt(0);
+    CHECK(capture.frame == 3);
+    CHECK(capture.frameMs >= 79.0);
+    CHECK(capture.thresholdMs == 50.0);
+    REQUIRE(capture.frameCount == 5);
+    const CapturedFrame& slowFrame = capture.frames[capture.hitchIndex];
+    REQUIRE(slowFrame.sample.scopeCount == 1);
+    CHECK(std::string(slowFrame.scopes[0].name) == "Work");
+    CHECK(slowFrame.scopes[0].durationMs >= 79.0);
+
+    profiler.configure(2, 50.0);
+    CHECK(profiler.historyCount() == 2);
+}

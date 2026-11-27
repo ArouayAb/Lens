@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <lens/Stats.hpp>
 
 // Scoped timers: they say where the CPU time of a frame went, down to the parts of a stage that Engine::stats() only shows as one number. The engine
 // puts a scope around its own work (the physics step, the entities' hooks, the passes it records), and a game can put its own around its own code; the
@@ -12,6 +13,9 @@
 //         LENS_PROFILE(profiler(), "Climber: find a handhold");   // the scope ends where the block ends
 //         ...
 //     }
+//
+// The profiler also remembers the numbers of the last frames (history) and keeps the scopes of the frames around a **hitch**: a frame much slower than
+// the ones before it. That is how to find the one slow frame of a long run.
 //
 // It is a developer tool, switched by settings().developer.profiler (off by default). Off, a scope costs one test and nothing is recorded. Like everything
 // in Lens, a scope is begun and ended on the thread that made the engine.
@@ -24,6 +28,36 @@ namespace Lens {
         uint32_t depth = 0;    // 0 for a scope that is not inside another
         double startMs = 0.0;  // when it began, in milliseconds from the start of the frame
         double durationMs = 0.0;
+    };
+
+    // What one frame cost, in short. The history keeps one for each of the last settings().developer.historyFrames frames.
+    struct FrameSample {
+        uint64_t frame = 0;       // the number of the frame (EngineStats::frame when it was complete)
+        double frameMs = 0.0;     // from the start of Engine::beginFrame to the end of Engine::endFrame: your code in between and the wait for vsync count
+        StageTimes stages;        // the same split as EngineStats::stages
+        double gpuMs = 0.0;       // GPU time of a frame a little older than this one (see EngineStats::gpuPasses); 0 if the GPU cannot measure
+        uint32_t drawCalls = 0;
+        uint64_t triangles = 0;
+        PhysicsStats physics;
+        uint32_t scopeCount = 0;  // how many scopes the frame had (they are kept only for the frames of a hitch)
+        bool hitch = false;       // this frame was a hitch
+    };
+
+    // A frame of a hitch capture: its numbers and its scopes.
+    struct CapturedFrame {
+        FrameSample sample;
+        const ProfileScopeRecord* scopes = nullptr; // sample.scopeCount of them
+    };
+
+    // A hitch, with the frames around it, oldest first: up to Profiler::contextFrames before the slow frame, the slow frame, and up to contextFrames after it
+    // (a second hitch within those joins the same capture, so frames[i].sample.hitch tells which are slow). The first slow frame is frames[hitchIndex].
+    struct HitchCapture {
+        uint64_t frame = 0;       // the first slow frame
+        double frameMs = 0.0;     // how long it took
+        double thresholdMs = 0.0; // what was slow enough to count as a hitch when it happened
+        uint32_t frameCount = 0;
+        const CapturedFrame* frames = nullptr;
+        uint32_t hitchIndex = 0;
     };
 
     class Profiler {
@@ -44,8 +78,22 @@ namespace Lens {
         // How many scopes of that frame did not fit and were left out (0 unless a frame has more than maxScopes).
         [[nodiscard]] virtual uint32_t droppedScopes() const = 0;
 
+        // --- The last frames, and the hitches among them -------------------------------------------------------------
+        // Recorded while the profiler is on. A frame is a hitch when it took longer than settings().developer.hitchMs, or, when that is 0, more than twice what
+        // the last frames usually took (their median) and at least 8 ms; none are found in the first 30 frames. The references stay valid until the next
+        // frame finishes.
+        // The history, oldest first: historyAt(0) is the oldest frame still kept, and historyAt(historyCount() - 1) the last one.
+        [[nodiscard]] virtual size_t historyCount() const = 0;
+        [[nodiscard]] virtual const FrameSample& historyAt(size_t index) const = 0; // index must be less than historyCount()
+        // The hitches found, oldest first. Only the last maxHitches are kept.
+        [[nodiscard]] virtual size_t hitchCount() const = 0;
+        [[nodiscard]] virtual const HitchCapture& hitchAt(size_t index) const = 0; // index must be less than hitchCount()
+
         // The most scopes a frame records.
         static constexpr size_t maxScopes = 4096;
+        // How many hitches are kept, and how many frames before and after the slow one.
+        static constexpr size_t maxHitches = 16;
+        static constexpr size_t contextFrames = 5;
 
     protected:
         ~Profiler() = default;

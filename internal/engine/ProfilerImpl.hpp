@@ -3,10 +3,11 @@
 #include <chrono>
 #include <lens/Profiler.hpp>
 #include <vector>
+#include "engine/FrameHistory.hpp"
 
 namespace Lens::Internal {
 
-    // The scoped timers behind Engine::profiler(). A frame is recorded into one list, and when the frame finishes that list becomes the one that can be read
+    // The scoped timers behind Engine::profiler(), and the history of the frames with its hitches (FrameHistory). A frame is recorded into one list, and when the frame finishes that list becomes the one that can be read
     // and the other is emptied for the next frame, so a reader never sees a frame that is half done. Both lists are reserved once (Profiler::maxScopes), so a
     // steady frame allocates nothing. When it is off, begin() and end() return at once.
     //
@@ -15,10 +16,14 @@ namespace Lens::Internal {
     public:
         ProfilerImpl();
 
+        // How many frames the history keeps and what a hitch is (see DeveloperSettings::historyFrames and hitchMs). Cheap to call every frame.
+        void configure(size_t historyFrames, double hitchMs);
+
         // A frame starts: `enabled` is whether it is recorded. Whatever the last frame left open is dropped.
         void startFrame(bool enabled);
-        // The frame is complete: its scopes are what scopes() returns now. Scopes still open end here.
-        void finishFrame();
+        // The frame is complete: its scopes are what scopes() returns now. Scopes still open end here. The frame goes into the history with its time (from
+        // startFrame to now) and the figures of `stats`, which are what the engine measured for this frame.
+        void finishFrame(const EngineStats& stats = {});
 
         [[nodiscard]] bool enabled() const override { return enabled_; }
         void begin(const char* name) override;
@@ -26,6 +31,10 @@ namespace Lens::Internal {
         [[nodiscard]] size_t scopeCount() const override { return finished_.size(); }
         [[nodiscard]] const ProfileScopeRecord* scopes() const override { return finished_.data(); }
         [[nodiscard]] uint32_t droppedScopes() const override { return finishedDropped_; }
+        [[nodiscard]] size_t historyCount() const override { return history_.count(); }
+        [[nodiscard]] const FrameSample& historyAt(size_t index) const override { return history_.at(index); }
+        [[nodiscard]] size_t hitchCount() const override { return history_.hitchCount(); }
+        [[nodiscard]] const HitchCapture& hitchAt(size_t index) const override { return history_.hitch(index); }
 
     private:
         using Clock = std::chrono::steady_clock;
@@ -39,6 +48,7 @@ namespace Lens::Internal {
         uint32_t droppedInside_{0};                 // scopes that did not fit and are still open, so that their ends are matched
         uint32_t dropped_{0};                       // scopes of this frame that did not fit
         uint32_t finishedDropped_{0};
+        FrameHistory history_;
     };
 
 } // Lens::Internal

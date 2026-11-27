@@ -60,13 +60,22 @@ namespace Lens {
         bool environment = true;
     };
 
+    inline constexpr int minimumHistoryFrames = 60;
+    inline constexpr int maximumHistoryFrames = 36000;
+    inline constexpr float maximumHitchMs = 10000.0f;
+
     // Developer tools. One master switch turns the visible ones on: the overlay, and the list of the game's controls
     // in the window's title bar and in the overlay. Everything about them (showing the controls, the overlay and its key)
     // works only while `enabled` is true, so a released game carries no trace of them.
     struct DeveloperSettings {
         bool enabled = false;
-        bool profiler = false;    // record scoped timers (see Engine::profiler): where the CPU time of a frame went, by part. Works without `enabled`
+        bool profiler = false;    // record scoped timers and the history of frames (see Engine::profiler): where the CPU time of a frame went, by part, and which frames were slow. Works without `enabled`
         bool collectStats = true; // measure frame times, memory and so on (see Engine::stats); cheap, but not free. Works without `enabled`
+        // How many of the last frames the profiler remembers (see Profiler::historyAt), from 60 to 36000. Costs a few dozen bytes a frame.
+        int historyFrames = 600;
+        // What the profiler calls a hitch: a frame that took longer than this many milliseconds (see Profiler::hitchAt). 0 lets it decide from what the recent
+        // frames took: twice their median, and at least 8 ms.
+        float hitchMs = 0.0f;
         // The overlay is a panel the engine draws over the game with frame times, a graph, memory and counters, and the
         // controls. It is shown while `enabled` and `overlay` are both true.
         bool overlay = true;

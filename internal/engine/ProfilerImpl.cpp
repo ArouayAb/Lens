@@ -16,6 +16,12 @@ namespace Lens::Internal {
         return std::chrono::duration<double, std::milli>(Clock::now() - frameStart_).count();
     }
 
+    void ProfilerImpl::configure(size_t historyFrames, double hitchMs)
+    {
+        history_.setCapacity(historyFrames);
+        history_.setHitchThreshold(hitchMs);
+    }
+
     void ProfilerImpl::startFrame(bool enabled)
     {
         enabled_ = enabled;
@@ -26,7 +32,7 @@ namespace Lens::Internal {
         frameStart_ = Clock::now();
     }
 
-    void ProfilerImpl::finishFrame()
+    void ProfilerImpl::finishFrame(const EngineStats& stats)
     {
         if (!enabled_) {
             finished_.clear();
@@ -41,6 +47,16 @@ namespace Lens::Internal {
         finishedDropped_ = dropped_;
         recording_.clear();
         dropped_ = 0;
+
+        FrameSample sample;
+        sample.frame = stats.frame;
+        sample.frameMs = now;
+        sample.stages = stats.stages;
+        sample.gpuMs = stats.gpuPassCount > 0 ? stats.gpuPasses[0].milliseconds : 0.0;
+        sample.drawCalls = stats.drawCalls;
+        sample.triangles = stats.triangles;
+        sample.physics = stats.physics;
+        history_.add(sample, finished_.data(), finished_.size());
     }
 
     void ProfilerImpl::begin(const char* name)
