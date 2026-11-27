@@ -37,11 +37,37 @@ The numbers are plain data you can read from code, in tests, and in a headless e
 | `entities`, `meshes`, `materials` | counts |
 | `memory` | `gpuUsed`, `gpuBudget`, `meshBytes`, `textureBytes`, `process` (bytes) |
 | `cpuLoad` | CPU time of the program per second of real time: 1.0 = one core fully busy |
+| `physics` | the rigid-body simulation of the frame: `bodies`, `awakeBodies` (the others sleep), `steps` run in the frame and `stepMs`, the time they took together |
 
 ```cpp
 const Lens::EngineStats& stats = engine->stats();                  // the reference stays valid and is updated until the engine is released
 if (stats.frameTime.onePercentLow > 33.0) { /* hitches: find out why */ }
 ```
+
+### The profiler: where the time of a frame went
+
+`stats().stages` gives one number per stage. The **profiler** goes inside the stages: scoped timers that nest, listed for each frame. The engine times its own parts (events, actions, each fixed
+update, the physics step, the entities' update, audio, and in a window the parts of drawing: lights, shadows, scene, tone mapping, canvas and overlay, present), and you time your own code:
+
+```cpp
+void Climber::onUpdate()
+{
+    LENS_PROFILE(profiler(), "Climber: find a handhold");     // the scope ends where the block ends
+    // ...
+}
+```
+
+Switch it on with `developer.profiler` (`--devtools` does not; it is its own setting, off by default, and works without `enabled`). Off, a scope costs one test. Read the last finished frame:
+
+```cpp
+const Lens::Profiler& profiler = engine->profiler();
+for (size_t i = 0; i < profiler.scopeCount(); ++i) {
+    const Lens::ProfileScopeRecord& scope = profiler.scopes()[i];   // in the order they began; depth 0 is not inside another
+    // scope.name, scope.depth, scope.startMs (from the start of the frame), scope.durationMs
+}
+```
+
+Names must be string literals (they are kept, not copied). A frame holds at most `Profiler::maxScopes` (4096) scopes; the rest are counted in `droppedScopes()`. A scope must end in the frame it began in.
 
 To put the frame rate in the window title, set `developer.frameRateInTitle` (works without `enabled`).
 

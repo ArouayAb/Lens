@@ -157,3 +157,29 @@ TEST_CASE("the overlay text is the same size in pictures of every size")
     CHECK(small > 100);
     CHECK(big == small); // exactly the same: the picture is three times as large, the overlay is not
 }
+
+TEST_CASE("the statistics count the rigid bodies, the awake ones, and the steps the frame ran")
+{
+    EngineConfig config;
+    config.headless = true;
+    config.device.backend = Backend::Null;
+    config.settings.physics.stepsPerSecond = 100; // a step is 10 ms
+    auto engine = Engine::create(config);
+    Scene& scene = engine->scene();
+    scene.create("Floor").setCollider({.shape = ColliderShape::Box, .size = {20, 0.5f, 20}}).setRigidBody({.type = BodyType::Static});
+    scene.create("Crate").setCollider({.shape = ColliderShape::Box, .size = {0.5f, 0.5f, 0.5f}}).setRigidBody({.type = BodyType::Dynamic}).transform().position = {0, 5, 0};
+
+    REQUIRE(engine->beginFrame()); // no time behind the first frame: no step
+    engine->endFrame();
+    CHECK(engine->stats().physics.steps == 0);
+    CHECK(engine->stats().physics.stepMs == 0.0);
+
+    std::this_thread::sleep_for(std::chrono::milliseconds(35));
+    REQUIRE(engine->beginFrame());
+    engine->endFrame();
+    const PhysicsStats& physics = engine->stats().physics;
+    CHECK(physics.steps >= 3);
+    CHECK(physics.stepMs > 0.0);
+    CHECK(physics.bodies == 2);
+    CHECK(physics.awakeBodies == 1); // the floor never wakes
+}

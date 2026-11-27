@@ -483,6 +483,7 @@ namespace Lens::Internal {
     }
 
     size_t RigidBodyWorld::bodyCount() const { return impl_->bodies.size(); }
+    size_t RigidBodyWorld::awakeBodyCount() const { return impl_->system.GetNumActiveBodies(JPH::EBodyType::RigidBody); }
     bool RigidBodyWorld::hasBody(EntityId entity) const { return impl_->recordOf(entity) != nullptr; }
 
 } // Lens::Internal

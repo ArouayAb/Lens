@@ -4,6 +4,7 @@
 #include "SceneHelpers.hpp"
 #include "NullWorld.hpp"
 #include "engine/DebugDrawImpl.hpp"
+#include "engine/ProfilerImpl.hpp"
 #include "engine/Renderer.hpp"
 
 using namespace Lens;
@@ -441,4 +442,29 @@ TEST_CASE("the canvas and the developer overlay are drawn together in one draw, 
     const size_t quads = (world.device.stats().indices - before.indices - 3 * 36) / 6; // what is left of the indices once the three cubes are taken off
     CHECK(quads <= OverlayRenderer::maxQuads);
     CHECK(quads > OverlayRenderer::maxQuads - 1024 + 100); // the canvas used all of its room, and the overlay's panel and text came after it
+}
+
+TEST_CASE("a renderer with a profiler times the parts of its frame in the order they run, and leaves out what it does not do")
+{
+    NullWorld world;
+    ProfilerImpl profiler;
+    world.renderer.setProfiler(&profiler);
+
+    profiler.startFrame(true);
+    world.renderer.drawFrame(world.scene);
+    profiler.finishFrame();
+
+    std::vector<std::string> names;
+    for (size_t i = 0; i < profiler.scopeCount(); ++i) names.emplace_back(profiler.scopes()[i].name);
+    const std::vector<std::string> expected = {"Acquire image", "Adapt",          "Gather lights",         "Prepare shadows", "Update uniforms",
+                                               "Record shadows", "Record scene", "Record tone mapping", "Present"};
+    CHECK(names == expected); // no environment, no canvas and no overlay in this frame
+}
+
+TEST_CASE("a renderer without a profiler draws the same")
+{
+    NullWorld world;
+    world.renderer.setProfiler(nullptr);
+    const RenderStats stats = world.renderer.drawFrame(world.scene);
+    CHECK(stats.drawCalls > 0);
 }

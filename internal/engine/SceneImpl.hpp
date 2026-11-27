@@ -65,6 +65,8 @@ namespace Lens::Internal {
             services_.physics = physics;
             services_.fixedDeltaTime = fixedDeltaTime;
         }
+        // The profiler the entities see (Entity::profiler). Optional like the actions: a scene made without one (tests) has none.
+        void setProfiler(Profiler* profiler) { services_.profiler = profiler; }
         void flushDestroyed(); // applies destroyLater()
 
         // --- Scene interface ---------------------------------------------------------------------------------

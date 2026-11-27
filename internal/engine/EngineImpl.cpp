@@ -39,6 +39,7 @@ namespace Lens::Internal {
         backend_(parts.backend),
         gpuName_(parts.device->name()),
         settingsFile_(std::move(parts.settingsFile)),
+        profiler_(std::move(parts.profiler)),
         input_(std::move(parts.input)),
         actions_(std::move(parts.actions)),
         window_(std::move(parts.window)),
@@ -126,27 +127,34 @@ namespace Lens::Internal {
     bool EngineImpl::beginFrame()
     {
         thread_.check("Engine::beginFrame");
+        profiler_->startFrame(settings_->current().developer.profiler);
         updateCanvasScreen(); // the window may have been resized or moved to another screen since the last frame
         const bool collect = settings_->current().developer.collectStats;
         auto stageStart = std::chrono::steady_clock::now();
 
-        if (window_) {
-            window_->pollEvents();
-            if (window_->closeRequested()) frame_->requestQuit();
-            // The player can change the mode without us (the green button on macOS, the system's own shortcuts): the setting follows the window.
-            if (window_->mode() != settings_->current().graphics.windowMode) settings_->adoptWindowMode(window_->mode());
-        }
-        if (frame_->quitRequested()) { return false; }
+        {
+            LENS_PROFILE(*profiler_, "Events");
+            if (window_) {
+                window_->pollEvents();
+                if (window_->closeRequested()) frame_->requestQuit();
+                // The player can change the mode without us (the green button on macOS, the system's own shortcuts): the setting follows the window.
+                if (window_->mode() != settings_->current().graphics.windowMode) settings_->adoptWindowMode(window_->mode());
+            }
+            if (frame_->quitRequested()) { return false; }
 
-        // The overlay key: the one key the engine reads for itself, and only while the developer tools are enabled.
-        if (tools_->overlayKeyPressed(settings_->current().developer, *input_)) settings_->toggleOverlay();
+            // The overlay key: the one key the engine reads for itself, and only while the developer tools are enabled.
+            if (tools_->overlayKeyPressed(settings_->current().developer, *input_)) settings_->toggleOverlay();
+        }
         if (collect) stats_->setEventsTime(millisecondsSince(stageStart));
 
-        // What the actions say this frame, from the input that has come in; the list of controls follows when actions or bindings changed.
-        actions_->update();
-        if (actions_->revision() != actionsRevision_) {
-            actionsRevision_ = actions_->revision();
-            tools_->setActionHints(actions_->controlHints(), settings_->current().developer);
+        {
+            // What the actions say this frame, from the input that has come in; the list of controls follows when actions or bindings changed.
+            LENS_PROFILE(*profiler_, "Actions");
+            actions_->update();
+            if (actions_->revision() != actionsRevision_) {
+                actionsRevision_ = actions_->revision();
+                tools_->setActionHints(actions_->controlHints(), settings_->current().developer);
+            }
         }
 
         const PhysicsSettings& physicsSettings = settings_->current().physics;
@@ -163,21 +171,44 @@ namespace Lens::Internal {
         canvas_->clear();
 
         stageStart = std::chrono::steady_clock::now();
+        PhysicsStats physics;
         // The fixed steps first (as many as the time that passed asks for), then the entities' frame, then the things that touched are told.
         guardedVoid([&] {
             scene_->setFrame(*input_, frame_->deltaTime(), frame_->time());
             // Every fixed step: the entities' own fixed updates, then the simulation moves the bodies. Then the frame draws the bodies between the last two steps.
             const int steps = frame_->takeFixedSteps();
             for (int step = 0; step < steps; ++step) {
-                runFixedUpdates(*scene_, 1);
+                {
+                    LENS_PROFILE(*profiler_, "Fixed update");
+                    runFixedUpdates(*scene_, 1);
+                }
+                LENS_PROFILE(*profiler_, "Physics step");
+                const auto stepStart = std::chrono::steady_clock::now();
                 bodies_->step(frame_->fixedStep());
+                physics.stepMs += millisecondsSince(stepStart);
+                ++physics.steps;
             }
-            bodies_->interpolate(frame_->fixedAlpha());
-            updateEntities(*scene_, *assets_, *input_, frame_->deltaTime(), frame_->time());
-            physics_->updateEvents();
+            {
+                LENS_PROFILE(*profiler_, "Physics interpolate");
+                bodies_->interpolate(frame_->fixedAlpha());
+            }
+            {
+                LENS_PROFILE(*profiler_, "Update");
+                updateEntities(*scene_, *assets_, *input_, frame_->deltaTime(), frame_->time());
+            }
+            {
+                LENS_PROFILE(*profiler_, "Physics events");
+                physics_->updateEvents();
+            }
+            LENS_PROFILE(*profiler_, "Audio");
             audio_->update(frame_->deltaTime(), settings_->current().audio);
         });
-        if (collect) stats_->setEntitiesTime(millisecondsSince(stageStart));
+        if (collect) {
+            stats_->setEntitiesTime(millisecondsSince(stageStart));
+            physics.bodies = static_cast<uint32_t>(bodies_->bodyCount());
+            physics.awakeBodies = static_cast<uint32_t>(bodies_->awakeBodyCount());
+            stats_->setPhysics(physics);
+        }
         return true;
     }
 
@@ -188,7 +219,11 @@ namespace Lens::Internal {
         DebugDrawImpl& debugShapes = tools_->debug();
         FrameFigures figures;
         guardedVoid([&] {
-            if (debugShapes.enabled()) drawColliders(*scene_, debugShapes);
+            if (debugShapes.enabled()) {
+                LENS_PROFILE(*profiler_, "Debug shapes");
+                drawColliders(*scene_, debugShapes);
+            }
+            LENS_PROFILE(*profiler_, "Render");
             const CanvasFrame canvasFrame{canvas_.get(), canvas_->pixelsPerUnit()};
             if (renderer_) figures.drawn = renderer_->drawFrame(*scene_, tools_->overlayFrame(developer), debugShapes.enabled() ? &debugShapes.vertices() : nullptr, &canvasFrame);
         });
@@ -205,7 +240,11 @@ namespace Lens::Internal {
             figures.meshBytes = assets_->meshBytes();
             figures.textureBytes = assets_->textureBytes();
         }
-        stats_->frameFinished(developer.collectStats, figures);
+        {
+            LENS_PROFILE(*profiler_, "Statistics");
+            stats_->frameFinished(developer.collectStats, figures);
+        }
+        profiler_->finishFrame();
     }
 
     bool EngineImpl::registerEntity(const char* name, EntityFactory factory, void* userData)

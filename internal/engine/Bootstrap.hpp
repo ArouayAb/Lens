@@ -9,6 +9,7 @@
 #include "engine/CanvasImpl.hpp"
 #include "engine/DeveloperTools.hpp"
 #include "engine/FrameLoop.hpp"
+#include "engine/ProfilerImpl.hpp"
 #include "engine/PhysicsImpl.hpp"
 #include "engine/RigidBodyWorld.hpp"
 #include "engine/Renderer.hpp"
@@ -26,6 +27,7 @@ namespace Lens::Internal {
     // Every part of a running engine. The members are in the order they are created, so they are destroyed in the opposite order
     // (also when creating one of them fails halfway): a part never outlives what it needs.
     struct Subsystems {
+        std::unique_ptr<ProfilerImpl> profiler; // first: the parts that time themselves hold a pointer to it
         std::unique_ptr<InputImpl> input;
         std::unique_ptr<ActionsImpl> actions;
         std::unique_ptr<GlfwWindow> window; // null in a headless engine

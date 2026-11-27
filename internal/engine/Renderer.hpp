@@ -72,6 +72,9 @@ namespace Lens::Internal {
         void setSettings(const RenderSettings& settings) override;
         [[nodiscard]] const RenderSettings& settings() const noexcept { return settings_; }
 
+        // Where the parts of a frame time themselves (see Profiler). Optional, and not owned; null for none.
+        void setProfiler(Profiler* profiler) noexcept { profiler_ = profiler; }
+
         // Draws and presents one frame. Does nothing (and returns only the waiting time) if the target cannot be drawn to
         // right now.
         // With an overlay frame, the developer overlay is drawn over the scene; with debug lines, those are drawn into the scene (before the
@@ -99,6 +102,7 @@ namespace Lens::Internal {
         Rhi::Device& device_;
         Rhi::RenderTarget& target_;
         const AssetsImpl& assets_;
+        Profiler* profiler_{nullptr}; // not owned
         RenderSettings settings_;
         std::unique_ptr<Rhi::BindGroupLayout> frameLayout_; // set 0: per-frame uniforms, the shadow map and the cubes of the environment
         std::vector<FrameResources> frames_;

@@ -200,6 +200,7 @@ TEST_CASE("every setting is written to the file and read back from it, none is l
     original.input.gamepadDeadZone = 0.4f;
     original.developer.enabled = true;
     original.developer.collectStats = false;
+    original.developer.profiler = true;
     original.developer.overlay = false;
     original.developer.debugDraw = false;
     original.developer.frameRateInTitle = true;
@@ -229,6 +230,7 @@ TEST_CASE("every setting is written to the file and read back from it, none is l
     CHECK(loaded.input.gamepadDeadZone == doctest::Approx(original.input.gamepadDeadZone));
     CHECK(loaded.developer.enabled == original.developer.enabled);
     CHECK(loaded.developer.collectStats == original.developer.collectStats);
+    CHECK(loaded.developer.profiler == original.developer.profiler);
     CHECK(loaded.developer.overlay == original.developer.overlay);
     CHECK(loaded.developer.debugDraw == original.developer.debugDraw);
     CHECK(loaded.developer.frameRateInTitle == original.developer.frameRateInTitle);

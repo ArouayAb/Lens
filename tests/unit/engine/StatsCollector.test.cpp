@@ -65,3 +65,20 @@ TEST_CASE("the statistics keep the GPU times, cut to fit")
     collector.setGpuPasses({});
     CHECK(collector.stats().gpuPassCount == 0);
 }
+
+TEST_CASE("the statistics keep the physics numbers they are given")
+{
+    StatsCollector collector;
+    CHECK(collector.stats().physics.bodies == 0);
+
+    PhysicsStats physics;
+    physics.bodies = 7;
+    physics.awakeBodies = 3;
+    physics.steps = 1;
+    physics.stepMs = 0.25;
+    collector.setPhysics(physics);
+    CHECK(collector.stats().physics.bodies == 7);
+    CHECK(collector.stats().physics.awakeBodies == 3);
+    CHECK(collector.stats().physics.steps == 1);
+    CHECK(collector.stats().physics.stepMs == 0.25);
+}

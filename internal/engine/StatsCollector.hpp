@@ -33,6 +33,7 @@ namespace Lens::Internal {
         // The GPU's timings of the last finished frame (the first maxGpuPasses are kept; names are cut to fit).
         void setGpuPasses(const std::vector<Rhi::GpuTiming>& timings);
         void setMemory(const MemoryStats& memory) { stats_.memory = memory; }
+        void setPhysics(const PhysicsStats& physics) { stats_.physics = physics; }
         void setCpuLoad(double cores) { stats_.cpuLoad = cores; }
 
         // A frame is complete.

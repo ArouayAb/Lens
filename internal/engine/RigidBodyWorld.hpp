@@ -46,6 +46,8 @@ namespace Lens::Internal {
 
         // How many bodies there are, and whether an entity has one.
         [[nodiscard]] size_t bodyCount() const;
+        // How many of the dynamic bodies are awake: moving, or pushed lately. The others are asleep and cost almost nothing until something touches them.
+        [[nodiscard]] size_t awakeBodyCount() const;
         [[nodiscard]] bool hasBody(EntityId entity) const;
 
     private:

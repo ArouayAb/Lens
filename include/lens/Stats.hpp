@@ -40,6 +40,14 @@ namespace Lens {
         uint64_t process = 0;      // memory of the whole program as the operating system counts it
     };
 
+    // The rigid-body simulation in the last frame (see RigidBody). Without rigid bodies everything is 0.
+    struct PhysicsStats {
+        uint32_t bodies = 0;      // rigid bodies in the simulation
+        uint32_t awakeBodies = 0; // of them, the ones that are moving or were pushed (the others sleep and cost almost nothing)
+        uint32_t steps = 0;       // fixed steps run in the frame (0 when the frame was shorter than a step, more than 1 after a long frame)
+        double stepMs = 0.0;      // the time all of those steps took together
+    };
+
     struct EngineStats {
         uint64_t frame = 0;          // frames completed
         double fps = 0.0;            // 1000 / average frame time
@@ -56,6 +64,7 @@ namespace Lens {
         uint32_t meshes = 0;
         uint32_t materials = 0;
         MemoryStats memory;
+        PhysicsStats physics;
         double cpuLoad = 0.0;        // CPU time of the program per second of real time: 1.0 = one core fully busy
     };
 

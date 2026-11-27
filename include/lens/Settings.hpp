@@ -65,6 +65,7 @@ namespace Lens {
     // works only while `enabled` is true, so a released game carries no trace of them.
     struct DeveloperSettings {
         bool enabled = false;
+        bool profiler = false;    // record scoped timers (see Engine::profiler): where the CPU time of a frame went, by part. Works without `enabled`
         bool collectStats = true; // measure frame times, memory and so on (see Engine::stats); cheap, but not free. Works without `enabled`
         // The overlay is a panel the engine draws over the game with frame times, a graph, memory and counters, and the
         // controls. It is shown while `enabled` and `overlay` are both true.

@@ -63,6 +63,29 @@ TEST_CASE("a collected frame records what was drawn, the counts, the stage times
     CHECK(stats.memory.textureBytes == 2000);
 }
 
+TEST_CASE("the physics numbers of the frame are recorded with it, and not when nothing is collected")
+{
+    const auto device = Backends::createDevice(Rhi::BackendKind::Null, {});
+    PhysicsStats physics;
+    physics.bodies = 40;
+    physics.awakeBodies = 12;
+    physics.steps = 2;
+    physics.stepMs = 1.5;
+
+    StatsRecorder off(*device);
+    off.setPhysics(physics);
+    off.frameFinished(false, someFigures());
+    CHECK(off.stats().physics.bodies == 0);
+
+    StatsRecorder on(*device);
+    on.setPhysics(physics);
+    on.frameFinished(true, someFigures());
+    CHECK(on.stats().physics.bodies == 40);
+    CHECK(on.stats().physics.awakeBodies == 12);
+    CHECK(on.stats().physics.steps == 2);
+    CHECK(on.stats().physics.stepMs == 1.5);
+}
+
 TEST_CASE("the frame times go to the collector's history")
 {
     const auto device = Backends::createDevice(Rhi::BackendKind::Null, {});

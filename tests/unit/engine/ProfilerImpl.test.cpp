@@ -1,0 +1,206 @@
+// Tests of ProfilerImpl: the scopes of a frame, how they nest, what a reader sees while a frame is running, and what happens when there are too many.
+#include <doctest/doctest.h>
+
+#include <chrono>
+#include <string>
+#include <thread>
+#include "engine/ProfilerImpl.hpp"
+
+using namespace Lens;
+using namespace Lens::Internal;
+
+namespace {
+
+    void wait(int milliseconds)
+    {
+        std::this_thread::sleep_for(std::chrono::milliseconds(milliseconds));
+    }
+
+} // namespace
+
+TEST_CASE("a profiler that is off records nothing")
+{
+    ProfilerImpl profiler;
+    profiler.startFrame(false);
+    CHECK_FALSE(profiler.enabled());
+    {
+        LENS_PROFILE(profiler, "Ignored");
+    }
+    profiler.finishFrame();
+    CHECK(profiler.scopeCount() == 0);
+    CHECK(profiler.droppedScopes() == 0);
+}
+
+TEST_CASE("scopes come back in the order they began, with their depth, start and duration")
+{
+    ProfilerImpl profiler;
+    profiler.startFrame(true);
+    {
+        LENS_PROFILE(profiler, "Outer");
+        wait(2);
+        {
+            LENS_PROFILE(profiler, "Inner");
+            wait(2);
+        }
+        LENS_PROFILE(profiler, "Second");
+    }
+    {
+        LENS_PROFILE(profiler, "Next");
+    }
+    profiler.finishFrame();
+
+    REQUIRE(profiler.scopeCount() == 4);
+    const ProfileScopeRecord* scopes = profiler.scopes();
+    CHECK(std::string(scopes[0].name) == "Outer");
+    CHECK(scopes[0].depth == 0);
+    CHECK(std::string(scopes[1].name) == "Inner");
+    CHECK(scopes[1].depth == 1);
+    CHECK(std::string(scopes[2].name) == "Second");
+    CHECK(scopes[2].depth == 1);
+    CHECK(std::string(scopes[3].name) == "Next");
+    CHECK(scopes[3].depth == 0);
+
+    CHECK(scopes[1].durationMs >= 1.5);                                    // it waited 2 ms
+    CHECK(scopes[0].durationMs >= scopes[1].durationMs + 1.5);             // the outer scope holds the inner one and its own wait
+    CHECK(scopes[1].startMs >= scopes[0].startMs + 1.5);                   // the inner one began after the outer one's wait
+    CHECK(scopes[1].startMs + scopes[1].durationMs <= scopes[0].startMs + scopes[0].durationMs + 0.001); // and ended inside it
+    CHECK(scopes[3].startMs >= scopes[0].startMs + scopes[0].durationMs - 0.001);
+}
+
+TEST_CASE("the list of the last finished frame stays the same while the next frame is being recorded")
+{
+    ProfilerImpl profiler;
+    profiler.startFrame(true);
+    {
+        LENS_PROFILE(profiler, "First frame");
+    }
+    profiler.finishFrame();
+
+    profiler.startFrame(true);
+    {
+        LENS_PROFILE(profiler, "Second frame A");
+    }
+    {
+        LENS_PROFILE(profiler, "Second frame B");
+    }
+    REQUIRE(profiler.scopeCount() == 1); // the second frame is not finished: a reader still sees the first
+    CHECK(std::string(profiler.scopes()[0].name) == "First frame");
+
+    profiler.finishFrame();
+    REQUIRE(profiler.scopeCount() == 2);
+    CHECK(std::string(profiler.scopes()[0].name) == "Second frame A");
+}
+
+TEST_CASE("a frame starts again from its own start: the times are from the start of that frame")
+{
+    ProfilerImpl profiler;
+    profiler.startFrame(true);
+    wait(5);
+    profiler.finishFrame();
+
+    profiler.startFrame(true);
+    {
+        LENS_PROFILE(profiler, "Early");
+    }
+    profiler.finishFrame();
+    REQUIRE(profiler.scopeCount() == 1);
+    CHECK(profiler.scopes()[0].startMs < 4.0); // not 5 ms and more after the earlier frame began
+}
+
+TEST_CASE("turning it off takes effect at the next frame and clears what a reader sees")
+{
+    ProfilerImpl profiler;
+    profiler.startFrame(true);
+    {
+        LENS_PROFILE(profiler, "Recorded");
+    }
+    profiler.finishFrame();
+    REQUIRE(profiler.scopeCount() == 1);
+
+    profiler.startFrame(false);
+    CHECK_FALSE(profiler.enabled());
+    {
+        LENS_PROFILE(profiler, "Not recorded");
+    }
+    profiler.finishFrame();
+    CHECK(profiler.scopeCount() == 0);
+}
+
+TEST_CASE("scopes still open when the frame finishes end there")
+{
+    ProfilerImpl profiler;
+    profiler.startFrame(true);
+    profiler.begin("Left open");
+    wait(2);
+    profiler.finishFrame();
+
+    REQUIRE(profiler.scopeCount() == 1);
+    CHECK(profiler.scopes()[0].durationMs >= 1.5);
+}
+
+TEST_CASE("an end with no begin is ignored, and a scope from an earlier frame cannot end one of the next")
+{
+    ProfilerImpl profiler;
+    profiler.startFrame(true);
+    profiler.end(); // nothing is open
+    profiler.begin("Open");
+    profiler.startFrame(true); // the frame the scope began in is over
+    profiler.begin("New");
+    profiler.end();            // ends "New"
+    profiler.end();            // the old scope's end: nothing is open
+    profiler.finishFrame();
+
+    REQUIRE(profiler.scopeCount() == 1);
+    CHECK(std::string(profiler.scopes()[0].name) == "New");
+}
+
+TEST_CASE("scopes beyond the most a frame holds are counted and left out, and the ones that fit keep their shape")
+{
+    ProfilerImpl profiler;
+    profiler.startFrame(true);
+    profiler.begin("Outer");
+    for (size_t i = 0; i < Profiler::maxScopes + 10; ++i) {
+        profiler.begin("Filler");
+        profiler.end();
+    }
+    profiler.end(); // the outer scope was recorded: this ends it, not one of the dropped
+    profiler.finishFrame();
+
+    CHECK(profiler.scopeCount() == Profiler::maxScopes);
+    CHECK(profiler.droppedScopes() == 11);
+    CHECK(std::string(profiler.scopes()[0].name) == "Outer");
+    CHECK(profiler.scopes()[0].durationMs >= profiler.scopes()[1].durationMs);
+}
+
+TEST_CASE("a dropped scope that has scopes inside it ends where it should")
+{
+    ProfilerImpl profiler;
+    profiler.startFrame(true);
+    for (size_t i = 0; i < Profiler::maxScopes; ++i) {
+        profiler.begin("Filler");
+        profiler.end();
+    }
+    profiler.begin("Dropped outer");
+    profiler.begin("Dropped inner");
+    profiler.end();
+    profiler.end();
+    profiler.finishFrame();
+
+    CHECK(profiler.scopeCount() == Profiler::maxScopes);
+    CHECK(profiler.droppedScopes() == 2);
+}
+
+TEST_CASE("a null name is recorded as an empty one, and a null profiler pointer does nothing")
+{
+    ProfilerImpl profiler;
+    profiler.startFrame(true);
+    profiler.begin(nullptr);
+    profiler.end();
+    {
+        ProfileScope nothing(static_cast<Profiler*>(nullptr), "Nobody listens");
+    }
+    profiler.finishFrame();
+
+    REQUIRE(profiler.scopeCount() == 1);
+    CHECK(std::string(profiler.scopes()[0].name).empty());
+}

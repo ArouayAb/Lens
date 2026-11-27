@@ -147,7 +147,11 @@ namespace Lens::Internal {
 
         RenderStats stats;
         const auto start = Clock::now();
-        Rhi::CommandList* commandList = target_.beginFrame();
+        Rhi::CommandList* commandList;
+        {
+            LENS_PROFILE(profiler_, "Acquire image");
+            commandList = target_.beginFrame();
+        }
         const auto acquired = Clock::now();
         stats.acquireMs = milliseconds(start, acquired);
         if (commandList == nullptr) {
@@ -155,13 +159,26 @@ namespace Lens::Internal {
         }
 
         Environment* environment = settings_.environmentLighting ? assets_.environment(scene.environment()) : nullptr;
-        adapt(environment);
+        {
+            LENS_PROFILE(profiler_, "Adapt");
+            adapt(environment);
+        }
         const uint32_t frame = target_.frameIndex();
         const Camera camera = cameraOf(scene);
-        const FrameLights lights = gatherLights(scene, camera.position);
+        FrameLights lights;
+        {
+            LENS_PROFILE(profiler_, "Gather lights");
+            lights = gatherLights(scene, camera.position);
+        }
 
-        shadowPass_->prepare(settings_.shadows, scene, assets_, lights);
-        updateUniforms(frame, camera, lights, shadowPass_->shadow(), environment);
+        {
+            LENS_PROFILE(profiler_, "Prepare shadows");
+            shadowPass_->prepare(settings_.shadows, scene, assets_, lights);
+        }
+        {
+            LENS_PROFILE(profiler_, "Update uniforms");
+            updateUniforms(frame, camera, lights, shadowPass_->shadow(), environment);
+        }
 
         // Named regions: capture tools show them, and the GPU time of each is measured. "Frame" is all of it.
         commandList->beginRegion("Frame");
@@ -171,25 +188,39 @@ namespace Lens::Internal {
             environmentBuilder_->clear(*emptyCube_, *commandList);
             emptyCubeNeedsClear_ = false;
         }
-        if (environment != nullptr) environmentBuilder_->build(*environment, *commandList);
+        if (environment != nullptr) {
+            LENS_PROFILE(profiler_, "Record environment");
+            environmentBuilder_->build(*environment, *commandList);
+        }
 
-        shadowPass_->record(*commandList, settings_.shadows);
+        {
+            LENS_PROFILE(profiler_, "Record shadows");
+            shadowPass_->record(*commandList, settings_.shadows);
+        }
 
-        const ScenePass::Drawn drawn = scenePass_->record(*commandList, scene, {frame, *frames_[frame].bindGroup, camera.position, environment != nullptr, debugLines});
+        ScenePass::Drawn drawn;
+        {
+            LENS_PROFILE(profiler_, "Record scene");
+            drawn = scenePass_->record(*commandList, scene, {frame, *frames_[frame].bindGroup, camera.position, environment != nullptr, debugLines});
+        }
         stats.drawCalls = drawn.drawCalls;
         stats.triangles = drawn.triangles;
 
         // The picture: the scene image through the exposure and the tone curve, into the target.
-        commandList->beginRegion("Tone mapping");
-        commandList->beginRendering({backgroundColor, 1.0f}); // the triangle covers all of it; the null backend, which draws nothing, shows this colour
-        // Without HDR the scene image is 8 bits: whatever is above 1 is already gone, so there is nothing for a curve or an exposure to work on.
-        toneMap_->draw(*commandList, settings_.hdr ? settings_.exposureStops : 0.0f, settings_.hdr ? settings_.toneMapper : ToneMapper::Linear);
-        commandList->endRegion();
+        {
+            LENS_PROFILE(profiler_, "Record tone mapping");
+            commandList->beginRegion("Tone mapping");
+            commandList->beginRendering({backgroundColor, 1.0f}); // the triangle covers all of it; the null backend, which draws nothing, shows this colour
+            // Without HDR the scene image is 8 bits: whatever is above 1 is already gone, so there is nothing for a curve or an exposure to work on.
+            toneMap_->draw(*commandList, settings_.hdr ? settings_.exposureStops : 0.0f, settings_.hdr ? settings_.toneMapper : ToneMapper::Linear);
+            commandList->endRegion();
+        }
 
         // The canvas and the overlay go last, so they are on top of everything, and are not tone mapped. The canvas is under the overlay.
         const bool drawCanvas = canvas != nullptr && canvas->canvas != nullptr && !canvas->canvas->items().empty();
         const bool drawOverlay = overlay != nullptr && overlay->collector != nullptr && overlay->info != nullptr;
         if (drawCanvas || drawOverlay) {
+            LENS_PROFILE(profiler_, "Record canvas and overlay");
             if (!overlay_) overlay_ = std::make_unique<OverlayRenderer>(device_, target_);
             FontBank& bank = assets_.fontBank();
 
@@ -224,7 +255,10 @@ namespace Lens::Internal {
         commandList->endRegion(); // Frame
         const auto recorded = Clock::now();
         stats.recordMs = milliseconds(acquired, recorded);
-        target_.endFrame();
+        {
+            LENS_PROFILE(profiler_, "Present");
+            target_.endFrame();
+        }
         stats.presentMs = milliseconds(recorded, Clock::now());
         return stats;
     }

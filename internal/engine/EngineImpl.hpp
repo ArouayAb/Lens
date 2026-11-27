@@ -48,6 +48,7 @@ namespace Lens::Internal {
         const EngineStats& stats() const override { return stats_->stats(); }
 
         void setControlHints(const ControlHint* hints, size_t count) override;
+        Profiler& profiler() override { return *profiler_; }
         DebugDraw& debug() override { return tools_->debug(); }
         Canvas& canvas() override { return *canvas_; }
 
@@ -68,6 +69,7 @@ namespace Lens::Internal {
         std::string gpuName_;
         std::string settingsFile_;
 
+        std::unique_ptr<ProfilerImpl> profiler_; // first: what times itself points to it
         std::unique_ptr<InputImpl> input_;
         std::unique_ptr<ActionsImpl> actions_;
         std::unique_ptr<GlfwWindow> window_; // before the device: the device's surface needs the window to exist

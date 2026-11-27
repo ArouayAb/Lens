@@ -69,6 +69,7 @@ On macOS, `Fullscreen` is the system's own full screen (the green button), which
 |---|---|
 | `enabled` | master switch for the visible tools [false] |
 | `collectStats` | measure frame times, memory and so on [true]. Works without `enabled`. |
+| `profiler` | record scoped timers, the parts of a frame (see `Engine::profiler`) [false]. Works without `enabled`. |
 | `overlay` | show the overlay panel while `enabled` [true] |
 | `debugDraw` | show what you draw with `engine->debug()` while `enabled` [true] |
 | `frameRateInTitle` | show frame time and fps in the window title, once a second [false]. Works without `enabled`. |

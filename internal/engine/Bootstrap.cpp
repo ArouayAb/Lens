@@ -17,6 +17,7 @@ namespace Lens::Internal {
         const std::string title = config.window.title != nullptr ? config.window.title : "Lens";
 
         // The input comes first: the player's bindings in the settings file go to the actions, which wait for the game to define them.
+        parts.profiler = std::make_unique<ProfilerImpl>();
         parts.input = std::make_unique<InputImpl>();
         parts.actions = std::make_unique<ActionsImpl>(*parts.input);
 
@@ -67,6 +68,7 @@ namespace Lens::Internal {
         registerBuiltinEntities(*parts.entityTypes);
         parts.scene = std::make_unique<SceneImpl>(*parts.assets, *parts.entityTypes);
         parts.scene->setActions(parts.actions.get());
+        parts.scene->setProfiler(parts.profiler.get());
         parts.bodies = std::make_unique<RigidBodyWorld>(*parts.scene);
         parts.physics = std::make_unique<PhysicsImpl>(*parts.scene, *parts.canvas, *parts.bodies);
         // The sound: a device, unless the engine is headless (nothing to look at, nothing to hear) or the game asked for none.
@@ -75,6 +77,7 @@ namespace Lens::Internal {
         if (parts.target) {
             parts.renderer = std::make_unique<Renderer>(*parts.device, *parts.target, *parts.assets,
                                                         renderSettingsFrom(parts.settings->current().graphics));
+            parts.renderer->setProfiler(parts.profiler.get());
             parts.settings->setRenderer(parts.renderer.get());
         }
         parts.settings->setInput(parts.input.get(), parts.actions.get());

@@ -5,6 +5,7 @@
 #include <lens/Components.hpp>
 #include <lens/Handles.hpp>
 #include <lens/Input.hpp>
+#include <lens/Profiler.hpp>
 #include <type_traits>
 
 namespace Lens {
@@ -32,6 +33,7 @@ namespace Lens {
         const Input* input{nullptr};
         const Actions* actions{nullptr};
         Physics* physics{nullptr};
+        Profiler* profiler{nullptr};
         double fixedDeltaTime{0.0}; // the length of one fixed step, in seconds
         double deltaTime{0.0}; // seconds since the previous frame
         double time{0.0};      // seconds since the engine started
@@ -93,6 +95,7 @@ namespace Lens {
         [[nodiscard]] double deltaTime() const { return services_->deltaTime; } // seconds since the previous frame
         [[nodiscard]] double fixedDeltaTime() const { return services_->fixedDeltaTime; } // seconds in a fixed step (for onFixedUpdate)
         [[nodiscard]] Physics& physics() const { return *services_->physics; } // rays, overlap tests and moving a character (see Physics)
+        [[nodiscard]] Profiler& profiler() const { return *services_->profiler; } // times a part of your code: LENS_PROFILE(profiler(), "name")
         [[nodiscard]] double time() const { return services_->time; }           // seconds since the engine started
         // Removes this entity once every entity has run this frame (deleting an entity that is still executing would be a crash).
         inline void destroy() const;                                   // defined in Scene.hpp

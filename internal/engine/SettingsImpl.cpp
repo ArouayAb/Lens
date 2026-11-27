@@ -120,6 +120,7 @@ namespace Lens::Internal {
         constexpr auto developerFields = std::make_tuple(
             Field{"enabled", &DeveloperSettings::enabled},
             Field{"collectStats", &DeveloperSettings::collectStats},
+            Field{"profiler", &DeveloperSettings::profiler},
             Field{"overlay", &DeveloperSettings::overlay},
             Field{"debugDraw", &DeveloperSettings::debugDraw},
             Field{"frameRateInTitle", &DeveloperSettings::frameRateInTitle},

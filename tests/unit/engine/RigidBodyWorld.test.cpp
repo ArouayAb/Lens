@@ -108,6 +108,18 @@ TEST_CASE("a body lands on a floor and comes to rest on it, then goes to sleep")
     CHECK(f.bodies.isSleeping(crate));
 }
 
+TEST_CASE("the awake bodies are counted: a body that falls is awake, and once it has settled it is not")
+{
+    Fixture f;
+    f.floor();
+    f.add("Crate", {0, 3, 0}, box(), dynamic());
+    f.bodies.step(stepLength);
+    CHECK(f.bodies.bodyCount() == 2);       // the floor and the crate
+    CHECK(f.bodies.awakeBodyCount() == 1);  // the floor is static, so it is never awake
+    f.run(400);
+    CHECK(f.bodies.awakeBodyCount() == 0);
+}
+
 TEST_CASE("the scale of the entity makes its body bigger: a crate twice as big rests twice as high")
 {
     Fixture f;

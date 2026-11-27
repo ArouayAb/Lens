@@ -8,6 +8,7 @@
 #include <lens/Audio.hpp>
 #include <lens/Canvas.hpp>
 #include <lens/Physics.hpp>
+#include <lens/Profiler.hpp>
 #include <lens/DebugDraw.hpp>
 #include <lens/Error.hpp>
 #include <lens/Input.hpp>
@@ -163,6 +164,10 @@ namespace Lens {
 
         // Numbers about the last frame and about memory. The reference stays valid, and is updated, until the engine is released.
         [[nodiscard]] virtual const EngineStats& stats() const = 0;
+
+        // Scoped timers: where the CPU time of the last frame went, by part, and a way to time your own code (see Profiler). Records only while
+        // settings().developer.profiler is true.
+        [[nodiscard]] virtual Profiler& profiler() = 0;
 
         // Lines and shapes drawn for one frame, for seeing what the game is doing (see DebugDraw). Does nothing unless the developer
         // tools are enabled.
