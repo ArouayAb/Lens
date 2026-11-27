@@ -25,6 +25,10 @@ namespace Lens::Rhi::Vulkan {
         [[nodiscard]] Rhi::Format depthFormat() const noexcept override { return desc_.depthFormat; }
         [[nodiscard]] uint32_t samples() const noexcept override { return desc_.samples; }
         [[nodiscard]] bool isCube() const noexcept override { return desc_.cube; }
+        [[nodiscard]] uint32_t extraColorCount() const noexcept override { return static_cast<uint32_t>(extra_.size()); }
+        [[nodiscard]] Rhi::Format extraColorFormat(uint32_t index) const { return desc_.extraColorFormats.at(index); }
+        // One of the extra colour images (0 is the first after the colour image).
+        [[nodiscard]] const Image& extraColor(uint32_t index) const { return *extra_.at(index); }
 
         // The image shaders read: the colour image, or the depth image of a depth texture.
         [[nodiscard]] const Image& readImage() const noexcept { return color_ ? *color_ : *depth_; }
@@ -42,6 +46,7 @@ namespace Lens::Rhi::Vulkan {
         RenderTextureDesc desc_;
         std::unique_ptr<Image> color_;
         std::unique_ptr<Image> multisampled_;
+        std::vector<std::unique_ptr<Image>> extra_; // the images of RenderTextureDesc::extraColorFormats
         std::unique_ptr<Image> depth_;
         VkSampler sampler_{VK_NULL_HANDLE};
         std::vector<VkImageView> faceViews_; // cube textures: [face * mipLevels + mip]

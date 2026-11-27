@@ -8,7 +8,7 @@
 namespace Lens::Internal {
 
     // Temporal anti-aliasing: the scene image of this frame (drawn shifted by a fraction of a pixel, see TaaMath) blended with the result of the frames before, into an image of its own that everything after
-    // it (depth of field, reflections, glow, tone mapping) reads instead of the scene image. The depth image (see AoPass) tells where each pixel was in the last frame. Two full-screen passes: the
+    // it (depth of field, reflections, glow, tone mapping) reads instead of the scene image. The depth image (see DepthPass) and its velocity image tell where each pixel was in the last frame. Two full-screen passes: the
     // blend, and a copy of its result to the history for the next frame.
     class TaaPass : Immovable {
     public:
@@ -27,6 +27,11 @@ namespace Lens::Internal {
         // Records the passes (outside any pass that is open). The scene image must be drawn and the depth image made in the frame. The first frame after setSource, or after `forgetHistory`, has no history to
         // blend with and is the scene image as it is.
         void record(Rhi::CommandList& commandList, const View& view);
+
+        // Opens a pass that draws over the result, keeping what is in it, and closes it: for what must not be in the history (it would be smeared by it, and has no velocity): the particles. Call them after
+        // `record`, outside any pass. What is drawn is read by the passes after, but is not in the history of the next frame.
+        void beginOver(Rhi::CommandList& commandList);
+        void endOver(Rhi::CommandList& commandList);
 
         // The next frame starts over (the camera was moved somewhere else: what was seen before has nothing to do with what is seen now).
         void forgetHistory() noexcept { hasHistory_ = false; }

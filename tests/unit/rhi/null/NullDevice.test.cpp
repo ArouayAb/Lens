@@ -720,3 +720,93 @@ TEST_CASE("the null backend counts instanced draws without an index buffer, and 
     CHECK(nullDevice.stats().vertices == 60);
     CHECK(nullDevice.stats().instances == 10);
 }
+
+TEST_CASE("a render texture with extra colour images is written by one pass, its pipeline must have the same outputs, and each image is read by its attachment number")
+{
+    Rhi::Null::NullDevice nullDevice;
+    Rhi::Device& device = nullDevice;
+    auto target = device.createOffscreenTarget({16, 16});
+    Rhi::RenderTextureDesc desc;
+    desc.extent = {16, 16};
+    desc.extraColorFormats = {Rhi::Format::Rg16Float};
+    const size_t bytes = nullDevice.stats().bytesInUse;
+    const auto texture = device.createRenderTexture(desc);
+    CHECK(texture->extraColorCount() == 1);
+    CHECK(nullDevice.stats().bytesInUse - bytes == 16u * 16u * (8u + 4u)); // the colour image and the velocity
+
+    const auto layout = device.createBindGroupLayout({{{0, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment}, {1, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment}}});
+    const Rhi::BindGroupEntry entries[] = {{0, nullptr, texture.get(), 0}, {1, nullptr, texture.get(), 1}};
+    CHECK_NOTHROW(static_cast<void>(device.createBindGroup(*layout, entries)));
+    const Rhi::BindGroupEntry beyond[] = {{0, nullptr, texture.get(), 2}, {1, nullptr, texture.get(), 0}};
+    CHECK_THROWS_AS(static_cast<void>(device.createBindGroup(*layout, beyond)), std::invalid_argument);
+
+    Rhi::PipelineDesc withExtra;
+    withExtra.shader = "mesh";
+    withExtra.colorFormat = Rhi::Format::Rgba16Float;
+    withExtra.extraColorFormats = {Rhi::Format::Rg16Float};
+    const auto matching = device.createPipeline(withExtra);
+    withExtra.extraColorFormats = {Rhi::Format::Rgba16Float};
+    const auto wrongFormat = device.createPipeline(withExtra);
+    withExtra.extraColorFormats = {};
+    const auto without = device.createPipeline(withExtra);
+    const auto screenPipeline = pipelineFor(device, Rhi::Format::Rgba8Srgb, Rhi::Format::Depth32Float, 1);
+
+    Rhi::CommandList* commands = target->beginFrame();
+    commands->beginRendering(*texture, {});
+    CHECK_NOTHROW(commands->setPipeline(*matching));
+    CHECK_THROWS_WITH_AS(commands->setPipeline(*wrongFormat), doctest::Contains("extra outputs"), std::logic_error);
+    CHECK_THROWS_WITH_AS(commands->setPipeline(*without), doctest::Contains("extra outputs"), std::logic_error);
+    commands->endRendering();
+    CHECK_NOTHROW(static_cast<void>(device.createBindGroup(*layout, entries)));
+    commands->beginRendering({});
+    commands->setPipeline(*screenPipeline);
+    CHECK_NOTHROW(commands->setBindGroup(0, *device.createBindGroup(*layout, entries))); // both images were drawn by the one pass
+    commands->endRendering();
+    target->endFrame();
+}
+
+TEST_CASE("extra colour images need a colour image, one sample and no cube, and at most three of the formats a render target has")
+{
+    Rhi::Null::NullDevice nullDevice;
+    Rhi::Device& device = nullDevice;
+    const auto make = [&](auto change) {
+        Rhi::RenderTextureDesc desc;
+        desc.extent = {16, 16};
+        change(desc);
+        return device.createRenderTexture(desc);
+    };
+    CHECK_NOTHROW(static_cast<void>(make([](Rhi::RenderTextureDesc& d) { d.extraColorFormats = {Rhi::Format::Rg16Float, Rhi::Format::Rgba16Float, Rhi::Format::Rgba8Unorm}; })));
+    CHECK_THROWS_AS(static_cast<void>(make([](Rhi::RenderTextureDesc& d) { d.extraColorFormats = {Rhi::Format::Rg16Float, Rhi::Format::Rg16Float, Rhi::Format::Rg16Float, Rhi::Format::Rg16Float}; })), std::invalid_argument);
+    CHECK_THROWS_AS(static_cast<void>(make([](Rhi::RenderTextureDesc& d) { d.extraColorFormats = {Rhi::Format::Depth32Float}; })), std::invalid_argument);
+    CHECK_THROWS_AS(static_cast<void>(make([](Rhi::RenderTextureDesc& d) { d.extraColorFormats = {Rhi::Format::Rg16Float}; d.samples = 4; })), std::invalid_argument);
+    CHECK_THROWS_AS(static_cast<void>(make([](Rhi::RenderTextureDesc& d) { d.extraColorFormats = {Rhi::Format::Rg16Float}; d.cube = true; })), std::invalid_argument);
+    CHECK_THROWS_AS(static_cast<void>(make([](Rhi::RenderTextureDesc& d) { d.extraColorFormats = {Rhi::Format::Rg16Float}; d.colorFormat = Rhi::Format::Undefined; d.depthFormat = Rhi::Format::Depth32Float; })), std::invalid_argument);
+}
+
+TEST_CASE("a render texture can be drawn over once it has been drawn into, but a frame's own image and anything else cannot")
+{
+    Rhi::Null::NullDevice nullDevice;
+    Rhi::Device& device = nullDevice;
+    auto target = device.createOffscreenTarget({16, 16});
+    Rhi::RenderTextureDesc desc;
+    desc.extent = {16, 16};
+    const auto texture = device.createRenderTexture(desc);
+    Rhi::RenderingDesc over;
+    over.keepColor = true;
+
+    Rhi::CommandList* commands = target->beginFrame();
+    CHECK_THROWS_WITH_AS(commands->beginRendering(*texture, over), doctest::Contains("drawn into already"), std::logic_error); // nothing to keep yet
+    commands->beginRendering(*texture, {});
+    commands->endRendering();
+    CHECK_NOTHROW(commands->beginRendering(*texture, over));
+    commands->endRendering();
+    CHECK_THROWS_AS(commands->beginRendering(over), std::invalid_argument); // the frame's own image
+    desc.depthFormat = Rhi::Format::Depth32Float;
+    desc.samples = 4;
+    const auto anti = device.createRenderTexture(desc);
+    commands->beginRendering(*anti, {});
+    commands->endRendering();
+    CHECK_THROWS_AS(commands->beginRendering(*anti, over), std::invalid_argument); // the samples are not kept
+    target->endFrame();
+}
+

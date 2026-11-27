@@ -17,9 +17,20 @@ namespace Lens::Rhi {
         Rgba8Srgb,    // colour textures: stored as sRGB, converted to linear when sampled
         Rgba8Unorm,   // data textures and render targets
         Bgra8Srgb,    // what window surfaces on many platforms prefer
+        Rg16Float,    // two 16-bit floating-point numbers per pixel (a velocity): only for render textures
         Rgba16Float, // four 16-bit floating-point numbers per pixel: values above 1 are kept (HDR); the format of the scene before tone mapping
         Depth32Float, // depth buffer
     };
+
+    // How many bytes a pixel of the format takes.
+    [[nodiscard]] constexpr uint32_t bytesPerPixel(Format format) noexcept
+    {
+        switch (format) {
+            case Format::Rgba16Float: return 8;
+            case Format::Undefined: return 0;
+            default: return 4; // the 8-bit colours, two 16-bit floats, and the 32-bit depth
+        }
+    }
 
     enum class BufferUsage : uint32_t { Vertex = 1, Index = 2, Uniform = 4 };
     enum class ShaderStage : uint32_t { Vertex = 1, Fragment = 2 };

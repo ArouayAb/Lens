@@ -22,6 +22,10 @@ namespace Collector {
         static constexpr float coinRadius = 0.35f;
         static constexpr float hazardRadius = 0.5f;
 
+        // The air of the arena: a haze the colour of the sky's horizon, thicker near the floor, that softens the far side. A world sets it the first time it is built, and then leaves it as the player
+        // has it (the fog key, see SettingsKeys, turns it off and on, and a new round does not bring it back).
+        [[nodiscard]] static Lens::Fog arenaFog();
+
         // The crates knock with `sounds` (a game without sounds passes none).
         World(Lens::Engine& engine, const Palette& palette, const Sounds& sounds = {});
         ~World();
@@ -51,6 +55,7 @@ namespace Collector {
         void setPlayerMaterial(Lens::MaterialHandle material);
 
     private:
+        bool fogSet_{false}; // the first build has set the fog
         Lens::EntityId spawn(const char* name, const Lens::Vec3& position, const Lens::Vec3& scale, Lens::MaterialHandle material);
         // A wall: a box whose picture repeats every Palette::wallTileSize units, so a long wall shows more stones, not bigger ones.
         // A sphere collider of this radius in the world, whatever the scale of the entity is.

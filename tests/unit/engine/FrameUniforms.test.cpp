@@ -8,7 +8,7 @@ using namespace Lens::Internal;
 
 TEST_CASE("the frame uniforms have the size and layout the shader expects")
 {
-    CHECK(sizeof(FrameUniforms) == 944 + 48 * 128 + 4608);
+    CHECK(sizeof(FrameUniforms) == 944 + 48 * 128 + 4608 + 80);
     CHECK(maxPointLights == 128);
     CHECK(sizeof(FrameUniforms) <= 16384); // the smallest a uniform block may be on any GPU
     CHECK(offsetof(FrameUniforms, lightViewProjection) == 192); // the sun's shadow map: a matrix for each of its cascades...
@@ -18,4 +18,6 @@ TEST_CASE("the frame uniforms have the size and layout the shader expects")
     CHECK(offsetof(FrameUniforms, fogColor) == 912);                // the fog: a colour and three numbers
     CHECK(offsetof(FrameUniforms, pointLights) == 944);
     CHECK(offsetof(FrameUniforms, lightTiles) == 944 + 48 * 128);          // the lists of lights of each tile of the picture
+    CHECK(offsetof(FrameUniforms, previousViewProjection) == 944 + 48 * 128 + 4608);      // where things were last frame, and the shift of this frame's projection (the velocity)
+    CHECK(offsetof(FrameUniforms, motionParams) == 944 + 48 * 128 + 4608 + 64);
 }

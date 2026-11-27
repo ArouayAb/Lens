@@ -6,7 +6,7 @@
 
 namespace Lens::Internal {
 
-    // Reflections in screen space: a surface that reflects shows what the picture itself has in the direction of the mirror. A ray is marched for each pixel through the depth image (see AoPass: the
+    // Reflections in screen space: a surface that reflects shows what the picture itself has in the direction of the mirror. A ray is marched for each pixel through the depth image (see DepthPass: the
     // depth image holds the normal, the reflectivity and the distance), and where it meets something its colour is read from the scene image. The result is the light to add to the scene, in an image the
     // size of the picture: the tone mapping adds it (ToneMapPass).
     class SsrPass : Immovable {

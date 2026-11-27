@@ -11,6 +11,15 @@ namespace Lens::Internal {
     // inputs 4 to 7 (they follow the four of the vertex: position, normal, uv, tangent). Must match mesh.vert and shadow.vert.
     [[nodiscard]] Rhi::InstanceLayout matrixInstanceLayout();
 
+    // What a thing that is drawn with its motion looks like: the model matrix as above (inputs 4 to 7) and the one it had in the last frame (inputs 8 to 11). Must match aonormal.vert.
+    [[nodiscard]] Rhi::InstanceLayout motionInstanceLayout();
+
+    struct MotionInstance {
+        Mat4 model;
+        Mat4 previous; // the model matrix of the last frame, or the same one for a thing that was not drawn then
+    };
+    static_assert(sizeof(MotionInstance) == 128, "the motion instance layout says 128 bytes");
+
     static_assert(sizeof(Mat4) == 64, "an instance is a matrix of 16 floats: the instance layout says 64 bytes");
 
     // The instance data of a pass, for each frame in flight: a vertex buffer the CPU writes every frame, that grows when a frame needs more than it holds. One buffer for each frame in flight,

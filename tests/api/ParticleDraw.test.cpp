@@ -16,7 +16,12 @@ namespace {
     constexpr int height = 90;
 
     // A camera looking at an emitter 8 metres ahead, with the sun off and nothing else in the scene: only particles show.
-    std::vector<uint8_t> render(const ParticleEmitter* emitter, int frames = 0)
+    struct Look {
+        bool taa{false};  // temporal anti-aliasing on: the particles are drawn over the blend of frames, after it
+        bool wall{false}; // a wall between the camera and the emitter
+    };
+
+    std::vector<uint8_t> render(const ParticleEmitter* emitter, int frames = 0, const Look& look = {})
     {
         EngineConfig config;
         config.headless = true;
@@ -25,6 +30,7 @@ namespace {
         config.settings.graphics.environment = false;
         config.settings.graphics.msaa = 1;
         config.settings.graphics.shadows = ShadowQuality::Off;
+        config.settings.graphics.taa = look.taa;
         config.clock.fixed = false; // particles need time to pass
         Engine* raw = createEngine(config);
         if (raw == nullptr) {
@@ -37,6 +43,14 @@ namespace {
         scene.transform(camera).position = {0.0f, 1.0f, 8.0f};
         scene.setActiveCamera(camera);
         scene.create("Sun").setLight({.direction = {0.0f, -1.0f, -1.0f}, .intensity = 0.0f});
+        if (look.wall) {
+            MaterialDesc dark;
+            dark.baseColor = {0.0f, 0.0f, 0.0f, 1.0f};
+            dark.emissive = {0.1f, 0.1f, 0.1f, 1.0f};
+            const EntityId wall = scene.create("Wall").setMesh(engine->assets().cube(), engine->assets().createMaterial(dark, "dark"));
+            scene.transform(wall).position = {0.0f, 0.0f, 4.0f}; // between the camera, 8 metres from the emitter, and the emitter
+            scene.transform(wall).scale = {30.0f, 30.0f, 0.5f};
+        }
         if (emitter != nullptr) {
             const EntityId source = scene.create("Source").setParticleEmitter(*emitter);
             scene.transform(source).position = {0.0f, -1.0f, 0.0f};
@@ -97,3 +111,26 @@ TEST_CASE("additive particles add light, so that two overlapping emitters are br
     glow.colorStart.a = glow.colorEnd.a = 0.0f;
     CHECK(total(render(&glow, 15)) == total(empty));
 }
+
+TEST_CASE("with temporal anti-aliasing the particles are drawn over its picture: they show, they are as bright as without it, and a wall in front of them hides them")
+{
+    ParticleEmitter glow;
+    glow.rate = 300.0f;
+    glow.lifetimeMin = glow.lifetimeMax = 1.0f;
+    glow.speedMin = glow.speedMax = 0.0f;
+    glow.sizeStart = glow.sizeEnd = 1.0f;
+    glow.colorStart = {0.4f, 0.4f, 0.4f, 1.0f};
+    glow.colorEnd = glow.colorStart;
+    const std::vector<uint8_t> plain = render(nullptr, 0, {false, false});
+    if (plain.empty()) return; // no GPU
+    const long withoutTaa = total(render(&glow, 15, {false, false})) - total(plain);
+    const long withTaa = total(render(&glow, 15, {true, false})) - total(render(nullptr, 0, {true, false}));
+    CHECK(withTaa > 1000);
+    CHECK(withTaa > withoutTaa * 6 / 10); // the same light, give or take what the particles were doing in the frames
+    CHECK(withTaa < withoutTaa * 16 / 10);
+
+    // Behind a wall they are tested against the depth image: the picture is the wall's.
+    const long hidden = total(render(&glow, 15, {true, true})) - total(render(nullptr, 0, {true, true}));
+    CHECK(std::abs(hidden) < withTaa / 20);
+}
+

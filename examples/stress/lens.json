@@ -1,10 +1,11 @@
 {
   // The project file of the stress scene: the settings that every run starts from, so that two runs can be compared. vsync is off (so the frame time is
-  // the work and not the wait for the display), a fixed window, anti-aliasing and shadows on, the validation layers off (they cost more than the engine does), and the profiler records.
+  // the work and not the wait for the display), a fixed window, anti-aliasing, shadows, temporal anti-aliasing, motion blur and reflections on, the validation layers off (they cost more than the engine does), and the profiler records.
   "title": "Lens - stress",
   "device": { "validation": false },
   "settings": {
-    "graphics": { "vsync": "off", "windowMode": "windowed", "windowSize": [1280, 720], "msaa": 4, "shadows": "medium" },
+    "graphics": { "vsync": "off", "windowMode": "windowed", "windowSize": [1280, 720], "msaa": 4, "shadows": "medium",
+                  "taa": true, "motionBlur": true, "ssr": true },
     "developer": { "enabled": true, "profiler": true }
   }
 }

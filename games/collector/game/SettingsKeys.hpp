@@ -17,6 +17,8 @@ namespace Collector {
     //   F6 the sky around the arena (image-based lighting): on/off. Off, the ambient colour lights things and the background is plain
     //   8  exposure, in stops: -2, -1, 0, +1, +2                   0  tone mapping: ACES, Reinhard, Neutral, Linear (cut at 1)
     //   9  debug shapes (the collision circles and the arena's bounds)
+    //   F8 temporal anti-aliasing on/off   F10 motion blur on/off   F11 reflections (in screen space) on/off
+    //   F12 the fog of the arena on/off (the fog is a part of the scene, not a setting: it is not in the settings file)
     //   F7 the volume of everything: 0%, 25%, 50%, 75%, 100%
     //   F5 save the settings      F9 load them
     //
@@ -44,6 +46,7 @@ namespace Collector {
 
     private:
         Lens::Engine& engine_;
+        Lens::Fog offFog_; // the fog as it was when it was turned off (no density: it was never on)
     };
 
 } // Collector

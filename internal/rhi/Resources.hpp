@@ -70,10 +70,17 @@ namespace Lens::Rhi {
     // CommandList::beginRendering(texture) makes it drawable, endRendering() makes it readable, and a bind group that holds it can be bound in
     // any later pass (but not in the pass that draws into it, and not before it was drawn into for the first time).
     // A depth texture (colour format Undefined, one sample) only has depth: draw into it with a pipeline that has no colour format, then read it.
+    // The most images, besides the first, that one pass can write (see RenderTextureDesc::extraColorFormats).
+    inline constexpr uint32_t maxExtraColorAttachments = 3;
+
     struct RenderTextureDesc {
         Extent extent{};
         Format colorFormat{Format::Rgba16Float}; // Undefined makes a depth texture: no colour at all, and what shaders read is the depth (a shadow map)
         Format depthFormat{Format::Undefined};   // Depth32Float for a depth buffer, Undefined for none (a depth texture needs one)
+        // More images that the same pass writes at the same time (a pass can make the normals and the velocity in one go): up to maxExtraColorAttachments, each Rgba16Float, Rg16Float or Rgba8Unorm.
+        // They are written by the pipeline's outputs 1, 2 and 3 (output 0 is `colorFormat`), cleared to zero, and read by a bind group entry with `attachment` 1, 2 or 3. They need a colour image, one sample and
+        // no cube.
+        std::vector<Format> extraColorFormats;
         // Anti-aliasing of the drawing (1, 2, 4 or 8 samples per pixel; Device::sampleCounts says which). What shaders read is always the averaged
         // image, one sample per pixel. Pipelines that draw into the texture must be made for the same count.
         uint32_t samples{1};
@@ -94,6 +101,8 @@ namespace Lens::Rhi {
         [[nodiscard]] virtual Format depthFormat() const noexcept = 0;
         [[nodiscard]] virtual uint32_t samples() const noexcept = 0;
         [[nodiscard]] virtual bool isCube() const noexcept = 0;
+        // How many images besides the first the texture has (RenderTextureDesc::extraColorFormats).
+        [[nodiscard]] virtual uint32_t extraColorCount() const noexcept = 0;
     };
 
     // --- Bind groups: how shaders reach buffers and textures ---------------------------------------
@@ -119,6 +128,7 @@ namespace Lens::Rhi {
         uint32_t binding{0};
         const Buffer* buffer{nullptr};   // for UniformBuffer bindings
         const Texture* texture{nullptr}; // for SampledTexture bindings
+        uint32_t attachment{0};          // of a render texture: 0 is its colour image, 1 to 3 are its extra images
     };
 
     class BindGroup : public Immovable {
@@ -165,6 +175,7 @@ namespace Lens::Rhi {
         // (SPIR-V, Metal library, DXIL, ...). A real shader pipeline is a later decision.
         std::string shader;
         Format colorFormat{Format::Undefined};
+        std::vector<Format> extraColorFormats; // the formats of the outputs after the first: must be those of the render texture it draws into
         Format depthFormat{Format::Undefined};
         bool depthTest{true};
         bool depthWrite{true};        // with a depth test: whether what is drawn also hides what comes after (false for lines and overlays)

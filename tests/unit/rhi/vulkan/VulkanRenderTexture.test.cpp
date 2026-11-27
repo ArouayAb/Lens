@@ -112,6 +112,7 @@ TEST_CASE("a render texture from another backend is refused by the Vulkan comman
         Format depthFormat() const noexcept override { return Format::Undefined; }
         uint32_t samples() const noexcept override { return 1; }
         bool isCube() const noexcept override { return false; }
+        uint32_t extraColorCount() const noexcept override { return 0; }
     } foreign;
     CommandList* commands = target->beginFrame();
     REQUIRE(commands != nullptr);
@@ -225,5 +226,70 @@ TEST_CASE("a frame can draw every face and mip level of a cube, and then read it
         target->endFrame();
     }
     CHECK_NOTHROW(static_cast<void>(target->readback())); // waits for the GPU: the layout changes of every face and level were valid
+}
+
+TEST_CASE("a render texture can have extra colour images that the same pass writes, and refuses them where they make no sense")
+{
+    REQUIRE_GPU(gpu);
+    RenderTextureDesc desc;
+    desc.extent = {32, 16};
+    desc.extraColorFormats = {Format::Rg16Float, Format::Rgba8Unorm};
+    const VulkanRenderTexture texture(gpu->allocator, gpu->device, desc);
+    CHECK(texture.extraColorCount() == 2);
+    CHECK(texture.extraColor(0).format() == VK_FORMAT_R16G16_SFLOAT);
+    CHECK(texture.extraColor(1).format() == VK_FORMAT_R8G8B8A8_UNORM);
+    CHECK(texture.extraColor(0).handle() != texture.readImage().handle());
+    CHECK_THROWS_AS(static_cast<void>(texture.extraColor(2)), std::out_of_range);
+
+    const auto make = [&](auto change) {
+        RenderTextureDesc bad;
+        bad.extent = {16, 16};
+        change(bad);
+        return std::make_unique<VulkanRenderTexture>(gpu->allocator, gpu->device, bad);
+    };
+    CHECK_THROWS_AS(make([](RenderTextureDesc& d) { d.extraColorFormats = {Format::Rg16Float, Format::Rg16Float, Format::Rg16Float, Format::Rg16Float}; }), std::invalid_argument);
+    CHECK_THROWS_AS(make([](RenderTextureDesc& d) { d.extraColorFormats = {Format::Depth32Float}; }), std::invalid_argument);
+    CHECK_THROWS_AS(make([](RenderTextureDesc& d) { d.extraColorFormats = {Format::Rg16Float}; d.colorFormat = Format::Undefined; d.depthFormat = Format::Depth32Float; }), std::invalid_argument);
+    CHECK_THROWS_AS(make([](RenderTextureDesc& d) { d.extraColorFormats = {Format::Rg16Float}; d.cube = true; }), std::invalid_argument);
+    CHECK_THROWS_AS(make([](RenderTextureDesc& d) { d.extraColorFormats = {Format::Rg16Float}; d.samples = 4; }), std::invalid_argument);
+}
+
+TEST_CASE("a render texture that is drawn over keeps its colour, and one that is drawn into again is cleared, on a real GPU")
+{
+    REQUIRE_VULKAN_DEVICE(device);
+    auto target = device->createOffscreenTarget({8, 8});
+    RenderTextureDesc desc;
+    desc.extent = {8, 8};
+    desc.colorFormat = Format::Rgba8Unorm;
+    desc.extraColorFormats = {Format::Rgba8Unorm};
+    const auto texture = device->createRenderTexture(desc);
+    CommandList* commands = target->beginFrame();
+    REQUIRE(commands != nullptr);
+    commands->beginRendering(*texture, {{1.0f, 0.0f, 0.0f, 1.0f}, 1.0f}); // red
+    commands->endRendering();
+    RenderingDesc over;
+    over.clearColor = {0.0f, 1.0f, 0.0f, 1.0f}; // green, which must not appear
+    over.keepColor = true;
+    commands->beginRendering(*texture, over);
+    commands->endRendering();
+    target->endFrame();
+    const std::vector<uint8_t> kept = device->readRenderTexture(*texture);
+    REQUIRE(kept.size() == 8u * 8u * 4u);
+    CHECK(kept[0] == 255);
+    CHECK(kept[1] == 0);
+    CHECK(kept[2] == 0);
+    // The extra image is cleared to zero by the first pass and kept by the second.
+    const std::vector<uint8_t> extra = device->readRenderTexture(*texture, 1);
+    CHECK(extra[0] == 0);
+    CHECK(extra[3] == 0);
+
+    commands = target->beginFrame();
+    commands->beginRendering(*texture, over.keepColor ? RenderingDesc{{0.0f, 0.0f, 1.0f, 1.0f}, 1.0f} : RenderingDesc{}); // blue, drawn into again: cleared
+    commands->endRendering();
+    target->endFrame();
+    const std::vector<uint8_t> cleared = device->readRenderTexture(*texture);
+    CHECK(cleared[0] == 0);
+    CHECK(cleared[2] == 255);
+    CHECK_THROWS_AS(static_cast<void>(device->readRenderTexture(*texture, 2)), std::invalid_argument);
 }
 

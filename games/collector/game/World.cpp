@@ -194,10 +194,19 @@ namespace Collector {
         spawnWall("Wall East", {outside, wallHeight * 0.5f, 0.0f}, {wallThickness, wallHeight, span});
     }
 
+    Lens::Fog World::arenaFog()
+    {
+        return {.color = {0.5f, 0.6f, 0.75f}, .density = 0.045f, .start = 5.0f, .heightFalloff = 0.05f};
+    }
+
     void World::build(const LevelLayout& layout)
     {
         clear();
         Lens::Scene& scene = engine_.scene();
+        if (!fogSet_) { // once: later rounds leave the fog as the player has it
+            scene.setFog(arenaFog());
+            fogSet_ = true;
+        }
 
         buildArena(layout.halfExtent);
 

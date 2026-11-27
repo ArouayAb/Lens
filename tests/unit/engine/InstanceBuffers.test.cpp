@@ -31,6 +31,19 @@ TEST_CASE("the instance layout is a matrix: four columns of four numbers at the 
     }
 }
 
+TEST_CASE("the motion instance layout is the matrix and the matrix of the last frame: eight inputs, 4 to 11, 128 bytes an instance")
+{
+    const Rhi::InstanceLayout layout = motionInstanceLayout();
+    CHECK(layout.stride == 128);
+    REQUIRE(layout.attributes.size() == 8);
+    for (uint32_t column = 0; column < 8; ++column) {
+        CHECK(layout.attributes[column].location == 4 + column);
+        CHECK(layout.attributes[column].format == Rhi::VertexFormat::Float4);
+        CHECK(layout.attributes[column].offset == column * 16);
+    }
+    CHECK(offsetof(MotionInstance, previous) == 64);
+}
+
 TEST_CASE("a buffer is made at the first use, big enough for what is written, and written to")
 {
     Rhi::Null::NullDevice device;

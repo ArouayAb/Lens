@@ -10,6 +10,9 @@ namespace Lens::Rhi {
     struct RenderingDesc {
         std::array<float, 4> clearColor{0.0f, 0.0f, 0.0f, 1.0f};
         float clearDepth{1.0f}; // 1.0 is the far plane
+        // Draw over what the render texture has instead of clearing it first (to put something onto a finished picture). Only for a flat, single-sample render texture that has been drawn into and
+        // whose pass has ended; its extra images are kept too. Its depth is cleared as ever.
+        bool keepColor{false};
     };
 
     // Records the commands of one frame. Obtained from RenderTarget::beginFrame and valid until endFrame.

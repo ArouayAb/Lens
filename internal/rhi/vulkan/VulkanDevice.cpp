@@ -7,6 +7,8 @@
 
 #include <array>
 #include <stdexcept>
+#include "rhi/vulkan/Barriers.hpp"
+#include "rhi/vulkan/Buffer.hpp"
 #include "rhi/vulkan/VulkanOffscreenTarget.hpp"
 #include "rhi/vulkan/VulkanRenderTexture.hpp"
 #include "rhi/vulkan/VulkanResources.hpp"
@@ -139,6 +141,36 @@ namespace Lens::Rhi::Vulkan {
     void VulkanDevice::waitIdle()
     {
         device_.waitIdle();
+    }
+
+    std::vector<uint8_t> VulkanDevice::readRenderTexture(const Rhi::RenderTexture& texture, uint32_t attachment)
+    {
+        const VulkanRenderTexture& source = expect<VulkanRenderTexture>(texture);
+        if (source.isCube() || source.color() == nullptr) throw std::invalid_argument("Only the colour images of a flat render texture can be read back");
+        if (attachment > source.extraColorCount()) throw std::invalid_argument("The render texture does not have that attachment");
+        const Image& image = attachment == 0 ? *source.color() : source.extraColor(attachment - 1);
+        const Format format = attachment == 0 ? source.colorFormat() : source.extraColorFormat(attachment - 1);
+        device_.waitIdle();
+        const Extent extent = source.extent();
+        const VkDeviceSize byteCount = static_cast<VkDeviceSize>(extent.width) * extent.height * bytesPerPixel(format);
+        Buffer destination(allocator_, byteCount, VK_BUFFER_USAGE_TRANSFER_DST_BIT, BufferMemory::HostReadable);
+        // The image is in the layout shaders read it in (its pass has ended): it goes to the one that is copied from, and back.
+        device_.immediateSubmit([&](VkCommandBuffer commandBuffer) {
+            const VkPipelineStageFlags2 all = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
+            const VkAccessFlags2 anyAccess = VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT;
+            transitionImage(commandBuffer, {image.handle(), VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, all, anyAccess, VK_PIPELINE_STAGE_2_COPY_BIT,
+                                            VK_ACCESS_2_TRANSFER_READ_BIT});
+            VkBufferImageCopy region{};
+            region.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+            region.imageSubresource.layerCount = 1;
+            region.imageExtent = {extent.width, extent.height, 1};
+            vkCmdCopyImageToBuffer(commandBuffer, image.handle(), VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, destination.handle(), 1, &region);
+            transitionImage(commandBuffer, {image.handle(), VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_PIPELINE_STAGE_2_COPY_BIT,
+                                            VK_ACCESS_2_TRANSFER_READ_BIT, all, anyAccess});
+        });
+        std::vector<uint8_t> pixels(static_cast<size_t>(byteCount));
+        destination.read(pixels.data(), byteCount);
+        return pixels;
     }
 
     std::unique_ptr<Rhi::Device> createVulkanDevice(const Rhi::DeviceDesc& desc)

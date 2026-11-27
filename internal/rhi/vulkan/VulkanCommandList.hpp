@@ -1,5 +1,6 @@
 #pragma once
 
+#include <span>
 #include <vulkan/vulkan_core.h>
 #include "rhi/CommandList.hpp"
 #include "rhi/vulkan/Device.hpp"
@@ -49,7 +50,7 @@ namespace Lens::Rhi::Vulkan {
         VkExtent2D extent_{};
         // Starts a pass with these attachments (a null `resolveView` means no anti-aliasing, a null `depthView` no depth).
         void beginPass(VkImageView colorView, VkImageView resolveView, VkImageView depthView, VkExtent2D extent, const RenderingDesc& desc,
-                       bool keepDepth = false);
+                       bool keepDepth = false, std::span<const VkImageView> extraViews = {});
 
         uint32_t drawingFace_{0};                         // when the pass draws into one face and mip level of a cube
         uint32_t drawingMip_{0};

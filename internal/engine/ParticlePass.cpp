@@ -1,5 +1,6 @@
 #include "engine/ParticlePass.hpp"
 
+#include <stdexcept>
 #include "engine/FrameUniforms.hpp"
 
 namespace Lens::Internal {
@@ -47,17 +48,51 @@ namespace Lens::Internal {
         samples_ = image.samples();
     }
 
-    PassCount ParticlePass::record(Rhi::CommandList& commandList, uint32_t frame, const Rhi::BindGroup& frameGroup, const ParticleDraw& draw)
+    std::unique_ptr<Rhi::Pipeline> ParticlePass::makeOverPipeline(Rhi::Format colorFormat, Rhi::BlendMode blend) const
+    {
+        Rhi::PipelineDesc desc;
+        desc.shader = "particleover";
+        desc.colorFormat = colorFormat;
+        desc.depthTest = false; // the shader tests against the depth image
+        desc.depthWrite = false;
+        desc.cull = Rhi::CullMode::None;
+        desc.vertexLayout.none = true;
+        desc.instanceLayout = particleInstanceLayout();
+        desc.blend = blend;
+        desc.bindGroupLayouts = {&frameLayout_, depthLayout_.get()};
+        desc.uniformBlockSizes = {{0, 0, sizeof(FrameUniforms)}};
+        return device_.createPipeline(desc);
+    }
+
+    void ParticlePass::adaptOver(Rhi::Format colorFormat)
+    {
+        if (overAdditive_ && colorFormat == overFormat_) return;
+        device_.waitIdle(); // frames in flight still use the old pipelines
+        if (!depthLayout_) depthLayout_ = device_.createBindGroupLayout({{{0, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment}}});
+        overAdditive_ = makeOverPipeline(colorFormat, Rhi::BlendMode::Additive);
+        overAlpha_ = makeOverPipeline(colorFormat, Rhi::BlendMode::Alpha);
+        overFormat_ = colorFormat;
+    }
+
+    void ParticlePass::bindDepth(const Rhi::RenderTexture& depthNormals)
+    {
+        if (!depthLayout_) depthLayout_ = device_.createBindGroupLayout({{{0, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment}}});
+        device_.waitIdle(); // frames in flight still read the old group
+        const Rhi::BindGroupEntry entry{0, nullptr, &depthNormals};
+        depthGroup_ = device_.createBindGroup(*depthLayout_, {&entry, 1});
+    }
+
+    PassCount ParticlePass::drawBatches(Rhi::CommandList& commandList, const ParticleDraw& draw, const Rhi::Pipeline& additive, const Rhi::Pipeline& alpha, const Rhi::BindGroup& frameGroup,
+                                        const Rhi::BindGroup* depthGroup)
     {
         PassCount drawn;
-        if (draw.batches.empty() || draw.instances.empty() || !additive_) return drawn;
-        commandList.setInstanceBuffer(instances_.upload(frame, draw.instances.data(), draw.instances.size()));
         const Rhi::Pipeline* bound = nullptr;
         for (const ParticleSystem::Batch& batch : draw.batches) {
-            const Rhi::Pipeline* pipeline = batch.blend == ParticleBlend::Alpha ? alpha_.get() : additive_.get();
+            const Rhi::Pipeline* pipeline = batch.blend == ParticleBlend::Alpha ? &alpha : &additive;
             if (pipeline != bound) {
                 commandList.setPipeline(*pipeline);
                 commandList.setBindGroup(0, frameGroup); // binding groups is tied to the pipeline layout: the same, but set again with a new pipeline, as the scene pass does
+                if (depthGroup != nullptr) commandList.setBindGroup(1, *depthGroup);
                 bound = pipeline;
             }
             commandList.drawInstanced(6, batch.count, batch.first);
@@ -67,6 +102,21 @@ namespace Lens::Internal {
         }
         drawn.entitiesSeen = drawn.entitiesDrawn;
         return drawn;
+    }
+
+    PassCount ParticlePass::record(Rhi::CommandList& commandList, uint32_t frame, const Rhi::BindGroup& frameGroup, const ParticleDraw& draw)
+    {
+        if (draw.batches.empty() || draw.instances.empty() || !additive_) return {};
+        commandList.setInstanceBuffer(instances_.upload(frame, draw.instances.data(), draw.instances.size()));
+        return drawBatches(commandList, draw, *additive_, *alpha_, frameGroup, nullptr);
+    }
+
+    PassCount ParticlePass::recordOver(Rhi::CommandList& commandList, uint32_t frame, const Rhi::BindGroup& frameGroup, const ParticleDraw& draw)
+    {
+        if (!overAdditive_ || !depthGroup_) throw std::logic_error("ParticlePass::recordOver needs adaptOver and bindDepth first");
+        if (draw.batches.empty() || draw.instances.empty()) return {};
+        commandList.setInstanceBuffer(instances_.upload(frame, draw.instances.data(), draw.instances.size()));
+        return drawBatches(commandList, draw, *overAdditive_, *overAlpha_, frameGroup, depthGroup_.get());
     }
 
 } // Lens::Internal

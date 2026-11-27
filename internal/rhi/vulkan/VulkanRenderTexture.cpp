@@ -39,6 +39,13 @@ namespace Lens::Rhi::Vulkan {
         if (desc.depthFormat != Format::Undefined && desc.depthFormat != Format::Depth32Float) {
             throw std::invalid_argument("A render texture's depth format must be Depth32Float, or Undefined for none");
         }
+        if (!desc.extraColorFormats.empty()) {
+            if (depthOnly || desc.cube || desc.samples != 1) throw std::invalid_argument("Extra colour images need a colour image, one sample and no cube");
+            if (desc.extraColorFormats.size() > maxExtraColorAttachments) throw std::invalid_argument("A render texture has at most " + std::to_string(maxExtraColorAttachments) + " extra colour images");
+            for (const Format format : desc.extraColorFormats) {
+                if (format != Format::Rgba16Float && format != Format::Rg16Float && format != Format::Rgba8Unorm) throw std::invalid_argument("An extra colour image must be Rgba16Float, Rg16Float or Rgba8Unorm");
+            }
+        }
         if ((device.sampleCounts() & desc.samples) == 0 || (desc.samples & (desc.samples - 1)) != 0) {
             throw std::invalid_argument("This GPU cannot anti-alias with " + std::to_string(desc.samples) + " samples");
         }
@@ -75,6 +82,10 @@ namespace Lens::Rhi::Vulkan {
                     }
                 }
             }
+        }
+        for (const Format format : desc.extraColorFormats) {
+            extra_.push_back(std::make_unique<Image>(allocator, device, ImageInfo{size, toVk(format), VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_COLOR_BIT, 1,
+                                                                               VK_SAMPLE_COUNT_1_BIT}));
         }
         if (desc.samples > 1) {
             multisampled_ = std::make_unique<Image>(allocator, device, ImageInfo{

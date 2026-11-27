@@ -7,6 +7,7 @@
 #include <vector>
 #include "engine/AssetsImpl.hpp"
 #include "engine/AoPass.hpp"
+#include "engine/DepthPass.hpp"
 #include "engine/BloomPass.hpp"
 #include "engine/CameraMath.hpp"
 #include "engine/DofPass.hpp"
@@ -152,6 +153,7 @@ namespace Lens::Internal {
         std::unique_ptr<ShadowPass> shadowPass_;
         std::unique_ptr<ScenePass> scenePass_;
         std::unique_ptr<Rhi::BindGroupLayout> uniformsLayout_; // set 0 of the depth and normals pass: the uniforms
+        std::unique_ptr<DepthPass> depth_;                     // made the first time something wants the depth image
         std::unique_ptr<AoPass> ao_;                           // made the first time ambient occlusion is on
         std::unique_ptr<Rhi::RenderTexture> emptyAo_;          // one pixel, white: what the scene reads when there is no ambient occlusion
         bool emptyAoNeedsClear_{true};
@@ -170,6 +172,7 @@ namespace Lens::Internal {
         bool colorIsTaa_{false};                               // the passes after the scene read the TAA result
         Mat4 previousViewProjection_;                          // last frame's, without the shift
         bool hasPreviousViewProjection_{false};
+        uint64_t frameNumber_{0};                              // frames drawn, counting this one from 1
         uint32_t taaFrame_{0};                                 // which shift of the sequence this frame has
         std::unique_ptr<DofPass> dof_;                         // made the first time depth of field is on
         bool dofIsForImages_{false};

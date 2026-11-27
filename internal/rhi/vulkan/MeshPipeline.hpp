@@ -12,6 +12,7 @@ namespace Lens::Rhi::Vulkan {
     struct MeshPipelineInfo {
         std::string shader;                              // base name: "mesh" loads mesh.vert.spv and mesh.frag.spv
         VkFormat colorFormat{VK_FORMAT_UNDEFINED};
+        std::vector<VkFormat> extraColorFormats;         // the outputs after the first
         VkFormat depthFormat{VK_FORMAT_UNDEFINED};
         bool depthTest{true};
         bool depthWrite{true};

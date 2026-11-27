@@ -1348,3 +1348,32 @@ Debug, release and sanitizer builds passed before it (1103 tests) and after (111
 - **A frame of a stale picture was caught by thinking, not by a test:** turning motion blur off while depth of field stayed on would have left the tone mapping on the blur's image for one frame, so the reset runs before the depth of field prepares itself.
 - **Not measured under motion:** the stress camera hardly moves, and the pass takes the early exit there.
 
+## Phase 19 - step 19.12b: velocity for every object, and particles after the temporal anti-aliasing (2026-11-27)
+
+The user asked for both "the proper way", after 19.11 and 19.12 followed only the camera. What it took, in the order it was needed:
+
+- **The rendering interface learned to write several images in one pass** (`RenderTextureDesc::extraColorFormats`, `PipelineDesc::extraColorFormats`, `BindGroupEntry::attachment`, `Format::Rg16Float`), where it had one
+  colour image a pass. The alternatives were a second geometry pass for the velocity (simpler, but it draws everything again), or packing the velocity into the depth image's channels (no room: normal, reflectivity and
+  distance fill the four; and hacky). One pass with two outputs is what production engines do. At most three extras, one sample, no cube: what is needed, and each limit is an error that says so. Both backends, with
+  tests that need no GPU (the null backend checks the formats against the pipeline's and the reads before drawing) and tests that do.
+- **`RenderingDesc::keepColor`**: a pass that draws over what a render texture has instead of clearing it. The particles needed it, and the null backend refuses it where it cannot work (a frame's own image,
+  several samples, a texture never drawn into).
+- **`Device::readRenderTexture`**: reads an image back, for tests and tools. The velocity could not be tested without it (the picture tests cannot tell right from wrong, see 19.11), and now it is tested against what
+  the matrices give, to a fifth of a percent.
+- **`DepthPass` split from `AoPass`.** The pass that made the depth image had become the pass that makes the velocity too, and five features read it; the ambient occlusion is two more passes that read it. Now
+  `DepthPass` owns the image and `AoPass` reads it, and each has its own tests.
+- **Velocity from the matrix each entity had** (`ScenePass::previousModels_`, by the entity's number, stamped with the frame number so that a thing that was not drawn last frame has none, instead of a velocity from
+  several frames ago). The instance data of the depth pass is the matrix and the old one, 128 bytes, in a buffer of its own: the scene pass keeps its 64.
+- **Velocity only when asked for**: the first version wrote it whenever the depth pass ran, which made ambient occlusion, reflections and depth of field pay for it too (they are not slower than before: 0.16 ms for the
+  depth pass in the same session, 0.25 to 0.32 with the velocity). The depth pass has two pipelines and shaders (`aonormal`, `aovelocity`) and two kinds of image, chosen by `taa || motionBlur`.
+- **The velocity is taken from the nearest pixel in the 3 by 3** and the history is read with a cubic filter. Without the dilation a moving thing's border pixels carry the background's velocity; without the cubic read
+  the picture grows soft, because the history is read between pixels every frame. The cubic read took the pixels that differ from the settled picture from 95 to 53 in the moving-cube test.
+- **Particles over the result, after the history is kept** (`ParticlePass::recordOver`, `particleover.*`): they have no velocity and the blend cannot tell them from what is behind. They are tested against the
+  depth image in the shader. The shift of the projection is taken out of their position or their edges would shimmer, because nothing blends them. Glass stays in the scene pass: the same needs a variant of the
+  whole material shader, and it is documented as the one thing that still takes the velocity of what is behind it.
+- **Cost, honestly:** the TAA region went from 0.18 ms to 0.41 to 0.6 ms and the depth pass from 0.16 to 0.25 to 0.32 ms, so the frame with `taa` is 1.2 to 1.3 ms longer than without in the same session (it was 0.3
+  with only the camera followed, in a faster machine state). That is the price of following objects; motion blur pays the depth pass and its own, `taa` off and `motionBlur` off pay nothing.
+- **Machine state again:** the stress runs swung between 2.4 and 3.9 ms for the same scene during this work, so only runs alternated in one session are used, and the absolute numbers in the profiling notes are marked with
+  the state they were taken in.
+- **Not done:** velocity for glass and particles, and a depth history for rejecting what was uncovered (the colour range does that for now).
+

@@ -183,8 +183,11 @@ namespace Lens::Rhi::Vulkan {
         VkPipelineColorBlendStateCreateInfo colorBlend{};
         colorBlend.sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;
         const bool hasColor = info.colorFormat != VK_FORMAT_UNDEFINED; // a depth-only pipeline (shadow maps) writes no colour
-        colorBlend.attachmentCount = hasColor ? 1u : 0u;
-        colorBlend.pAttachments = &blendAttachment;
+        // The outputs after the first are written as they are (no blending), whatever the first does.
+        std::vector<VkPipelineColorBlendAttachmentState> blendAttachments(hasColor ? 1 + info.extraColorFormats.size() : 0, blendAttachmentOf(false, false));
+        if (hasColor) blendAttachments[0] = blendAttachment;
+        colorBlend.attachmentCount = static_cast<uint32_t>(blendAttachments.size());
+        colorBlend.pAttachments = blendAttachments.data();
 
         const std::array<VkDynamicState, 2> dynamicStates{VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR};
         VkPipelineDynamicStateCreateInfo dynamicState{};
@@ -198,8 +201,13 @@ namespace Lens::Rhi::Vulkan {
         // Dynamic rendering: describe the attachment formats here instead of referring to a render pass.
         VkPipelineRenderingCreateInfo rendering{};
         rendering.sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO;
-        rendering.colorAttachmentCount = hasColor ? 1u : 0u;
-        rendering.pColorAttachmentFormats = &info.colorFormat;
+        std::vector<VkFormat> colorFormats;
+        if (hasColor) {
+            colorFormats.push_back(info.colorFormat);
+            colorFormats.insert(colorFormats.end(), info.extraColorFormats.begin(), info.extraColorFormats.end());
+        }
+        rendering.colorAttachmentCount = static_cast<uint32_t>(colorFormats.size());
+        rendering.pColorAttachmentFormats = colorFormats.data();
         rendering.depthAttachmentFormat = info.depthFormat;
 
         VkGraphicsPipelineCreateInfo pipelineInfo{};

@@ -70,6 +70,7 @@ namespace Lens::Rhi::Null {
         [[nodiscard]] Rhi::MemoryUsage memoryUsage() const override { return {stats_.bytesInUse, 0}; }
 
         void waitIdle() override {}
+        [[nodiscard]] std::vector<uint8_t> readRenderTexture(const RenderTexture& texture, uint32_t attachment) override;
 
     private:
         NullStats stats_;

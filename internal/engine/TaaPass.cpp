@@ -8,7 +8,8 @@ namespace Lens::Internal {
     {
         layout_ = device.createBindGroupLayout({{{0, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment},
                                                  {1, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment},
-                                                 {2, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment}}});
+                                                 {2, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment},
+                                                 {3, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment}}});
         copyLayout_ = device.createBindGroupLayout({{{0, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment}}});
         Rhi::PipelineDesc desc;
         desc.shader = "taa";
@@ -40,7 +41,7 @@ namespace Lens::Internal {
         desc.colorFormat = Rhi::Format::Rgba16Float;
         result_ = device_.createRenderTexture(desc);
         history_ = device_.createRenderTexture(desc);
-        const Rhi::BindGroupEntry entries[] = {{0, nullptr, &scene}, {1, nullptr, &depthNormals}, {2, nullptr, history_.get()}};
+        const Rhi::BindGroupEntry entries[] = {{0, nullptr, &scene}, {1, nullptr, &depthNormals}, {2, nullptr, history_.get()}, {3, nullptr, &depthNormals, 1}}; // the velocity is the depth image's second image
         group_ = device_.createBindGroup(*layout_, entries);
         const Rhi::BindGroupEntry copyEntries[] = {{0, nullptr, result_.get()}};
         copyGroup_ = device_.createBindGroup(*copyLayout_, copyEntries);
@@ -52,6 +53,19 @@ namespace Lens::Internal {
     {
         if (!result_) throw std::logic_error("TaaPass::result needs setSource first");
         return *result_;
+    }
+
+    void TaaPass::beginOver(Rhi::CommandList& commandList)
+    {
+        if (!result_ || !hasHistory_) throw std::logic_error("TaaPass::beginOver needs record first");
+        Rhi::RenderingDesc over;
+        over.keepColor = true;
+        commandList.beginRendering(*result_, over);
+    }
+
+    void TaaPass::endOver(Rhi::CommandList& commandList)
+    {
+        commandList.endRendering();
     }
 
     void TaaPass::record(Rhi::CommandList& commandList, const View& view)

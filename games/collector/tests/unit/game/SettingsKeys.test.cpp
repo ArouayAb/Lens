@@ -2,6 +2,7 @@
 #include <doctest/doctest.h>
 
 #include "game/SettingsKeys.hpp"
+#include "game/World.hpp"
 
 #include <filesystem>
 #include "CollectorSupport.hpp"
@@ -120,6 +121,48 @@ TEST_CASE("key 7 cycles the anti-aliasing through the supported counts")
     CHECK(pressSettingsKey(*engine, keys, Lens::Key::Num7) == "Anti-aliasing: 8x");
     CHECK(pressSettingsKey(*engine, keys, Lens::Key::Num7) == "Anti-aliasing: off"); // around again
     CHECK(engine->settings().graphics.msaa == 1);
+}
+
+TEST_CASE("keys F8, F10 and F11 turn temporal anti-aliasing, motion blur and reflections on and off")
+{
+    auto engine = makeEngine();
+    SettingsKeys keys(*engine);
+    REQUIRE_FALSE(engine->settings().graphics.taa);
+    REQUIRE_FALSE(engine->settings().graphics.motionBlur);
+    REQUIRE_FALSE(engine->settings().graphics.ssr);
+    CHECK(pressSettingsKey(*engine, keys, Lens::Key::F8) == "Temporal anti-aliasing: on");
+    CHECK(engine->settings().graphics.taa);
+    CHECK_FALSE(engine->settings().graphics.motionBlur); // each key changes its own setting
+    CHECK(pressSettingsKey(*engine, keys, Lens::Key::F10) == "Motion blur: on");
+    CHECK(engine->settings().graphics.motionBlur);
+    CHECK(pressSettingsKey(*engine, keys, Lens::Key::F11) == "Reflections: on");
+    CHECK(engine->settings().graphics.ssr);
+    CHECK(pressSettingsKey(*engine, keys, Lens::Key::F8) == "Temporal anti-aliasing: off");
+    CHECK(pressSettingsKey(*engine, keys, Lens::Key::F10) == "Motion blur: off");
+    CHECK(pressSettingsKey(*engine, keys, Lens::Key::F11) == "Reflections: off");
+    CHECK_FALSE(engine->settings().graphics.taa);
+    CHECK_FALSE(engine->settings().graphics.motionBlur);
+    CHECK_FALSE(engine->settings().graphics.ssr);
+}
+
+TEST_CASE("key F12 turns the fog off and on, and brings back the same fog")
+{
+    auto engine = makeEngine();
+    SettingsKeys keys(*engine);
+    // A scene without fog (nothing has built the arena): the first press brings the arena's fog.
+    REQUIRE(engine->scene().fog().density == 0.0f);
+    CHECK(pressSettingsKey(*engine, keys, Lens::Key::F12) == "Fog: on");
+    CHECK(engine->scene().fog() == World::arenaFog());
+    CHECK(pressSettingsKey(*engine, keys, Lens::Key::F12) == "Fog: off");
+    CHECK(engine->scene().fog().density == 0.0f);
+    // A fog of the game's own, turned off and on, comes back as it was.
+    Lens::Fog mist;
+    mist.density = 0.2f;
+    mist.start = 1.0f;
+    engine->scene().setFog(mist);
+    CHECK(pressSettingsKey(*engine, keys, Lens::Key::F12) == "Fog: off");
+    CHECK(pressSettingsKey(*engine, keys, Lens::Key::F12) == "Fog: on");
+    CHECK(engine->scene().fog() == mist);
 }
 
 TEST_CASE("key 5 changes the anisotropy ceiling of the engine")

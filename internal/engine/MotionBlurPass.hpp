@@ -7,8 +7,8 @@
 
 namespace Lens::Internal {
 
-    // Motion blur from the camera's movement: the picture averaged along the way each pixel moved since the last frame (worked out from the depth image, see AoPass, and the camera's two matrices, see
-    // TaaMath's reprojection), into an image of its own that the tone mapping reads. One full-screen pass.
+    // Motion blur from the camera's movement: the picture averaged along the way each pixel moved since the last frame (the velocity image of the depth pass, see DepthPass; for what was not drawn the camera's two
+    // matrices, see TaaMath's reprojection), into an image of its own that the tone mapping reads. One full-screen pass.
     class MotionBlurPass : Immovable {
     public:
         explicit MotionBlurPass(Rhi::Device& device);

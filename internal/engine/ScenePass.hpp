@@ -41,6 +41,8 @@ namespace Lens::Internal {
             bool instancing{true};                            // objects with the same mesh and material are drawn together, in one call. Off: a call for each object
             const std::vector<DebugVertex>* debugLines;       // drawn into the scene, or null
             const ParticleDraw* particles{nullptr};           // the particles, drawn after the glass, or null
+            uint64_t number{0};                               // which frame this is, counting from 1 (the matrices of the last frame are those of number - 1)
+            bool motion{false};                               // keep the matrices of this frame, and write the instance data that has the last frame's too (recordDepthNormals with the motion): for the passes that follow motion
         };
 
         // `frameLayout` is the layout of set 0, the one the frame's group has. Everything given must outlive the pass.
@@ -52,6 +54,9 @@ namespace Lens::Internal {
         bool adapt(Rhi::Extent extent, const RenderSettings& settings);
 
         [[nodiscard]] const Rhi::RenderTexture& image() const noexcept { return *image_; }
+
+        // The particle pass, made the first time it is asked for: the scene pass draws the particles inside itself with it, and the renderer draws them over the picture of the temporal anti-aliasing.
+        [[nodiscard]] ParticlePass& particlePass();
 
         // What the particles of the last record drew (nothing if there were none).
         [[nodiscard]] const PassCount& particlesDrawn() const noexcept { return particlesDrawn_; }
@@ -68,10 +73,13 @@ namespace Lens::Internal {
         void prepare(const SceneImpl& scene, const Frame& frame);
         // Whether `prepare` has been done for the frame that `record` has not drawn yet.
         [[nodiscard]] bool isPrepared() const noexcept { return prepared_; }
+        // Whether the prepared frame has the motion: the matrices of the last frame next to those of this one.
+        [[nodiscard]] bool hasMotion() const noexcept { return prepared_ && motion_; }
 
-        // Draws the opaque things of the prepared frame (not the glass, and not the cut-outs) with `pipeline`, in the pass that is open, with `group` at set 0. The pipeline must take the instance
-        // layout of the matrices and read nothing at set 1. Needs `prepare` first.
-        PassCount recordDepthNormals(Rhi::CommandList& commandList, const Rhi::Pipeline& pipeline, const Rhi::BindGroup& group);
+        // Draws the opaque things of the prepared frame (not the glass, and not the cut-outs) with `pipeline`, in the pass that is open, with `group` at set 0. The pipeline must read nothing at set 1, and
+        // take the instance layout of the matrices (`withMotion` false) or the motion instance layout, the matrix of each thing and its matrix of the last frame (`withMotion` true, which needs `prepare`
+        // with `Frame::motion` on). Needs `prepare` first.
+        PassCount recordDepthNormals(Rhi::CommandList& commandList, const Rhi::Pipeline& pipeline, const Rhi::BindGroup& group, bool withMotion);
 
     private:
         void createImage(Rhi::Extent extent, const RenderSettings& settings);
@@ -103,15 +111,26 @@ namespace Lens::Internal {
         };
         struct OpaqueItem {
             Mat4 model;
+            Mat4 previous; // its model matrix in the last frame (the same one when it was not drawn then)
             uint32_t group;
         };
+        // The model matrix an entity had the last time it was drawn, and in which frame (indexed by the entity's number): what the motion of a thing is worked out from.
+        struct PreviousModel {
+            Mat4 model;
+            uint64_t frame{0};
+        };
+        std::vector<PreviousModel> previousModels_;
         std::vector<OpaqueItem> items_;
         std::vector<Group> groups_;
         GroupIndex groupIndex_;
         std::vector<Mat4> instanceData_; // what is written to the instance buffer: the groups' matrices one after the other, then the blended things'
         InstanceBuffers instanceBuffers_;
+        std::vector<MotionInstance> motionData_;     // the same order as the opaque part of instanceData_, with the previous matrices
+        InstanceBuffers motionBuffers_;
+        const Rhi::Buffer* motionBuffer_{nullptr};   // this frame's, after a prepare with `motion` on
         const Rhi::Buffer* instanceBuffer_{nullptr}; // this frame's, after prepare; null when there is nothing to draw
         bool prepared_{false};
+        bool motion_{false};                         // the prepared frame has the motion data
         uint32_t seen_{0};
         std::unique_ptr<Rhi::Pipeline> skyPipeline_;     // the background
         uint32_t pipelineSamples_{0};                    // the sample count the pipelines were made for

@@ -1,4 +1,8 @@
 {
   // Collector's project file: what the engine needs to know to run it. The game itself is in game/ and logic/; the world is built by the game.
-  "title": "Collector"
+  // The settings are what the game starts from (the player's own settings file is read on top of them): the look of the picture, with temporal anti-aliasing, motion blur and reflections on.
+  "title": "Collector",
+  "settings": {
+    "graphics": { "taa": true, "motionBlur": true, "ssr": true }
+  }
 }

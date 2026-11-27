@@ -1,6 +1,7 @@
 #include "rhi/vulkan/VulkanCommandList.hpp"
 
 #include <algorithm>
+#include <array>
 #include <stdexcept>
 #include "rhi/vulkan/Barriers.hpp"
 #include "rhi/vulkan/VulkanRenderTexture.hpp"
@@ -44,13 +45,13 @@ namespace Lens::Rhi::Vulkan {
     }
 
     void VulkanCommandList::beginPass(VkImageView colorView, VkImageView resolveView, VkImageView depthView, VkExtent2D extent, const RenderingDesc& desc,
-                                      bool keepDepth)
+                                      bool keepDepth, std::span<const VkImageView> extraViews)
     {
         VkRenderingAttachmentInfo colorAttachment{};
         colorAttachment.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
         colorAttachment.imageView = colorView;
         colorAttachment.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-        colorAttachment.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+        colorAttachment.loadOp = desc.keepColor ? VK_ATTACHMENT_LOAD_OP_LOAD : VK_ATTACHMENT_LOAD_OP_CLEAR;
         colorAttachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
         if (resolveView != VK_NULL_HANDLE) {
             // Multisampled: average the samples of every pixel into the image that is shown, and do not keep the samples.
@@ -73,8 +74,21 @@ namespace Lens::Rhi::Vulkan {
         renderingInfo.sType = VK_STRUCTURE_TYPE_RENDERING_INFO;
         renderingInfo.renderArea.extent = extent;
         renderingInfo.layerCount = 1;
-        renderingInfo.colorAttachmentCount = colorView != VK_NULL_HANDLE ? 1u : 0u; // none in a depth-only pass
-        renderingInfo.pColorAttachments = &colorAttachment;
+        // The colour image and then the extra ones, all cleared to zero (the first to the colour asked for), all kept.
+        std::array<VkRenderingAttachmentInfo, 1 + maxExtraColorAttachments> colorAttachments{};
+        colorAttachments[0] = colorAttachment;
+        uint32_t colorCount = colorView != VK_NULL_HANDLE ? 1u : 0u; // none in a depth-only pass
+        for (const VkImageView extra : extraViews) {
+            VkRenderingAttachmentInfo& attachment = colorAttachments.at(colorCount++);
+            attachment.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
+            attachment.imageView = extra;
+            attachment.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+            attachment.loadOp = desc.keepColor ? VK_ATTACHMENT_LOAD_OP_LOAD : VK_ATTACHMENT_LOAD_OP_CLEAR;
+            attachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+            attachment.clearValue.color = {{0.0f, 0.0f, 0.0f, 0.0f}};
+        }
+        renderingInfo.colorAttachmentCount = colorCount;
+        renderingInfo.pColorAttachments = colorAttachments.data();
         renderingInfo.pDepthAttachment = depthView != VK_NULL_HANDLE ? &depthAttachment : nullptr;
         vkCmdBeginRendering(commandBuffer_, &renderingInfo);
 
@@ -107,6 +121,7 @@ namespace Lens::Rhi::Vulkan {
 
     void VulkanCommandList::beginRendering(const RenderingDesc& desc)
     {
+        if (desc.keepColor) throw std::invalid_argument("Only a render texture can be drawn over: a frame's own image is cleared");
         drawingInto_ = nullptr;
         beginPass(colorView_, VK_NULL_HANDLE, depthView_, extent_, desc);
     }
@@ -116,18 +131,26 @@ namespace Lens::Rhi::Vulkan {
         const auto* texture = dynamic_cast<const VulkanRenderTexture*>(&target);
         if (texture == nullptr) throw std::invalid_argument("A render texture from a different graphics backend was passed to the Vulkan backend");
         if (texture->isCube()) throw std::invalid_argument("A cube texture is drawn into one face and mip level at a time");
+        if (desc.keepColor && (texture->samples() != 1 || texture->color() == nullptr)) throw std::invalid_argument("Only a render texture of one sample and a colour image can be drawn over");
 
-        // What the pass writes is cleared first, so nothing of the old contents is needed: the images go from "whatever they were" (undefined)
+        // What the pass writes is cleared first (unless it is kept), so nothing of the old contents is needed: the images go from "whatever they were" (undefined)
         // to the attachment layout. The source side of each barrier is everything before it in the queue, which also orders this pass after the
         // passes of earlier frames that still read the texture.
         const VkPipelineStageFlags2 anything = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
         const VkAccessFlags2 anyAccess = VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT;
+        // A texture that is drawn over was left readable by the pass before: that is the layout it comes from.
+        const VkImageLayout colorBefore = desc.keepColor ? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL : VK_IMAGE_LAYOUT_UNDEFINED;
         const auto toColorAttachment = [&](const Image& image) {
-            transitionImage(commandBuffer_, {image.handle(), VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+            transitionImage(commandBuffer_, {image.handle(), VK_IMAGE_ASPECT_COLOR_BIT, colorBefore, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
                                              anything, anyAccess, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
                                              VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT});
         };
         if (texture->color() != nullptr) toColorAttachment(*texture->color());
+        std::array<VkImageView, maxExtraColorAttachments> extraViews{};
+        for (uint32_t i = 0; i < texture->extraColorCount(); ++i) {
+            toColorAttachment(texture->extraColor(i));
+            extraViews[i] = texture->extraColor(i).view();
+        }
         if (texture->multisampled() != nullptr) toColorAttachment(*texture->multisampled());
         if (texture->depth() != nullptr) {
             transitionImage(commandBuffer_, {texture->depth()->handle(), VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_UNDEFINED,
@@ -144,7 +167,7 @@ namespace Lens::Rhi::Vulkan {
         } else if (texture->multisampled() != nullptr) {
             beginPass(texture->multisampled()->view(), texture->color()->view(), depthView, size, desc);
         } else {
-            beginPass(texture->color()->view(), VK_NULL_HANDLE, depthView, size, desc);
+            beginPass(texture->color()->view(), VK_NULL_HANDLE, depthView, size, desc, false, std::span<const VkImageView>(extraViews.data(), texture->extraColorCount()));
         }
     }
 
@@ -187,6 +210,12 @@ namespace Lens::Rhi::Vulkan {
                                                  VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
                                                  VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
                                                  VK_ACCESS_2_SHADER_SAMPLED_READ_BIT});
+                for (uint32_t i = 0; i < drawingInto_->extraColorCount(); ++i) {
+                    transitionImage(commandBuffer_, {drawingInto_->extraColor(i).handle(), VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                                                     VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+                                                     VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+                                                     VK_ACCESS_2_SHADER_SAMPLED_READ_BIT});
+                }
             } else {
                 // A depth texture: its depth was written by the depth tests, and is read by fragment shaders next.
                 transitionImage(commandBuffer_, {drawingInto_->depth()->handle(), VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL,

@@ -38,6 +38,7 @@ namespace Lens::Rhi::Vulkan {
         [[nodiscard]] Rhi::MemoryUsage memoryUsage() const override;
 
         void waitIdle() override;
+        [[nodiscard]] std::vector<uint8_t> readRenderTexture(const Rhi::RenderTexture& texture, uint32_t attachment) override;
 
     private:
         void* windowHandle_;

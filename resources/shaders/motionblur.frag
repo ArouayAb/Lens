@@ -1,12 +1,15 @@
 #version 450
+#extension GL_GOOGLE_include_directive : require
 
-// Motion blur from the camera's movement. Where each pixel was in the last frame is worked out from its distance in front of the camera (the depth image) and how the camera moved, the same way the
-// temporal anti-aliasing does; the picture is then averaged along the line from there to here, centred on the pixel: a camera that moves or turns smears the picture along its motion, the near things
-// more than the far, and the sky only when the camera turns. `strength` is how much of the frame's movement is in the line (a shutter open for that share of the frame). The line is cut to `maxPixels`
-// so a jump of the camera does not wipe the picture out. Only the camera is followed: a thing that moves by itself is not blurred.
+// Motion blur. Where each pixel was in the last frame comes from the velocity image (the things that were drawn) or from how the camera moved (the sky), the same way the temporal anti-aliasing has it
+// (motion.glsl); the picture is then averaged along the line from there to here, centred on the pixel: a thing that moves, or a camera that moves or turns, smears the picture along the motion, the near
+// things more than the far, and the sky only when the camera turns. `strength` is how much of the frame's movement is in the line (a shutter open for that share of the frame). The line is cut to `maxPixels`
+// so a jump of the camera does not wipe the picture out.
+#include "motion.glsl"
 
 layout(set = 0, binding = 0) uniform sampler2D sceneColor;
 layout(set = 0, binding = 1) uniform sampler2D normalDepth; // w: the distance in front of the camera (0: nothing)
+layout(set = 0, binding = 2) uniform sampler2D velocityImage; // where each point of what was drawn was in the last frame, as a step from where it is now
 
 layout(push_constant) uniform Push {
     mat4 reproject;   // a point in this frame's camera space -> the last frame's clip space
@@ -20,20 +23,11 @@ layout(location = 0) in vec2 uv;
 layout(location = 0) out vec4 outColor;
 
 const int TAPS = 12;
-const float FAR = 1000.0; // what nothing drawn (the sky) is taken to be: far enough that only the camera's turning moves it
 
 void main() {
     vec3 centre = texture(sceneColor, uv).rgb;
     vec2 size = vec2(textureSize(sceneColor, 0));
-    float depth = texture(normalDepth, uv).w;
-    float d = depth > 0.0 ? depth : FAR;
-    vec2 ndc = uv * 2.0 - 1.0;
-    vec4 before = push.reproject * vec4(ndc.x * d / push.projX, ndc.y * d / push.projY, -d, 1.0);
-    if (before.w <= 0.0) {
-        outColor = vec4(centre, 1.0);
-        return;
-    }
-    vec2 line = (before.xy / before.w * 0.5 + 0.5 - uv) * push.strength; // in picture units, from here to where it was
+    vec2 line = motionAt(normalDepth, velocityImage, uv, push.reproject, vec2(push.projX, push.projY)) * push.strength; // in picture units, from here to where it was
     float pixels = length(line * size);
     if (pixels < 0.5) {
         outColor = vec4(centre, 1.0); // not moving: as it is

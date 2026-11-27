@@ -86,13 +86,13 @@ namespace Lens {
         // The most a thing can be blurred, in pixels (of the picture, at any size), from 1 to 32.
         float dofMaxBlur = 12.0f;
         // Temporal anti-aliasing: every frame the picture is drawn shifted by a fraction of a pixel, and the frames are blended, so edges and thin things are smooth (and the grain of the ambient occlusion
-        // and the reflections settles). It works with `msaa` (use both for the cleanest edges) and needs the depth pass of `ssao`. It follows the camera's movement, not the objects': something that
-        // moves fast leaves a faint trail at its edge. Off by default.
+        // and the reflections settles). It works with `msaa` (use both for the cleanest edges) and needs the depth pass of `ssao`, which then also writes the velocity of everything that is drawn, so things that move
+        // are followed. Glass is blended in the picture, which has no velocity for it, and particles are drawn over the result, after the blend. Off by default.
         bool taa = false;
         // How much of the earlier frames stays in the picture, from 0.5 (quick to follow, less smooth) to 0.98 (smoother, more trail). 0.9 is a good start.
         float taaHistory = 0.9f;
-        // Motion blur: when the camera moves or turns the picture is smeared along the movement, the near things more than the far (as a camera with its shutter open). It follows the camera, not objects that
-        // move by themselves. It needs the same depth pass as `ssao`, and comes after the depth of field. Off by default.
+        // Motion blur: when the camera moves or turns the picture is smeared along the movement, the near things more than the far (as a camera with its shutter open), and so are things that move by themselves. Glass and particles
+        // are not in the velocity image and take the blur of what is behind them. It needs the same depth pass as `ssao`, which then also writes the velocity, and comes after the depth of field. Off by default.
         bool motionBlur = false;
         // How much of each frame's movement is blurred, from 0.05 to 1: 0.5 is a shutter open for half the frame (the look of film), 1 the whole frame.
         float motionBlurStrength = 0.5f;

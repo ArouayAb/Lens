@@ -38,6 +38,8 @@ namespace Lens::Internal {
         Vec4 fogParams;                               // x: the density (0: no fog), y: where it starts, z: the height falloff
         GpuPointLight pointLights[maxPointLights];
         LightTileData lightTiles;                     // which lights reach which part of the picture
+        Mat4 previousViewProjection;                  // last frame's projection times view, without the shift of temporal anti-aliasing: where things were
+        Vec4 motionParams;                            // xy: the shift of this frame's projection in clip space (the velocity takes it out), zw unused
     };
     static_assert(offsetof(FrameUniforms, lightDirection) == 128 && offsetof(FrameUniforms, lightColor) == 144 &&
                           offsetof(FrameUniforms, ambient) == 160 && offsetof(FrameUniforms, pointLightCount) == 176 &&
@@ -48,8 +50,10 @@ namespace Lens::Internal {
                           offsetof(FrameUniforms, inverseViewProjection) == 656 && offsetof(FrameUniforms, skyCoefficients) == 720 &&
                           offsetof(FrameUniforms, probeMin) == 864 && offsetof(FrameUniforms, probeSize) == 880 && offsetof(FrameUniforms, probeCounts) == 896 &&
                           offsetof(FrameUniforms, fogColor) == 912 && offsetof(FrameUniforms, fogParams) == 928 &&
-                          offsetof(FrameUniforms, pointLights) == 944 && offsetof(FrameUniforms, lightTiles) == 944 + 48 * maxPointLights,
+                          offsetof(FrameUniforms, pointLights) == 944 && offsetof(FrameUniforms, lightTiles) == 944 + 48 * maxPointLights &&
+                          offsetof(FrameUniforms, previousViewProjection) == 944 + 48 * maxPointLights + sizeof(LightTileData) &&
+                          offsetof(FrameUniforms, motionParams) == 944 + 48 * maxPointLights + sizeof(LightTileData) + 64,
                   "FrameUniforms must have the layout of FrameData in frame.glsl");
-    static_assert(sizeof(FrameUniforms) == 944 + 48 * maxPointLights + sizeof(LightTileData), "FrameUniforms must have the size of FrameData in frame.glsl");
+    static_assert(sizeof(FrameUniforms) == 944 + 48 * maxPointLights + sizeof(LightTileData) + 80, "FrameUniforms must have the size of FrameData in frame.glsl");
 
 } // Lens::Internal

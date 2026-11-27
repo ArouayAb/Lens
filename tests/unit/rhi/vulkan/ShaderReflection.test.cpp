@@ -178,6 +178,12 @@ TEST_CASE("the ambient occlusion's shaders fit what AoPass gives them, and a wro
     depth.pushConstantSize = sizeof(float); // the reflectivity of the material of each draw
     CHECK_NOTHROW(validateShaderInterface("aonormal", embeddedSpirv("aonormal.vert"), embeddedSpirv("aonormal.frag"), depth));
 
+    // The same with the velocity: the matrix of the last frame as well.
+    depth.vertexInputs = {{0, 3}, {1, 3}, {4, 4}, {5, 4}, {6, 4}, {7, 4}, {8, 4}, {9, 4}, {10, 4}, {11, 4}};
+    CHECK_NOTHROW(validateShaderInterface("aovelocity", embeddedSpirv("aovelocity.vert"), embeddedSpirv("aovelocity.frag"), depth));
+    depth.vertexInputs = {{0, 3}, {1, 3}, {4, 4}, {5, 4}, {6, 4}, {7, 4}};
+    CHECK_THROWS_AS(validateShaderInterface("aovelocity", embeddedSpirv("aovelocity.vert"), embeddedSpirv("aovelocity.frag"), depth), std::runtime_error); // it reads the last frame's matrix
+
     ShaderInterface occlusion;
     occlusion.bindings = {{0, 0, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment, 0}};
     occlusion.pushConstantSize = 16;
@@ -220,7 +226,7 @@ TEST_CASE("the depth of field's shader fits what DofPass gives it")
 TEST_CASE("the motion blur shader matches the interface its pass declares")
 {
     ShaderInterface blur;
-    blur.bindings = {{0, 0, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment, 0}, {0, 1, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment, 0}};
+    blur.bindings = {{0, 0, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment, 0}, {0, 1, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment, 0}, {0, 2, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment, 0}};
     blur.pushConstantSize = 80;
     CHECK_NOTHROW(validateShaderInterface("motionblur", embeddedSpirv("motionblur.vert"), embeddedSpirv("motionblur.frag"), blur));
     blur.pushConstantSize = 16;
@@ -230,7 +236,7 @@ TEST_CASE("the motion blur shader matches the interface its pass declares")
 TEST_CASE("the temporal anti-aliasing shaders match the interfaces their passes declare")
 {
     ShaderInterface blend;
-    blend.bindings = {{0, 0, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment, 0}, {0, 1, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment, 0}, {0, 2, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment, 0}};
+    blend.bindings = {{0, 0, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment, 0}, {0, 1, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment, 0}, {0, 2, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment, 0}, {0, 3, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment, 0}};
     blend.pushConstantSize = 80;
     CHECK_NOTHROW(validateShaderInterface("taa", embeddedSpirv("taa.vert"), embeddedSpirv("taa.frag"), blend));
     blend.pushConstantSize = 64;

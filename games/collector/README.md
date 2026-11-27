@@ -26,6 +26,10 @@ shows the overlay, adds the list of the game's controls to the end of the window
 | `8` | exposure in stops: -2, -1, 0, +1, +2 |
 | `0` | tone mapping: ACES, Reinhard, Neutral, linear (cut off at 1, for comparing) |
 | `9` | the debug shapes: the circles that decide what touches what, and the arena's bounds (drawn with the engine's `debug()`) |
+| `F8` | temporal anti-aliasing on or off (the frames are blended, so edges are smooth; things that move are followed) |
+| `F10` | motion blur on or off (moving things and a moving camera smear along their movement) |
+| `F11` | reflections in screen space on or off (shiny things show what is on the screen) |
+| `F12` | the fog of the arena on or off (a haze that softens the far side; it is a part of the world, so it is not in the settings file, and a new round keeps what you chose) |
 | `F5` / `F9` | save / load the settings (`collector_settings.json` in your user settings folder, which the engine reads at start) |
 | `F3` | shows or hides the overlay (the one key the engine handles itself; only while developer tools are on) |
 

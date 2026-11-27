@@ -23,6 +23,15 @@ namespace {
         return device.createRenderTexture(desc);
     }
 
+    // The depth image of the depth pass has the velocity as its second image.
+    std::unique_ptr<Rhi::RenderTexture> depthImage(Rhi::Device& device, uint32_t width, uint32_t height)
+    {
+        Rhi::RenderTextureDesc desc;
+        desc.extent = {width, height};
+        desc.extraColorFormats = {Rhi::Format::Rg16Float};
+        return device.createRenderTexture(desc);
+    }
+
     const MotionBlurPass::View view{Mat4::identity(), 1.0f, -1.0f, 0.5f, 24.0f};
 
 } // namespace
@@ -40,7 +49,7 @@ TEST_CASE("motion blur cannot record or give its result before it has a source, 
     target->endFrame();
 
     const auto source = image(device, 96, 54);
-    const auto depth = image(device, 96, 54);
+    const auto depth = depthImage(device, 96, 54);
     const size_t textures = nullDevice.stats().renderTextures;
     pass.setSource(*source, *depth);
     CHECK(nullDevice.stats().renderTextures == textures + 1);
@@ -55,7 +64,7 @@ TEST_CASE("motion blur is one full-screen pass with a matrix and four numbers")
     MotionBlurPass pass(device);
     auto target = device.createOffscreenTarget({16, 16});
     const auto source = image(device, 32, 32);
-    const auto depth = image(device, 32, 32);
+    const auto depth = depthImage(device, 32, 32);
     pass.setSource(*source, *depth);
     Rhi::CommandList* commands = target->beginFrame();
     REQUIRE(commands != nullptr);
@@ -81,6 +90,7 @@ namespace {
         std::unique_ptr<SceneImpl> scene;
         std::unique_ptr<Renderer> renderer;
         EntityId camera;
+        EntityId cube;
 
         GpuScene(std::unique_ptr<Rhi::Device> made, bool motionBlur) : device(std::move(made))
         {
@@ -100,15 +110,17 @@ namespace {
             MaterialDesc lamp;
             lamp.baseColor = {0.0f, 0.0f, 0.0f, 1.0f};
             lamp.emissive = {0.9f, 0.9f, 0.9f, 1.0f};
-            const EntityId cube = scene->create("Cube").setMesh(assets->cube(), assets->createMaterial(lamp, "lamp"));
+            cube = scene->create("Cube").setMesh(assets->cube(), assets->createMaterial(lamp, "lamp"));
             scene->transform(cube).scale = {2.0f, 2.0f, 2.0f};
             camera = scene->create("Camera").setCamera({.fovY = Angle::degrees(40.0f), .nearPlane = 0.2f, .farPlane = 100.0f});
             scene->setActiveCamera(camera);
             scene->create("Sun").setLight({.direction = {0.0f, -1.0f, 0.0f}, .intensity = 0.0f});
         }
 
-        std::vector<uint8_t> frame(float cameraX)
+        // A frame with the camera at `cameraX` and the cube at `cubeX`.
+        std::vector<uint8_t> frame(float cameraX, float cubeX = 0.0f)
         {
+            scene->transform(cube).position = {cubeX, 0.0f, 0.0f};
             scene->transform(camera).position = {cameraX, 0.0f, 6.0f};
             renderer->drawFrame(*scene);
             return target->readback().pixels;
@@ -134,6 +146,30 @@ namespace {
     }
 
 } // namespace
+
+namespace {
+
+    // A camera that stands still and a cube that moves 0.3 m a frame.
+    std::vector<uint8_t> afterFramesOfMovingCube(bool motionBlur)
+    {
+        auto device = LensTest::makeVulkanDevice();
+        if (!device) return {};
+        GpuScene scene(std::move(device), motionBlur);
+        std::vector<uint8_t> last;
+        for (int i = 0; i < 4; ++i) last = scene.frame(0.0f, 0.3f * static_cast<float>(i));
+        return last;
+    }
+
+} // namespace
+
+TEST_CASE("a cube that moves by itself is smeared along its movement, though the camera stands still")
+{
+    const std::vector<uint8_t> sharp = afterFramesOfMovingCube(false);
+    if (sharp.empty()) return;
+    const std::vector<uint8_t> blurred = afterFramesOfMovingCube(true);
+    MESSAGE("soft pixels: sharp ", soft(sharp), ", blurred ", soft(blurred));
+    CHECK(soft(blurred) > soft(sharp) + 20);
+}
 
 TEST_CASE("a camera that moves smears the edges along its movement, and one that stands still changes nothing")
 {

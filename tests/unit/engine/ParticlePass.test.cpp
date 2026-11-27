@@ -69,6 +69,45 @@ TEST_CASE("nothing is drawn without particles or before the pipelines are made, 
     CHECK(f.record(pass, {{}, {}}).drawCalls == 0);
 }
 
+TEST_CASE("particles drawn over a picture need the depth image and the pipelines first, make one draw for each emitter, and draw over what the picture has")
+{
+    Fixture f;
+    ParticlePass pass(f.device, *f.layout, 2);
+    Rhi::RenderTextureDesc picture;
+    picture.extent = {32, 32};
+    const auto over = f.device.createRenderTexture(picture); // the picture the particles go over: one sample, no depth buffer
+    Rhi::RenderTextureDesc depthDesc;
+    depthDesc.extent = {32, 32};
+    depthDesc.extraColorFormats = {Rhi::Format::Rg16Float};
+    const auto depth = f.device.createRenderTexture(depthDesc);
+    std::vector<ParticleInstance> instances(30);
+    std::vector<ParticleSystem::Batch> batches{{ParticleBlend::Additive, 0, 10}, {ParticleBlend::Alpha, 10, 20}};
+
+    Rhi::CommandList* commands = f.target->beginFrame();
+    REQUIRE(commands != nullptr);
+    commands->beginRendering(*over, {});
+    commands->endRendering();
+    commands->beginRendering(*depth, {});
+    commands->endRendering();
+    CHECK_THROWS_AS(pass.recordOver(*commands, 0, *f.group, {instances, batches}), std::logic_error);
+    pass.adaptOver(Rhi::Format::Rgba16Float);
+    CHECK_THROWS_AS(pass.recordOver(*commands, 0, *f.group, {instances, batches}), std::logic_error); // no depth image yet
+    pass.bindDepth(*depth);
+    const size_t pipelines = f.device.stats().pipelines;
+    pass.adaptOver(Rhi::Format::Rgba16Float);
+    CHECK(f.device.stats().pipelines == pipelines); // made once for a format
+
+    Rhi::RenderingDesc keep;
+    keep.keepColor = true;
+    commands->beginRendering(*over, keep);
+    const PassCount drawn = pass.recordOver(*commands, 0, *f.group, {instances, batches});
+    commands->endRendering();
+    CHECK(drawn.drawCalls == 2);
+    CHECK(drawn.entitiesDrawn == 30);
+    CHECK(drawn.triangles == 60);
+    f.target->endFrame();
+}
+
 TEST_CASE("one instanced draw for each emitter, with the blend of each, and the particles counted")
 {
     Fixture f;

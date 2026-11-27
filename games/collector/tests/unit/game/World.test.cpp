@@ -183,3 +183,20 @@ TEST_CASE("the player pushes a crate by walking into it")
     runFrames(*engine, 90);
     CHECK(scene.transform(crate).position.x > at.x + 0.3f); // it was shoved along
 }
+
+TEST_CASE("the arena has fog from the first round, and a new round leaves the fog as the player has it")
+{
+    auto engine = makeEngine();
+    RoundConfig config;
+    Round game(*engine, config);
+    Lens::Scene& scene = engine->scene();
+    CHECK(scene.fog() == World::arenaFog());
+    CHECK(World::arenaFog().density > 0.0f);
+
+    Lens::Fog off = scene.fog();
+    off.density = 0.0f;
+    scene.setFog(off); // the player turned it off
+    game.restart();
+    CHECK(scene.fog().density == 0.0f); // a new round builds the world again, not the fog
+}
+

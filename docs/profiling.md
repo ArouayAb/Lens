@@ -361,31 +361,54 @@ cameras and lights, that every point inside a light's reach has the light in its
 ## Motion blur
 
 `graphics.motionBlur` (off by default) averages the picture along the way each pixel moved since the last frame: twelve taps on the line from where the pixel is to where it was (worked out like the temporal
-anti-aliasing does, from the depth image and the camera's two matrices), centred on the pixel and started a different share of a step in for each pixel so the grain is fine. `motionBlurStrength` is how much
+anti-aliasing does: from the velocity image, or for the sky from the camera's two matrices), centred on the pixel and started a different share of a step in for each pixel so the grain is fine. `motionBlurStrength` is how much
 of the frame's movement is in the line (0.5: a shutter open half the frame); the line is cut to 24 pixels so a jump of the camera does not wipe the picture out, and a pixel that moved less than half a
-pixel is copied as it is. It reads the depth of field's image when that is on, and the tone mapping reads its result. Only the camera is followed.
+pixel is copied as it is. It reads the depth of field's image when that is on, and the tone mapping reads its result. Things that move by themselves blur too (see "Velocity" below).
 
 **Cost:** one full-screen pass, 1280 by 720. In the stress scene, whose camera hardly moves, it takes 0.012 ms because nearly every pixel takes the early exit; **the cost with a moving camera was not measured**
 (twelve taps a pixel, in the range of the depth of field's sixteen, 1.0 to 1.1 ms). Memory: 8 bytes a pixel (7.4 MB at 1280 by 720), made when it is first on.
 
 Tests: the pass and its image are counted on the null backend, also together with depth of field and temporal anti-aliasing and when turned off; on a GPU a camera that moves 0.3 m a frame gives edges 200 soft pixels
-against 0 and a camera that stands still gives the same picture to the bit with and without the setting. **Not done:** blur of objects that move by themselves (needs a velocity for each object, see the decision log
-for 19.11), and a cut of the line at the edge of a sharp object in front.
+against 0, a cube that moves by itself with the camera standing still gives 300 against 0 (it was 0 when only the camera was followed), and a camera that stands still gives the same picture to the bit with and
+without the setting. **Not done:** blur of glass and particles (not in the velocity image: they take what is behind them), and a cut of the line at the edge of a sharp object in front.
 
 ## Temporal anti-aliasing
 
 `graphics.taa` (off by default) draws every frame shifted by a fraction of a pixel (a Halton sequence of 8 shifts, put in the projection matrix, so every shader, the depth pass and the particles are shifted
-the same) and blends it with the frames before. Where a pixel was in the last frame is worked out from the depth image (see Ambient occlusion: it holds the distance in front of the camera) and how the camera
-moved; the history is brought inside the range of colours around the pixel in this frame (3 by 3) so what changed is not trusted, and the blend is made on colours squeezed by their brightest channel so one very
+the same) and blends it with the frames before. Where a pixel was in the last frame is in the velocity image (see "Velocity" below) for what was drawn, and follows from how the camera moved for the sky; the
+history is read with a cubic filter (Catmull-Rom: a linear read, every frame, would blur it more each time) and brought inside the range of colours around the pixel in this frame (3 by 3) so what changed is not trusted, and the blend is made on colours squeezed by their brightest channel so one very
 bright pixel does not glitter. Two passes: the blend and a copy of its result to the history; everything after (depth of field, reflections, glow, tone mapping) reads the result.
 
-**Cost** (1280 by 720, release, 5,000 cubes, 32 lights, 4x anti-aliasing, two runs each alternating): the **Temporal anti-aliasing region takes 0.18 ms of GPU** and the frame is 0.3 ms longer (median 2.09 to 2.38 ms
-including the depth pass it needs); the Scene pass is not slower. Memory: 16 bytes a pixel for the result and the history (14.7 MB at 1280 by 720), made when it is first on.
+**Cost** (1280 by 720, release, 5,000 cubes, 32 lights, 4x anti-aliasing): the first version, which followed only the camera, took **0.18 ms** for its region and made the frame 0.3 ms longer (2.09 to 2.38 ms,
+in a fast machine state). With the velocity image, the cubic history read and the nearest-depth velocity, three runs alternating with the setting off in one session (a slower machine state: everything is about
+1.4 times that, the off runs are 3.4 to 3.95 ms): the **region takes 0.41 to 0.6 ms**, the **depth pass 0.25 to 0.32 ms** (0.16 for the plain one, which is what ambient occlusion, reflections and depth of field still
+use) and the frame **1.2 to 1.3 ms longer**. That is what a velocity for each object costs, and it is paid only with `taa` or `motionBlur` on. Memory: 16 bytes a pixel for the result and the history (14.7 MB at
+1280 by 720), and 4 more for the velocity, made when it is first on.
 
 Tests: the shifts stay inside a pixel, are all different and average to the middle; a point straight ahead lands the shift from the middle at any distance; the reprojection of an unmoved camera is the identity
 (checked on a GPU as well: a shader that shows the offset gives exactly 0 for a still camera and grows with the camera's step); slanted edges get in-between steps over frames (189 soft pixels against 0) and the bright area
-stays the same, also with a camera that moves; the passes and images are counted on the null backend. **Not done:** a velocity for each object (only the camera is followed: a moving object relies on the colour
-range and leaves a faint trail), sharpening, and a jitter that is turned off while the camera cuts to another place.
+stays the same, also with a camera that moves; the passes and images are counted on the null backend. A cube that moves 0.05 m a frame blends to the picture of a cube that stands where it ended (53 pixels differ
+by more than 40 of 255, out of 2466 that are lit, the edges still settling), where following only the camera gave 344: the trail. **Not done:** sharpening, and a jitter that is turned off while the camera cuts to
+another place.
+
+## Velocity
+
+The depth pass (`DepthPass`, which `AoPass` reads) writes two images in one go when `taa` or `motionBlur` is on: the normals and distance as before, and for every pixel **where its point was in the last frame**, as a
+step from where it is now, in picture units (two 16-bit numbers). It comes from the matrix each thing had the last time it was drawn (`ScenePass` keeps one for each entity, with the number of the frame, so a thing
+that was not drawn in the frame before, a new one or one that was out of view, has no velocity) and from last frame's camera, and the shift of the temporal anti-aliasing is taken out of it. The instance data of the pass
+is the matrix and the old one (128 bytes a thing instead of 64), made only for this pass. What was not drawn (the sky) has none, and moves as the camera does. At an edge the velocity is taken from the pixel nearest
+to the camera in the 3 by 3 around, so a moving thing keeps its own at its border. The glass and the particles are not in the pass: they take what is behind them.
+
+Tests: a cube that moved 0.6 m has the velocity that its front's two places in the matrices give (on a GPU, read back with `Device::readRenderTexture`), a cube and a camera that stand still have none, a camera that
+moved gives what its two matrices give, and the shift of the temporal anti-aliasing is not in it (a shader that does not take it out fails the test); the null backend checks the attachments, the formats of the pipeline
+against the image's and the reads before drawing.
+
+## Particles with temporal anti-aliasing
+
+With `taa` on the particles are not drawn in the scene pass but **over the result of the blend**, after the history has been kept: they have no velocity, so the blend would smear them, and it cannot tell them from what
+is behind them. The pass keeps what is in the image (`RenderingDesc::keepColor`) and tests each particle against the depth image in the shader (the image has no depth buffer), with the shift of the projection taken
+out so the edges of the particles do not shimmer. Without `taa` they are drawn in the scene pass as before. Tests: with a wall in front of the emitter they add nothing (a shader without the depth test fails with 51120
+against 3247), with none they are as bright as without `taa`; the pass and its draws are counted on the null backend and the pass is in the statistics once either way.
 
 ## Light probes
 

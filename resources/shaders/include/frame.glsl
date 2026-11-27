@@ -41,4 +41,6 @@ layout(set = 0, binding = 0) uniform FrameData {
     vec4 fogParams;        // x: the density (0: no fog), y: where it starts (metres from the camera), z: the height falloff
     PointLight pointLights[MAX_POINT_LIGHTS];
     uvec4 lightTiles[TILES_X * TILES_Y * TILE_SLOTS / 16]; // 16 bytes in a uvec4: two of them are the list of one tile
+    mat4 previousViewProjection; // last frame's projection times view, without the shift of temporal anti-aliasing: where things were
+    vec4 motionParams;     // xy: the shift of this frame's projection in clip space (the velocity takes it out)
 } frame;

@@ -89,9 +89,11 @@ namespace Lens::Rhi::Null {
             NullRenderTexture(const RenderTextureDesc& desc, size_t& bytesInUse) : desc_(desc), bytesInUse_(bytesInUse)
             {
                 const size_t pixels = static_cast<size_t>(desc.extent.width) * desc.extent.height;
-                const size_t colorBytes = desc.colorFormat == Format::Undefined ? 0 : (desc.colorFormat == Format::Rgba16Float ? 8 : 4);
+                const auto bytesOf = [](Format format) -> size_t { return format == Format::Undefined ? 0 : (format == Format::Rgba16Float ? 8 : 4); };
+                const size_t colorBytes = bytesOf(desc.colorFormat);
                 bytes_ = pixels * colorBytes * (desc.samples > 1 ? 1 + desc.samples : 1); // the image that is read, and the multisampled one
                 if (desc.depthFormat != Format::Undefined) bytes_ += pixels * 4 * desc.samples;
+                for (const Format extra : desc.extraColorFormats) bytes_ += pixels * bytesOf(extra);
                 if (desc.cube) {
                     bytes_ = 0;
                     uint32_t side = desc.extent.width;
@@ -120,6 +122,10 @@ namespace Lens::Rhi::Null {
                  return desc_.depthFormat; }
             [[nodiscard]] uint32_t samples() const noexcept override {
                  return desc_.samples; }
+            [[nodiscard]] uint32_t extraColorCount() const noexcept override {
+                 return static_cast<uint32_t>(desc_.extraColorFormats.size()); }
+            [[nodiscard]] const std::vector<Format>& extraColorFormats() const noexcept {
+                 return desc_.extraColorFormats; }
             [[nodiscard]] const std::shared_ptr<RenderTextureState>& state() const noexcept {
                  return state_; }
 
@@ -152,9 +158,10 @@ namespace Lens::Rhi::Null {
         };
         class NullPipeline final : public Rhi::Pipeline {
         public:
-            NullPipeline(uint32_t samples, Format colorFormat, Format depthFormat, bool needsVertices, bool needsInstances) :
-                samples_(samples), colorFormat_(colorFormat), depthFormat_(depthFormat), needsVertices_(needsVertices), needsInstances_(needsInstances) {
+            NullPipeline(uint32_t samples, Format colorFormat, std::vector<Format> extraColorFormats, Format depthFormat, bool needsVertices, bool needsInstances) :
+                samples_(samples), colorFormat_(colorFormat), extraColorFormats_(std::move(extraColorFormats)), depthFormat_(depthFormat), needsVertices_(needsVertices), needsInstances_(needsInstances) {
             }
+            [[nodiscard]] const std::vector<Format>& extraColorFormats() const noexcept { return extraColorFormats_; }
             [[nodiscard]] bool needsVertices() const noexcept { return needsVertices_; }
             [[nodiscard]] bool needsInstances() const noexcept { return needsInstances_; }
             [[nodiscard]] Format colorFormat() const noexcept { return colorFormat_; }
@@ -164,6 +171,7 @@ namespace Lens::Rhi::Null {
         private:
             uint32_t samples_;
             Format colorFormat_;
+            std::vector<Format> extraColorFormats_;
             Format depthFormat_;
             bool needsVertices_;
             bool needsInstances_;
@@ -208,6 +216,7 @@ namespace Lens::Rhi::Null {
             void beginRendering(const RenderingDesc& desc) override
             {
                 if (rendering_) throw std::logic_error("beginRendering called twice");
+                if (desc.keepColor) throw std::invalid_argument("Only a render texture can be drawn over: a frame's own image is cleared");
                 rendering_ = true;
                 targetSamples_ = 1;
                 passTexture_ = nullptr;
@@ -222,7 +231,10 @@ namespace Lens::Rhi::Null {
                 const auto* texture = dynamic_cast<const NullRenderTexture*>(&target);
                 if (texture == nullptr) throw std::invalid_argument("A render texture from a different backend");
                 if (texture->isCube()) throw std::invalid_argument("A cube texture is drawn into one face and mip level at a time");
-                (void)desc;
+                if (desc.keepColor) {
+                    if (texture->samples() != 1 || texture->colorFormat() == Format::Undefined) throw std::invalid_argument("Only a render texture of one sample and a colour image can be drawn over");
+                    if (!texture->state()->ready()) throw std::logic_error("A render texture that is drawn over must have been drawn into already");
+                }
                 passPart_ = 0;
                 rendering_ = true;
                 targetSamples_ = texture->samples();
@@ -296,6 +308,7 @@ namespace Lens::Rhi::Null {
                 }
                 if (passTexture_ != nullptr) {
                     if (nullPipeline->colorFormat() != passTexture_->colorFormat()) throw std::logic_error("The pipeline's colour format is not the render texture's");
+                    if (nullPipeline->extraColorFormats() != passTexture_->extraColorFormats()) throw std::logic_error("The pipeline's extra outputs are not the render texture's extra images");
                     if (nullPipeline->depthFormat() != passTexture_->depthFormat()) throw std::logic_error("The pipeline's depth format is not the render texture's");
                 }
                 pipelineSet_ = true;
@@ -500,6 +513,18 @@ namespace Lens::Rhi::Null {
         return std::make_unique<NullTexture>(Extent{desc.width, desc.height}, mipLevels, stats_.bytesInUse);
     }
 
+    std::vector<uint8_t> NullDevice::readRenderTexture(const RenderTexture& texture, uint32_t attachment)
+    {
+        const auto* null = dynamic_cast<const NullRenderTexture*>(&texture);
+        if (null == nullptr) throw std::invalid_argument("A render texture from a different backend");
+        if (null->isCube() || null->colorFormat() == Format::Undefined) throw std::invalid_argument("Only the colour images of a flat render texture can be read back");
+        if (attachment > null->extraColorCount()) throw std::invalid_argument("The render texture does not have that attachment");
+        if (null->state()->beingDrawn) throw std::logic_error("A render texture cannot be read back while a pass draws into it");
+        if (!null->state()->ready()) throw std::logic_error("A render texture was read back before anything was drawn into it");
+        const Format format = attachment == 0 ? null->colorFormat() : null->extraColorFormats()[attachment - 1];
+        return std::vector<uint8_t>(static_cast<size_t>(null->extent().width) * null->extent().height * bytesPerPixel(format), 0); // the null backend draws nothing
+    }
+
     std::unique_ptr<Rhi::RenderTexture> NullDevice::createRenderTexture(const RenderTextureDesc& desc)
     {
         if (desc.extent.width == 0 || desc.extent.height == 0) throw std::invalid_argument("A render texture needs a size");
@@ -514,6 +539,13 @@ namespace Lens::Rhi::Null {
             throw std::invalid_argument("A render texture's depth format must be Depth32Float, or Undefined for none");
         }
         requireSupportedSamples(desc.samples);
+        if (!desc.extraColorFormats.empty()) {
+            if (depthOnly || desc.cube || desc.samples != 1) throw std::invalid_argument("Extra colour images need a colour image, one sample and no cube");
+            if (desc.extraColorFormats.size() > maxExtraColorAttachments) throw std::invalid_argument("A render texture has at most " + std::to_string(maxExtraColorAttachments) + " extra colour images");
+            for (const Format format : desc.extraColorFormats) {
+                if (format != Format::Rgba16Float && format != Format::Rg16Float && format != Format::Rgba8Unorm) throw std::invalid_argument("An extra colour image must be Rgba16Float, Rg16Float or Rgba8Unorm");
+            }
+        }
         if (desc.cube) {
             if (depthOnly || desc.depthFormat != Format::Undefined || desc.samples != 1) throw std::invalid_argument("A cube texture needs a colour format, one sample and no depth");
             if (desc.extent.width != desc.extent.height) throw std::invalid_argument("The faces of a cube texture are square");
@@ -562,7 +594,12 @@ namespace Lens::Rhi::Null {
         ++stats_.bindGroups;
         std::vector<std::shared_ptr<RenderTextureState>> renderTextures;
         for (const BindGroupEntry& entry : entries) {
-            if (const auto* renderTexture = dynamic_cast<const NullRenderTexture*>(entry.texture)) renderTextures.push_back(renderTexture->state());
+            if (const auto* renderTexture = dynamic_cast<const NullRenderTexture*>(entry.texture)) {
+                if (entry.attachment > renderTexture->extraColorCount()) throw std::invalid_argument("A bind group entry names an attachment that the render texture does not have");
+                renderTextures.push_back(renderTexture->state());
+            } else if (entry.attachment != 0) {
+                throw std::invalid_argument("Only a render texture has attachments");
+            }
         }
         return std::make_unique<NullBindGroup>(std::move(renderTextures));
     }
@@ -623,7 +660,7 @@ namespace Lens::Rhi::Null {
         ++stats_.pipelines;
         if (desc.blend != BlendMode::None) ++stats_.blendedPipelines;
         if (desc.blend == BlendMode::Additive) ++stats_.additivePipelines;
-        return std::make_unique<NullPipeline>(desc.samples, desc.colorFormat, desc.depthFormat, !desc.vertexLayout.none, !desc.instanceLayout.attributes.empty());
+        return std::make_unique<NullPipeline>(desc.samples, desc.colorFormat, desc.extraColorFormats, desc.depthFormat, !desc.vertexLayout.none, !desc.instanceLayout.attributes.empty());
     }
 
     std::unique_ptr<Rhi::RenderTarget> NullDevice::createWindowTarget(const Rhi::NativeWindow& window)

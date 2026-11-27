@@ -67,6 +67,10 @@ namespace Lens::Rhi {
 
         // Blocks until the GPU has finished everything submitted so far.
         virtual void waitIdle() = 0;
+
+        // The pixels of a render texture's image as they are stored (`bytesPerPixel` of its format each, rows from the top, no padding): attachment 0 is the colour image, 1 to 3 the extra ones. Waits for the
+        // GPU, so it is slow: for tests and tools, not for a frame. The texture must have been drawn into, and its pass ended. Not for depth textures or cubes.
+        [[nodiscard]] virtual std::vector<uint8_t> readRenderTexture(const RenderTexture& texture, uint32_t attachment = 0) = 0;
     };
 
 } // Lens::Rhi

@@ -111,12 +111,16 @@ namespace Lens::Internal {
             createFrameGroups();
         }
         if (shadowPass_->adapt(settings_.shadows)) createFrameGroups();
-        // The ambient occlusion: its images are made when it is first on, and again for a new size; the groups point to them (or to the white pixel when it is off).
+        // The depth image, which the passes that look at the picture read: made when something wants it, and again for a new size.
+        if (settings_.ssao || settings_.ssr || settings_.dof || settings_.taa || settings_.motionBlur) {
+            if (!depth_) depth_ = std::make_unique<DepthPass>(device_, *uniformsLayout_);
+            if (depth_->adapt(target_.extent(), settings_.taa || settings_.motionBlur)) ssrIsForImages_ = dofIsForImages_ = taaIsForImages_ = motionBlurIsForImages_ = false; // the depth image is a new one
+        }
+        // The ambient occlusion: its images are made when it is first on, and again for a new depth image; the groups point to them (or to the white pixel when it is off).
         bool aoChanged = false;
-        if (settings_.ssao || settings_.ssr || settings_.dof || settings_.taa || settings_.motionBlur) { // all read the depth image
-            if (!ao_) ao_ = std::make_unique<AoPass>(device_, *uniformsLayout_);
-            aoChanged = ao_->adapt(target_.extent());
-            if (aoChanged) ssrIsForImages_ = dofIsForImages_ = taaIsForImages_ = motionBlurIsForImages_ = false; // the depth image is a new one
+        if (settings_.ssao) {
+            if (!ao_) ao_ = std::make_unique<AoPass>(device_);
+            aoChanged = ao_->adapt(depth_->image());
         }
         const Rhi::Texture* wantedAo = settings_.ssao ? &ao_->result() : emptyAo_.get();
         if (aoChanged || wantedAo != boundAo_) {
@@ -150,8 +154,10 @@ namespace Lens::Internal {
     {
         if (!taa_) taa_ = std::make_unique<TaaPass>(device_);
         if (taaIsForImages_) return;
-        taa_->setSource(scenePass_->image(), ao_->depthNormals());
+        taa_->setSource(scenePass_->image(), depth_->image());
         colorIsTaa_ = true;
+        scenePass_->particlePass().adaptOver(taa_->result().colorFormat()); // the particles are drawn over its result, tested against the depth image
+        scenePass_->particlePass().bindDepth(depth_->image());
         toneMap_->setSource(taa_->result());
         bloomIsForSceneImage_ = ssrIsForImages_ = dofIsForImages_ = motionBlurIsForImages_ = false; // they read the blend now
         taaIsForImages_ = true;
@@ -171,7 +177,7 @@ namespace Lens::Internal {
     {
         if (!dof_) dof_ = std::make_unique<DofPass>(device_);
         if (dofIsForImages_) return;
-        dof_->setSource(colorImage(), ao_->depthNormals());
+        dof_->setSource(colorImage(), depth_->image());
         if (!settings_.motionBlur) toneMap_->setBlurred(dof_->result()); // with motion blur, that is what the tone mapping reads
         dofIsForImages_ = true;
         motionBlurIsForImages_ = false; // it reads this
@@ -181,7 +187,7 @@ namespace Lens::Internal {
     {
         if (!motionBlur_) motionBlur_ = std::make_unique<MotionBlurPass>(device_);
         if (motionBlurIsForImages_ && motionBlurReadsDof_ == settings_.dof) return;
-        motionBlur_->setSource(settings_.dof ? dof_->result() : colorImage(), ao_->depthNormals());
+        motionBlur_->setSource(settings_.dof ? dof_->result() : colorImage(), depth_->image());
         toneMap_->setBlurred(motionBlur_->result());
         motionBlurReadsDof_ = settings_.dof;
         motionBlurIsForImages_ = true;
@@ -191,7 +197,7 @@ namespace Lens::Internal {
     {
         if (!ssr_) ssr_ = std::make_unique<SsrPass>(device_);
         if (ssrIsForImages_) return;
-        ssr_->setSource(colorImage(), ao_->depthNormals());
+        ssr_->setSource(colorImage(), depth_->image());
         toneMap_->setReflections(ssr_->result());
         ssrIsForImages_ = true;
     }
@@ -223,7 +229,12 @@ namespace Lens::Internal {
         uniforms.view = camera.view();
         const Mat4 plainProjection = camera.projection(aspect);
         // With temporal anti-aliasing every frame is drawn a fraction of a pixel to one side, a different one each time (the first, which has nothing to blend with, is not).
-        uniforms.projection = settings_.taa && hasPreviousViewProjection_ ? jitteredProjection(plainProjection, taaJitter(taaFrame_), extent.width, extent.height) : plainProjection;
+        const bool shifted = settings_.taa && hasPreviousViewProjection_;
+        const Vec2 shift = shifted ? taaJitter(taaFrame_) : Vec2{0.0f, 0.0f};
+        uniforms.projection = shifted ? jitteredProjection(plainProjection, shift, extent.width, extent.height) : plainProjection;
+        // Where things were last frame (this frame's place for a camera that has no last frame), and the shift in clip space, for the velocity image.
+        uniforms.previousViewProjection = hasPreviousViewProjection_ ? previousViewProjection_ : plainProjection * camera.view();
+        uniforms.motionParams = {shift.x * 2.0f / static_cast<float>(extent.width), shift.y * 2.0f / static_cast<float>(extent.height), 0.0f, 0.0f};
         uniforms.lightDirection = lights.lightDirection;
         uniforms.lightColor = lights.lightColor;
         uniforms.ambient = lights.ambient;
@@ -286,6 +297,7 @@ namespace Lens::Internal {
         if (commandList == nullptr) {
             return stats; // minimized or being resized: skip this frame
         }
+        ++frameNumber_;
 
         Environment* environment = settings_.environmentLighting ? assets_.environment(scene.environment()) : nullptr;
         const LightProbes::Baked* baked = probes_ != nullptr ? probes_->active(scene) : nullptr;
@@ -354,14 +366,18 @@ namespace Lens::Internal {
             particleDraw = {particleInstances_, particleBatches_};
         }
 
-        const ScenePass::Frame sceneFrame{frame, *frames_[frame].bindGroup, camera.position, environment != nullptr, settings_.culling ? &frustum : nullptr, settings_.instancing, debugLines, &particleDraw};
-        PassCount occlusionDrawn;
         const bool depthNeeded = settings_.ssao || settings_.ssr || settings_.dof || settings_.taa || settings_.motionBlur;
+        const ScenePass::Frame sceneFrame{frame, *frames_[frame].bindGroup, camera.position, environment != nullptr, settings_.culling ? &frustum : nullptr, settings_.instancing, debugLines, settings_.taa ? nullptr : &particleDraw, frameNumber_, settings_.taa || settings_.motionBlur};
+        PassCount depthDrawn;
         if (depthNeeded) {
-            LENS_PROFILE(profiler_, "Record occlusion");
+            LENS_PROFILE(profiler_, "Record depth");
             scenePass_->prepare(scene, sceneFrame);
+            depthDrawn = depth_->record(*commandList, *scenePass_, *frames_[frame].uniformsGroup);
+        }
+        if (settings_.ssao) {
+            LENS_PROFILE(profiler_, "Record occlusion");
             const Mat4 projection = camera.projection(aspect);
-            occlusionDrawn = ao_->record(*commandList, *scenePass_, *frames_[frame].uniformsGroup, {projection[0][0], projection[1][1], settings_.ssaoRadius, settings_.ssaoIntensity}, settings_.ssao);
+            ao_->record(*commandList, {projection[0][0], projection[1][1], settings_.ssaoRadius, settings_.ssaoIntensity});
         }
         ScenePass::Drawn drawn;
         {
@@ -370,7 +386,7 @@ namespace Lens::Internal {
         }
         stats.drawCalls = drawn.drawCalls;
         stats.triangles = drawn.triangles;
-        if (occlusionDrawn.drawCalls > 0) countPass(settings_.ssao ? "Occlusion" : "Depth", occlusionDrawn);
+        if (depthDrawn.drawCalls > 0) countPass(settings_.ssao ? "Occlusion" : "Depth", depthDrawn); // the depth pass, which is the occlusion's first step
         countPass("Scene", drawn);
         if (scenePass_->particlesDrawn().drawCalls > 0) countPass("Particles", scenePass_->particlesDrawn());
 
@@ -381,6 +397,16 @@ namespace Lens::Internal {
             const Mat4 projection = camera.projection(aspect);
             if (!hasPreviousViewProjection_) taa_->forgetHistory();
             taa_->record(*commandList, {reprojection(hasPreviousViewProjection_ ? previousViewProjection_ : projection * camera.view(), camera.view()), projection[0][0], projection[1][1], settings_.taaHistory});
+            // The particles are not in the scene image, whose blend would smear them (they have no velocity): they are drawn over the result, after the history is kept, tested against the depth image.
+            if (!particleDraw.batches.empty()) {
+                LENS_PROFILE(profiler_, "Record particles");
+                commandList->beginRegion("Particles");
+                taa_->beginOver(*commandList);
+                const PassCount particlesDrawn = scenePass_->particlePass().recordOver(*commandList, frame, *frames_[frame].bindGroup, particleDraw);
+                taa_->endOver(*commandList);
+                commandList->endRegion();
+                if (particlesDrawn.drawCalls > 0) countPass("Particles", particlesDrawn);
+            }
             taaFrame_ = (taaFrame_ + 1) % taaSequenceLength;
         } else if (colorIsTaa_) {
             // Turned off: the passes after the scene read the scene image again.

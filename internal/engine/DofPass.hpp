@@ -7,7 +7,7 @@
 namespace Lens::Internal {
 
     // Depth of field: the scene image with what is not at the focus distance blurred, into an image of its own that the tone mapping reads instead of the sharp one. The distance of each pixel comes from the depth
-    // image (see AoPass). One full-screen pass.
+    // image (see DepthPass). One full-screen pass.
     class DofPass : Immovable {
     public:
         explicit DofPass(Rhi::Device& device);

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include "engine/FrameUniforms.hpp"
 #include "engine/MaterialUniforms.hpp"
+#include <entt/entt.hpp>
 #include "util/Log.hpp"
 
 namespace Lens::Internal {
@@ -19,7 +20,7 @@ namespace Lens::Internal {
 
     ScenePass::ScenePass(Rhi::Device& device, const AssetsImpl& assets, const Rhi::BindGroupLayout& frameLayout, uint32_t framesInFlight, Rhi::Extent extent,
                          const RenderSettings& settings) :
-        device_(device), assets_(assets), frameLayout_(frameLayout), framesInFlight_(framesInFlight), instanceBuffers_(device, framesInFlight)
+        device_(device), assets_(assets), frameLayout_(frameLayout), framesInFlight_(framesInFlight), instanceBuffers_(device, framesInFlight), motionBuffers_(device, framesInFlight, sizeof(MotionInstance))
     {
         createImage(extent, settings);
         createPipelines(settings);
@@ -111,6 +112,14 @@ namespace Lens::Internal {
             // What is entirely outside the view is not drawn at all: no state is bound for it, nothing is written, no draw is recorded. The box is the mesh's, placed as the entity is.
             if (frame.frustum != nullptr && !frame.frustum->intersects(transformBounds(mesh->boundsMin(), mesh->boundsMax(), model))) continue;
             const Material& material = assets_.materialOrDefault(renderer.material);
+            Mat4 previous = model;
+            if (frame.motion && material.alphaMode() != AlphaMode::Blend) { // the glass is not in the depth and velocity pass
+                const size_t slot = static_cast<size_t>(entt::to_entity(entity));
+                if (slot >= previousModels_.size()) previousModels_.resize(slot + 1);
+                PreviousModel& last = previousModels_[slot];
+                if (last.frame != 0 && last.frame + 1 == frame.number) previous = last.model; // drawn in the frame before: it moved from there
+                last = {model, frame.number};
+            }
             if (material.alphaMode() == AlphaMode::Blend) {
                 blended_.push_back({model, mesh, &material, length(model[3].xyz() - frame.cameraPosition)});
                 continue;
@@ -120,7 +129,7 @@ namespace Lens::Internal {
             if (frame.instancing) group = groupIndex_.groupOf(reinterpret_cast<uintptr_t>(mesh), reinterpret_cast<uintptr_t>(&material), isNew);
             if (isNew) groups_.push_back({mesh, &material, 0, 0, 0});
             ++groups_[group].count;
-            items_.push_back({model, group});
+            items_.push_back({model, previous, group});
         }
 
         // The blended things, farthest first, because each needs what is behind it already in the image.
@@ -135,23 +144,30 @@ namespace Lens::Internal {
             next += group.count;
         }
         instanceData_.resize(items_.size() + blended_.size());
+        if (frame.motion) motionData_.resize(items_.size());
         for (const OpaqueItem& item : items_) {
             Group& group = groups_[item.group];
-            instanceData_[group.first + group.cursor++] = item.model;
+            const uint32_t slot = group.first + group.cursor++;
+            instanceData_[slot] = item.model;
+            if (frame.motion) motionData_[slot] = {item.model, item.previous};
         }
         for (size_t i = 0; i < blended_.size(); ++i) instanceData_[items_.size() + i] = blended_[i].model;
+        motionBuffer_ = frame.motion && !motionData_.empty() ? &motionBuffers_.upload(frame.index, motionData_.data(), motionData_.size()) : nullptr;
         instanceBuffer_ = instanceData_.empty() ? nullptr : &instanceBuffers_.upload(frame.index, instanceData_.data(), instanceData_.size());
+        motion_ = frame.motion;
         prepared_ = true;
     }
 
-    PassCount ScenePass::recordDepthNormals(Rhi::CommandList& commandList, const Rhi::Pipeline& pipeline, const Rhi::BindGroup& group)
+    PassCount ScenePass::recordDepthNormals(Rhi::CommandList& commandList, const Rhi::Pipeline& pipeline, const Rhi::BindGroup& group, bool withMotion)
     {
         PassCount drawn;
         if (!prepared_) throw std::logic_error("ScenePass::recordDepthNormals needs prepare first");
-        if (instanceBuffer_ == nullptr) return drawn;
+        if (withMotion && !motion_) throw std::logic_error("ScenePass::recordDepthNormals with the motion needs prepare with the motion on");
+        const Rhi::Buffer* buffer = withMotion ? motionBuffer_ : instanceBuffer_;
+        if (buffer == nullptr) return drawn; // nothing to draw
         commandList.setPipeline(pipeline);
         commandList.setBindGroup(0, group);
-        commandList.setInstanceBuffer(*instanceBuffer_);
+        commandList.setInstanceBuffer(*buffer);
         for (const Group& g : groups_) {
             if (g.material->alphaMode() == AlphaMode::Mask) continue; // cut-outs are not in the depth: what is behind the holes must not be occluded by the whole of the quad
             const MaterialDesc& look = g.material->description();
@@ -167,6 +183,12 @@ namespace Lens::Internal {
         }
         drawn.entitiesSeen = seen_;
         return drawn;
+    }
+
+    ParticlePass& ScenePass::particlePass()
+    {
+        if (!particles_) particles_ = std::make_unique<ParticlePass>(device_, frameLayout_, framesInFlight_);
+        return *particles_;
     }
 
     ScenePass::Drawn ScenePass::record(Rhi::CommandList& commandList, const SceneImpl& scene, const Frame& frame)
@@ -220,10 +242,9 @@ namespace Lens::Internal {
         // The particles: tested against the depth of everything above, and put over the glass (their own blend decides what they do with what is behind).
         particlesDrawn_ = {};
         if (frame.particles != nullptr && !frame.particles->batches.empty()) {
-            if (!particles_) particles_ = std::make_unique<ParticlePass>(device_, frameLayout_, framesInFlight_);
-            particles_->adapt(*image_);
+            particlePass().adapt(*image_);
             commandList.beginRegion("Particles");
-            particlesDrawn_ = particles_->record(commandList, frame.index, frame.group, *frame.particles);
+            particlesDrawn_ = particlePass().record(commandList, frame.index, frame.group, *frame.particles);
             commandList.endRegion();
         }
 

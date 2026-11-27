@@ -6,7 +6,7 @@ namespace Lens::Internal {
 
     MotionBlurPass::MotionBlurPass(Rhi::Device& device) : device_(device)
     {
-        layout_ = device.createBindGroupLayout({{{0, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment}, {1, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment}}});
+        layout_ = device.createBindGroupLayout({{{0, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment}, {1, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment}, {2, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment}}});
         Rhi::PipelineDesc desc;
         desc.shader = "motionblur";
         desc.colorFormat = Rhi::Format::Rgba16Float;
@@ -27,7 +27,7 @@ namespace Lens::Internal {
         desc.extent = source.extent();
         desc.colorFormat = Rhi::Format::Rgba16Float;
         blurred_ = device_.createRenderTexture(desc);
-        const Rhi::BindGroupEntry entries[] = {{0, nullptr, &source}, {1, nullptr, &depthNormals}};
+        const Rhi::BindGroupEntry entries[] = {{0, nullptr, &source}, {1, nullptr, &depthNormals}, {2, nullptr, &depthNormals, 1}}; // the velocity is the depth image's second image
         group_ = device_.createBindGroup(*layout_, entries);
         bytes_ = static_cast<uint64_t>(desc.extent.width) * desc.extent.height * 8;
     }

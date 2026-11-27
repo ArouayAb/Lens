@@ -6,6 +6,7 @@
 #include "SceneHelpers.hpp"
 #include "NullWorld.hpp"
 #include "engine/DebugDrawImpl.hpp"
+#include "engine/ParticleSystem.hpp"
 #include "engine/ProfilerImpl.hpp"
 #include "engine/Renderer.hpp"
 
@@ -720,6 +721,43 @@ TEST_CASE("motion blur adds the depth pass and one pass, also with depth of fiel
     CHECK(passesOf() == plain + 1 + 1 + 2 /*blend and copy*/ + 1 /*history cleared*/);
     changeSettings(world.renderer, [](RenderSettings& s) { s.taa = false; s.motionBlur = false; });
     CHECK(passesOf() == plain);
+}
+
+TEST_CASE("with temporal anti-aliasing the particles are drawn over its result in a pass of their own, not in the scene pass, and in the scene pass again when it is off")
+{
+    NullWorld world;
+    ParticleEmitter fire;
+    fire.rate = 500.0f;
+    fire.lifetimeMin = fire.lifetimeMax = 2.0f;
+    const EntityId source = world.scene.createEntity("Fire");
+    world.scene.setParticleEmitter(source, fire);
+    ParticleSystem particles(world.scene);
+    for (int i = 0; i < 10; ++i) particles.update(0.05);
+    const auto frame = [&] { return world.renderer.drawFrame(world.scene, nullptr, nullptr, nullptr, &particles); };
+    const auto particlePasses = [](const RenderStats& stats) {
+        uint32_t count = 0;
+        for (size_t i = 0; i < stats.passCount; ++i) count += std::string(stats.passes[i].name) == "Particles" ? 1 : 0;
+        return count;
+    };
+    const auto particleDraws = [](const RenderStats& stats) {
+        uint64_t draws = 0;
+        for (size_t i = 0; i < stats.passCount; ++i) {
+            if (std::string(stats.passes[i].name) == "Particles") draws += stats.passes[i].count.drawCalls;
+        }
+        return draws;
+    };
+    const RenderStats inScene = frame();
+    CHECK(particlePasses(inScene) == 1);
+    CHECK(particleDraws(inScene) == 1); // one emitter
+    const size_t passes = world.device.stats().renderTexturePasses;
+    changeSettings(world.renderer, [](RenderSettings& s) { s.taa = true; });
+    const RenderStats over = frame();
+    CHECK(particlePasses(over) == 1);
+    CHECK(particleDraws(over) == 1);
+    // The depth pass, the blend, the copy, the clear of the history, the scene, and the pass of the particles over the result.
+    CHECK(world.device.stats().renderTexturePasses - passes == 6);
+    changeSettings(world.renderer, [](RenderSettings& s) { s.taa = false; });
+    CHECK(particlePasses(frame()) == 1); // back in the scene pass
 }
 
 TEST_CASE("a renderer that never uses depth of field makes none of its images or pipelines")

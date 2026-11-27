@@ -1,6 +1,7 @@
 #include "SettingsKeys.hpp"
 
 #include <format>
+#include "game/World.hpp"
 
 namespace Collector {
 
@@ -154,6 +155,34 @@ namespace Collector {
             settings.developer.debugDraw = !settings.developer.debugDraw;
             engine_.applySettings(settings);
             return std::format("Debug shapes: {}", engine_.settings().developer.debugDraw ? "on" : "off");
+        }
+        if (input.wasPressed(Lens::Key::F8)) {
+            settings.graphics.taa = !settings.graphics.taa;
+            engine_.applySettings(settings);
+            return std::format("Temporal anti-aliasing: {}", engine_.settings().graphics.taa ? "on" : "off");
+        }
+        if (input.wasPressed(Lens::Key::F10)) {
+            settings.graphics.motionBlur = !settings.graphics.motionBlur;
+            engine_.applySettings(settings);
+            return std::format("Motion blur: {}", engine_.settings().graphics.motionBlur ? "on" : "off");
+        }
+        if (input.wasPressed(Lens::Key::F11)) {
+            settings.graphics.ssr = !settings.graphics.ssr;
+            engine_.applySettings(settings);
+            return std::format("Reflections: {}", engine_.settings().graphics.ssr ? "on" : "off");
+        }
+        if (input.wasPressed(Lens::Key::F12)) {
+            // The fog is a part of the scene, not a setting: turned off it is kept, so that turning it on again brings back the same fog.
+            Lens::Scene& scene = engine_.scene();
+            Lens::Fog fog = scene.fog();
+            if (fog.density > 0.0f) {
+                offFog_ = fog;
+                fog.density = 0.0f;
+                scene.setFog(fog);
+                return "Fog: off";
+            }
+            scene.setFog(offFog_.density > 0.0f ? offFog_ : World::arenaFog());
+            return "Fog: on";
         }
         if (input.wasPressed(Lens::Key::F7)) {
             settings.audio.master = nextVolume(settings.audio.master);
