@@ -101,6 +101,10 @@ namespace Lens::Internal {
             Field{"hdr", &GraphicsSettings::hdr},
             Field{"shadows", &GraphicsSettings::shadows},
             Field{"environment", &GraphicsSettings::environment},
+            Field{"dof", &GraphicsSettings::dof},
+            Field{"dofFocusDistance", &GraphicsSettings::dofFocusDistance},
+            Field{"dofAperture", &GraphicsSettings::dofAperture},
+            Field{"dofMaxBlur", &GraphicsSettings::dofMaxBlur},
             Field{"ssr", &GraphicsSettings::ssr},
             Field{"ssrDistance", &GraphicsSettings::ssrDistance},
             Field{"ssrIntensity", &GraphicsSettings::ssrIntensity},
@@ -211,6 +215,9 @@ namespace Lens::Internal {
         limit(graphics.shadowDistance, minimumShadowDistance, maximumShadowDistance, 100.0f);
         limit(graphics.shadowSoftness, 0.0f, maximumShadowSoftness, 1.0f);
         limit(graphics.bloomIntensity, 0.0f, maximumBloomIntensity, 0.2f);
+        limit(graphics.dofFocusDistance, minimumDofFocus, maximumDofFocus, 10.0f);
+        limit(graphics.dofAperture, minimumDofAperture, maximumDofAperture, 2.8f);
+        limit(graphics.dofMaxBlur, 1.0f, maximumDofBlur, 12.0f);
         limit(graphics.ssrDistance, minimumSsrDistance, maximumSsrDistance, 20.0f);
         limit(graphics.ssrIntensity, 0.0f, maximumSsrIntensity, 1.0f);
         limit(graphics.ssaoRadius, minimumSsaoRadius, maximumSsaoRadius, 0.5f);

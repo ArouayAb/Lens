@@ -75,6 +75,16 @@ namespace Lens {
         float ssrDistance = 20.0f;
         // How strong the reflections are, from 0 to 2.
         float ssrIntensity = 1.0f;
+        // Depth of field: what is at the focus distance is sharp, and what is nearer or farther is blurred, as through a camera's lens: a way to say where to look. A model of a lens (the blur grows with how far
+        // from the focus a thing is, as a share of its own distance), not an exact one. It needs the same depth pass as `ssao`. Glass and cut-outs are not in that depth, so they are blurred as what is
+        // behind them. The glow and the reflections are added after the blur (they are not blurred). Off by default.
+        bool dof = false;
+        // The distance in front of the camera, in metres, that is in focus: from 0.1 to 1000.
+        float dofFocusDistance = 10.0f;
+        // The opening of the lens as an f-number, from 1 to 22: a small one (1.4) blurs a lot, a large one (16) hardly at all.
+        float dofAperture = 2.8f;
+        // The most a thing can be blurred, in pixels (of the picture, at any size), from 1 to 32.
+        float dofMaxBlur = 12.0f;
         // The sun's shadow is cut into cascades: slices of what the camera sees, by distance, each with a part of the shadow map of its own, so the near ones (which are small) get many pixels for
         // each metre and the far ones fewer. 1 to 4: more are sharper near the camera and cost more draws. With one the whole range shares the map.
         int shadowCascades = 3;
@@ -152,6 +162,11 @@ namespace Lens {
     // How the physics is paced. It runs in steps of a fixed length whatever the framerate is (see Entity::onFixedUpdate), as many of them in a frame as the time that
     // passed asks for, so a body falls the same way at 30 and at 300 frames a second; the pictures between steps are blended, so it also looks smooth.
     inline constexpr float maximumBloomIntensity = 2.0f;
+    inline constexpr float minimumDofFocus = 0.1f;
+    inline constexpr float maximumDofFocus = 1000.0f;
+    inline constexpr float minimumDofAperture = 1.0f;
+    inline constexpr float maximumDofAperture = 22.0f;
+    inline constexpr float maximumDofBlur = 32.0f;
     inline constexpr float minimumSsrDistance = 1.0f;
     inline constexpr float maximumSsrDistance = 200.0f;
     inline constexpr float maximumSsrIntensity = 2.0f;

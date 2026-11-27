@@ -1266,3 +1266,15 @@ Debug, release and sanitizer builds passed before it (1103 tests) and after (111
   for a plain floor).
 - **Left out:** roughness blur, off-screen reflections, per-pixel material, temporal filtering. Collector has no keys for any of the Phase 19 settings yet.
 
+## Phase 19 - step 19.6: depth of field (2026-11-27)
+
+- **A gather, from the depth image, into an image of its own.** The tone mapping got a fourth way to be fed (the sharp scene or the blurred one, with or without the glow, with or without the reflections): its bind
+  groups are now made on demand for each of the eight choices, and an input that is not used is bound to the scene image and multiplied by 0, as before. The blur is applied before the glow and the reflections
+  are added, which is why they are not blurred: blurring the sum would have needed the reflections and the glow before the tone mapping, in an image of their own.
+- **A model of a lens, not a lens.** The radius is `height / (20 * f-number) * |d - focus| / d`: it is 0 at the focus, grows with the distance from it as a share of the distance, and a wide opening blurs
+  more. The real circle of confusion also depends on the focal length and the sensor, which a game does not set; the limit in pixels is the setting that matters in practice.
+- **The settings the test could not tell me:** my first test counted pixels on an edge between "dark" and "bright", and the background was not dark (a sky colour of 40 of 255). I wrote the picture to a file to see it,
+  fixed the thresholds, and found that the cube faces were at 3 and 21 metres and not at 4 and 24 (the cube is 2 metres deep): the test had focused on the wrong distances. In-focus cubes are not exactly as
+  sharp as with no blur either (a cube's side faces are at other distances than its front), so the test compares the same cube in and out of focus.
+- **Left out:** bokeh, a sharp outline for a blurred foreground, and a focus that follows a thing (a game sets `dofFocusDistance` itself).
+

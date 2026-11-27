@@ -205,3 +205,13 @@ TEST_CASE("the reflections' shader and the tone mapping with its three images fi
     tone.pushConstantSize = 16;
     CHECK_NOTHROW(validateShaderInterface("tonemap", embeddedSpirv("tonemap.vert"), embeddedSpirv("tonemap.frag"), tone));
 }
+
+TEST_CASE("the depth of field's shader fits what DofPass gives it")
+{
+    ShaderInterface blur;
+    blur.bindings = {{0, 0, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment, 0}, {0, 1, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment, 0}};
+    blur.pushConstantSize = 16;
+    CHECK_NOTHROW(validateShaderInterface("dof", embeddedSpirv("dof.vert"), embeddedSpirv("dof.frag"), blur));
+    blur.pushConstantSize = 8;
+    CHECK_THROWS_AS(validateShaderInterface("dof", embeddedSpirv("dof.vert"), embeddedSpirv("dof.frag"), blur), std::runtime_error);
+}

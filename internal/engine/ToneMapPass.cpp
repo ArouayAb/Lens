@@ -22,35 +22,48 @@ namespace Lens::Internal {
         pipeline_ = device.createPipeline(pipeline);
     }
 
+    void ToneMapPass::dropGroups()
+    {
+        for (auto& plane : groups_) for (auto& row : plane) for (auto& group : row) group.reset();
+    }
+
+    void ToneMapPass::setBlurred(const Rhi::RenderTexture& blurred)
+    {
+        if (scene_ == nullptr) throw std::logic_error("ToneMapPass::setBlurred needs setSource first");
+        blurred_ = &blurred;
+        dropGroups();
+    }
+
     void ToneMapPass::setSource(const Rhi::RenderTexture& scene)
     {
         scene_ = &scene;
-        for (auto& row : groups_) for (auto& group : row) group.reset(); // made for the old scene image
+        dropGroups(); // made for the old scene image
     }
 
     void ToneMapPass::setBloom(const Rhi::RenderTexture& bloom)
     {
         if (scene_ == nullptr) throw std::logic_error("ToneMapPass::setBloom needs setSource first");
         bloom_ = &bloom;
-        for (auto& row : groups_) for (auto& group : row) group.reset();
+        dropGroups();
     }
 
     void ToneMapPass::setReflections(const Rhi::RenderTexture& reflections)
     {
         if (scene_ == nullptr) throw std::logic_error("ToneMapPass::setReflections needs setSource first");
         reflections_ = &reflections;
-        for (auto& row : groups_) for (auto& group : row) group.reset();
+        dropGroups();
     }
 
-    void ToneMapPass::draw(Rhi::CommandList& commandList, float exposureStops, ToneMapper mapper, float bloom, bool reflections)
+    void ToneMapPass::draw(Rhi::CommandList& commandList, float exposureStops, ToneMapper mapper, float bloom, bool reflections, bool blurred)
     {
         if (scene_ == nullptr) throw std::logic_error("ToneMapPass::draw needs setSource first");
         const bool withBloom = bloom > 0.0f;
         if (withBloom && bloom_ == nullptr) throw std::logic_error("ToneMapPass::draw with bloom needs setBloom first");
         if (reflections && reflections_ == nullptr) throw std::logic_error("ToneMapPass::draw with reflections needs setReflections first");
-        std::unique_ptr<Rhi::BindGroup>& group = groups_[withBloom ? 1 : 0][reflections ? 1 : 0];
+        if (blurred && blurred_ == nullptr) throw std::logic_error("ToneMapPass::draw with the depth of field needs setBlurred first");
+        std::unique_ptr<Rhi::BindGroup>& group = groups_[blurred ? 1 : 0][withBloom ? 1 : 0][reflections ? 1 : 0];
         if (!group) {
-            const Rhi::BindGroupEntry entries[] = {{0, nullptr, scene_}, {1, nullptr, withBloom ? bloom_ : scene_}, {2, nullptr, reflections ? reflections_ : scene_}};
+            const Rhi::BindGroupEntry entries[] = {{0, nullptr, blurred ? blurred_ : scene_}, {1, nullptr, withBloom ? bloom_ : scene_}, {2, nullptr, reflections ? reflections_ : scene_}};
             group = device_.createBindGroup(*layout_, entries);
         }
         const Push push{exposureFactor(exposureStops), static_cast<uint32_t>(mapper), withBloom ? bloom : 0.0f, reflections ? 1.0f : 0.0f};

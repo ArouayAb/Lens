@@ -95,10 +95,10 @@ namespace Lens::Internal {
         if (shadowPass_->adapt(settings_.shadows)) createFrameGroups();
         // The ambient occlusion: its images are made when it is first on, and again for a new size; the groups point to them (or to the white pixel when it is off).
         bool aoChanged = false;
-        if (settings_.ssao || settings_.ssr) { // both read the depth image
+        if (settings_.ssao || settings_.ssr || settings_.dof) { // all read the depth image
             if (!ao_) ao_ = std::make_unique<AoPass>(device_, *uniformsLayout_);
             aoChanged = ao_->adapt(target_.extent());
-            if (aoChanged) ssrIsForImages_ = false; // the depth image is a new one
+            if (aoChanged) ssrIsForImages_ = dofIsForImages_ = false; // the depth image is a new one
         }
         const Rhi::Texture* wantedAo = settings_.ssao ? &ao_->result() : emptyAo_.get();
         if (aoChanged || wantedAo != boundAo_) {
@@ -118,6 +118,7 @@ namespace Lens::Internal {
         toneMap_->setSource(scenePass_->image());
         bloomIsForSceneImage_ = false; // the glow is made again from the new image, when it is next wanted
         ssrIsForImages_ = false;       // and so are the reflections
+        dofIsForImages_ = false;       // and the blur
     }
 
     void Renderer::prepareBloom()
@@ -127,6 +128,15 @@ namespace Lens::Internal {
         bloom_->setSource(scenePass_->image());
         toneMap_->setBloom(bloom_->result());
         bloomIsForSceneImage_ = true;
+    }
+
+    void Renderer::prepareDepthOfField()
+    {
+        if (!dof_) dof_ = std::make_unique<DofPass>(device_);
+        if (dofIsForImages_) return;
+        dof_->setSource(scenePass_->image(), ao_->depthNormals());
+        toneMap_->setBlurred(dof_->result());
+        dofIsForImages_ = true;
     }
 
     void Renderer::prepareReflections()
@@ -286,7 +296,7 @@ namespace Lens::Internal {
 
         const ScenePass::Frame sceneFrame{frame, *frames_[frame].bindGroup, camera.position, environment != nullptr, settings_.culling ? &frustum : nullptr, settings_.instancing, debugLines, &particleDraw};
         PassCount occlusionDrawn;
-        const bool depthNeeded = settings_.ssao || settings_.ssr;
+        const bool depthNeeded = settings_.ssao || settings_.ssr || settings_.dof;
         if (depthNeeded) {
             LENS_PROFILE(profiler_, "Record occlusion");
             scenePass_->prepare(scene, sceneFrame);
@@ -303,6 +313,13 @@ namespace Lens::Internal {
         if (occlusionDrawn.drawCalls > 0) countPass(settings_.ssao ? "Occlusion" : "Depth", occlusionDrawn);
         countPass("Scene", drawn);
         if (scenePass_->particlesDrawn().drawCalls > 0) countPass("Particles", scenePass_->particlesDrawn());
+
+        // The depth of field: the scene image blurred by the distance of each pixel from the focus. The reflections and the glow are added to it after, by the tone mapping.
+        if (settings_.dof) {
+            LENS_PROFILE(profiler_, "Record depth of field");
+            prepareDepthOfField();
+            dof_->record(*commandList, {settings_.dofFocusDistance, settings_.dofAperture, settings_.dofMaxBlur}, target_.extent().height);
+        }
 
         // The reflections of the picture in itself, from the scene image and the depth image: light that the tone mapping adds.
         if (settings_.ssr) {
@@ -326,7 +343,7 @@ namespace Lens::Internal {
             commandList->beginRegion("Tone mapping");
             commandList->beginRendering({backgroundColor, 1.0f}); // the triangle covers all of it; the null backend, which draws nothing, shows this colour
             // Without HDR the scene image is 8 bits: whatever is above 1 is already gone, so there is nothing for a curve or an exposure to work on.
-            toneMap_->draw(*commandList, settings_.hdr ? settings_.exposureStops : 0.0f, settings_.hdr ? settings_.toneMapper : ToneMapper::Linear, bloomOn ? settings_.bloomIntensity : 0.0f, settings_.ssr);
+            toneMap_->draw(*commandList, settings_.hdr ? settings_.exposureStops : 0.0f, settings_.hdr ? settings_.toneMapper : ToneMapper::Linear, bloomOn ? settings_.bloomIntensity : 0.0f, settings_.ssr, settings_.dof);
             commandList->endRegion();
             countPass("Tone mapping", {1, 1, 0, 0}); // one triangle that covers the screen
         }

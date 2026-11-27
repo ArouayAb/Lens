@@ -38,6 +38,10 @@ if (result.adjusted) { /* a value was changed to fit the machine; engine->settin
 | `toneMapper` | `Aces` [default], `Reinhard`, `Neutral`, `Linear` |
 | `hdr` | draw in HDR [on] |
 | `shadows` | `Off`, `Low`, `Medium` [default], `High`: the size of the sun's shadow map (1024, 2048, 4096 pixels across) |
+| `dof` | depth of field [off]: what is at `dofFocusDistance` is sharp and what is nearer or farther is blurred, as through a lens (a model of one: the blur grows with the distance from the focus as a share of the thing's own distance). Shares the depth pass with `ssao` and `ssr`. Glass and cut-outs are not in the depth, so they blur as what is behind them; the glow and the reflections are added after the blur and are not blurred |
+| `dofFocusDistance` | the distance in focus, in metres [10], 0.1 to 1000 |
+| `dofAperture` | the opening as an f-number [2.8], 1 to 22: small blurs a lot, large hardly at all |
+| `dofMaxBlur` | the most a thing is blurred, in pixels [12], 1 to 32 |
 | `ssr` | reflections in screen space [off]: a metal or a smooth surface shows what the picture itself has in the direction of the mirror (a wall in a polished floor). It can only show what is on the screen: what is off the edge, behind the thing or behind the camera fades out, and the sky is reflected by the lighting already. How much a surface reflects comes from its material: metallic, and smoothness (a rough plain one reflects nothing). Shares the depth pass with `ssao` |
 | `ssrDistance` | how far a ray goes, in metres [20], 1 to 200 |
 | `ssrIntensity` | how strong the reflections are [1], 0 to 2 |

@@ -225,6 +225,19 @@ Cost (100,000 cubes, 1280 by 720, release, one run each, same session): the **GP
 before: a camera that sees a part of the world draws only what can shadow that part). The CPU time to prepare the shadows goes from 1.5 to 1.8 and 2.0 ms (each cascade looks through the casters once). The map
 does not grow: the same memory for any number of cascades.
 
+## Depth of field
+
+`graphics.dof` (off by default) blurs what is not at `dofFocusDistance`. It reads the scene image and the depth image (shared with the ambient occlusion and the reflections) and writes a blurred scene image of its own, which the tone
+mapping reads instead of the sharp one; the glow and the reflections are added after, unblurred. For each pixel the blur is a radius in pixels: `strength * |d - focus| / d`, limited to `dofMaxBlur`, where `strength` is the
+picture's height over twenty times the f-number (12.9 pixels at 720p and f/2.8) and `d` the pixel's distance in front of the camera (the sky counts as very far). The pixel is the average of 16 points on a disc of that radius,
+turned differently in each pixel; a point nearer to the camera than the pixel counts only as much as it is itself blurred enough to reach this far, so a sharp thing in front does not smear into the blur behind it.
+A pixel blurred by less than half a pixel is copied as it is.
+
+**Cost** (1280 by 720, 4x anti-aliasing, release, two runs alternating at 20,000 cubes): the **Depth of field pass takes 1.0 to 1.1 ms of GPU**, plus 0.2 ms for the depth pass when nothing else needs it. Tests: with the focus on
+the near cube it stays sharp and the far one is soft, and the other way round with the focus on the far one (the picture was looked at: a sharp cube beside a soft one); a wider opening and a higher limit blur more and the
+limit is a limit; a narrow lens with a limit of one pixel is almost the picture without it; it works with 4x anti-aliasing. **Not done:** a blurred thing in front of a sharp one keeps a sharp outline (the blur only
+spreads from the blurred pixel: the usual cost of a gather), no bokeh shapes or highlights, and glass and cut-outs are not in the depth.
+
 ## Reflections
 
 `graphics.ssr` (off by default) lets a metal or a smooth surface show what the picture has in the direction of the mirror. It shares the depth image of the ambient occlusion (the pass that draws the opaque things

@@ -9,6 +9,7 @@
 #include "engine/AoPass.hpp"
 #include "engine/BloomPass.hpp"
 #include "engine/CameraMath.hpp"
+#include "engine/DofPass.hpp"
 #include "engine/CanvasImpl.hpp"
 #include "engine/DebugRenderer.hpp"
 #include "engine/Environment.hpp"
@@ -120,6 +121,8 @@ namespace Lens::Internal {
         void prepareBloom();
         // The same for the reflections: the pass, its image for the scene image and the depth image, and where the tone mapping finds them.
         void prepareReflections();
+        // The same for the depth of field.
+        void prepareDepthOfField();
 
         Rhi::Device& device_;
         Rhi::RenderTarget& target_;
@@ -137,6 +140,8 @@ namespace Lens::Internal {
         std::unique_ptr<Rhi::RenderTexture> emptyAo_;          // one pixel, white: what the scene reads when there is no ambient occlusion
         bool emptyAoNeedsClear_{true};
         const Rhi::Texture* boundAo_{nullptr};                 // the occlusion the frame groups point to
+        std::unique_ptr<DofPass> dof_;                         // made the first time depth of field is on
+        bool dofIsForImages_{false};
         std::unique_ptr<SsrPass> ssr_;                         // made the first time reflections are on
         bool ssrIsForImages_{false};                           // its source images (the scene's and the depth image) are the current ones
         std::unique_ptr<BloomPass> bloom_; // made the first time bloom is on

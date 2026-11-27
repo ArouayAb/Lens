@@ -644,3 +644,36 @@ TEST_CASE("a renderer that never uses reflections makes none of their images or 
     CHECK(world.device.stats().pipelines == before.pipelines);
     CHECK(world.device.stats().renderTextures == before.renderTextures);
 }
+
+TEST_CASE("depth of field is made the first time it is wanted, shares the depth pass, adds one pass while it is on, and the tone mapping reads its result")
+{
+    NullWorld world;
+    const auto passesOf = [&]() {
+        const size_t before = world.device.stats().renderTexturePasses;
+        world.renderer.drawFrame(world.scene);
+        return world.device.stats().renderTexturePasses - before;
+    };
+    world.renderer.drawFrame(world.scene);
+    const size_t plain = passesOf();
+    changeSettings(world.renderer, [](RenderSettings& s) { s.dof = true; });
+    CHECK(passesOf() == plain + 1 /*depth*/ + 1 /*blur*/);
+    const size_t textures = world.device.stats().renderTextures;
+    CHECK(passesOf() == plain + 2);
+    CHECK(world.device.stats().renderTextures == textures); // made once
+
+    changeSettings(world.renderer, [](RenderSettings& s) { s.ssr = true; s.ssao = true; });
+    CHECK(passesOf() == plain + 1 /*depth*/ + 2 /*occlusion*/ + 1 /*reflections*/ + 1 /*blur*/);
+    changeSettings(world.renderer, [](RenderSettings& s) { s.dof = false; s.ssr = false; s.ssao = false; });
+    CHECK(passesOf() == plain);
+    changeSettings(world.renderer, [](RenderSettings& s) { s.dof = true; s.dofFocusDistance = 3.0f; s.dofAperture = 1.4f; s.dofMaxBlur = 20.0f; });
+    CHECK(passesOf() == plain + 2);
+}
+
+TEST_CASE("a renderer that never uses depth of field makes none of its images or pipelines")
+{
+    NullWorld world;
+    const Rhi::Null::NullStats before = world.device.stats();
+    for (int i = 0; i < 3; ++i) world.renderer.drawFrame(world.scene);
+    CHECK(world.device.stats().pipelines == before.pipelines);
+    CHECK(world.device.stats().renderTextures == before.renderTextures);
+}
