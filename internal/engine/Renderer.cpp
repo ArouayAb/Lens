@@ -171,9 +171,12 @@ namespace Lens::Internal {
             lights = gatherLights(scene, camera.position, lightScratch_);
         }
 
+        // What the camera sees, from the same matrices the shaders get: it decides what is drawn, and which shadows can reach what is seen.
+        const float aspect = static_cast<float>(target_.extent().width) / static_cast<float>(target_.extent().height);
+        const Frustum frustum(camera.projection(aspect) * camera.view());
         {
             LENS_PROFILE(profiler_, "Prepare shadows");
-            shadowPass_->prepare(settings_.shadows, scene, assets_, lights);
+            shadowPass_->prepare(settings_.shadows, scene, assets_, lights, settings_.culling ? &frustum : nullptr);
         }
         {
             LENS_PROFILE(profiler_, "Update uniforms");
@@ -206,7 +209,7 @@ namespace Lens::Internal {
         ScenePass::Drawn drawn;
         {
             LENS_PROFILE(profiler_, "Record scene");
-            drawn = scenePass_->record(*commandList, scene, {frame, *frames_[frame].bindGroup, camera.position, environment != nullptr, debugLines});
+            drawn = scenePass_->record(*commandList, scene, {frame, *frames_[frame].bindGroup, camera.position, environment != nullptr, settings_.culling ? &frustum : nullptr, debugLines});
         }
         stats.drawCalls = drawn.drawCalls;
         stats.triangles = drawn.triangles;

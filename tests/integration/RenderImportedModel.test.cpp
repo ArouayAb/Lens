@@ -36,6 +36,8 @@ TEST_CASE("a model placed several times is drawn several times and uploads nothi
     const size_t buffers = world.device.stats().buffers;
     const size_t textures = world.device.stats().textures;
 
+    // The copies are spread along a line, and the ones the camera cannot see are not drawn: this test is about what is shared between copies, not about what is in view.
+    changeSettings(world.renderer, [](RenderSettings& s) { s.culling = false; });
     const RenderStats stats = world.renderer.drawFrame(world.scene);
     CHECK(stats.drawCalls == 3 + 4 * 2);
     CHECK(world.device.stats().buffers == buffers);   // the same meshes

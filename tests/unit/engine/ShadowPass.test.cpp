@@ -1,6 +1,8 @@
 // Tests of ShadowPass: the shadows of the sun. Which meshes cast, how big the map is, and when it is drawn.
 #include <doctest/doctest.h>
 
+#include <cmath>
+#include "engine/CameraMath.hpp"
 #include "engine/EntitySystem.hpp"
 #include "engine/ShadowPass.hpp"
 #include "rhi/null/NullDevice.hpp"
@@ -217,4 +219,172 @@ TEST_CASE("a pass that only cleared the map, or did nothing, has drawn nothing")
     CHECK(cleared.drawCalls == 0);
     CHECK(cleared.entitiesSeen == 0);
     CHECK(f.record(ShadowQuality::Off).drawCalls == 0);
+}
+
+namespace {
+
+    Frustum lookingAtTheOrigin()
+    {
+        Camera camera;
+        camera.position = {0, 5, 12};
+        camera.target = {0, 0, 0};
+        camera.fovY = Angle::degrees(60.0f);
+        camera.nearPlane = 0.5f;
+        camera.farPlane = 60.0f;
+        return Frustum(camera.projection(16.0f / 9.0f) * camera.view());
+    }
+
+    // The light as a FrameLights: the way it travels, and bright.
+    FrameLights sunShining(const Vec3& direction)
+    {
+        FrameLights lights;
+        const Vec3 unit = normalize(direction);
+        lights.lightDirection = Vec4{unit, 0.0f};
+        lights.lightColor = Vec4{1.0f, 1.0f, 1.0f, 0.0f};
+        return lights;
+    }
+
+    // Whether a ray from `from` along `direction` hits the box (the slab test).
+    bool rayHits(const Vec3& from, const Vec3& direction, const Bounds& box)
+    {
+        float near = 0.0f, far = std::numeric_limits<float>::max();
+        for (int axis = 0; axis < 3; ++axis) {
+            const float origin = axis == 0 ? from.x : axis == 1 ? from.y : from.z;
+            const float step = axis == 0 ? direction.x : axis == 1 ? direction.y : direction.z;
+            const float low = axis == 0 ? box.min.x : axis == 1 ? box.min.y : box.min.z;
+            const float high = axis == 0 ? box.max.x : axis == 1 ? box.max.y : box.max.z;
+            if (std::fabs(step) < 1e-9f) {
+                if (origin < low || origin > high) return false;
+                continue;
+            }
+            float t0 = (low - origin) / step, t1 = (high - origin) / step;
+            if (t0 > t1) std::swap(t0, t1);
+            near = std::max(near, t0);
+            far = std::min(far, t1);
+            if (near > far) return false;
+        }
+        return true;
+    }
+
+} // namespace
+
+TEST_CASE("with a view, a caster whose shadow cannot fall on anything seen is not drawn into the map, and one whose shadow can is")
+{
+    Fixture f;
+    f.pass.adapt(ShadowQuality::Medium);
+    f.addCube({0, 0, 0});            // in the view
+    f.addCube({500, 0, 0});          // far to the side: with the sun straight down its shadow falls where it is
+    f.addCube({0, 0, 500});          // far behind the camera
+    const Frustum view = lookingAtTheOrigin();
+
+    f.pass.prepare(ShadowQuality::Medium, f.scene, f.assets, sunShining({0, -1, 0}), &view);
+    const PassCount culled = f.record(ShadowQuality::Medium);
+    CHECK(culled.entitiesSeen == 3);
+    CHECK(culled.entitiesDrawn == 1);
+    CHECK(culled.drawCalls == 1);
+
+    // A sun low in the sky that shines towards -x: a thing far to the +x of the view throws its shadow into it, so it stays; one far to the -x throws it further away, and goes.
+    Fixture g;
+    g.pass.adapt(ShadowQuality::Medium);
+    g.addCube({0, 0, 0});
+    g.addCube({40, 0, 0});           // upwind of the view, its shadow is long: it reaches
+    g.addCube({-400, 0, 0});         // downwind: the shadow falls away from the view
+    g.pass.prepare(ShadowQuality::Medium, g.scene, g.assets, sunShining({-1, -0.05f, 0}), &view);
+    CHECK(g.record(ShadowQuality::Medium).entitiesDrawn == 2);
+}
+
+TEST_CASE("the map is fitted around all the casters, culled or not, so what is in it where it is looked at is the same")
+{
+    Fixture with, without;
+    for (Fixture* f : {&with, &without}) {
+        f->pass.adapt(ShadowQuality::Medium);
+        f->addCube({0, 0, 0});
+        f->addCube({300, 0, 0});
+        f->addCube({-200, 0, 100});
+    }
+    const Frustum view = lookingAtTheOrigin();
+    const FrameLights sun = sunShining({-0.4f, -1.0f, -0.3f});
+    with.pass.prepare(ShadowQuality::Medium, with.scene, with.assets, sun, &view);
+    without.pass.prepare(ShadowQuality::Medium, without.scene, without.assets, sun);
+
+    REQUIRE(with.pass.shadow() != nullptr);
+    REQUIRE(without.pass.shadow() != nullptr);
+    for (size_t column = 0; column < 4; ++column) {
+        CHECK(with.pass.shadow()->viewProjection[column].x == without.pass.shadow()->viewProjection[column].x);
+        CHECK(with.pass.shadow()->viewProjection[column].y == without.pass.shadow()->viewProjection[column].y);
+        CHECK(with.pass.shadow()->viewProjection[column].z == without.pass.shadow()->viewProjection[column].z);
+    }
+    CHECK(with.pass.shadow()->texelWorldSize == without.pass.shadow()->texelWorldSize);
+    CHECK(with.record(ShadowQuality::Medium).entitiesDrawn < without.record(ShadowQuality::Medium).entitiesDrawn); // and still some were left out
+}
+
+TEST_CASE("a view that makes no sense leaves nothing out, and no view leaves nothing out")
+{
+    Fixture f;
+    f.pass.adapt(ShadowQuality::Medium);
+    f.addCube({0, 0, 0});
+    f.addCube({500, 0, 0});
+    Mat4 zeros;                               // a matrix of zeros: it cannot be inverted, and the corners of its view are not numbers
+    zeros.columns = {Vec4{0, 0, 0, 0}, Vec4{0, 0, 0, 0}, Vec4{0, 0, 0, 0}, Vec4{0, 0, 0, 0}};
+    const Frustum broken(zeros);
+    f.pass.prepare(ShadowQuality::Medium, f.scene, f.assets, f.sun(), &broken);
+    CHECK(f.record(ShadowQuality::Medium).entitiesDrawn == 2);
+
+    const Frustum unit{Mat4{}};               // the identity: a view that is the box from -1 to 1 (and 0 to 1 deep). A sensible one, so the far cube is left out
+    f.pass.prepare(ShadowQuality::Medium, f.scene, f.assets, f.sun(), &unit);
+    CHECK(f.record(ShadowQuality::Medium).entitiesDrawn == 1);
+    f.pass.prepare(ShadowQuality::Medium, f.scene, f.assets, f.sun(), nullptr);
+    CHECK(f.record(ShadowQuality::Medium).entitiesDrawn == 2);
+}
+
+TEST_CASE("a caster that is left out never shadows a point of the view: random suns, cameras and casters, with the rays from the view to the sun")
+{
+    // The property that matters. Whatever the sun, the camera and the caster, if the caster is dropped, no ray from a point inside the view towards the sun hits it. (A caster that is kept for
+    // nothing is only a waste, and is not tested; most casters far from the view must be dropped, which is checked at the end.)
+    uint32_t state = 31u;
+    const auto random = [&state](float low, float high) {
+        state = state * 1664525u + 1013904223u;
+        return low + (high - low) * static_cast<float>((state >> 8) & 0xFFFFu) / 65535.0f;
+    };
+    Fixture f;
+    f.pass.adapt(ShadowQuality::Medium);
+    const EntityId caster = f.addCube({0, 0, 0});
+    int dropped = 0, kept = 0, wronglyDropped = 0;
+    for (int trial = 0; trial < 1500; ++trial) {
+        Camera camera;
+        camera.position = {random(-30, 30), random(0, 30), random(-30, 30)};
+        camera.target = camera.position + normalize(Vec3{random(-1, 1), random(-0.6f, 0.2f), random(-1, 1)} + Vec3{0.01f, 0.0f, 0.0f});
+        camera.fovY = Angle::degrees(random(30, 100));
+        camera.nearPlane = random(0.2f, 1.0f);
+        camera.farPlane = random(20.0f, 120.0f);
+        const float aspect = random(0.7f, 2.0f);
+        const Mat4 worldToClip = camera.projection(aspect) * camera.view();
+        const Frustum view(worldToClip);
+        const Vec3 light = normalize(Vec3{random(-1, 1), random(-1, -0.05f), random(-1, 1)}); // the way it travels: always down a little
+
+        const Vec3 where{random(-150, 150), random(-5, 30), random(-150, 150)};
+        const Vec3 scale{random(0.5f, 8), random(0.5f, 8), random(0.5f, 8)};
+        f.scene.transform(caster).position = where;
+        f.scene.transform(caster).scale = scale;
+        f.pass.prepare(ShadowQuality::Medium, f.scene, f.assets, sunShining(light), &view);
+        const bool isKept = f.record(ShadowQuality::Medium).drawCalls == 1;
+        if (isKept) {
+            ++kept;
+            continue;
+        }
+        ++dropped;
+        const Bounds box = transformBounds({-0.5f, -0.5f, -0.5f}, {0.5f, 0.5f, 0.5f}, f.scene.worldMatrixOf(entt::entity{caster.id}));
+        for (int sample = 0; sample < 80; ++sample) {
+            // A point inside the view: a place in clip space (inside its cube) taken back to the world.
+            const Vec4 world = worldToClip.inverse() * Vec4{random(-1, 1), random(-1, 1), random(0, 1), 1.0f};
+            const Vec3 point = world.xyz() / world.w;
+            if (rayHits(point, light * -1.0f, box)) {
+                ++wronglyDropped;
+                break;
+            }
+        }
+    }
+    CHECK(wronglyDropped == 0);
+    CHECK(dropped > 300); // most casters are far from the view, and are dropped,
+    CHECK(kept > 100);    // and some are near enough to stay
 }

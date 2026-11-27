@@ -7,6 +7,7 @@
 #include <optional>
 #include <vector>
 #include "engine/AssetsImpl.hpp"
+#include "engine/Frustum.hpp"
 #include "engine/Lights.hpp"
 #include "engine/SceneImpl.hpp"
 #include "engine/ShadowMath.hpp"
@@ -40,7 +41,11 @@ namespace Lens::Internal {
 
         // Works out this frame's shadow: every mesh that is drawn and is not see-through casts, and the sun's view is fitted around them. With shadows off
         // nothing is collected.
-        void prepare(ShadowQuality quality, const SceneImpl& scene, const AssetsImpl& assets, const FrameLights& lights);
+        //
+        // With `view` (what the camera sees), a caster whose shadow cannot fall on anything in it is left out of the drawing: a shadow falls along the sun's light, so a thing matters only if, seen along
+        // the light, it overlaps the view (widened by what the shader's filter and its offset along the surface can reach). The map is still fitted around all the casters, so what it holds where
+        // it is looked at does not change: a picture with the culling is the same picture. Null keeps every caster.
+        void prepare(ShadowQuality quality, const SceneImpl& scene, const AssetsImpl& assets, const FrameLights& lights, const Frustum* view = nullptr);
 
         // What the sun's view was fitted with, or null when nothing is in shadow this frame (shadows off, no sun, nothing casting). After prepare().
         [[nodiscard]] const DirectionalShadow* shadow() const noexcept { return shadow_ ? &*shadow_ : nullptr; }
@@ -56,6 +61,7 @@ namespace Lens::Internal {
         struct Caster {
             Mat4 model; // where the object is in the world
             const Mesh* mesh;
+            Bounds bounds; // the box it takes up in the world
         };
         // What the shadow pipeline takes per object: the sun's view and projection times the object's model matrix. Must match `Push` in shadow.vert.
         struct Push {
@@ -63,6 +69,8 @@ namespace Lens::Internal {
         };
 
         void createMap(uint32_t resolution);
+        // Drops the casters whose shadow cannot fall on anything `view` sees (see prepare). After the sun's view has been fitted.
+        void cullToView(const Frustum& view, const FrameLights& lights);
 
         Rhi::Device& device_;
         std::unique_ptr<Rhi::Pipeline> pipeline_; // draws meshes into the map, with no colour

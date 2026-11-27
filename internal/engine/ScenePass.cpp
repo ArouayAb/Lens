@@ -131,8 +131,10 @@ namespace Lens::Internal {
             const Mesh* mesh = assets_.tryMesh(renderer.mesh); // null for a mesh that was released: that entity is not drawn
             if (mesh == nullptr) continue;
             ++drawn.entitiesSeen;
-            const Material& material = assets_.materialOrDefault(renderer.material);
             const Mat4 model = scene.worldMatrixOf(entity);
+            // What is entirely outside the view is not drawn at all: no state is bound for it, nothing is pushed, no draw is recorded. The box is the mesh's, placed as the entity is.
+            if (frame.frustum != nullptr && !frame.frustum->intersects(transformBounds(mesh->boundsMin(), mesh->boundsMax(), model))) continue;
+            const Material& material = assets_.materialOrDefault(renderer.material);
             if (material.alphaMode() == AlphaMode::Blend) {
                 blended.push_back({model, mesh, &material, length(model[3].xyz() - frame.cameraPosition)});
             } else {

@@ -1093,3 +1093,20 @@ Debug, release and sanitizer builds passed before it (1103 tests) and after (111
 - **The result:** the physics step 3.3 to 3.4 times faster with 4 or more threads; the frame of the maximum scene (100,000 cubes, 4,000 bodies) 97.8 to 55.0 ms. What is left in that frame is the driver's
   submission of 104,000 draws and the engine's recording of them (phase 17).
 - **A trap worth keeping:** a comparison of "physics time per frame" between thread counts is not a comparison of the physics: faster frames owe fewer steps. The step is the unit.
+
+## Phase 17 - step 17.1: frustum culling (2026-11-27)
+
+- **Conservative on purpose.** `Frustum::intersects` says no only when a box is certainly outside the six planes; a box that is outside near a corner may be kept (drawn for nothing), and a box with a number that
+  is not a number is kept (drawn as it was before). A test that decides what is *not* drawn is judged by what it wrongly leaves out, so that is what the tests measure, not how much it removes.
+- **The shadow casters are culled by where their shadow falls, not by where they are.** A caster outside the view can still shadow something in it. A shadow falls along the sun's light, so on the plane
+  across the light a caster matters only if its box overlaps the view's (widened by the margin the shader's 3 by 3 filter and its normal offset can reach: 3 map pixels plus the offset). The map is still
+  fitted around all the casters, so what it holds where it is looked at does not change; changing the fit would have changed the pictures, and the better answer to a map spread over far casters is the
+  cascades of phase 19.
+- **A bug the test found in my first version:** for a view whose corners are not numbers (a matrix that cannot be inverted) the culling dropped *everything*: `std::min` and `std::max` skip a NaN, and what
+  was left looked like a view that sees nothing. The corners are now checked first. A test I had written for this case did not test it (`Mat4{}` is the identity, not zeros), which is how it was found.
+- **Not built, because the profile did not ask for it:** the engine's own thread pool and the SIMD layer. The culling loop costs less than it saves (the CPU time of recording went down), so there is nothing
+  yet to parallelize. They remain deferred to a step where a measured loop needs them.
+- **The result is smaller than the plan hoped** (100,000 draw calls to 67,594, the frame 14% faster), because the stress camera sees about half the field. A scene with more to hide gains more; the rest of
+  the frame is the driver's per-draw cost, which instancing (17.2) is for.
+- **Findings for 17.3 (capacity):** the descriptor pool holds 256 sets for all bind groups, so the engine supports about 240 materials and the 241st fails with `vkAllocateDescriptorSets failed`, an error
+  that does not say why (found by a test of mine that made 400 materials). The physics queries still gather every collider for every call. Both are limits a scene of thousands of objects or queries meets.

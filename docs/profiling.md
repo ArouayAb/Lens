@@ -134,6 +134,28 @@ the GPU timings in "Acquire image" 4, the statistics' sort 1, the canvas text 7 
 cannot change it), the developer overlay's strings (a developer tool: 35 a frame while it is shown, nothing when it is off), and whatever the game itself allocates. The drawing of the scene, the entities,
 the lights, the canvas and the statistics allocate nothing once their lists have grown.
 
+## Culling
+
+The renderer leaves out what the camera cannot see (`graphics.culling`, on by default): an object whose box is entirely outside the view is not given to the GPU, and a shadow caster whose shadow cannot fall on
+anything in view is not drawn into the shadow map. The pass counters say how much: `stats().passes` has `entitiesSeen` and `entitiesDrawn` for each pass, and the overlay's GPU page shows "drawn of seen".
+
+**What it gave** (alternating the build before it against the working tree, three runs each, release build, AC power):
+
+| Scene | Scene draw calls | Record scene | Present | Frame |
+|---|---|---|---|---|
+| 100,000 cubes | 100,005 to 67,594 (-32%) | 7.76 to 6.50 ms (-16%) | 21.1 to 16.9 ms (-20%) | 52.9 to 45.3 ms (**-14%**) |
+| 100,000 cubes, 4,000 bodies | 104,005 to 71,561 | 8.07 to 6.88 ms | 21.9 to 17.8 ms | 54.8 to 47.6 ms (-13%) |
+| 5,000 cubes, 600 bodies | 5,605 to 4,109 | -10% | -17% | 6.1 to 5.7 ms (-7%) |
+| 1,000 cubes, 300 bodies | 1,305 to 1,067 | -0% | -10% | 3.8 to 3.7 ms (-3%) |
+
+**How much it culls depends on the scene, not on the engine.** The stress camera orbits *inside* the field of cubes with a view 1,000 metres deep, so it sees about half of everything; a scene where the camera
+sees a small part of the world (a city, a level with rooms) culls far more. The shadow casters were hardly culled here for the same reason: with a view that deep, nearly every caster could shadow something in it.
+The culling itself costs less than it saves: the CPU time to record the scene went *down*, because an object that is left out also skips its material lookup, its binding and its push constants.
+
+**It must not change the picture, and that is tested at three levels:** a property test (3,000 random cameras and boxes: a box with a visible point is never culled), a property test of the shadow casters
+(1,500 random suns, cameras and casters: a caster that is dropped is never hit by a ray from a point in the view towards the sun), and a render on a real GPU with culling on and off, which is
+identical to the last pixel, shadows included. Both property tests and the GPU test were each shown to fail when the culling was deliberately broken.
+
 ## Threads
 
 The physics simulation runs on worker threads (`settings().performance.threads`, see [docs/threading.md](threading.md)). **Time a step, not a frame:** the simulation runs in real time, so a faster frame owes

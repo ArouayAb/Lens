@@ -494,3 +494,31 @@ TEST_CASE("the renderer says what each pass drew, in the order they ran, and lea
     CHECK(std::string(withShadows.passes[1].name) == "Scene");
     CHECK(withShadows.drawCalls == 3); // the total stays the scene's own
 }
+
+TEST_CASE("culling leaves out what the camera cannot see, and the pass says how many it looked at and how many it drew, and with it off everything is drawn")
+{
+    NullWorld world;
+    const EntityId faraway = world.scene.createEntity("Faraway");
+    world.scene.transform(faraway).position = {5000.0f, 0.0f, 0.0f};
+    world.scene.setMesh(faraway, world.assets.cube());
+    const EntityId behind = world.scene.createEntity("Behind the camera");
+    world.scene.transform(behind).position = {0.0f, 0.0f, 5000.0f};
+    world.scene.setMesh(behind, world.assets.cube());
+
+    const RenderStats culled = world.renderer.drawFrame(world.scene);
+    const RenderStats::Pass* scene = nullptr;
+    for (size_t i = 0; i < culled.passCount; ++i) {
+        if (std::string(culled.passes[i].name) == "Scene") scene = &culled.passes[i];
+    }
+    REQUIRE(scene != nullptr);
+    CHECK(scene->count.entitiesSeen == 5);  // the three of the demo scene, and these two
+    CHECK(scene->count.entitiesDrawn == 3); // and the two that are far away are not drawn
+    CHECK(culled.drawCalls == 3);
+
+    changeSettings(world.renderer, [](RenderSettings& s) { s.culling = false; });
+    const RenderStats everything = world.renderer.drawFrame(world.scene);
+    CHECK(everything.drawCalls == 5);
+    for (size_t i = 0; i < everything.passCount; ++i) {
+        if (std::string(everything.passes[i].name) == "Scene") CHECK(everything.passes[i].count.entitiesDrawn == 5);
+    }
+}

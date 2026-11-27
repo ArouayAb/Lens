@@ -1,6 +1,7 @@
 // Tests of ShadowMath: the boxes of the world and how a light's view is fitted around them, with plain numbers.
 #include <doctest/doctest.h>
 
+#include <lens/Components.hpp>
 #include "engine/ShadowMath.hpp"
 
 using namespace Lens;
@@ -138,4 +139,35 @@ TEST_CASE("without casters, a direction, or a size there is nothing to fit, and 
     CHECK(none.viewProjection[0].x == 1.0f);
     CHECK(fitDirectionalShadow(box(1.0f), {0.0f, 0.0f, 0.0f}, 1024).texelWorldSize == 0.0f);
     CHECK(fitDirectionalShadow(box(1.0f), {0.0f, -1.0f, 0.0f}, 0).texelWorldSize == 0.0f);
+}
+
+TEST_CASE("the box of a transformed box is the same as the box of its eight transformed corners, for any placement")
+{
+    uint32_t state = 5u;
+    const auto random = [&state](float low, float high) {
+        state = state * 1664525u + 1013904223u;
+        return low + (high - low) * static_cast<float>((state >> 8) & 0xFFFFu) / 65535.0f;
+    };
+    for (int i = 0; i < 500; ++i) {
+        Transform transform;
+        transform.position = {random(-50, 50), random(-50, 50), random(-50, 50)};
+        transform.rotation = Quat::angleAxis(Angle::radians(random(-6.3f, 6.3f)), normalize(Vec3{random(-1, 1), random(-1, 1), random(-1, 1)} + Vec3{0.01f, 0.0f, 0.0f}));
+        transform.scale = {random(-4, 4), random(0.1f, 4), random(-4, 4)}; // also mirrored
+        const Vec3 localMin{random(-5, 0), random(-5, 0), random(-5, 0)};
+        const Vec3 localMax{random(0, 5), random(0, 5), random(0, 5)};
+        const Mat4 model = transform.matrix();
+
+        Bounds corners; // the eight corners, one by one
+        for (int corner = 0; corner < 8; ++corner) {
+            const Vec3 local{(corner & 1) != 0 ? localMax.x : localMin.x, (corner & 2) != 0 ? localMax.y : localMin.y, (corner & 4) != 0 ? localMax.z : localMin.z};
+            corners.include((model * Vec4{local.x, local.y, local.z, 1.0f}).xyz());
+        }
+        const Bounds fast = transformBounds(localMin, localMax, model);
+        CHECK(fast.min.x == doctest::Approx(corners.min.x).epsilon(1e-4).scale(10.0));
+        CHECK(fast.min.y == doctest::Approx(corners.min.y).epsilon(1e-4).scale(10.0));
+        CHECK(fast.min.z == doctest::Approx(corners.min.z).epsilon(1e-4).scale(10.0));
+        CHECK(fast.max.x == doctest::Approx(corners.max.x).epsilon(1e-4).scale(10.0));
+        CHECK(fast.max.y == doctest::Approx(corners.max.y).epsilon(1e-4).scale(10.0));
+        CHECK(fast.max.z == doctest::Approx(corners.max.z).epsilon(1e-4).scale(10.0));
+    }
 }

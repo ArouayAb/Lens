@@ -39,6 +39,7 @@ if (result.adjusted) { /* a value was changed to fit the machine; engine->settin
 | `hdr` | draw in HDR [on] |
 | `shadows` | `Off`, `Low`, `Medium` [default], `High` |
 | `environment` | use scenes' sky [on] |
+| `culling` | leave out what the camera cannot see [on]: an object entirely outside the view is not given to the GPU, and a shadow that cannot fall on anything in view is not drawn. The picture is identical (a test compares them pixel for pixel); off is for comparing, and costs a draw call for everything outside |
 
 On macOS, `Fullscreen` is the system's own full screen (the green button), which keeps the native resolution.
 

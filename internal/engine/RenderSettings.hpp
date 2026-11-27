@@ -14,6 +14,7 @@ namespace Lens::Internal {
         bool hdr{true};                           // off: the scene is drawn into an 8-bit image, and the exposure and the tone mapper have no effect
         ShadowQuality shadows{ShadowQuality::Off};
         bool environmentLighting{true};           // off: the scene's environment, if it has one, is ignored (the ambient light lights things)
+        bool culling{true};                       // off: everything is drawn, in view or not
         friend bool operator==(const RenderSettings&, const RenderSettings&) = default;
     };
 
@@ -28,7 +29,7 @@ namespace Lens::Internal {
     // The renderer's settings for the graphics settings of the engine.
     [[nodiscard]] inline RenderSettings renderSettingsFrom(const GraphicsSettings& graphics)
     {
-        return {static_cast<uint32_t>(graphics.msaa), graphics.exposure, graphics.toneMapper, graphics.hdr, graphics.shadows, graphics.environment};
+        return {static_cast<uint32_t>(graphics.msaa), graphics.exposure, graphics.toneMapper, graphics.hdr, graphics.shadows, graphics.environment, graphics.culling};
     }
 
 } // Lens::Internal

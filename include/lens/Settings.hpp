@@ -58,6 +58,9 @@ namespace Lens {
         // Whether a scene's environment (its sky, see Scene::setEnvironment) is used: it lights, it is reflected and it is the background. Off, the scene
         // is lit by its ambient colour only, with a flat background, as if it had no environment. For comparing, and for machines that are short of time.
         bool environment = true;
+        // Whether what the camera cannot see is left out of the drawing: an object whose box is entirely outside the view is not given to the GPU at all. It changes nothing about the picture (there
+        // is a test that it does not) and saves a draw call for everything outside; off, everything is drawn and the GPU leaves out what is outside itself, which costs the draw calls. For comparing.
+        bool culling = true;
     };
 
     inline constexpr int minimumHistoryFrames = 60;

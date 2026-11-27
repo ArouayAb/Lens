@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/Frustum.hpp"
 #include "engine/PassCount.hpp"
 #include <array>
 #include <lens/core/Immovable.hpp>
@@ -38,6 +39,7 @@ namespace Lens::Internal {
             const Rhi::BindGroup& group;                      // set 0: the frame's uniforms, the shadow map and the cubes of the environment
             Vec3 cameraPosition;                              // blended things are drawn from the farthest to the nearest to it
             bool sky;                                         // draw the sky behind everything (the scene has an environment)
+            const Frustum* frustum{nullptr};                  // what the camera sees: what is entirely outside it is not drawn. Null draws everything
             const std::vector<DebugVertex>* debugLines;       // drawn into the scene, or null
         };
 
