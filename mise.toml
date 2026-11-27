@@ -3,8 +3,9 @@
 # configures, builds and tests in one command; `ctest --preset unit` runs one layer of tests (see docs/testing.md).
 
 [tasks.build]
-description = "Configure (downloads the dependencies on the first run) and compile everything with the debug preset"
-run = ["cmake --preset debug", "cmake --build --preset debug"]
+description = "Configure (downloads the dependencies on the first run) and compile everything with a preset: debug (default), release or sanitize: mise run build release"
+usage = 'arg "[preset]" help="The CMake preset to build with" default="debug"'
+run = ["cmake --preset ${usage_preset}", "cmake --build --preset ${usage_preset}"]
 
 [tasks.test]
 description = "Build, then run the tests: all of them, or one layer (unit, integration, api, e2e, checks, window): mise run test unit"
