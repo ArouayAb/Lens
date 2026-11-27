@@ -36,7 +36,7 @@ TEST_CASE("the pass cannot draw before it has a source, and then draws one trian
     CHECK(nullDevice.stats().draws == 1);
     CHECK(nullDevice.stats().unindexedDraws == 1);
     CHECK(nullDevice.stats().vertices == 3);
-    CHECK(nullDevice.stats().pushConstantBytes == 8); // the exposure factor and the curve
+    CHECK(nullDevice.stats().pushConstantBytes == 12); // the exposure factor, the curve and how much glow
     CHECK(nullDevice.stats().pipelines == 1);
 }
 

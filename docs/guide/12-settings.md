@@ -38,6 +38,8 @@ if (result.adjusted) { /* a value was changed to fit the machine; engine->settin
 | `toneMapper` | `Aces` [default], `Reinhard`, `Neutral`, `Linear` |
 | `hdr` | draw in HDR [on] |
 | `shadows` | `Off`, `Low`, `Medium` [default], `High`: the size of the sun's shadow map (1024, 2048, 4096 pixels across) |
+| `bloom` | light that is brighter than white glows [off]: a lamp, the sun on a shiny surface or a bright sky get a soft halo, as in a camera. Needs `hdr` (without it nothing is brighter than white) |
+| `bloomIntensity` | how much of the glow is added, 0 to 2 [0.2]: 0.2 is a hint, 1 is the glow as bright as the light it comes from |
 | `shadowCascades` | how many slices the sun's shadow cuts the camera's view into, 1 to 4 [3]: each slice has a part of the shadow map (a quarter of it, with two or more), so near things, which are small, get many pixels for each metre and far things fewer. More cascades are sharper near the camera and cost a draw for each mesh in each |
 | `shadowSoftness` | how soft the sun's shadow edges are [1]: the size of the sun in the sky in degrees (the real one is 0.53), 0 to 10. The edge is sharp where the thing that casts a shadow touches what it falls on and wider the higher it is above it (the shadow of a tree is sharp at its foot and blurred at its top). 0 is the sharpest the shadow map can give |
 | `shadowDistance` | how far in front of the camera the sun's shadows reach, in metres [100] (no further than the camera's far plane). Beyond it everything is lit |

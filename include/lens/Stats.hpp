@@ -30,7 +30,7 @@ namespace Lens {
         char name[24] = {};
         double milliseconds = 0.0;
     };
-    inline constexpr int maxGpuPasses = 8;
+    inline constexpr int maxGpuPasses = 10;
 
     // What one pass of the frame drew (see EngineStats::passes). "Shadows", "Scene" and "Tone mapping" are counted; the overlay and the canvas are not.
     struct PassStats {

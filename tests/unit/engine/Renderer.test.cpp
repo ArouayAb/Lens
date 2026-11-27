@@ -35,7 +35,7 @@ TEST_CASE("the renderer creates its resources once and draws the whole scene eve
     CHECK(drawn.unindexedDraws == 3);      // that triangle has no vertex data
     CHECK(drawn.indices == 9u * 36u);
     CHECK(drawn.bindGroupBinds == 9);      // per frame: the frame's data and a material, and the tone mapping's source
-    CHECK(drawn.pushConstantBytes == 3u * 8u); // the exposure and the curve per frame (the objects' matrices are instance data, not push constants)
+    CHECK(drawn.pushConstantBytes == 3u * 12u); // the exposure, the curve and the glow per frame (the objects' matrices are instance data, not push constants)
     CHECK(drawn.buffers == created.buffers + 2);
     CHECK(drawn.pipelines == created.pipelines);
 }
@@ -525,4 +525,47 @@ TEST_CASE("culling leaves out what the camera cannot see, and the pass says how 
     for (size_t i = 0; i < everything.passCount; ++i) {
         if (std::string(everything.passes[i].name) == "Scene") CHECK(everything.passes[i].count.entitiesDrawn == 5);
     }
+}
+
+TEST_CASE("bloom is made the first time it is wanted, adds its passes to the frame while it is on, and is left out without HDR or without intensity")
+{
+    NullWorld world;
+    const auto passesOf = [&]() {
+        const size_t before = world.device.stats().renderPasses;
+        world.renderer.drawFrame(world.scene);
+        return world.device.stats().renderPasses - before;
+    };
+    world.renderer.drawFrame(world.scene);
+    const size_t plain = passesOf();
+    const size_t textures = world.device.stats().renderTextures;
+    const uint32_t levels = BloomPass::levelsFor(world.target->extent());
+    REQUIRE(levels >= 1);
+    const size_t bloomPasses = 2 * levels - 1;
+
+    changeSettings(world.renderer, [](RenderSettings& s) { s.bloom = true; });
+    CHECK(passesOf() == plain + bloomPasses);
+    CHECK(world.device.stats().renderTextures == textures + 2 * levels - 1); // the chain is made at the first frame with bloom
+    const size_t textureCount = world.device.stats().renderTextures;
+    CHECK(passesOf() == plain + bloomPasses);
+    CHECK(world.device.stats().renderTextures == textureCount); // and once
+
+    changeSettings(world.renderer, [](RenderSettings& s) { s.bloomIntensity = 0.0f; });
+    CHECK(passesOf() == plain); // nothing to add: nothing drawn
+    changeSettings(world.renderer, [](RenderSettings& s) { s.bloomIntensity = 0.5f; s.hdr = false; });
+    CHECK(passesOf() == plain); // without HDR nothing is brighter than white
+    changeSettings(world.renderer, [](RenderSettings& s) { s.hdr = true; });
+    CHECK(passesOf() == plain + bloomPasses);
+    changeSettings(world.renderer, [](RenderSettings& s) { s.bloom = false; });
+    CHECK(passesOf() == plain);
+}
+
+TEST_CASE("a renderer that never uses bloom makes none of its images, pipelines or groups")
+{
+    NullWorld world;
+    const Rhi::Null::NullStats before = world.device.stats();
+    for (int i = 0; i < 3; ++i) world.renderer.drawFrame(world.scene);
+    // The draws made the instance buffer (one) of the scene and nothing for bloom: no pipeline, layout or render texture of it.
+    CHECK(world.device.stats().pipelines == before.pipelines);
+    CHECK(world.device.stats().bindGroupLayouts == before.bindGroupLayouts);
+    CHECK(world.device.stats().renderTextures == before.renderTextures);
 }

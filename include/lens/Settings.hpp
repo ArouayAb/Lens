@@ -55,6 +55,11 @@ namespace Lens {
         // Shadows of the directional light (the sun) on everything the scene draws: Off, or a shadow map of 1024 (Low), 2048 (Medium) or 4096 (High) pixels across, shared by the cascades (below)
         // pixels. Costs another pass over the scene and the memory of the map.
         ShadowQuality shadows = ShadowQuality::Medium;
+        // Bloom: light that is brighter than white glows, as it does in a camera and in the eye: a lamp, the sun on a shiny surface, a very bright sky get a soft halo. Needs `hdr` (without it nothing
+        // is brighter than white). Off by default; the glow is made at half the size and costs a few small passes.
+        bool bloom = false;
+        // How much of the glow is added to the picture, from 0 to 2: 0.2 is a hint of it, 1 is the glow as bright as the light it comes from.
+        float bloomIntensity = 0.2f;
         // The sun's shadow is cut into cascades: slices of what the camera sees, by distance, each with a part of the shadow map of its own, so the near ones (which are small) get many pixels for
         // each metre and the far ones fewer. 1 to 4: more are sharper near the camera and cost more draws. With one the whole range shares the map.
         int shadowCascades = 3;
@@ -131,6 +136,7 @@ namespace Lens {
 
     // How the physics is paced. It runs in steps of a fixed length whatever the framerate is (see Entity::onFixedUpdate), as many of them in a frame as the time that
     // passed asks for, so a body falls the same way at 30 and at 300 frames a second; the pictures between steps are blended, so it also looks smooth.
+    inline constexpr float maximumBloomIntensity = 2.0f;
     inline constexpr int maximumShadowCascades = 4;
     inline constexpr float maximumShadowSoftness = 10.0f;
     inline constexpr float minimumShadowDistance = 1.0f;

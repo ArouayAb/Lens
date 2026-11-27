@@ -207,6 +207,7 @@ These are the player's choices (see [chapter 12](12-settings.md)); the engine li
 | `graphics.msaa` | anti-aliasing: 1 (off), 2, 4, 8 samples per pixel, as far as the GPU supports |
 | `graphics.anisotropy` | ceiling for texture sharpness at grazing angles |
 | `graphics.shadows` | `off`, `low` (1024 pixel shadow map), `medium` (2048), `high` (4096) |
+| `graphics.bloom`, `graphics.bloomIntensity` | glow of light brighter than white (a material's `emissive` above 1, a lamp, the sun on metal): off by default |
 | `graphics.shadowSoftness` | soft shadows: the size of the sun in degrees (1 by default, 0 to 10): the edge of a shadow is wider the higher the thing that casts it is above what it falls on |
 | `graphics.shadowCascades`, `graphics.shadowDistance` | the shadow map is shared by up to 4 cascades (slices of the camera's view by distance: 3 by default), out to a distance (100 m by default): sharp shadows near, coarser far |
 | `graphics.hdr` | draw in 16-bit floating point (default) or in an ordinary 8-bit image, where light above 1 is cut off |

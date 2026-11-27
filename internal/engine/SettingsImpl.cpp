@@ -101,6 +101,8 @@ namespace Lens::Internal {
             Field{"hdr", &GraphicsSettings::hdr},
             Field{"shadows", &GraphicsSettings::shadows},
             Field{"environment", &GraphicsSettings::environment},
+            Field{"bloom", &GraphicsSettings::bloom},
+            Field{"bloomIntensity", &GraphicsSettings::bloomIntensity},
             Field{"shadowCascades", &GraphicsSettings::shadowCascades},
             Field{"shadowDistance", &GraphicsSettings::shadowDistance},
             Field{"shadowSoftness", &GraphicsSettings::shadowSoftness},
@@ -202,6 +204,7 @@ namespace Lens::Internal {
         fix(graphics.shadowCascades, std::clamp(graphics.shadowCascades, 1, maximumShadowCascades));
         limit(graphics.shadowDistance, minimumShadowDistance, maximumShadowDistance, 100.0f);
         limit(graphics.shadowSoftness, 0.0f, maximumShadowSoftness, 1.0f);
+        limit(graphics.bloomIntensity, 0.0f, maximumBloomIntensity, 0.2f);
 
         limit(result.input.mouseSensitivity, minimumMouseSensitivity, maximumMouseSensitivity, 1.0f);
         limit(result.input.gamepadDeadZone, 0.0f, maximumGamepadDeadZone, 0.15f);

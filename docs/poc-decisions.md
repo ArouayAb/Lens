@@ -1214,3 +1214,16 @@ Debug, release and sanitizer builds passed before it (1103 tests) and after (111
 - **The measurement that did not work:** the GPU ran the scene without shadows more slowly than with them, which is the clock of the GPU following the load. The cost of softness is shown by the three
   softnesses taking the same time, and not by comparing with no shadows.
 
+## Phase 19 - step 19.2: bloom (2026-11-27)
+
+- **The way down and up, in small images of their own**, not a mip chain of one texture: the rendering interface draws into whole render textures and into the faces and levels of cubes, and bloom needs
+  neither. About two passes for each level, but each is tiny. The way up writes a second chain (down plus the upsampled smaller one) because the interface has no additive blending: a pass that reads two
+  images and writes one needs no blend mode.
+- **Added in the tone mapping, not drawn onto the scene image.** The scene image is anti-aliased (several samples a pixel); adding into it would need to be done per sample. The tone mapping reads the scene
+  and the glow, adds `glow * intensity` and goes on: the same pass, two reads. With bloom off the glow is bound to the scene image itself and multiplied by 0, so the pass has no black image to keep, and a
+  second bind group is the only cost of switching on.
+- **Lazy.** The bloom pass and its images are made the first time it is on (and again when the scene image is made again, if it is on): a game that never turns it on has none of it. A test counts the
+  null device's pipelines, layouts and textures for a renderer that never uses bloom.
+- **What the tests could not tell me:** the first GPU test of a halo passed at once, and I wrote the picture to a file before believing it: a warm halo around the lamp, as it should be.
+- **Off by default**: it changes the look of every game. Collector has no key for it yet.
+

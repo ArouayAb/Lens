@@ -6,7 +6,7 @@ namespace Lens::Internal {
 
     ToneMapPass::ToneMapPass(Rhi::Device& device, const Rhi::RenderTarget& target) : device_(device)
     {
-        layout_ = device.createBindGroupLayout({{{0, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment}}});
+        layout_ = device.createBindGroupLayout({{{0, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment}, {1, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment}}});
 
         Rhi::PipelineDesc pipeline;
         pipeline.shader = "tonemap";
@@ -24,16 +24,27 @@ namespace Lens::Internal {
 
     void ToneMapPass::setSource(const Rhi::RenderTexture& scene)
     {
-        const Rhi::BindGroupEntry entry{0, nullptr, &scene};
-        group_ = device_.createBindGroup(*layout_, {&entry, 1});
+        const Rhi::BindGroupEntry entries[] = {{0, nullptr, &scene}, {1, nullptr, &scene}};
+        group_ = device_.createBindGroup(*layout_, entries);
+        scene_ = &scene;
+        bloomGroup_.reset(); // made for the old scene image
     }
 
-    void ToneMapPass::draw(Rhi::CommandList& commandList, float exposureStops, ToneMapper mapper)
+    void ToneMapPass::setBloom(const Rhi::RenderTexture& bloom)
+    {
+        if (scene_ == nullptr) throw std::logic_error("ToneMapPass::setBloom needs setSource first");
+        const Rhi::BindGroupEntry entries[] = {{0, nullptr, scene_}, {1, nullptr, &bloom}};
+        bloomGroup_ = device_.createBindGroup(*layout_, entries);
+    }
+
+    void ToneMapPass::draw(Rhi::CommandList& commandList, float exposureStops, ToneMapper mapper, float bloom)
     {
         if (!group_) throw std::logic_error("ToneMapPass::draw needs setSource first");
-        const Push push{exposureFactor(exposureStops), static_cast<uint32_t>(mapper)};
+        if (bloom > 0.0f && !bloomGroup_) throw std::logic_error("ToneMapPass::draw with bloom needs setBloom first");
+        const bool withBloom = bloom > 0.0f;
+        const Push push{exposureFactor(exposureStops), static_cast<uint32_t>(mapper), withBloom ? bloom : 0.0f};
         commandList.setPipeline(*pipeline_);
-        commandList.setBindGroup(0, *group_);
+        commandList.setBindGroup(0, withBloom ? *bloomGroup_ : *group_);
         commandList.pushConstants(&push, sizeof(push));
         commandList.draw(3);
     }

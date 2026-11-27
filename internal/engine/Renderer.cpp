@@ -51,7 +51,7 @@ namespace Lens::Internal {
         shadowPass_ = std::make_unique<ShadowPass>(device, target.framesInFlight());
         scenePass_ = std::make_unique<ScenePass>(device, assets, *frameLayout_, target.framesInFlight(), target.extent(), settings_);
         toneMap_ = std::make_unique<ToneMapPass>(device, target);
-        toneMap_->setSource(scenePass_->image());
+        useSceneImage();
 
         // One uniform buffer per frame in flight, so the CPU can write the next frame's data while the GPU
         // still reads the previous one.
@@ -82,13 +82,28 @@ namespace Lens::Internal {
 
     void Renderer::adapt(const Environment* environment)
     {
-        if (scenePass_->adapt(target_.extent(), settings_)) toneMap_->setSource(scenePass_->image());
+        if (scenePass_->adapt(target_.extent(), settings_)) useSceneImage();
         if (shadowPass_->adapt(settings_.shadows)) createFrameGroups();
         if (environment != boundEnvironment_) {
             device_.waitIdle(); // frames in flight still read the cubes the groups point to
             boundEnvironment_ = environment;
             createFrameGroups();
         }
+    }
+
+    void Renderer::useSceneImage()
+    {
+        toneMap_->setSource(scenePass_->image());
+        bloomIsForSceneImage_ = false; // the glow is made again from the new image, when it is next wanted
+    }
+
+    void Renderer::prepareBloom()
+    {
+        if (!bloom_) bloom_ = std::make_unique<BloomPass>(device_); // made when bloom is first asked for: a game that does not use it pays nothing
+        if (bloomIsForSceneImage_) return;
+        bloom_->setSource(scenePass_->image());
+        toneMap_->setBloom(bloom_->result());
+        bloomIsForSceneImage_ = true;
     }
 
     Camera Renderer::cameraOf(const SceneImpl& scene) const
@@ -233,13 +248,21 @@ namespace Lens::Internal {
         stats.triangles = drawn.triangles;
         countPass("Scene", drawn);
 
+        // The glow of what is brighter than white, from the scene image, into small images of its own. Needs light above 1 to take: without HDR there is none.
+        const bool bloomOn = settings_.bloom && settings_.hdr && settings_.bloomIntensity > 0.0f;
+        if (bloomOn) {
+            LENS_PROFILE(profiler_, "Record bloom");
+            prepareBloom();
+            bloom_->record(*commandList);
+        }
+
         // The picture: the scene image through the exposure and the tone curve, into the target.
         {
             LENS_PROFILE(profiler_, "Record tone mapping");
             commandList->beginRegion("Tone mapping");
             commandList->beginRendering({backgroundColor, 1.0f}); // the triangle covers all of it; the null backend, which draws nothing, shows this colour
             // Without HDR the scene image is 8 bits: whatever is above 1 is already gone, so there is nothing for a curve or an exposure to work on.
-            toneMap_->draw(*commandList, settings_.hdr ? settings_.exposureStops : 0.0f, settings_.hdr ? settings_.toneMapper : ToneMapper::Linear);
+            toneMap_->draw(*commandList, settings_.hdr ? settings_.exposureStops : 0.0f, settings_.hdr ? settings_.toneMapper : ToneMapper::Linear, bloomOn ? settings_.bloomIntensity : 0.0f);
             commandList->endRegion();
             countPass("Tone mapping", {1, 1, 0, 0}); // one triangle that covers the screen
         }

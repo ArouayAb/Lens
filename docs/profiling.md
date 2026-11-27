@@ -225,6 +225,18 @@ Cost (100,000 cubes, 1280 by 720, release, one run each, same session): the **GP
 before: a camera that sees a part of the world draws only what can shadow that part). The CPU time to prepare the shadows goes from 1.5 to 1.8 and 2.0 ms (each cascade looks through the casters once). The map
 does not grow: the same memory for any number of cascades.
 
+## Bloom
+
+Light brighter than white glows (`graphics.bloom`, off by default; `graphics.bloomIntensity`, 0.2). The scene's HDR image is cut to what is brighter than 1 (over a soft edge of half a unit), made smaller step by step,
+each half the size of the one before with a 13-point filter, and made bigger again, adding at every step the image of that size from the way down (a 3 by 3 tent): a bright core and a wide soft halo.
+The tone mapping adds it to the scene before the exposure and the curve. The chain has 6 levels at 720p (2 passes for each but one: 11) of 16-bit images at half the size or less (about 3 MB at 720p in all),
+and is made the first time bloom is on, so a game that does not use it pays nothing, not even the memory or the pipelines.
+
+**Cost** (20,000 cubes, 1280 by 720, release, three runs alternating on and off): the **Bloom pass takes 0.22 to 0.25 ms of GPU** and 0.003 ms of CPU to record; the frame is within the noise of the run
+without it. Tests: the chain and its passes counted on the null backend; on a GPU a uniform image shows the threshold (nothing glows below it, more with more intensity) and a lamp shows a halo around it with
+the far corners still dark. Not done: the glow of a very small bright point is a fixed filter (fireflies from a single very bright pixel are spread, not removed: the usual cure, an average weighted against
+brightness on the first step, is the next step if it shows), and the threshold and the knee are not settings.
+
 ## Soft shadows
 
 The shader's filter was 3 by 3 pixels of the shadow map: every edge was the same, hard width. The sun is not a point, and a real shadow is sharp where the thing touches the ground and blurred where it is high

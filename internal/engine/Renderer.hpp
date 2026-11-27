@@ -6,6 +6,7 @@
 #include <memory>
 #include <vector>
 #include "engine/AssetsImpl.hpp"
+#include "engine/BloomPass.hpp"
 #include "engine/CameraMath.hpp"
 #include "engine/CanvasImpl.hpp"
 #include "engine/DebugRenderer.hpp"
@@ -109,6 +110,10 @@ namespace Lens::Internal {
         // Makes what depends on the target's size, the settings or the scene's environment again, if it changed. Waits for the GPU when it does, because
         // frames in flight still use the old ones. After the target's beginFrame: the target may have been rebuilt for a new window size.
         void adapt(const Environment* environment);
+        // The scene image is new (or the first): what reads it, the bloom and the tone mapping, reads that one.
+        void useSceneImage();
+        // Makes the bloom pass if there is none, and the images of its chain for the scene image if they are not made yet, and tells the tone mapping where the glow is. Called when bloom is on.
+        void prepareBloom();
 
         Rhi::Device& device_;
         Rhi::RenderTarget& target_;
@@ -121,6 +126,8 @@ namespace Lens::Internal {
         std::unique_ptr<EnvironmentBuilder> environmentBuilder_;
         std::unique_ptr<ShadowPass> shadowPass_;
         std::unique_ptr<ScenePass> scenePass_;
+        std::unique_ptr<BloomPass> bloom_; // made the first time bloom is on
+        bool bloomIsForSceneImage_{false};
         std::unique_ptr<ToneMapPass> toneMap_;
         std::unique_ptr<OverlayRenderer> overlay_; // made the first time an overlay is drawn
         OverlayBuilder overlayBuilder_;
