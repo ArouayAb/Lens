@@ -6,7 +6,7 @@ namespace Lens::Internal {
 
     ToneMapPass::ToneMapPass(Rhi::Device& device, const Rhi::RenderTarget& target) : device_(device)
     {
-        layout_ = device.createBindGroupLayout({{{0, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment}, {1, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment}}});
+        layout_ = device.createBindGroupLayout({{{0, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment}, {1, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment}, {2, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment}}});
 
         Rhi::PipelineDesc pipeline;
         pipeline.shader = "tonemap";
@@ -24,27 +24,38 @@ namespace Lens::Internal {
 
     void ToneMapPass::setSource(const Rhi::RenderTexture& scene)
     {
-        const Rhi::BindGroupEntry entries[] = {{0, nullptr, &scene}, {1, nullptr, &scene}};
-        group_ = device_.createBindGroup(*layout_, entries);
         scene_ = &scene;
-        bloomGroup_.reset(); // made for the old scene image
+        for (auto& row : groups_) for (auto& group : row) group.reset(); // made for the old scene image
     }
 
     void ToneMapPass::setBloom(const Rhi::RenderTexture& bloom)
     {
         if (scene_ == nullptr) throw std::logic_error("ToneMapPass::setBloom needs setSource first");
-        const Rhi::BindGroupEntry entries[] = {{0, nullptr, scene_}, {1, nullptr, &bloom}};
-        bloomGroup_ = device_.createBindGroup(*layout_, entries);
+        bloom_ = &bloom;
+        for (auto& row : groups_) for (auto& group : row) group.reset();
     }
 
-    void ToneMapPass::draw(Rhi::CommandList& commandList, float exposureStops, ToneMapper mapper, float bloom)
+    void ToneMapPass::setReflections(const Rhi::RenderTexture& reflections)
     {
-        if (!group_) throw std::logic_error("ToneMapPass::draw needs setSource first");
-        if (bloom > 0.0f && !bloomGroup_) throw std::logic_error("ToneMapPass::draw with bloom needs setBloom first");
+        if (scene_ == nullptr) throw std::logic_error("ToneMapPass::setReflections needs setSource first");
+        reflections_ = &reflections;
+        for (auto& row : groups_) for (auto& group : row) group.reset();
+    }
+
+    void ToneMapPass::draw(Rhi::CommandList& commandList, float exposureStops, ToneMapper mapper, float bloom, bool reflections)
+    {
+        if (scene_ == nullptr) throw std::logic_error("ToneMapPass::draw needs setSource first");
         const bool withBloom = bloom > 0.0f;
-        const Push push{exposureFactor(exposureStops), static_cast<uint32_t>(mapper), withBloom ? bloom : 0.0f};
+        if (withBloom && bloom_ == nullptr) throw std::logic_error("ToneMapPass::draw with bloom needs setBloom first");
+        if (reflections && reflections_ == nullptr) throw std::logic_error("ToneMapPass::draw with reflections needs setReflections first");
+        std::unique_ptr<Rhi::BindGroup>& group = groups_[withBloom ? 1 : 0][reflections ? 1 : 0];
+        if (!group) {
+            const Rhi::BindGroupEntry entries[] = {{0, nullptr, scene_}, {1, nullptr, withBloom ? bloom_ : scene_}, {2, nullptr, reflections ? reflections_ : scene_}};
+            group = device_.createBindGroup(*layout_, entries);
+        }
+        const Push push{exposureFactor(exposureStops), static_cast<uint32_t>(mapper), withBloom ? bloom : 0.0f, reflections ? 1.0f : 0.0f};
         commandList.setPipeline(*pipeline_);
-        commandList.setBindGroup(0, withBloom ? *bloomGroup_ : *group_);
+        commandList.setBindGroup(0, *group);
         commandList.pushConstants(&push, sizeof(push));
         commandList.draw(3);
     }

@@ -32,6 +32,8 @@ namespace Lens::Internal {
                                            {1, Rhi::VertexFormat::Float3, static_cast<uint32_t>(offsetof(Vertex, normal))}};
         normals.instanceLayout = matrixInstanceLayout();
         normals.bindGroupLayouts = {&frameLayout};
+        normals.pushConstantSize = sizeof(float); // the reflectivity of the material of each draw
+        normals.pushConstantStages = Rhi::ShaderStage::Fragment;
         normals.uniformBlockSizes = {{0, 0, sizeof(FrameUniforms)}};
         normalsPipeline_ = device.createPipeline(normals);
 
@@ -85,7 +87,13 @@ namespace Lens::Internal {
         return *blurred_;
     }
 
-    PassCount AoPass::record(Rhi::CommandList& commandList, ScenePass& scene, const Rhi::BindGroup& frameGroup, const View& view)
+    const Rhi::RenderTexture& AoPass::depthNormals() const
+    {
+        if (!normals_) throw std::logic_error("AoPass::depthNormals needs adapt first");
+        return *normals_;
+    }
+
+    PassCount AoPass::record(Rhi::CommandList& commandList, ScenePass& scene, const Rhi::BindGroup& frameGroup, const View& view, bool occlusion)
     {
         if (!normals_) throw std::logic_error("AoPass::record needs adapt first");
         if (!scene.isPrepared()) throw std::logic_error("AoPass::record needs the scene pass prepared for the frame first"); // before any pass is begun
@@ -95,6 +103,11 @@ namespace Lens::Internal {
         commandList.beginRendering(*normals_, {{0.0f, 0.0f, 0.0f, 0.0f}, 1.0f});
         const PassCount drawn = scene.recordDepthNormals(commandList, *normalsPipeline_, frameGroup);
         commandList.endRendering();
+
+        if (!occlusion) {
+            commandList.endRegion();
+            return drawn;
+        }
 
         const Push push{view.projectionX, view.projectionY, view.radius, view.intensity};
         commandList.beginRendering(*raw_, {{1.0f, 1.0f, 1.0f, 1.0f}, 1.0f});

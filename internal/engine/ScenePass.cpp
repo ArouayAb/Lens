@@ -154,6 +154,11 @@ namespace Lens::Internal {
         commandList.setInstanceBuffer(*instanceBuffer_);
         for (const Group& g : groups_) {
             if (g.material->alphaMode() == AlphaMode::Mask) continue; // cut-outs are not in the depth: what is behind the holes must not be occluded by the whole of the quad
+            const MaterialDesc& look = g.material->description();
+            // How much the surface reflects: what a metal or a smooth thing gives back (a plain rough thing: nothing). The reflection at a slant is more, which the reflection pass adds.
+            const float smooth = 1.0f - look.roughness;
+            const float reflectivity = (0.04f + 0.96f * look.metallic) * smooth * smooth;
+            commandList.pushConstants(&reflectivity, sizeof(reflectivity));
             g.mesh->bind(commandList);
             g.mesh->drawInstances(commandList, g.count, g.first);
             ++drawn.drawCalls;

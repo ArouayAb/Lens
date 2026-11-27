@@ -22,7 +22,7 @@ TEST_CASE("the renderer creates its resources once and draws the whole scene eve
     CHECK(created.textures == 4);         // the three stand-ins (white colour, white data, flat normal) and the demo's checkerboard
     CHECK(created.renderTextures == 4);   // the HDR image the scene is drawn into, the shadow map (one pixel while there are no shadows), the empty cube and the white pixel of the ambient occlusion
     CHECK(created.bindGroupLayouts == 5); // frame uniforms, materials, the tone mapping's source, the environment builder's and the uniforms alone (the ambient occlusion's depth pass)
-    CHECK(created.bindGroups == 7);       // two materials, one per frame in flight (twice: with everything, and the uniforms alone) and the tone mapping's source
+    CHECK(created.bindGroups == 6);       // two materials and, for each frame in flight, one with everything and one with the uniforms alone (the tone mapping makes its own at its first draw)
     CHECK(created.buffers == 6);          // cube vertices and indices, one uniform buffer per frame in flight, one per material
 
     for (int i = 0; i < 3; ++i) world.renderer.drawFrame(world.scene);
@@ -35,7 +35,7 @@ TEST_CASE("the renderer creates its resources once and draws the whole scene eve
     CHECK(drawn.unindexedDraws == 3);      // that triangle has no vertex data
     CHECK(drawn.indices == 9u * 36u);
     CHECK(drawn.bindGroupBinds == 9);      // per frame: the frame's data and a material, and the tone mapping's source
-    CHECK(drawn.pushConstantBytes == 3u * 12u); // the exposure, the curve and the glow per frame (the objects' matrices are instance data, not push constants)
+    CHECK(drawn.pushConstantBytes == 3u * 16u); // the exposure, the curve, the glow and the reflections per frame (the objects' matrices are instance data, not push constants)
     CHECK(drawn.buffers == created.buffers + 2);
     CHECK(drawn.pipelines == created.pipelines);
 }
@@ -601,6 +601,42 @@ TEST_CASE("ambient occlusion is made the first time it is wanted, adds three pas
 }
 
 TEST_CASE("a renderer that never uses ambient occlusion makes none of its images or pipelines")
+{
+    NullWorld world;
+    const Rhi::Null::NullStats before = world.device.stats();
+    for (int i = 0; i < 3; ++i) world.renderer.drawFrame(world.scene);
+    CHECK(world.device.stats().pipelines == before.pipelines);
+    CHECK(world.device.stats().renderTextures == before.renderTextures);
+}
+
+TEST_CASE("reflections are made the first time they are wanted, share the depth pass with the ambient occlusion, and add one pass while they are on")
+{
+    NullWorld world;
+    const auto passesOf = [&]() {
+        const size_t before = world.device.stats().renderTexturePasses;
+        world.renderer.drawFrame(world.scene);
+        return world.device.stats().renderTexturePasses - before;
+    };
+    world.renderer.drawFrame(world.scene);
+    const size_t plain = passesOf();
+
+    changeSettings(world.renderer, [](RenderSettings& s) { s.ssr = true; });
+    CHECK(passesOf() == plain + 1 /*depth*/ + 1 /*reflections*/); // no occlusion: only the depth image is made
+    const size_t textures = world.device.stats().renderTextures;
+    CHECK(passesOf() == plain + 2);
+    CHECK(world.device.stats().renderTextures == textures); // made once
+
+    changeSettings(world.renderer, [](RenderSettings& s) { s.ssao = true; });
+    CHECK(passesOf() == plain + 1 + 2 + 1); // depth, the two of the occlusion, and the reflections
+    changeSettings(world.renderer, [](RenderSettings& s) { s.ssr = false; });
+    CHECK(passesOf() == plain + 3); // the occlusion alone
+    changeSettings(world.renderer, [](RenderSettings& s) { s.ssao = false; });
+    CHECK(passesOf() == plain);
+    changeSettings(world.renderer, [](RenderSettings& s) { s.ssr = true; s.ssrDistance = 50.0f; s.ssrIntensity = 0.5f; });
+    CHECK(passesOf() == plain + 2);
+}
+
+TEST_CASE("a renderer that never uses reflections makes none of their images or pipelines")
 {
     NullWorld world;
     const Rhi::Null::NullStats before = world.device.stats();

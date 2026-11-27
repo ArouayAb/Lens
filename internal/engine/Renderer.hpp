@@ -17,6 +17,7 @@
 #include "engine/MaterialUniforms.hpp"
 #include "engine/RenderSettings.hpp"
 #include "engine/ScenePass.hpp"
+#include "engine/SsrPass.hpp"
 #include "engine/Lights.hpp"
 #include "engine/OverlayContent.hpp"
 #include "engine/OverlayRenderer.hpp"
@@ -117,6 +118,8 @@ namespace Lens::Internal {
         void useSceneImage();
         // Makes the bloom pass if there is none, and the images of its chain for the scene image if they are not made yet, and tells the tone mapping where the glow is. Called when bloom is on.
         void prepareBloom();
+        // The same for the reflections: the pass, its image for the scene image and the depth image, and where the tone mapping finds them.
+        void prepareReflections();
 
         Rhi::Device& device_;
         Rhi::RenderTarget& target_;
@@ -134,6 +137,8 @@ namespace Lens::Internal {
         std::unique_ptr<Rhi::RenderTexture> emptyAo_;          // one pixel, white: what the scene reads when there is no ambient occlusion
         bool emptyAoNeedsClear_{true};
         const Rhi::Texture* boundAo_{nullptr};                 // the occlusion the frame groups point to
+        std::unique_ptr<SsrPass> ssr_;                         // made the first time reflections are on
+        bool ssrIsForImages_{false};                           // its source images (the scene's and the depth image) are the current ones
         std::unique_ptr<BloomPass> bloom_; // made the first time bloom is on
         bool bloomIsForSceneImage_{false};
         std::unique_ptr<ToneMapPass> toneMap_;

@@ -225,6 +225,21 @@ Cost (100,000 cubes, 1280 by 720, release, one run each, same session): the **GP
 before: a camera that sees a part of the world draws only what can shadow that part). The CPU time to prepare the shadows goes from 1.5 to 1.8 and 2.0 ms (each cascade looks through the casters once). The map
 does not grow: the same memory for any number of cascades.
 
+## Reflections
+
+`graphics.ssr` (off by default) lets a metal or a smooth surface show what the picture has in the direction of the mirror. It shares the depth image of the ambient occlusion (the pass that draws the opaque things
+again), which now holds, for each pixel, the normal in two numbers (octahedral), how much the surface reflects, and the distance: the reflectivity is `(0.04 + 0.96 * metallic) * (1 - roughness)^2` of the material
+(a number for the whole material, pushed with each draw; textures of roughness and metal are not read), so a plain rough thing reflects nothing and costs nothing in the next pass. Then one full-screen pass
+marches a ray for each pixel that reflects: 48 steps through the view along the mirror direction, a different start in each pixel of a 4 by 4 block, a hit where the ray goes behind what the depth image
+shows by less than about two steps, refined by halving the last step five times; the colour is read from the scene image and weighted by the reflectivity (more at a slant, Schlick's), fading toward the
+edge of the picture, with the distance travelled, and when the ray comes back toward the camera. The tone mapping adds the result to the scene (a third image it can read).
+
+**Cost** (1280 by 720, 4x anti-aliasing, release, two runs alternating at 20,000 cubes): the **Reflections pass takes 1.3 to 1.4 ms of GPU**, plus 0.2 ms for the depth pass (not needed again if the ambient occlusion
+is on). Tests: a polished floor shows the red cube under it (the picture was looked at: a mirrored block under the cube, a little dimmer), a rough plain floor is the same picture with the setting on, more intensity gives
+more, an intensity of 0 is no reflection to the bit, it works with 4x anti-aliasing; the passes are counted on the null backend and the interfaces of the shaders checked. **Not done:** no blur by roughness
+(every reflection is a mirror's), no reflection of what is not on the screen (the environment is lit in already; a probe would be another step), glass and cut-outs are not in the depth, and the hit can miss a
+thin thing at a long distance (the steps are coarse: 0.4 m at 20 m).
+
 ## Ambient occlusion
 
 `graphics.ssao` (off by default) dims the ambient light where less sky can reach: creases, corners, under things. The scene's own depth is anti-aliased, which no shader of the engine can read (no multisampled
@@ -233,7 +248,7 @@ buffer), reusing the grouped instance data of the scene pass (`ScenePass::prepar
 up in that depth (turned a different way in each pixel of a 4 by 4 block), and a 4 by 4 blur that does not cross the edge of a surface takes the pattern out. The scene's shader multiplies the **ambient** light
 by the result: the sun's and the lamps' light are not dimmed (an occlusion applied to the whole picture, which is cheaper, darkens lit surfaces, and is what ambient occlusion is most often blamed for).
 
-**Cost** (1280 by 720, 4x anti-aliasing, release, two runs alternating at 20,000 cubes): the **Ambient occlusion passes take 1.2 to 1.4 ms of GPU** (the depth pass is most of it at many cubes: 1.7 ms at 100,000), the
+**Cost** (1280 by 720, 4x anti-aliasing, release, two runs alternating at 20,000 cubes): the **Ambient occlusion passes take 1.2 to 1.4 ms of GPU** (measured on its own with reflections, the depth pass is 0.2 ms at 20,000 cubes and the two full-screen passes are the rest; at 100,000 cubes the whole is 1.7 ms, the depth pass growing with the number of draws), the
 Scene pass is not slower, and the CPU spends 0.4 ms recording it at 20,000 cubes (1.7 at 100,000, which includes the collecting that the scene pass then no longer does). Memory: 20 bytes a pixel, 18 MB at
 1920 by 1080, made when it is first on.
 

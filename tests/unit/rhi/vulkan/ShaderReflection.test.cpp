@@ -174,6 +174,7 @@ TEST_CASE("the ambient occlusion's shaders fit what AoPass gives them, and a wro
     ShaderInterface depth;
     depth.vertexInputs = {{0, 3}, {1, 3}, {4, 4}, {5, 4}, {6, 4}, {7, 4}}; // position, normal and the columns of the model matrix
     depth.bindings = {{0, 0, Rhi::BindingType::UniformBuffer, Rhi::ShaderStage::Vertex | Rhi::ShaderStage::Fragment, sizeof(FrameUniforms)}};
+    depth.pushConstantSize = sizeof(float); // the reflectivity of the material of each draw
     CHECK_NOTHROW(validateShaderInterface("aonormal", embeddedSpirv("aonormal.vert"), embeddedSpirv("aonormal.frag"), depth));
 
     ShaderInterface occlusion;
@@ -186,4 +187,21 @@ TEST_CASE("the ambient occlusion's shaders fit what AoPass gives them, and a wro
     ShaderInterface blur;
     blur.bindings = {{0, 0, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment, 0}, {0, 1, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment, 0}};
     CHECK_NOTHROW(validateShaderInterface("aoblur", embeddedSpirv("aoblur.vert"), embeddedSpirv("aoblur.frag"), blur));
+}
+
+TEST_CASE("the reflections' shader and the tone mapping with its three images fit what the passes give them")
+{
+    ShaderInterface reflections;
+    reflections.bindings = {{0, 0, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment, 0}, {0, 1, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment, 0}};
+    reflections.pushConstantSize = 16;
+    CHECK_NOTHROW(validateShaderInterface("ssr", embeddedSpirv("ssr.vert"), embeddedSpirv("ssr.frag"), reflections));
+    reflections.pushConstantSize = 12;
+    CHECK_THROWS_AS(validateShaderInterface("ssr", embeddedSpirv("ssr.vert"), embeddedSpirv("ssr.frag"), reflections), std::runtime_error);
+
+    ShaderInterface tone;
+    tone.bindings = {{0, 0, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment, 0},
+                     {0, 1, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment, 0},
+                     {0, 2, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment, 0}};
+    tone.pushConstantSize = 16;
+    CHECK_NOTHROW(validateShaderInterface("tonemap", embeddedSpirv("tonemap.vert"), embeddedSpirv("tonemap.frag"), tone));
 }

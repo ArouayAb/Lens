@@ -67,6 +67,14 @@ namespace Lens {
         float ssaoRadius = 0.5f;
         // How dark the occlusion is: 1 as it is measured, more is darker, less is a hint. From 0 to 4.
         float ssaoIntensity = 1.0f;
+        // Reflections in screen space: a metal or a smooth surface shows what the picture itself has in the direction of the mirror (a wall in a polished floor, a cube in a shiny one). It can only
+        // show what is on the screen: what is off the edge, behind the thing, or behind the camera is not there, and fades out. The sky and the environment are reflected by the lighting already. Needs
+        // the same depth pass as `ssao`. Off by default.
+        bool ssr = false;
+        // How far a reflection ray goes, in metres, from 1 to 200: further finds more and is coarser.
+        float ssrDistance = 20.0f;
+        // How strong the reflections are, from 0 to 2.
+        float ssrIntensity = 1.0f;
         // The sun's shadow is cut into cascades: slices of what the camera sees, by distance, each with a part of the shadow map of its own, so the near ones (which are small) get many pixels for
         // each metre and the far ones fewer. 1 to 4: more are sharper near the camera and cost more draws. With one the whole range shares the map.
         int shadowCascades = 3;
@@ -144,6 +152,9 @@ namespace Lens {
     // How the physics is paced. It runs in steps of a fixed length whatever the framerate is (see Entity::onFixedUpdate), as many of them in a frame as the time that
     // passed asks for, so a body falls the same way at 30 and at 300 frames a second; the pictures between steps are blended, so it also looks smooth.
     inline constexpr float maximumBloomIntensity = 2.0f;
+    inline constexpr float minimumSsrDistance = 1.0f;
+    inline constexpr float maximumSsrDistance = 200.0f;
+    inline constexpr float maximumSsrIntensity = 2.0f;
     inline constexpr float minimumSsaoRadius = 0.05f;
     inline constexpr float maximumSsaoRadius = 5.0f;
     inline constexpr float maximumSsaoIntensity = 4.0f;

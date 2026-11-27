@@ -38,6 +38,9 @@ if (result.adjusted) { /* a value was changed to fit the machine; engine->settin
 | `toneMapper` | `Aces` [default], `Reinhard`, `Neutral`, `Linear` |
 | `hdr` | draw in HDR [on] |
 | `shadows` | `Off`, `Low`, `Medium` [default], `High`: the size of the sun's shadow map (1024, 2048, 4096 pixels across) |
+| `ssr` | reflections in screen space [off]: a metal or a smooth surface shows what the picture itself has in the direction of the mirror (a wall in a polished floor). It can only show what is on the screen: what is off the edge, behind the thing or behind the camera fades out, and the sky is reflected by the lighting already. How much a surface reflects comes from its material: metallic, and smoothness (a rough plain one reflects nothing). Shares the depth pass with `ssao` |
+| `ssrDistance` | how far a ray goes, in metres [20], 1 to 200 |
+| `ssrIntensity` | how strong the reflections are [1], 0 to 2 |
 | `ssao` | ambient occlusion [off]: the ambient light is dimmer in creases and corners and under things, where less sky can reach (a wall meeting the floor, under a crate). Costs a depth pass and two full-screen passes. It darkens ambient light only (the sky's and the ambient colour), not the sun's or lamps' light |
 | `ssaoRadius` | how far from a point, in metres, things can hide it [0.5], 0.05 to 5: bigger shows wider dark patches |
 | `ssaoIntensity` | how dark it is [1], 0 to 4: more is darker, 0 is none |

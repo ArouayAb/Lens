@@ -4,7 +4,10 @@
 // 4 by 4 block, which the blur that follows takes out exactly) are looked up in the depth of the picture: a point that is behind something that is nearer to the camera is hidden. 1 is open, less is
 // in a crease or a corner.
 
-layout(set = 0, binding = 0) uniform sampler2D normalDepth; // xyz: the normal in camera space, w: the distance in front of the camera (0: nothing)
+#extension GL_GOOGLE_include_directive : require
+#include "octahedral.glsl"
+
+layout(set = 0, binding = 0) uniform sampler2D normalDepth; // xy: the normal in camera space (octahedral), z: the reflectivity, w: the distance in front of the camera (0: nothing)
 
 layout(push_constant) uniform Push {
     float projX;     // the projection's [0][0] and [1][1] (the second is negative: clip y points down in Vulkan)
@@ -24,7 +27,7 @@ void main() {
         outOcclusion = vec4(1.0); // nothing drawn here
         return;
     }
-    vec3 normal = here.xyz;
+    vec3 normal = octahedralDecode(here.xy);
     vec2 ndc = uv * 2.0 - 1.0;
     vec3 position = vec3(ndc.x * here.w / push.projX, ndc.y * here.w / push.projY, -here.w);
 

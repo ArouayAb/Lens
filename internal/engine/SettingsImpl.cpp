@@ -101,6 +101,9 @@ namespace Lens::Internal {
             Field{"hdr", &GraphicsSettings::hdr},
             Field{"shadows", &GraphicsSettings::shadows},
             Field{"environment", &GraphicsSettings::environment},
+            Field{"ssr", &GraphicsSettings::ssr},
+            Field{"ssrDistance", &GraphicsSettings::ssrDistance},
+            Field{"ssrIntensity", &GraphicsSettings::ssrIntensity},
             Field{"ssao", &GraphicsSettings::ssao},
             Field{"ssaoRadius", &GraphicsSettings::ssaoRadius},
             Field{"ssaoIntensity", &GraphicsSettings::ssaoIntensity},
@@ -208,6 +211,8 @@ namespace Lens::Internal {
         limit(graphics.shadowDistance, minimumShadowDistance, maximumShadowDistance, 100.0f);
         limit(graphics.shadowSoftness, 0.0f, maximumShadowSoftness, 1.0f);
         limit(graphics.bloomIntensity, 0.0f, maximumBloomIntensity, 0.2f);
+        limit(graphics.ssrDistance, minimumSsrDistance, maximumSsrDistance, 20.0f);
+        limit(graphics.ssrIntensity, 0.0f, maximumSsrIntensity, 1.0f);
         limit(graphics.ssaoRadius, minimumSsaoRadius, maximumSsaoRadius, 0.5f);
         limit(graphics.ssaoIntensity, 0.0f, maximumSsaoIntensity, 1.0f);
 

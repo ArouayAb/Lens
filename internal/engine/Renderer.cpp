@@ -95,9 +95,10 @@ namespace Lens::Internal {
         if (shadowPass_->adapt(settings_.shadows)) createFrameGroups();
         // The ambient occlusion: its images are made when it is first on, and again for a new size; the groups point to them (or to the white pixel when it is off).
         bool aoChanged = false;
-        if (settings_.ssao) {
+        if (settings_.ssao || settings_.ssr) { // both read the depth image
             if (!ao_) ao_ = std::make_unique<AoPass>(device_, *uniformsLayout_);
             aoChanged = ao_->adapt(target_.extent());
+            if (aoChanged) ssrIsForImages_ = false; // the depth image is a new one
         }
         const Rhi::Texture* wantedAo = settings_.ssao ? &ao_->result() : emptyAo_.get();
         if (aoChanged || wantedAo != boundAo_) {
@@ -116,6 +117,7 @@ namespace Lens::Internal {
     {
         toneMap_->setSource(scenePass_->image());
         bloomIsForSceneImage_ = false; // the glow is made again from the new image, when it is next wanted
+        ssrIsForImages_ = false;       // and so are the reflections
     }
 
     void Renderer::prepareBloom()
@@ -125,6 +127,15 @@ namespace Lens::Internal {
         bloom_->setSource(scenePass_->image());
         toneMap_->setBloom(bloom_->result());
         bloomIsForSceneImage_ = true;
+    }
+
+    void Renderer::prepareReflections()
+    {
+        if (!ssr_) ssr_ = std::make_unique<SsrPass>(device_);
+        if (ssrIsForImages_) return;
+        ssr_->setSource(scenePass_->image(), ao_->depthNormals());
+        toneMap_->setReflections(ssr_->result());
+        ssrIsForImages_ = true;
     }
 
     Camera Renderer::cameraOf(const SceneImpl& scene) const
@@ -275,11 +286,12 @@ namespace Lens::Internal {
 
         const ScenePass::Frame sceneFrame{frame, *frames_[frame].bindGroup, camera.position, environment != nullptr, settings_.culling ? &frustum : nullptr, settings_.instancing, debugLines, &particleDraw};
         PassCount occlusionDrawn;
-        if (settings_.ssao) {
+        const bool depthNeeded = settings_.ssao || settings_.ssr;
+        if (depthNeeded) {
             LENS_PROFILE(profiler_, "Record occlusion");
             scenePass_->prepare(scene, sceneFrame);
             const Mat4 projection = camera.projection(aspect);
-            occlusionDrawn = ao_->record(*commandList, *scenePass_, *frames_[frame].uniformsGroup, {projection[0][0], projection[1][1], settings_.ssaoRadius, settings_.ssaoIntensity});
+            occlusionDrawn = ao_->record(*commandList, *scenePass_, *frames_[frame].uniformsGroup, {projection[0][0], projection[1][1], settings_.ssaoRadius, settings_.ssaoIntensity}, settings_.ssao);
         }
         ScenePass::Drawn drawn;
         {
@@ -288,9 +300,17 @@ namespace Lens::Internal {
         }
         stats.drawCalls = drawn.drawCalls;
         stats.triangles = drawn.triangles;
-        if (occlusionDrawn.drawCalls > 0) countPass("Occlusion", occlusionDrawn);
+        if (occlusionDrawn.drawCalls > 0) countPass(settings_.ssao ? "Occlusion" : "Depth", occlusionDrawn);
         countPass("Scene", drawn);
         if (scenePass_->particlesDrawn().drawCalls > 0) countPass("Particles", scenePass_->particlesDrawn());
+
+        // The reflections of the picture in itself, from the scene image and the depth image: light that the tone mapping adds.
+        if (settings_.ssr) {
+            LENS_PROFILE(profiler_, "Record reflections");
+            prepareReflections();
+            const Mat4 projection = camera.projection(aspect);
+            ssr_->record(*commandList, {projection[0][0], projection[1][1], settings_.ssrDistance, settings_.ssrIntensity});
+        }
 
         // The glow of what is brighter than white, from the scene image, into small images of its own. Needs light above 1 to take: without HDR there is none.
         const bool bloomOn = settings_.bloom && settings_.hdr && settings_.bloomIntensity > 0.0f;
@@ -306,7 +326,7 @@ namespace Lens::Internal {
             commandList->beginRegion("Tone mapping");
             commandList->beginRendering({backgroundColor, 1.0f}); // the triangle covers all of it; the null backend, which draws nothing, shows this colour
             // Without HDR the scene image is 8 bits: whatever is above 1 is already gone, so there is nothing for a curve or an exposure to work on.
-            toneMap_->draw(*commandList, settings_.hdr ? settings_.exposureStops : 0.0f, settings_.hdr ? settings_.toneMapper : ToneMapper::Linear, bloomOn ? settings_.bloomIntensity : 0.0f);
+            toneMap_->draw(*commandList, settings_.hdr ? settings_.exposureStops : 0.0f, settings_.hdr ? settings_.toneMapper : ToneMapper::Linear, bloomOn ? settings_.bloomIntensity : 0.0f, settings_.ssr);
             commandList->endRegion();
             countPass("Tone mapping", {1, 1, 0, 0}); // one triangle that covers the screen
         }

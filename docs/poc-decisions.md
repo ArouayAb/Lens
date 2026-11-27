@@ -1242,7 +1242,7 @@ Debug, release and sanitizer builds passed before it (1103 tests) and after (111
 
 - **Why a pass of its own for the depth.** The scene image is anti-aliased and so is its depth; reading a multisampled depth needs a texture type the rendering interface does not have, and resolving it needs a
   step it does not have either. A one-sample image of normals and depth, drawn from the same grouped instances the scene uses, was the smallest thing that needed neither. The price is the opaque things drawn
-  twice (the vertex work and a very cheap fragment shader), which is the most of the 1.2 to 1.4 ms.
+  twice (the vertex work and a very cheap fragment shader): 0.2 ms at 20,000 cubes, measured later with the reflections on their own. I had written that this was most of the 1.2 to 1.4 ms; the two full-screen passes are.
 - **Applied to the ambient light in the scene shader, not to the picture afterwards.** That needed a fifth binding in the frame's group (a white pixel when it is off, so a game that does not use it has no extra
   pass and an unchanged picture) and a second, smaller group over the uniforms alone for the depth pass: the frame's own group holds the image the pass is making.
 - **`ScenePass::prepare` split out of `record`** (`record` calls it when it was not done, so every existing user and test is unchanged); the instance data of the frame is written once and drawn by both.
@@ -1250,4 +1250,19 @@ Debug, release and sanitizer builds passed before it (1103 tests) and after (111
   slant darkened by a level or two because its bias did not grow with distance (now 0.02 + 1% of the depth). A test for each: the far corner within one level, and a bare floor within one level.
 - **A bug the tests caught in my own tests:** a test that made the pass throw left a rendering pass open and `endFrame` threw instead; the pass now checks what it needs before it begins anything.
 - **Limits, said in the setting's text:** glass and cut-outs (alpha mode Mask) are left out of the depth; no temporal filtering; the radius is in metres.
+
+## Phase 19 - step 19.5: reflections in screen space (2026-11-27)
+
+- **The depth image grew a channel, by packing the normal.** It was a normal in three channels and the distance; the reflections need how much the surface reflects. The normal is now two numbers (octahedral
+  encoding, in a shared include with the decode, which the ambient occlusion shader uses too) and the third is the reflectivity. No second target was needed (the rendering interface has one colour target a pass).
+- **Reflectivity is one number for a material, pushed with each group's draw**, because the depth pass binds no material (its pipeline has no set 1). A texture of roughness or metal is not read. The simplest thing that
+  gives "metals and smooth things reflect, rough plain things do not"; a per-pixel version would need the material's textures in the depth pass.
+- **The tone mapping reads a third image.** Its bind groups are now made on demand for each choice of what is added (glow, reflections), and dropped when an input changes; an input that is not added is bound to
+  the scene image and multiplied by 0, as the glow already was. This also removed a group that was made for nothing at the start (the renderer's count of groups at creation went from 7 to 6).
+- **The ambient occlusion's pass (`AoPass`) is now also the depth pass of the reflections** (it records only the depth image when occlusion is off). The name is now narrower than the job; a rename (a depth and
+  normals pass) is a small step I did not take in the middle of this one.
+- **Pictures first, tests after, and the tests were wrong more than the shader:** the cube is pink, not red (a light of 3 is clipped, and green rises in sRGB as it brightens), so "red minus green" shrank as the
+  reflection got stronger; and "a shorter ray reaches less" is false when the weight of a hit falls with the distance. Both tests were replaced by what is true (the red channel; strength; zero; the same picture
+  for a plain floor).
+- **Left out:** roughness blur, off-screen reflections, per-pixel material, temporal filtering. Collector has no keys for any of the Phase 19 settings yet.
 

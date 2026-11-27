@@ -32,7 +32,11 @@ namespace Lens::Internal {
 
         // Records the three passes (outside any pass that is open). `scene` has been prepared (ScenePass::prepare) for this frame; `frameGroup` is a bind group of the layout given to the constructor.
         // Returns what the depth and normals pass drew.
-        PassCount record(Rhi::CommandList& commandList, ScenePass& scene, const Rhi::BindGroup& frameGroup, const View& view);
+        // With `occlusion` false only the depth image is made (for the reflections, when ambient occlusion is off): the other two passes are not recorded.
+        PassCount record(Rhi::CommandList& commandList, ScenePass& scene, const Rhi::BindGroup& frameGroup, const View& view, bool occlusion = true);
+
+        // The depth image: xy the normal in camera space (octahedral), z how much the surface reflects, w the distance in front of the camera (0 where nothing is drawn). Readable once record has run.
+        [[nodiscard]] const Rhi::RenderTexture& depthNormals() const;
 
         // The occlusion: white where nothing is hidden. Readable once record has run.
         [[nodiscard]] const Rhi::RenderTexture& result() const;
