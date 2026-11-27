@@ -8,7 +8,7 @@
 #include "engine/OverlayContent.hpp"
 #include "engine/Renderer.hpp"
 #include "engine/StatsCollector.hpp"
-#include "platform/GlfwWindow.hpp"
+#include "platform/DeveloperWindow.hpp"
 #include "rhi/RenderTarget.hpp"
 
 namespace Lens::Internal {
@@ -21,7 +21,7 @@ namespace Lens::Internal {
     class DeveloperTools {
     public:
         // `info` holds the words that never change (version, GPU, backend).
-        DeveloperTools(const StatsCollector& stats, GlfwWindow* window, const Rhi::RenderTarget* target, std::string title, OverlayInfo info);
+        DeveloperTools(const StatsCollector& stats, DeveloperWindow* window, const Rhi::RenderTarget* target, std::string title, OverlayInfo info);
 
         [[nodiscard]] DebugDrawImpl& debug() { return debug_; }
 
@@ -48,7 +48,7 @@ namespace Lens::Internal {
 
     private:
         const StatsCollector& stats_;
-        GlfwWindow* window_;
+        DeveloperWindow* window_;
         const Rhi::RenderTarget* target_;
         std::string title_;
         OverlayInfo info_;

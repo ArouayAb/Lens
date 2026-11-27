@@ -5,7 +5,7 @@
 
 namespace Lens::Internal {
 
-    DeveloperTools::DeveloperTools(const StatsCollector& stats, GlfwWindow* window, const Rhi::RenderTarget* target, std::string title,
+    DeveloperTools::DeveloperTools(const StatsCollector& stats, DeveloperWindow* window, const Rhi::RenderTarget* target, std::string title,
                                    OverlayInfo info) :
         stats_(stats), window_(window), target_(target), title_(std::move(title)), info_(std::move(info))
     {

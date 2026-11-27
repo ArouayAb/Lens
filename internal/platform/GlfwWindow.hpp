@@ -9,6 +9,7 @@
 #include "platform/MacFullscreen.hpp"
 #endif
 #include <string>
+#include "platform/DeveloperWindow.hpp"
 #include "platform/WindowModes.hpp"
 
 namespace Lens::Internal {
@@ -21,7 +22,7 @@ namespace Lens::Internal {
 
     // The Window interface on top of GLFW. GLFW is only known in here: the rest of Lens (and your program) sees
     // the Window interface only.
-    class GlfwWindow final : public Window, private WindowSystem {
+    class GlfwWindow final : public Window, public DeveloperWindow, private WindowSystem {
     public:
         // Keyboard, mouse and gamepad events are sent to `input`, which must outlive the window.
         GlfwWindow(const WindowSettings& settings, InputSink& input);
@@ -39,8 +40,7 @@ namespace Lens::Internal {
         float contentScale() const override;
         void setTitle(const char* title) override;
         const char* title() const override { return shownTitle_.c_str(); }
-        // What the engine adds after the title the game sets (the list of controls). Empty for nothing.
-        void setTitleSuffix(std::string suffix);
+        void setTitleSuffix(std::string suffix) override;
         void resize(SizeI size) override;
         void setMode(WindowMode mode) override;
         WindowMode mode() const override { return modes_.mode(); }
