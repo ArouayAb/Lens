@@ -29,12 +29,13 @@ namespace {
         FrameLights sun() const { return gatherLights(scene, {0, 0, 0}); } // the default sun when the scene has none
 
         // Records the pass in one frame.
-        void record(ShadowQuality quality)
+        PassCount record(ShadowQuality quality)
         {
             Rhi::CommandList* commandList = target->beginFrame();
             REQUIRE(commandList != nullptr);
-            pass.record(*commandList, quality);
+            const PassCount drawn = pass.record(*commandList, quality);
             target->endFrame();
+            return drawn;
         }
     };
 
@@ -186,4 +187,34 @@ TEST_CASE("a mesh under a parent casts its shadow from where it is in the world"
     for (size_t i = 0; i < 16; ++i) {
         CHECK(hung.pass.shadow()->viewProjection.data()[i] == doctest::Approx(alone.pass.shadow()->viewProjection.data()[i]));
     }
+}
+
+TEST_CASE("the pass says what it drew: the casters it drew, their triangles, and the entities it looked at, glass included")
+{
+    Fixture f;
+    f.pass.adapt(ShadowQuality::Medium);
+    f.addCube({0, 0, 0});
+    f.addCube({3, 0, 0});
+    MaterialDesc glass;
+    glass.alphaMode = AlphaMode::Blend;
+    f.addCube({6, 0, 0}, f.assets.addMaterial(glass, "glass")); // looked at, but it casts nothing
+    f.scene.createEntity("No mesh at all");                    // not looked at: nothing to draw
+
+    f.pass.prepare(ShadowQuality::Medium, f.scene, f.assets, f.sun());
+    const PassCount drawn = f.record(ShadowQuality::Medium);
+    CHECK(drawn.drawCalls == 2);
+    CHECK(drawn.triangles == 2u * 12u);
+    CHECK(drawn.entitiesDrawn == 2);
+    CHECK(drawn.entitiesSeen == 3);
+}
+
+TEST_CASE("a pass that only cleared the map, or did nothing, has drawn nothing")
+{
+    Fixture f;
+    f.addCube({0, 0, 0});
+    f.pass.prepare(ShadowQuality::Off, f.scene, f.assets, f.sun());
+    const PassCount cleared = f.record(ShadowQuality::Off); // the first time, the one-pixel map is cleared
+    CHECK(cleared.drawCalls == 0);
+    CHECK(cleared.entitiesSeen == 0);
+    CHECK(f.record(ShadowQuality::Off).drawCalls == 0);
 }

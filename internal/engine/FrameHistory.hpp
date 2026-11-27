@@ -30,6 +30,9 @@ namespace Lens::Internal {
         [[nodiscard]] size_t count() const { return count_; }
         [[nodiscard]] const FrameSample& at(size_t index) const { return samples_[(first_ + index) % samples_.size()]; }
 
+        // What the last frame was compared with to decide whether it was a hitch (0 before there is a threshold).
+        [[nodiscard]] double hitchThresholdMs() const { return detector_.thresholdMs(); }
+
         // The hitches, oldest first (at most Profiler::maxHitches).
         [[nodiscard]] size_t hitchCount() const { return captures_.size(); }
         [[nodiscard]] const HitchCapture& hitch(size_t index) const { return captures_[index].view; }

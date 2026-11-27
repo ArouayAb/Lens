@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/PassCount.hpp"
 #include <array>
 #include <lens/core/Immovable.hpp>
 #include <lens/core/Math.hpp>
@@ -29,10 +30,7 @@ namespace Lens::Internal {
     class ScenePass : Immovable {
     public:
         // What drawing the scene cost and made.
-        struct Drawn {
-            uint32_t drawCalls{0};
-            uint64_t triangles{0};
-        };
+        using Drawn = PassCount;
 
         // What the pass needs to know about the frame it draws.
         struct Frame {

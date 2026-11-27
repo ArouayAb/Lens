@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/PassCount.hpp"
 #include <lens/core/Immovable.hpp>
 #include <lens/Settings.hpp>
 #include <memory>
@@ -46,7 +47,8 @@ namespace Lens::Internal {
 
         // Draws the map: cleared to "nothing in the way", then the casters. With shadows off, the one-pixel map is only cleared, once, so that it can be read
         // like a real one; after that this does nothing.
-        void record(Rhi::CommandList& commandList, ShadowQuality quality);
+        // Returns what it drew (nothing when it only cleared the map).
+        PassCount record(Rhi::CommandList& commandList, ShadowQuality quality);
 
         [[nodiscard]] const Rhi::RenderTexture& map() const noexcept { return *map_; }
 
@@ -67,6 +69,7 @@ namespace Lens::Internal {
         std::unique_ptr<Rhi::RenderTexture> map_; // depth only
         bool needsClear_{true};                   // a map that is not drawn every frame (no shadows) is cleared once, so it can be read
         std::vector<Caster> casters_;
+        uint32_t seen_{0}; // the entities with a mesh that prepare() looked at, casting or not
         std::optional<DirectionalShadow> shadow_;
     };
 

@@ -95,6 +95,9 @@ TEST_CASE("fullscreen becomes borderless where it is not offered, and windowed w
 TEST_CASE("the overlay scale is limited and survives a file")
 {
     EngineSettings wanted;
+    wanted.developer.overlayPageKey = static_cast<Key>(1000);
+    CHECK(clampSettings(wanted, windowCapabilities(), nullptr).developer.overlayPageKey == Key::Count);
+    wanted.developer.overlayPageKey = Key::F4;
     wanted.developer.historyFrames = 5;
     CHECK(clampSettings(wanted, windowCapabilities(), nullptr).developer.historyFrames == minimumHistoryFrames);
     wanted.developer.historyFrames = 1000000;
@@ -219,6 +222,7 @@ TEST_CASE("every setting is written to the file and read back from it, none is l
     original.developer.debugDraw = false;
     original.developer.frameRateInTitle = true;
     original.developer.overlayKey = Key::Count; // "none" is an answer too
+    original.developer.overlayPageKey = Key::F8;
     original.developer.overlayScale = 1.5f;
 
     const auto path = settingsPath("lens_settings_every_field.json");
@@ -251,6 +255,7 @@ TEST_CASE("every setting is written to the file and read back from it, none is l
     CHECK(loaded.developer.debugDraw == original.developer.debugDraw);
     CHECK(loaded.developer.frameRateInTitle == original.developer.frameRateInTitle);
     CHECK(loaded.developer.overlayKey == original.developer.overlayKey);
+    CHECK(loaded.developer.overlayPageKey == original.developer.overlayPageKey);
     CHECK(loaded.developer.overlayScale == doctest::Approx(original.developer.overlayScale));
 }
 

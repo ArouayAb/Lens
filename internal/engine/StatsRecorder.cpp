@@ -1,5 +1,7 @@
 #include "engine/StatsRecorder.hpp"
 
+#include <algorithm>
+#include <cstring>
 #include "platform/ProcessInfo.hpp"
 
 namespace Lens::Internal {
@@ -12,6 +14,17 @@ namespace Lens::Internal {
             stages_.present = figures.drawn.presentMs;
             collector_.setStages(stages_);
             collector_.setDrawn(figures.drawn.drawCalls, figures.drawn.triangles);
+            PassStats passes[RenderStats::maxPasses];
+            for (size_t i = 0; i < figures.drawn.passCount; ++i) {
+                const RenderStats::Pass& pass = figures.drawn.passes[i];
+                const size_t length = std::min(std::strlen(pass.name), sizeof(passes[i].name) - 1);
+                std::copy_n(pass.name, length, passes[i].name);
+                passes[i].drawCalls = pass.count.drawCalls;
+                passes[i].triangles = pass.count.triangles;
+                passes[i].entitiesSeen = pass.count.entitiesSeen;
+                passes[i].entitiesDrawn = pass.count.entitiesDrawn;
+            }
+            collector_.setPasses(passes, figures.drawn.passCount);
             if (figures.target) collector_.setGpuPasses(figures.target->gpuTimings());
             collector_.setPhysics(physics_);
             collector_.setCounts(figures.entities, figures.meshes, figures.materials);

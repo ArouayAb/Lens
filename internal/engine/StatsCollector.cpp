@@ -30,6 +30,13 @@ namespace Lens::Internal {
         stats_.fps = frameTime.average > 0.0 ? 1000.0 / frameTime.average : 0.0;
     }
 
+    void StatsCollector::setPasses(const PassStats* passes, size_t count)
+    {
+        const size_t kept = std::min(count, static_cast<size_t>(maxPassStats));
+        stats_.passCount = static_cast<uint32_t>(kept);
+        std::copy_n(passes, kept, stats_.passes);
+    }
+
     void StatsCollector::setGpuPasses(const std::vector<Rhi::GpuTiming>& timings)
     {
         const size_t count = std::min(timings.size(), static_cast<size_t>(maxGpuPasses));

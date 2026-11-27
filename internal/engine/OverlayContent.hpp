@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <lens/Profiler.hpp>
 #include <lens/Stats.hpp>
 #include <string>
 #include <string_view>
@@ -68,13 +69,36 @@ namespace Lens::Internal {
     inline constexpr size_t overlayGraphAfter = 4;
     [[nodiscard]] std::vector<std::string> overlayLines(const EngineStats& stats, const OverlayInfo& info);
 
+    // The overlay has pages, one after the other: the first is the frame (times, counters, memory); then where the CPU time went (the profiler's scopes),
+    // the GPU's times and what each pass drew, and the physics. The top of the panel (the version, the frame rate and the frame-time graph) is on every page.
+    enum class OverlayPage : uint8_t { Frame, Scopes, Gpu, Physics };
+    inline constexpr size_t overlayPageCount = 4;
+    [[nodiscard]] const char* overlayPageName(OverlayPage page);
+    [[nodiscard]] OverlayPage nextOverlayPage(OverlayPage page);
+
+    // What the overlay is showing besides the statistics.
+    struct OverlayView {
+        OverlayPage page{OverlayPage::Frame};
+        const Profiler* profiler{nullptr}; // the scopes page and the marks on the graph need it; without one they say the profiler is off
+        bool pageLine{false};              // show which page this is, under the graph
+    };
+
+    // One line of a page, with an optional bar drawn behind it: `bar` is the share of the panel's width it fills, from 0 to 1 (negative for no bar).
+    struct OverlayLine {
+        std::string text;
+        float bar{-1.0f};
+    };
+
+    // The lines of a page other than the frame's, from the numbers and the profiler.
+    [[nodiscard]] std::vector<OverlayLine> overlayPageLines(OverlayPage page, const EngineStats& stats, const OverlayView& view);
+
     // The size of the overlay's font in pixels. It depends on the screen's pixel density (`contentScale`: 1 on an ordinary
     // screen, 2 on a Retina screen) and the user's `overlayScale`, and not on the size of the picture or the window, so the text
     // is the same size, and drawn from the same font, in a window, borderless or in a screenshot: 12 points by default.
     [[nodiscard]] int overlayFontHeight(float contentScale, float overlayScale = 1.0f);
 
-    // Lays out the whole overlay (a translucent panel, the text and the frame-time graph) with this font. The panel sits in the
-    // top left corner of the picture.
-    void buildOverlay(OverlayBuilder& builder, const StatsCollector& collector, const OverlayInfo& info, const GlyphSheet& sheet);
+    // Lays out the whole overlay (a translucent panel, the text and the frame-time graph) with this font, showing the page of `view`. The panel sits in the
+    // top left corner of the picture. Frames slower than the profiler's hitch threshold are marked on the graph.
+    void buildOverlay(OverlayBuilder& builder, const StatsCollector& collector, const OverlayInfo& info, const GlyphSheet& sheet, const OverlayView& view = {});
 
 } // Lens::Internal

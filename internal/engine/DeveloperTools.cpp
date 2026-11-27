@@ -6,8 +6,8 @@
 namespace Lens::Internal {
 
     DeveloperTools::DeveloperTools(const StatsCollector& stats, DeveloperWindow* window, const Rhi::RenderTarget* target, std::string title,
-                                   OverlayInfo info) :
-        stats_(stats), window_(window), target_(target), title_(std::move(title)), info_(std::move(info))
+                                   OverlayInfo info, const Profiler* profiler) :
+        stats_(stats), window_(window), target_(target), title_(std::move(title)), info_(std::move(info)), profiler_(profiler)
     {
     }
 
@@ -38,6 +38,7 @@ namespace Lens::Internal {
         if (developer.enabled) {
             if (developer.overlayKey != Key::Count) {
                 entries.push_back({keyName(developer.overlayKey), "overlay"});
+                if (developer.overlayPageKey != Key::Count) entries.push_back({keyName(developer.overlayPageKey), "overlay page"});
             }
             entries.insert(entries.end(), actionHints_.begin(), actionHints_.end());
             entries.insert(entries.end(), hints_.begin(), hints_.end());
@@ -52,6 +53,11 @@ namespace Lens::Internal {
     bool DeveloperTools::overlayKeyPressed(const DeveloperSettings& developer, const Input& input) const
     {
         return developer.enabled && developer.overlayKey != Key::Count && input.wasPressed(developer.overlayKey);
+    }
+
+    bool DeveloperTools::overlayPageKeyPressed(const DeveloperSettings& developer, const Input& input) const
+    {
+        return developer.enabled && developer.overlay && developer.overlayPageKey != Key::Count && input.wasPressed(developer.overlayPageKey);
     }
 
     void DeveloperTools::frameStarted(double deltaSeconds, const DeveloperSettings& developer)
@@ -84,7 +90,7 @@ namespace Lens::Internal {
         info_.vsync = vsync;
         // The text is sized by the screen's pixel density, not by the size of the picture: the same on every screen and in every mode.
         // A picture without a window (renderToImage in a headless engine) has a density of 1.
-        frame_ = {&stats_, &info_, window_ ? window_->contentScale() : 1.0f, developer.overlayScale};
+        frame_ = {&stats_, &info_, window_ ? window_->contentScale() : 1.0f, developer.overlayScale, {page_, profiler_, true}};
         const OverlayFrame* result = &frame_;
         return result;
     }

@@ -24,6 +24,8 @@ namespace Lens::Internal {
             stats_.drawCalls = drawCalls;
             stats_.triangles = triangles;
         }
+        // What each pass drew (the first maxPassStats are kept; names are cut to fit).
+        void setPasses(const PassStats* passes, size_t count);
         void setCounts(uint32_t entities, uint32_t meshes, uint32_t materials)
         {
             stats_.entities = entities;

@@ -331,3 +331,22 @@ TEST_CASE("saving writes the files with what the engine says about itself, and a
     CHECK_FALSE(profiler.save(nullptr));
     CHECK_FALSE(profiler.save(""));
 }
+
+TEST_CASE("the profiler says what a hitch is right now: the setting, or what it worked out, or nothing yet")
+{
+    ProfilerImpl profiler;
+    CHECK(profiler.hitchThresholdMs() == 0.0);
+
+    profiler.configure(100, 25.0);
+    profiler.startFrame(true);
+    profiler.finishFrame();
+    CHECK(profiler.hitchThresholdMs() == 25.0);
+
+    ProfilerImpl automatic;
+    automatic.configure(100, 0.0);
+    for (int i = 0; i < 40; ++i) {
+        automatic.startFrame(true);
+        automatic.finishFrame();
+    }
+    CHECK(automatic.hitchThresholdMs() == doctest::Approx(HitchDetector::minimumAutomaticMs)); // frames this short: the floor
+}

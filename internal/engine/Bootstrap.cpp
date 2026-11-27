@@ -88,7 +88,7 @@ namespace Lens::Internal {
         info.version = version();
         info.gpu = parts.device->name();
         info.backend = parts.backend == Backend::Vulkan ? "VULKAN" : "NULL";
-        parts.tools = std::make_unique<DeveloperTools>(parts.stats->collector(), parts.window.get(), parts.target.get(), title, std::move(info));
+        parts.tools = std::make_unique<DeveloperTools>(parts.stats->collector(), parts.window.get(), parts.target.get(), title, std::move(info), parts.profiler.get());
         parts.tools->refresh(parts.settings->current().developer);
 
         const PhysicsSettings& physics = parts.settings->current().physics;

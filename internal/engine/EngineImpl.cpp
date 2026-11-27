@@ -148,6 +148,7 @@ namespace Lens::Internal {
 
             // The overlay key: the one key the engine reads for itself, and only while the developer tools are enabled.
             if (tools_->overlayKeyPressed(settings_->current().developer, *input_)) settings_->toggleOverlay();
+            if (tools_->overlayPageKeyPressed(settings_->current().developer, *input_)) tools_->showNextOverlayPage();
         }
         if (collect) stats_->setEventsTime(millisecondsSince(stageStart));
 

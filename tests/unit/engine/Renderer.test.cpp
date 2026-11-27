@@ -1,6 +1,8 @@
 // Tests of Renderer: draws a scene into a render target: every entity with a Transform and a MeshRenderer, seen through the scene's active camera ...
 #include <doctest/doctest.h>
 
+#include <string>
+
 #include "SceneHelpers.hpp"
 #include "NullWorld.hpp"
 #include "engine/DebugDrawImpl.hpp"
@@ -467,4 +469,28 @@ TEST_CASE("a renderer without a profiler draws the same")
     world.renderer.setProfiler(nullptr);
     const RenderStats stats = world.renderer.drawFrame(world.scene);
     CHECK(stats.drawCalls > 0);
+}
+
+TEST_CASE("the renderer says what each pass drew, in the order they ran, and leaves out the ones that did not run")
+{
+    NullWorld world;
+    const RenderStats withoutShadows = world.renderer.drawFrame(world.scene);
+    REQUIRE(withoutShadows.passCount == 2);
+    CHECK(std::string(withoutShadows.passes[0].name) == "Scene");
+    CHECK(withoutShadows.passes[0].count.drawCalls == 3);
+    CHECK(withoutShadows.passes[0].count.triangles == 3u * 12u);
+    CHECK(withoutShadows.passes[0].count.entitiesSeen == 3);
+    CHECK(withoutShadows.passes[0].count.entitiesDrawn == 3);
+    CHECK(std::string(withoutShadows.passes[1].name) == "Tone mapping");
+    CHECK(withoutShadows.passes[1].count.drawCalls == 1);
+    CHECK(withoutShadows.passes[1].count.triangles == 1);
+
+    changeSettings(world.renderer, [](RenderSettings& s) { s.shadows = ShadowQuality::Medium; });
+    const RenderStats withShadows = world.renderer.drawFrame(world.scene);
+    REQUIRE(withShadows.passCount == 3);
+    CHECK(std::string(withShadows.passes[0].name) == "Shadows");
+    CHECK(withShadows.passes[0].count.drawCalls == 3); // every caster, from the sun
+    CHECK(withShadows.passes[0].count.entitiesSeen == 3);
+    CHECK(std::string(withShadows.passes[1].name) == "Scene");
+    CHECK(withShadows.drawCalls == 3); // the total stays the scene's own
 }

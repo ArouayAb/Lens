@@ -22,6 +22,17 @@ Turn them on:
 A panel drawn over the game with a frame-time graph, the numbers below, memory and counters, and the controls. **`F3`** shows and hides it (`developer.overlayKey`; set it to `Key::Count` to give
 the key to your game, and toggle `developer.overlay` from your own code). `developer.overlayScale` makes its text bigger or smaller.
 
+The overlay has **pages**, and **`F4`** (`developer.overlayPageKey`, `Key::Count` for none) shows the next one. The top of the panel (version, frame rate, the frame-time graph) is on every page:
+
+| Page | What it shows |
+|---|---|
+| 1 frame | the times of the stages, the GPU's times, draws and triangles, counts, memory, CPU load |
+| 2 scopes | the profiler's scopes of the last frame as a tree (indented by depth, with a bar for each), then the hitches found. Needs `developer.profiler`, and says so when it is off. It lists the first 18 scopes of the frame, down to depth 2 and none under 0.01 ms, and says how many more there were; the saved trace has all of them |
+| 3 gpu and passes | the GPU's time for each pass as a bar, and a table of what each pass drew: draws, triangles, and the entities it drew of those it looked at |
+| 4 physics | rigid bodies, how many are awake and asleep, the fixed steps this frame and their time |
+
+Frames that the profiler calls hitches get a white mark on the graph.
+
 ### Statistics
 
 The numbers are plain data you can read from code, in tests, and in a headless engine: `engine->stats()` returns an `EngineStats` that is updated every frame. Collecting costs a little
@@ -33,7 +44,8 @@ The numbers are plain data you can read from code, in tests, and in a headless e
 | `frameTime` | `latest`, `average` (last 120 frames), `minimum`, `maximum`, `onePercentLow` (the slowest 1% of frames were at least this slow), all in milliseconds |
 | `stages` | where the CPU spent the last frame: `events`, `entities` (your hooks), `acquire` (waiting for the GPU), `record` (preparing drawing), `present` (vsync waits here) |
 | `gpuPasses[gpuPassCount]` | GPU time per named part of the frame (`"Frame"` is all of it), a couple of frames old; `gpuPassCount` is 0 when the GPU cannot take timestamps |
-| `drawCalls`, `triangles` | in the last frame |
+| `drawCalls`, `triangles` | in the last frame, by the Scene pass: what the camera sees |
+| `passes[passCount]` | what each pass drew in the last frame (`Shadows`, `Scene`, `Tone mapping`; one that did not run is not in the list): `drawCalls`, `triangles`, `entitiesSeen` (with a mesh) and `entitiesDrawn`. Needs a window: a headless engine has no renderer |
 | `entities`, `meshes`, `materials` | counts |
 | `memory` | `gpuUsed`, `gpuBudget`, `meshBytes`, `textureBytes`, `process` (bytes) |
 | `cpuLoad` | CPU time of the program per second of real time: 1.0 = one core fully busy |
@@ -111,7 +123,7 @@ It writes three files into the folder:
 | `trace.json` | every scope of every frame in the Chrome trace format. Open it in <https://ui.perfetto.dev> (or `chrome://tracing`): a track for the CPU with a "Frame N" event holding its scopes, and a track for the GPU. The GPU's times are of frames a little behind and have no start of their own, so they are laid one after the other: how long, not when. |
 | `summary.json` | the run in a few numbers: frame time (average, median, minimum, maximum, 1% and 0.1% lows, with the same rule as `stats()`) and the same as frames per second, the worst frame, the hitches, the average of each stage, the GPU time, draw calls, triangles, physics, peak memory, **every scope with its count, total, average per frame and maximum**, the engine version, the backend, the GPU and **all the settings**: what two runs need to be compared. |
 
-`--profile-out` turns the profiler on by itself. A recording keeps at most `Profiler::maxRecordedFrames` (36000) frames, which is ten minutes at 60 frames per second, and then stops. Everything that is
+`--profile-out` turns the profiler on by itself. The examples above write into `runs/`, which the repository's `.gitignore` leaves out: a profile belongs to one machine and one moment. A recording keeps at most `Profiler::maxRecordedFrames` (36000) frames, which is ten minutes at 60 frames per second, and then stops. Everything that is
 recorded is kept in memory until it is saved (a few hundred bytes a frame, and 32 more for each scope), so save the run you want and not an hour of the game.
 
 Names must be string literals (they are kept, not copied). A frame holds at most `Profiler::maxScopes` (4096) scopes; the rest are counted in `droppedScopes()`. A scope must end in the frame it began in.

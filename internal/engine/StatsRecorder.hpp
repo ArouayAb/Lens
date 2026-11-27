@@ -11,7 +11,7 @@ namespace Lens::Internal {
 
     // What the engine knows at the end of a frame, to be turned into statistics.
     struct FrameFigures {
-        RenderStats drawn;                            // what the renderer reports (CPU stages and draw calls)
+        RenderStats drawn;                            // what the renderer reports (CPU stages, draw calls and what each pass drew)
         const Rhi::RenderTarget* target{nullptr};     // where the GPU's timings come from; null without a window
         uint32_t entities{0};
         uint32_t meshes{0};

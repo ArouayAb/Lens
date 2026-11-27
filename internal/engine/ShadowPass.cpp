@@ -47,12 +47,14 @@ namespace Lens::Internal {
     {
         casters_.clear();
         shadow_.reset();
+        seen_ = 0;
         if (quality == ShadowQuality::Off) return;
 
         Bounds bounds; // the box around the casters, which the sun's view is fitted to
         for (const auto [entity, renderer] : scene.registry().view<const MeshRenderer>().each()) {
             const Mesh* mesh = assets.tryMesh(renderer.mesh); // null for a mesh that was released: that entity is not drawn
             if (mesh == nullptr) continue;
+            ++seen_;
             if (assets.materialOrDefault(renderer.material).alphaMode() == AlphaMode::Blend) continue;
             const Mat4 model = scene.worldMatrixOf(entity);
             bounds.include(transformBounds(mesh->boundsMin(), mesh->boundsMax(), model));
@@ -64,9 +66,10 @@ namespace Lens::Internal {
         }
     }
 
-    void ShadowPass::record(Rhi::CommandList& commandList, ShadowQuality quality)
+    PassCount ShadowPass::record(Rhi::CommandList& commandList, ShadowQuality quality)
     {
-        if (quality == ShadowQuality::Off && !needsClear_) return;
+        PassCount drawn;
+        if (quality == ShadowQuality::Off && !needsClear_) return drawn;
         commandList.beginRegion("Shadows");
         commandList.beginRendering(*map_, {{0.0f, 0.0f, 0.0f, 1.0f}, 1.0f});
         if (shadow_) {
@@ -75,11 +78,16 @@ namespace Lens::Internal {
                 const Push push{shadow_->viewProjection * caster.model};
                 commandList.pushConstants(&push, sizeof(push));
                 caster.mesh->draw(commandList);
+                ++drawn.drawCalls;
+                ++drawn.entitiesDrawn;
+                drawn.triangles += caster.mesh->indexCount() / 3;
             }
+            drawn.entitiesSeen = seen_;
         }
         commandList.endRendering();
         commandList.endRegion();
         needsClear_ = false;
+        return drawn;
     }
 
 } // Lens::Internal

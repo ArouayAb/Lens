@@ -25,7 +25,110 @@ namespace Lens::Internal {
             return badColor;
         }
 
+        // How many scopes of a frame the scopes page lists, and how deep: the rest is in the saved trace.
+        constexpr size_t maxScopeLines = 18;
+        constexpr uint32_t maxScopeDepth = 2;
+        constexpr double smallestScopeMilliseconds = 0.01;
+
+        std::string scopeText(const ProfileScopeRecord& scope)
+        {
+            return std::format("{}{} {:.2f} ms", std::string(scope.depth * 2, ' '), scope.name, scope.durationMs);
+        }
+
+        std::vector<OverlayLine> scopeLines(const Profiler* profiler, const EngineStats& stats)
+        {
+            std::vector<OverlayLine> lines;
+            if (profiler == nullptr || !profiler->enabled()) {
+                lines.push_back({"the profiler is off", -1.0f});
+                lines.push_back({"set developer.profiler to see the scopes", -1.0f});
+                return lines;
+            }
+            // The bars are drawn against the frame: the longest scope of the frame fills the width, unless the frame took longer than that.
+            double longest = 0.0;
+            for (size_t i = 0; i < profiler->scopeCount(); ++i) longest = std::max(longest, profiler->scopes()[i].durationMs);
+            const double full = std::max(longest, 0.001);
+            lines.push_back({std::format("scopes of the last frame ({} of them)", profiler->scopeCount()), -1.0f});
+            size_t shown = 0, left = 0;
+            for (size_t i = 0; i < profiler->scopeCount(); ++i) {
+                const ProfileScopeRecord& scope = profiler->scopes()[i];
+                if (scope.depth > maxScopeDepth || scope.durationMs < smallestScopeMilliseconds) continue;
+                if (shown == maxScopeLines) {
+                    ++left;
+                    continue;
+                }
+                lines.push_back({scopeText(scope), static_cast<float>(scope.durationMs / full)});
+                ++shown;
+            }
+            if (left > 0) lines.push_back({std::format("... {} more", left), -1.0f});
+
+            std::string hitches = std::format("hitches {} (over {:.1f} ms)", profiler->hitchCount(), profiler->hitchThresholdMs());
+            if (profiler->hitchCount() > 0) {
+                const HitchCapture& last = profiler->hitchAt(profiler->hitchCount() - 1);
+                hitches += std::format(" | last: frame {}, {:.1f} ms", last.frame, last.frameMs);
+            }
+            lines.push_back({std::move(hitches), -1.0f});
+            static_cast<void>(stats);
+            return lines;
+        }
+
+        std::vector<OverlayLine> gpuLines(const EngineStats& stats)
+        {
+            std::vector<OverlayLine> lines;
+            if (stats.gpuPassCount == 0) {
+                lines.push_back({"this GPU cannot time the passes", -1.0f});
+            } else {
+                // The first is all of the frame, the others are parts of it: the bars are shares of the frame.
+                const double frame = std::max(stats.gpuPasses[0].milliseconds, 0.001);
+                for (uint32_t i = 0; i < stats.gpuPassCount; ++i) {
+                    lines.push_back({std::format("{}{} {:.2f} ms", i == 0 ? "" : "  ", stats.gpuPasses[i].name, stats.gpuPasses[i].milliseconds),
+                                     static_cast<float>(std::min(stats.gpuPasses[i].milliseconds / frame, 1.0))});
+                }
+            }
+            lines.push_back({"passes: draws | triangles | entities drawn of seen", -1.0f});
+            for (uint32_t i = 0; i < stats.passCount; ++i) {
+                const PassStats& pass = stats.passes[i];
+                lines.push_back({std::format("  {} {} | {} | {} of {}", pass.name, pass.drawCalls, formatCount(pass.triangles), pass.entitiesDrawn, pass.entitiesSeen), -1.0f});
+            }
+            return lines;
+        }
+
+        std::vector<OverlayLine> physicsLines(const EngineStats& stats)
+        {
+            const PhysicsStats& physics = stats.physics;
+            std::vector<OverlayLine> lines;
+            lines.push_back({std::format("bodies {} | awake {} | asleep {}", physics.bodies, physics.awakeBodies, physics.bodies - std::min(physics.awakeBodies, physics.bodies)), -1.0f});
+            lines.push_back({std::format("steps this frame {} | {:.2f} ms", physics.steps, physics.stepMs), -1.0f});
+            return lines;
+        }
+
     } // namespace
+
+    const char* overlayPageName(OverlayPage page)
+    {
+        switch (page) {
+            case OverlayPage::Frame: return "frame";
+            case OverlayPage::Scopes: return "scopes";
+            case OverlayPage::Gpu: return "gpu and passes";
+            case OverlayPage::Physics: return "physics";
+        }
+        return "frame";
+    }
+
+    OverlayPage nextOverlayPage(OverlayPage page)
+    {
+        return static_cast<OverlayPage>((static_cast<size_t>(page) + 1) % overlayPageCount);
+    }
+
+    std::vector<OverlayLine> overlayPageLines(OverlayPage page, const EngineStats& stats, const OverlayView& view)
+    {
+        switch (page) {
+            case OverlayPage::Frame: break;
+            case OverlayPage::Scopes: return scopeLines(view.profiler, stats);
+            case OverlayPage::Gpu: return gpuLines(stats);
+            case OverlayPage::Physics: return physicsLines(stats);
+        }
+        return {};
+    }
 
     void OverlayBuilder::quad(float x, float y, float width, float height, float u0, float v0, float u1, float v1, OverlayColor color)
     {
@@ -129,17 +232,28 @@ namespace Lens::Internal {
         return height;
     }
 
-    void buildOverlay(OverlayBuilder& builder, const StatsCollector& collector, const OverlayInfo& info, const GlyphSheet& sheet)
+    void buildOverlay(OverlayBuilder& builder, const StatsCollector& collector, const OverlayInfo& info, const GlyphSheet& sheet, const OverlayView& view)
     {
         const OverlayFont& font = *sheet.font;
-        const std::vector<std::string> lines = overlayLines(collector.stats(), info);
+        // The top of the panel is the same on every page; under the graph comes the page's own part.
+        std::vector<OverlayLine> lines;
+        const std::vector<std::string> frameLines = overlayLines(collector.stats(), info);
+        for (size_t i = 0; i < frameLines.size() && i < overlayGraphAfter; ++i) lines.push_back({frameLines[i], -1.0f});
+        if (view.pageLine) {
+            lines.push_back({std::format("page {}/{}: {}", static_cast<size_t>(view.page) + 1, overlayPageCount, overlayPageName(view.page)), -1.0f});
+        }
+        if (view.page == OverlayPage::Frame) {
+            for (size_t i = overlayGraphAfter; i < frameLines.size(); ++i) lines.push_back({frameLines[i], -1.0f});
+        } else {
+            for (OverlayLine& line : overlayPageLines(view.page, collector.stats(), view)) lines.push_back(std::move(line));
+        }
         const float lineHeight = font.lineHeight();
         const float padding = std::round(lineHeight * 0.5f);
         const float margin = std::round(lineHeight * 0.5f);
 
         // The panel is as wide as the widest line; the graph spans the same width.
         float widest = 0.0f;
-        for (const std::string& line : lines) widest = std::max(widest, font.textWidth(line));
+        for (const OverlayLine& line : lines) widest = std::max(widest, font.textWidth(line.text));
         for (const std::string& line : info.controls) widest = std::max(widest, font.textWidth(line));
         const float barWidth = std::max(1.0f, std::floor(widest / static_cast<float>(StatsCollector::historySize)));
         const float graphWidth = barWidth * static_cast<float>(StatsCollector::historySize);
@@ -155,8 +269,15 @@ namespace Lens::Internal {
         float y = margin + padding;
         const OverlayColor textColor{235, 235, 235, 255};
 
+        // Frames the profiler calls hitches are marked on the graph.
+        const double hitchMs = view.profiler != nullptr && view.profiler->enabled() ? view.profiler->hitchThresholdMs() : 0.0;
+
         for (size_t i = 0; i < lines.size(); ++i) {
-            builder.text(textLeft, y, sheet, lines[i], textColor);
+            if (lines[i].bar >= 0.0f) {
+                const float width = std::max(1.0f, std::min(lines[i].bar, 1.0f) * contentWidth);
+                builder.rect(textLeft, y, width, std::max(1.0f, lineHeight - 2.0f), {60, 110, 160, 160}, sheet);
+            }
+            builder.text(textLeft, y, sheet, lines[i].text, textColor);
             y += lineHeight;
 
             if (i + 1 == overlayGraphAfter) { // the frame-time graph, between the two groups of lines
@@ -171,6 +292,7 @@ namespace Lens::Internal {
                     const double ms = collector.historyAt(bar);
                     const float height = std::max(barHeight(ms), 1.0f);
                     builder.rect(textLeft + static_cast<float>(bar) * barWidth, graphBottom - height, barWidth, height, frameTimeColor(ms), sheet);
+                    if (hitchMs > 0.0 && ms > hitchMs) builder.rect(textLeft + static_cast<float>(bar) * barWidth, graphBottom - graphHeight, barWidth, 2.0f, {255, 255, 255, 255}, sheet);
                 }
                 y = graphBottom + lineHeight * 0.25f;
             }

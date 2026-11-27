@@ -1,9 +1,17 @@
 // Tests of OverlayContent: the text, the numbers and the layout of the developer overlay.
 #include <doctest/doctest.h>
+
+#include <chrono>
+#include <cstring>
+#include <initializer_list>
+#include <string>
+#include <thread>
+#include <vector>
 #include "engine/OverlayRenderer.hpp"
 #include "engine/ControlHints.hpp"
 
 #include "engine/OverlayContent.hpp"
+#include "engine/ProfilerImpl.hpp"
 
 using namespace Lens;
 using namespace Lens::Internal;
@@ -268,4 +276,222 @@ TEST_CASE("the rectangles of a builder can be cut back")
     CHECK(builder.quadCount() == 4);
     builder.truncate(0);
     CHECK(builder.quadCount() == 0);
+}
+
+namespace {
+
+    bool anyLineHas(const std::vector<OverlayLine>& lines, const std::string& part)
+    {
+        for (const OverlayLine& line : lines) {
+            if (line.text.find(part) != std::string::npos) return true;
+        }
+        return false;
+    }
+
+    // A profiler that has finished one frame holding these scopes.
+    void finishFrameWith(ProfilerImpl& profiler, std::initializer_list<ProfileScopeRecord> scopes)
+    {
+        profiler.startFrame(true);
+        for (const ProfileScopeRecord& scope : scopes) profiler.begin(scope.name);
+        for (size_t i = 0; i < scopes.size(); ++i) profiler.end();
+        profiler.finishFrame();
+    }
+
+} // namespace
+
+TEST_CASE("the pages go round: frame, scopes, gpu and passes, physics, and the frame again")
+{
+    OverlayPage page = OverlayPage::Frame;
+    std::vector<std::string> names;
+    for (size_t i = 0; i < overlayPageCount; ++i) {
+        names.push_back(overlayPageName(page));
+        page = nextOverlayPage(page);
+    }
+    CHECK(page == OverlayPage::Frame);
+    CHECK(names == std::vector<std::string>{"frame", "scopes", "gpu and passes", "physics"});
+}
+
+TEST_CASE("the scopes page says that the profiler is off, and how to turn it on")
+{
+    EngineStats stats;
+    const std::vector<OverlayLine> without = overlayPageLines(OverlayPage::Scopes, stats, {});
+    CHECK(anyLineHas(without, "the profiler is off"));
+    CHECK(anyLineHas(without, "developer.profiler"));
+
+    ProfilerImpl off;
+    off.startFrame(false);
+    off.finishFrame();
+    OverlayView view;
+    view.profiler = &off;
+    CHECK(anyLineHas(overlayPageLines(OverlayPage::Scopes, stats, view), "the profiler is off"));
+}
+
+TEST_CASE("the scopes page lists the scopes of the last frame, indented by depth, with a bar for each, and the hitches")
+{
+    ProfilerImpl profiler;
+    profiler.startFrame(true);
+    profiler.begin("Update");
+    profiler.begin("Think");
+    std::this_thread::sleep_for(std::chrono::milliseconds(3));
+    profiler.end();
+    profiler.end();
+    profiler.finishFrame();
+
+    OverlayView view;
+    view.profiler = &profiler;
+    const std::vector<OverlayLine> lines = overlayPageLines(OverlayPage::Scopes, EngineStats{}, view);
+    CHECK(anyLineHas(lines, "scopes of the last frame (2 of them)"));
+    CHECK(anyLineHas(lines, "Update "));
+    CHECK(anyLineHas(lines, "  Think "));     // inside Update: two spaces more
+    CHECK(anyLineHas(lines, "hitches 0"));
+    for (const OverlayLine& line : lines) {
+        if (line.text.rfind("Update", 0) == 0) CHECK(line.bar == doctest::Approx(1.0f)); // the longest scope fills the bar
+        if (line.text.rfind("  Think", 0) == 0) CHECK(line.bar > 0.5f);                   // it took nearly all of its parent's time
+    }
+    for (const OverlayLine& line : lines) {
+        const OverlayFont font(12);
+        for (const char character : line.text) CHECK(font.glyph(character) != nullptr);
+    }
+}
+
+TEST_CASE("the scopes page leaves out the tiny and the deep scopes and says how many more there were")
+{
+    ProfilerImpl profiler;
+    profiler.startFrame(true);
+    profiler.begin("Outer");
+    profiler.begin("Middle");
+    profiler.begin("Inner");
+    profiler.begin("Too deep");
+    profiler.end();
+    profiler.end();
+    profiler.end();
+    profiler.end();
+    for (int i = 0; i < 30; ++i) {
+        profiler.begin("Sibling");
+        std::this_thread::sleep_for(std::chrono::microseconds(50));
+        profiler.end();
+    }
+    profiler.finishFrame();
+
+    OverlayView view;
+    view.profiler = &profiler;
+    const std::vector<OverlayLine> lines = overlayPageLines(OverlayPage::Scopes, EngineStats{}, view);
+    CHECK_FALSE(anyLineHas(lines, "Too deep"));          // deeper than the page shows
+    CHECK(anyLineHas(lines, "... "));                    // more siblings than the lines it has
+    CHECK(lines.size() <= 18 + 4);
+}
+
+TEST_CASE("the gpu page has a bar for each pass, as a share of the frame, and the table of what each pass drew")
+{
+    EngineStats stats;
+    stats.gpuPassCount = 2;
+    std::strcpy(stats.gpuPasses[0].name, "Frame");
+    stats.gpuPasses[0].milliseconds = 4.0;
+    std::strcpy(stats.gpuPasses[1].name, "Scene");
+    stats.gpuPasses[1].milliseconds = 1.0;
+    stats.passCount = 2;
+    std::strcpy(stats.passes[0].name, "Scene");
+    stats.passes[0].drawCalls = 30;
+    stats.passes[0].triangles = 9000;
+    stats.passes[0].entitiesSeen = 40;
+    stats.passes[0].entitiesDrawn = 30;
+    std::strcpy(stats.passes[1].name, "Tone mapping");
+    stats.passes[1].drawCalls = 1;
+    stats.passes[1].triangles = 1;
+
+    const std::vector<OverlayLine> lines = overlayPageLines(OverlayPage::Gpu, stats, {});
+    REQUIRE(lines.size() >= 5);
+    CHECK(lines[0].text == "Frame 4.00 ms");
+    CHECK(lines[0].bar == doctest::Approx(1.0f));
+    CHECK(lines[1].text == "  Scene 1.00 ms");
+    CHECK(lines[1].bar == doctest::Approx(0.25f));
+    CHECK(anyLineHas(lines, "  Scene 30 | 9.0K | 30 of 40"));
+    CHECK(anyLineHas(lines, "  Tone mapping 1 | 1 | 0 of 0"));
+}
+
+TEST_CASE("the gpu page says so when the GPU cannot time the passes, and still shows what was drawn")
+{
+    EngineStats stats;
+    stats.passCount = 1;
+    std::strcpy(stats.passes[0].name, "Scene");
+    const std::vector<OverlayLine> lines = overlayPageLines(OverlayPage::Gpu, stats, {});
+    CHECK(anyLineHas(lines, "cannot time"));
+    CHECK(anyLineHas(lines, "  Scene 0"));
+}
+
+TEST_CASE("the physics page shows the bodies, the ones awake and asleep, and the steps")
+{
+    EngineStats stats;
+    stats.physics.bodies = 100;
+    stats.physics.awakeBodies = 30;
+    stats.physics.steps = 2;
+    stats.physics.stepMs = 1.25;
+    const std::vector<OverlayLine> lines = overlayPageLines(OverlayPage::Physics, stats, {});
+    CHECK(anyLineHas(lines, "bodies 100 | awake 30 | asleep 70"));
+    CHECK(anyLineHas(lines, "steps this frame 2 | 1.25 ms"));
+}
+
+TEST_CASE("the frame page has no extra lines of its own: it is the overlay as it always was")
+{
+    CHECK(overlayPageLines(OverlayPage::Frame, EngineStats{}, {}).empty());
+}
+
+TEST_CASE("every page fits in the budget, and the page line says which page it is")
+{
+    StatsCollector collector;
+    for (int i = 0; i < 120; ++i) collector.addFrameTime(10.0);
+    const OverlayFont font(12);
+    ProfilerImpl profiler;
+    finishFrameWith(profiler, {{"Update"}, {"Render"}});
+
+    size_t withoutLine = 0;
+    {
+        OverlayBuilder builder;
+        buildOverlay(builder, collector, {"0.1.0", "GPU", "NULL", "ON", {}}, font);
+        withoutLine = builder.quadCount();
+    }
+    for (size_t i = 0; i < overlayPageCount; ++i) {
+        OverlayBuilder builder;
+        OverlayView view;
+        view.page = static_cast<OverlayPage>(i);
+        view.profiler = &profiler;
+        view.pageLine = true;
+        buildOverlay(builder, collector, {"0.1.0", "GPU", "NULL", "ON", {}}, font, view);
+        INFO(overlayPageName(view.page));
+        CHECK(builder.quadCount() > 100);
+        CHECK(builder.quadCount() < OverlayRenderer::maxQuads);
+    }
+
+    OverlayBuilder withLine;
+    OverlayView view;
+    view.pageLine = true;
+    buildOverlay(withLine, collector, {"0.1.0", "GPU", "NULL", "ON", {}}, font, view);
+    CHECK(withLine.quadCount() > withoutLine); // "page 1/4: frame" is more letters
+}
+
+TEST_CASE("frames over the hitch threshold are marked on the graph, and only while the profiler is on")
+{
+    StatsCollector collector;
+    for (int i = 0; i < 119; ++i) collector.addFrameTime(10.0);
+    collector.addFrameTime(60.0); // one slow frame
+
+    ProfilerImpl profiler;
+    profiler.configure(100, 30.0); // a fixed threshold of 30 ms
+    finishFrameWith(profiler, {{"Update"}}); // one frame, so the detector has compared it with the threshold
+
+    const OverlayFont font(12);
+    const OverlayInfo info{"0.1.0", "GPU", "NULL", "ON", {}};
+    OverlayBuilder plain, marked, off;
+    OverlayView view;
+    view.profiler = &profiler;
+    buildOverlay(plain, collector, info, font);
+    buildOverlay(marked, collector, info, font, view);
+    CHECK(marked.quadCount() == plain.quadCount() + 1); // one mark, for the one slow frame
+
+    ProfilerImpl stopped;
+    stopped.startFrame(false);
+    stopped.finishFrame();
+    view.profiler = &stopped;
+    buildOverlay(off, collector, info, font, view);
+    CHECK(off.quadCount() == plain.quadCount());
 }

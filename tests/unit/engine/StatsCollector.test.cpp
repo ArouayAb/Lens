@@ -1,6 +1,9 @@
 // Tests of StatsCollector: collects the numbers of Engine::stats().
 #include <doctest/doctest.h>
 
+#include <cstring>
+#include <string>
+#include <vector>
 #include "engine/StatsCollector.hpp"
 
 using namespace Lens;
@@ -81,4 +84,30 @@ TEST_CASE("the statistics keep the physics numbers they are given")
     CHECK(collector.stats().physics.awakeBodies == 3);
     CHECK(collector.stats().physics.steps == 1);
     CHECK(collector.stats().physics.stepMs == 0.25);
+}
+
+TEST_CASE("the statistics keep what each pass drew, as many as fit, and none from an earlier frame")
+{
+    StatsCollector collector;
+    PassStats passes[3];
+    std::strcpy(passes[0].name, "Shadows");
+    passes[0].drawCalls = 4;
+    std::strcpy(passes[1].name, "Scene");
+    passes[1].drawCalls = 9;
+    passes[1].triangles = 1000;
+    passes[1].entitiesSeen = 12;
+    passes[1].entitiesDrawn = 9;
+    collector.setPasses(passes, 2);
+    REQUIRE(collector.stats().passCount == 2);
+    CHECK(std::string(collector.stats().passes[1].name) == "Scene");
+    CHECK(collector.stats().passes[1].triangles == 1000);
+    CHECK(collector.stats().passes[1].entitiesSeen == 12);
+    CHECK(collector.stats().passes[1].entitiesDrawn == 9);
+
+    collector.setPasses(passes, 1); // the next frame had fewer passes
+    CHECK(collector.stats().passCount == 1);
+
+    std::vector<PassStats> many(maxPassStats + 5);
+    collector.setPasses(many.data(), many.size());
+    CHECK(collector.stats().passCount == static_cast<uint32_t>(maxPassStats));
 }

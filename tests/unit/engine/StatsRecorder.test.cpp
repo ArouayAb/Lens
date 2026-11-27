@@ -2,6 +2,7 @@
 #include <doctest/doctest.h>
 
 #include <memory>
+#include <string>
 #include "backends/DeviceFactory.hpp"
 #include "engine/StatsRecorder.hpp"
 
@@ -61,6 +62,27 @@ TEST_CASE("a collected frame records what was drawn, the counts, the stage times
     CHECK(stats.stages.present == 3.0);
     CHECK(stats.memory.meshBytes == 1000);
     CHECK(stats.memory.textureBytes == 2000);
+}
+
+TEST_CASE("what each pass drew is recorded with the frame, with the names cut to fit")
+{
+    const auto device = Backends::createDevice(Rhi::BackendKind::Null, {});
+    StatsRecorder recorder(*device);
+    FrameFigures figures = someFigures();
+    figures.drawn.passes[0] = {"Shadows", {5, 500, 7, 5}};
+    figures.drawn.passes[1] = {"A pass with a name that is much too long to fit", {1, 2, 3, 4}};
+    figures.drawn.passCount = 2;
+    recorder.frameFinished(true, figures);
+
+    const EngineStats& stats = recorder.stats();
+    REQUIRE(stats.passCount == 2);
+    CHECK(std::string(stats.passes[0].name) == "Shadows");
+    CHECK(stats.passes[0].drawCalls == 5);
+    CHECK(stats.passes[0].triangles == 500);
+    CHECK(stats.passes[0].entitiesSeen == 7);
+    CHECK(stats.passes[0].entitiesDrawn == 5);
+    CHECK(std::string(stats.passes[1].name) == "A pass with a name that"); // 23 letters and the end
+    CHECK(stats.passes[1].entitiesDrawn == 4);
 }
 
 TEST_CASE("the physics numbers of the frame are recorded with it, and not when nothing is collected")

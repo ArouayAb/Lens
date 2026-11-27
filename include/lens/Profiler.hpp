@@ -85,6 +85,9 @@ namespace Lens {
         // The history, oldest first: historyAt(0) is the oldest frame still kept, and historyAt(historyCount() - 1) the last one.
         [[nodiscard]] virtual size_t historyCount() const = 0;
         [[nodiscard]] virtual const FrameSample& historyAt(size_t index) const = 0; // index must be less than historyCount()
+        // What a frame has to exceed to be a hitch right now, in milliseconds (settings().developer.hitchMs, or what the engine worked out from the last frames;
+        // 0 before it has seen enough frames).
+        [[nodiscard]] virtual double hitchThresholdMs() const = 0;
         // The hitches found, oldest first. Only the last maxHitches are kept.
         [[nodiscard]] virtual size_t hitchCount() const = 0;
         [[nodiscard]] virtual const HitchCapture& hitchAt(size_t index) const = 0; // index must be less than hitchCount()

@@ -127,6 +127,7 @@ namespace Lens::Internal {
             Field{"debugDraw", &DeveloperSettings::debugDraw},
             Field{"frameRateInTitle", &DeveloperSettings::frameRateInTitle},
             Field{"overlayKey", &DeveloperSettings::overlayKey},
+            Field{"overlayPageKey", &DeveloperSettings::overlayPageKey},
             Field{"overlayScale", &DeveloperSettings::overlayScale});
 
         template<typename Section, typename Fields>
@@ -203,6 +204,7 @@ namespace Lens::Internal {
         limit(result.developer.hitchMs, 0.0f, maximumHitchMs, 0.0f);
         limit(result.developer.overlayScale, minimumOverlayScale, maximumOverlayScale, 1.0f);
         if (static_cast<size_t>(result.developer.overlayKey) > static_cast<size_t>(Key::Count)) fix(result.developer.overlayKey, Key::Count);
+        if (static_cast<size_t>(result.developer.overlayPageKey) > static_cast<size_t>(Key::Count)) fix(result.developer.overlayPageKey, Key::Count);
 
         if (adjusted != nullptr) *adjusted = changed;
         return result;

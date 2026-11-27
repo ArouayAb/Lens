@@ -201,3 +201,26 @@ TEST_CASE("a mesh that was released is not drawn, and a released material is dra
     f.assets.dropMaterial(paint);
     CHECK(f.record(*pass).drawCalls == 1);
 }
+
+TEST_CASE("the pass counts the entities it looked at and the ones it drew, and leaves out one whose mesh was released")
+{
+    Fixture f;
+    const auto pass = f.makePass();
+    f.addCube();
+    f.addCube();
+    MaterialDesc glass;
+    glass.alphaMode = AlphaMode::Blend;
+    f.addCube(f.assets.addMaterial(glass, "glass"));
+    MeshData triangle;
+    triangle.vertices = {{{0, 0, 0}, {0, 0, 1}, {0, 0}}, {{1, 0, 0}, {0, 0, 1}, {1, 0}}, {{0, 1, 0}, {0, 0, 1}, {0, 1}}};
+    triangle.indices = {0, 1, 2};
+    const MeshHandle gone = f.assets.addMesh(triangle);
+    f.scene.setMesh(f.scene.createEntity("Released"), gone);
+    f.assets.dropMesh(gone);
+
+    f.record(*pass); // the first frame also makes the bound textures readable
+    const ScenePass::Drawn drawn = f.record(*pass);
+    CHECK(drawn.entitiesSeen == 3);  // the released mesh is not an entity to look at
+    CHECK(drawn.entitiesDrawn == 3); // glass is drawn too, after the others
+    CHECK(drawn.drawCalls == 3);
+}

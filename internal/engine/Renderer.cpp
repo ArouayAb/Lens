@@ -193,10 +193,15 @@ namespace Lens::Internal {
             environmentBuilder_->build(*environment, *commandList);
         }
 
+        PassCount shadowsDrawn;
         {
             LENS_PROFILE(profiler_, "Record shadows");
-            shadowPass_->record(*commandList, settings_.shadows);
+            shadowsDrawn = shadowPass_->record(*commandList, settings_.shadows);
         }
+        const auto countPass = [&](const char* name, const PassCount& count) {
+            stats.passes[stats.passCount++] = {name, count};
+        };
+        if (shadowsDrawn.drawCalls > 0) countPass("Shadows", shadowsDrawn);
 
         ScenePass::Drawn drawn;
         {
@@ -205,6 +210,7 @@ namespace Lens::Internal {
         }
         stats.drawCalls = drawn.drawCalls;
         stats.triangles = drawn.triangles;
+        countPass("Scene", drawn);
 
         // The picture: the scene image through the exposure and the tone curve, into the target.
         {
@@ -214,6 +220,7 @@ namespace Lens::Internal {
             // Without HDR the scene image is 8 bits: whatever is above 1 is already gone, so there is nothing for a curve or an exposure to work on.
             toneMap_->draw(*commandList, settings_.hdr ? settings_.exposureStops : 0.0f, settings_.hdr ? settings_.toneMapper : ToneMapper::Linear);
             commandList->endRegion();
+            countPass("Tone mapping", {1, 1, 0, 0}); // one triangle that covers the screen
         }
 
         // The canvas and the overlay go last, so they are on top of everything, and are not tone mapped. The canvas is under the overlay.
@@ -243,7 +250,7 @@ namespace Lens::Internal {
             }
             if (drawOverlay) {
                 if (const GlyphSheet sheet = overlay_->sheet(*overlayFont); sheet.font != nullptr) {
-                    buildOverlay(overlayBuilder_, *overlay->collector, *overlay->info, sheet);
+                    buildOverlay(overlayBuilder_, *overlay->collector, *overlay->info, sheet, overlay->view);
                 }
             }
             commandList->beginRegion("Overlay");

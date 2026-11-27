@@ -5,6 +5,7 @@
 #include <string>
 #include "backends/DeviceFactory.hpp"
 #include "engine/DeveloperTools.hpp"
+#include "engine/ProfilerImpl.hpp"
 #include "platform/InputImpl.hpp"
 
 using namespace Lens;
@@ -238,4 +239,58 @@ TEST_CASE("the controls of the actions come before the game's hints, replace the
     off.enabled = false;
     tools.setActionHints({{"Space", "jump"}}, off);
     CHECK(tools.overlayFrame(on())->info->controls.empty());
+}
+
+TEST_CASE("the overlay starts on the frame page, the page key shows the next one, and the overlay frame carries the page and the profiler")
+{
+    StatsCollector stats;
+    ProfilerImpl profiler;
+    DeveloperTools tools(stats, nullptr, nullptr, "Game", someInfo(), &profiler);
+    CHECK(tools.overlayPage() == OverlayPage::Frame);
+    const OverlayFrame* frame = tools.overlayFrame(on());
+    REQUIRE(frame != nullptr);
+    CHECK(frame->view.page == OverlayPage::Frame);
+    CHECK(frame->view.profiler == &profiler);
+    CHECK(frame->view.pageLine);
+
+    tools.showNextOverlayPage();
+    CHECK(tools.overlayFrame(on())->view.page == OverlayPage::Scopes);
+    for (int i = 0; i < 3; ++i) tools.showNextOverlayPage();
+    CHECK(tools.overlayPage() == OverlayPage::Frame); // round
+}
+
+TEST_CASE("the page key works only while the developer tools and the overlay are on, and a key of Count turns it off")
+{
+    StatsCollector stats;
+    DeveloperTools tools(stats, nullptr, nullptr, "Game", someInfo());
+    InputImpl input;
+    input.keyEvent(Key::F4, true);
+    CHECK(tools.overlayPageKeyPressed(on(), input));
+
+    DeveloperSettings developer = on();
+    developer.enabled = false;
+    CHECK_FALSE(tools.overlayPageKeyPressed(developer, input));
+    developer = on();
+    developer.overlay = false;
+    CHECK_FALSE(tools.overlayPageKeyPressed(developer, input)); // there is no overlay to turn the page of
+    developer = on();
+    developer.overlayPageKey = Key::Count;
+    CHECK_FALSE(tools.overlayPageKeyPressed(developer, input));
+    developer.overlayPageKey = Key::F9;
+    CHECK_FALSE(tools.overlayPageKeyPressed(developer, input)); // another key
+}
+
+TEST_CASE("the page key is in the list of controls, next to the overlay key, unless it is turned off")
+{
+    StatsCollector stats;
+    DeveloperTools tools(stats, nullptr, nullptr, "Game", someInfo());
+    tools.refresh(on());
+    const std::string shown = joined(tools.overlayFrame(on())->info->controls);
+    CHECK(shown.find("F4") != std::string::npos);
+    CHECK(shown.find("overlay page") != std::string::npos);
+
+    DeveloperSettings developer = on();
+    developer.overlayPageKey = Key::Count;
+    tools.refresh(developer);
+    CHECK(joined(tools.overlayFrame(developer)->info->controls).find("overlay page") == std::string::npos);
 }

@@ -32,6 +32,16 @@ namespace Lens {
     };
     inline constexpr int maxGpuPasses = 8;
 
+    // What one pass of the frame drew (see EngineStats::passes). "Shadows", "Scene" and "Tone mapping" are counted; the overlay and the canvas are not.
+    struct PassStats {
+        char name[24] = {};
+        uint32_t drawCalls = 0;
+        uint64_t triangles = 0;
+        uint32_t entitiesSeen = 0;  // the entities with a mesh that the pass looked at
+        uint32_t entitiesDrawn = 0; // of them, the ones it drew (the others were left out: not visible, or not wanted by the pass)
+    };
+    inline constexpr int maxPassStats = 8;
+
     struct MemoryStats {
         uint64_t gpuUsed = 0;      // memory allocated by the engine's buffers and textures
         uint64_t gpuBudget = 0;    // what the driver gives the game (0 if unknown)
@@ -58,8 +68,10 @@ namespace Lens {
         // GPU cannot take timestamps.
         uint32_t gpuPassCount = 0;
         GpuPassTime gpuPasses[maxGpuPasses];
-        uint32_t drawCalls = 0;      // in the last frame
-        uint64_t triangles = 0;      // in the last frame
+        uint32_t drawCalls = 0;      // in the last frame, by the Scene pass: what the camera sees (the other passes are in `passes`)
+        uint64_t triangles = 0;      // in the last frame, by the Scene pass
+        uint32_t passCount = 0;      // how many of `passes` are filled in, in the order the passes ran
+        PassStats passes[maxPassStats];
         uint32_t entities = 0;
         uint32_t meshes = 0;
         uint32_t materials = 0;

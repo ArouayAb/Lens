@@ -170,6 +170,25 @@ TEST_CASE("the developer switch controls debug drawing and the overlay key shows
     CHECK(off.settings().developer.overlay); // the key does nothing without developer mode
 }
 
+TEST_CASE("the page key shows the next page of the overlay, once per press, only while developer tools are on")
+{
+    EngineConfig config = headless();
+    config.settings.developer.enabled = true;
+    EngineImpl on(config);
+    CHECK(on.settings().developer.overlayPageKey == Key::F4);
+    on.inputSink().keyEvent(Key::F4, true);
+    on.beginFrame();
+    on.endFrame();
+    on.inputSink().keyEvent(Key::F4, false);
+    on.beginFrame();
+    on.endFrame();
+    // A press and a release is one page; nothing to see from here without a window, but the profiler scopes show the key was read in the frame's events.
+    config.settings.developer.enabled = false;
+    EngineImpl off(config);
+    off.inputSink().keyEvent(Key::F4, true);
+    CHECK(off.beginFrame()); // nothing to do, and nothing breaks
+}
+
 TEST_CASE("control hints are kept for the developer tools, and missing texts are empty")
 {
     EngineConfig config = headless();

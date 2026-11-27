@@ -128,12 +128,14 @@ namespace Lens::Internal {
             commandList.pushConstants(&push, sizeof(push));
             mesh.draw(commandList);
             ++drawn.drawCalls;
+            ++drawn.entitiesDrawn;
             drawn.triangles += mesh.indexCount() / 3;
         };
 
         for (const auto [entity, renderer] : scene.registry().view<const MeshRenderer>().each()) {
             const Mesh* mesh = assets_.tryMesh(renderer.mesh); // null for a mesh that was released: that entity is not drawn
             if (mesh == nullptr) continue;
+            ++drawn.entitiesSeen;
             const Material& material = assets_.materialOrDefault(renderer.material);
             const Mat4 model = scene.worldMatrixOf(entity);
             if (material.alphaMode() == AlphaMode::Blend) {

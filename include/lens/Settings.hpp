@@ -87,6 +87,8 @@ namespace Lens {
         // A key that shows and hides the overlay while `enabled` is true. The engine reads it for this one purpose; a game that
         // wants the key for itself sets Key::Count here and changes `overlay` from its own code.
         Key overlayKey = Key::F3;
+        // A key that shows the next page of the overlay (frame, scopes, GPU and passes, physics) while the overlay is shown. Key::Count for none.
+        Key overlayPageKey = Key::F4;
         // The size of the overlay's text relative to its default (1 = 12 points: 12 pixels on an ordinary screen, 24 on a
         // Retina screen). It does not depend on the size of the window or its mode, so the text looks the same everywhere.
         float overlayScale = 1.0f;

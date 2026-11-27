@@ -40,6 +40,7 @@ namespace Lens::Internal {
         [[nodiscard]] uint32_t droppedScopes() const override { return finishedDropped_; }
         [[nodiscard]] size_t historyCount() const override { return history_.count(); }
         [[nodiscard]] const FrameSample& historyAt(size_t index) const override { return history_.at(index); }
+        [[nodiscard]] double hitchThresholdMs() const override { return history_.hitchThresholdMs(); }
         [[nodiscard]] size_t hitchCount() const override { return history_.hitchCount(); }
         [[nodiscard]] const HitchCapture& hitchAt(size_t index) const override { return history_.hitch(index); }
         void startRecording(uint32_t warmupFrames) override;

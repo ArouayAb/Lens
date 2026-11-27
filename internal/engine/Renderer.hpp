@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <lens/core/Immovable.hpp>
 #include <lens/core/Math.hpp>
 #include <memory>
@@ -17,6 +18,7 @@
 #include "engine/Lights.hpp"
 #include "engine/OverlayContent.hpp"
 #include "engine/OverlayRenderer.hpp"
+#include "engine/PassCount.hpp"
 #include "engine/SceneImpl.hpp"
 #include "engine/ShadowMath.hpp"
 #include "engine/ShadowPass.hpp"
@@ -28,8 +30,16 @@ namespace Lens::Internal {
 
     // What drawing one frame cost and produced.
     struct RenderStats {
-        uint32_t drawCalls{0};
+        uint32_t drawCalls{0}; // of the Scene pass
         uint64_t triangles{0};
+        // What each pass drew, in the order they ran. The passes that did not run (shadows off, nothing to draw) are not in it.
+        struct Pass {
+            const char* name{""};
+            PassCount count;
+        };
+        static constexpr size_t maxPasses = 4;
+        std::array<Pass, maxPasses> passes{};
+        size_t passCount{0};
         double acquireMs{0.0}; // waiting for the GPU and for a free image
         double recordMs{0.0};  // preparing and recording the commands
         double presentMs{0.0}; // submitting and showing the frame (vsync waits here)
@@ -41,6 +51,7 @@ namespace Lens::Internal {
         const OverlayInfo* info{nullptr};
         float contentScale{1.0f}; // pixels per screen unit of the window (2 on a Retina screen); 1 for pictures without a window
         float overlayScale{1.0f}; // the user's size setting
+        OverlayView view{};       // which page, and the profiler it reads
     };
 
     // The game's canvas for a frame: what was drawn, and how many pixels one screen unit is on the picture it is drawn on (the pixel density of the window's

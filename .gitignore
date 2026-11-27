@@ -6,6 +6,9 @@ build-release
 compile_commands.json
 captures
 
+# Profiles saved by --profile-out (frames.csv, trace.json, summary.json): they belong to a machine and a moment, so they are not committed
+runs/
+
 # Settings files written by examples when given a path inside the repository
 *_settings.json
 build-*/

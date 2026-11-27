@@ -21,7 +21,9 @@ namespace Lens::Internal {
     class DeveloperTools {
     public:
         // `info` holds the words that never change (version, GPU, backend).
-        DeveloperTools(const StatsCollector& stats, DeveloperWindow* window, const Rhi::RenderTarget* target, std::string title, OverlayInfo info);
+        // `profiler` is what the overlay's scopes page reads (null for none, which that page says).
+        DeveloperTools(const StatsCollector& stats, DeveloperWindow* window, const Rhi::RenderTarget* target, std::string title, OverlayInfo info,
+                       const Profiler* profiler = nullptr);
 
         [[nodiscard]] DebugDrawImpl& debug() { return debug_; }
 
@@ -36,6 +38,11 @@ namespace Lens::Internal {
 
         // Whether the overlay key is pressed this frame (and the developer tools are on, because the key does nothing otherwise).
         [[nodiscard]] bool overlayKeyPressed(const DeveloperSettings& developer, const Input& input) const;
+
+        // Whether the key that shows the next page of the overlay is pressed this frame (the developer tools are on and the overlay is shown).
+        [[nodiscard]] bool overlayPageKeyPressed(const DeveloperSettings& developer, const Input& input) const;
+        void showNextOverlayPage() { page_ = nextOverlayPage(page_); }
+        [[nodiscard]] OverlayPage overlayPage() const { return page_; }
 
         // A frame starts: once per second the window title shows the frame time and the frame rate, if the settings ask for it.
         void frameStarted(double deltaSeconds, const DeveloperSettings& developer);
@@ -52,6 +59,8 @@ namespace Lens::Internal {
         const Rhi::RenderTarget* target_;
         std::string title_;
         OverlayInfo info_;
+        const Profiler* profiler_;
+        OverlayPage page_{OverlayPage::Frame};
         OverlayFrame frame_;
         std::vector<ControlHintEntry> hints_; // the game's
         std::vector<ControlHintEntry> actionHints_; // the actions'. They come first: they are the controls of the game itself

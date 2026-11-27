@@ -76,6 +76,7 @@ On macOS, `Fullscreen` is the system's own full screen (the green button), which
 | `debugDraw` | show what you draw with `engine->debug()` while `enabled` [true] |
 | `frameRateInTitle` | show frame time and fps in the window title, once a second [false]. Works without `enabled`. |
 | `overlayKey` | key that shows/hides the overlay while `enabled` [F3]; set to `Key::Count` to give the key to your game |
+| `overlayPageKey` | key that shows the next page of the overlay (frame, scopes, gpu and passes, physics) [F4]; `Key::Count` for none |
 | `overlayScale` | text size of the overlay, relative to default [1] |
 
 ## Capabilities: offer only valid choices
