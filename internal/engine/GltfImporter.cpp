@@ -145,7 +145,8 @@ namespace Lens::Internal {
             if (number(sampler.mag_filter) == glNearest) options.filter = TextureFilter::Nearest;
             if (number(sampler.min_filter) == glNearest || number(sampler.min_filter) == glLinear) options.mipmaps = false; // the file asked for no mip levels
 
-            const auto wrap = [](cgltf_int mode) {
+            const auto wrap = [&](const auto& field) {
+                const int mode = number(field); // a number, like the filters: the wrap modes are C enums too
                 if (mode == glClampToEdge) return TextureWrap::Clamp;
                 if (mode == glMirroredRepeat) return TextureWrap::Mirror;
                 return TextureWrap::Repeat;

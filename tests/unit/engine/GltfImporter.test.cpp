@@ -272,6 +272,27 @@ TEST_CASE("the sampler of a texture decides filter, wrap and mip levels")
     std::filesystem::remove_all(folder);
 }
 
+TEST_CASE("a sampler with numbers that are not filters or wrap modes is read as the defaults (and is not undefined behaviour under the sanitizers)")
+{
+    const auto folder = std::filesystem::temp_directory_path() / "lens_gltf_bad_samplers";
+    std::filesystem::create_directories(folder);
+    savePng(folder / "t.png", ImageData{4, 4, std::vector<uint8_t>(64, 255)});
+
+    GltfBuilder builder;
+    builder.name = "bad_sampler";
+    builder.images = R"([{"uri": "t.png"}])";
+    builder.samplers = R"([{"magFilter": 12345, "minFilter": 333648, "wrapS": 333648, "wrapT": -7}])";
+    builder.textures = R"([{"source": 0, "sampler": 0}])";
+    builder.materials = R"([{"pbrMetallicRoughness": {"baseColorTexture": {"index": 0}}}])";
+    builder.material = 0;
+    const auto path = builder.write();
+    std::filesystem::copy_file(folder / "t.png", path.parent_path() / "t.png", std::filesystem::copy_options::overwrite_existing);
+    Rhi::Null::NullDevice device;
+    AssetsImpl assets(device);
+    CHECK(assets.loadModel(path.string().c_str()).valid());
+    std::filesystem::remove_all(folder);
+}
+
 TEST_CASE("an image stored in the file as a data: URI is refused with a clear message, a missing image file too")
 {
     GltfBuilder dataUri;
