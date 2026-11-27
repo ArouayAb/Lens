@@ -22,6 +22,8 @@ namespace Collector {
             {120, Lens::Key::F3}, {150, Lens::Key::F3},                             // the engine's overlay on and off
             {152, Lens::Key::F8}, {154, Lens::Key::F8}, {156, Lens::Key::F10}, {158, Lens::Key::F10}, // temporal anti-aliasing and motion blur on and off
             {160, Lens::Key::F11}, {162, Lens::Key::F11}, {164, Lens::Key::F12}, {166, Lens::Key::F12}, // reflections and fog off and on
+            {168, Lens::Key::F2}, {169, Lens::Key::F2},                             // global illumination off and on
+            {172, Lens::Key::F4}, {173, Lens::Key::F4},                             // ambient occlusion off and on
             {170, Lens::Key::Num4}, {220, Lens::Key::Num4}, {270, Lens::Key::Num4}, // borderless, fullscreen, windowed
             {300, Lens::Key::F5}, {310, Lens::Key::Num3}, {320, Lens::Key::F9},     // save, change, load
         };
@@ -99,7 +101,7 @@ namespace Collector {
         std::cout << "Collector: collect all " << game_->rules().coinsToCollect() << " coins and keep away from the red cubes.\n"
                   << "  W A S D or arrows: move   R: new round   Escape: quit\n"
                   << (engine.settings().developer.enabled
-                              ? "  Developer tools are on: F3 overlay, 3 vsync, 4 window mode, 5 anisotropy, 6 overlay size, 7 msaa, 1 shadows, 2 hdr, F6 environment, 8 exposure, 0 tone mapping, 9 debug shapes, F8 temporal aa, F10 motion blur, F11 reflections, F12 fog, F5 save settings, F9 load settings\n"
+                              ? "  Developer tools are on: F3 overlay, 3 vsync, 4 window mode, 5 anisotropy, 6 overlay size, 7 msaa, 1 shadows, 2 hdr, F6 environment, 8 exposure, 0 tone mapping, 9 debug shapes, F4 ambient occlusion, F2 global illumination, F8 temporal aa, F10 motion blur, F11 reflections, F12 fog, F5 save settings, F9 load settings\n"
                               : "  Developer tools are off. Start with --devtools to get the overlay, the controls in the title bar and the settings keys.\n");
     }
 

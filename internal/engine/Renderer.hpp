@@ -8,6 +8,7 @@
 #include "engine/AssetsImpl.hpp"
 #include "engine/AoPass.hpp"
 #include "engine/DepthPass.hpp"
+#include "engine/SsgiPass.hpp"
 #include "engine/BloomPass.hpp"
 #include "engine/CameraMath.hpp"
 #include "engine/DofPass.hpp"
@@ -138,6 +139,7 @@ namespace Lens::Internal {
         void prepareDepthOfField();
         void prepareTaa();
         void prepareMotionBlur();
+        void prepareGi();
         // What the passes after the scene read as the scene: the blend of frames when temporal anti-aliasing is on, else the scene image itself.
         [[nodiscard]] const Rhi::RenderTexture& colorImage() const;
 
@@ -160,6 +162,12 @@ namespace Lens::Internal {
         const Rhi::Texture* boundAo_{nullptr};                 // the occlusion the frame groups point to
         const LightProbes* probes_{nullptr};                   // the baked light probes (not owned)
         const Camera* cameraOverride_{nullptr};                // a camera to draw from instead of the scene's (not owned)
+        std::unique_ptr<SsgiPass> gi_;                         // made the first time global illumination is on
+        std::unique_ptr<Rhi::RenderTexture> emptyGi_;          // one pixel, black: what the scene reads when there is no global illumination
+        bool emptyGiNeedsClear_{true};
+        const Rhi::Texture* boundGi_{nullptr};                 // the light the frame groups point to
+        bool giIsForImages_{false};                            // its source images (the last frame's picture and the depth image) are the current ones
+        bool giRadianceReady_{false};                          // the picture it takes light from has been drawn
         std::unique_ptr<Rhi::Texture> emptyProbes_;            // one pixel: what the scene reads when no probes are baked
         uint64_t boundProbesGeneration_{0};                    // the generation of those (0 for the empty pixel)
         const Rhi::Texture* boundProbes_{nullptr};             // the probes the frame groups point to

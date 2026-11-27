@@ -40,7 +40,8 @@ namespace {
                                                     {2, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment},
                                                     {3, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment},
                                                     {4, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment},
-                                                    {5, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment}}});
+                                                    {5, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment},
+                                                    {6, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment}}});
             Rhi::RenderTextureDesc cube;
             cube.cube = true;
             cube.colorFormat = Rhi::Format::Rgba16Float;

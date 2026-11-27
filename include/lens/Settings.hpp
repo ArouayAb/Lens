@@ -91,6 +91,15 @@ namespace Lens {
         bool taa = false;
         // How much of the earlier frames stays in the picture, from 0.5 (quick to follow, less smooth) to 0.98 (smoother, more trail). 0.9 is a good start.
         float taaHistory = 0.9f;
+        // Global illumination in screen space: light that bounces off what is on the screen onto other things on the screen, one bounce (a red wall tints the floor next to it, a bright lamp lights the
+        // corner behind it). Rays from every pixel look for what is near it in the depth image, and take the light they find from the picture of the last frame, which is filtered over frames: it needs the
+        // frames to settle, and it only knows what is on the screen (what is behind the camera or out of view bounces nothing). It adds to the diffuse light of what is drawn, so shiny metals take none; where its rays meet something near, the light of the baked light probes (if there are any) gives way to it.
+        // It needs the depth pass (and its velocity), like temporal anti-aliasing, which it works best with. Off by default.
+        bool ssgi = false;
+        // How far, in metres, a ray looks for light: from 0.5 to 10. Near things tint each other strongly; a long ray finds more, and is coarser.
+        float ssgiRadius = 2.0f;
+        // How much of the found light is added, from 0 to 4: 1 is the light as found.
+        float ssgiIntensity = 1.0f;
         // Motion blur: when the camera moves or turns the picture is smeared along the movement, the near things more than the far (as a camera with its shutter open), and so are things that move by themselves. Glass and particles
         // are not in the velocity image and take the blur of what is behind them. It needs the same depth pass as `ssao`, which then also writes the velocity, and comes after the depth of field. Off by default.
         bool motionBlur = false;
@@ -186,6 +195,9 @@ namespace Lens {
     inline constexpr float minimumContrast = 0.5f;
     inline constexpr float maximumContrast = 2.0f;
     inline constexpr float maximumSaturation = 2.0f;
+    inline constexpr float minimumSsgiRadius = 0.5f;
+    inline constexpr float maximumSsgiRadius = 10.0f;
+    inline constexpr float maximumSsgiIntensity = 4.0f;
     inline constexpr float minimumMotionBlurStrength = 0.05f;
     inline constexpr float maximumMotionBlurStrength = 1.0f;
     inline constexpr float minimumTaaHistory = 0.5f;

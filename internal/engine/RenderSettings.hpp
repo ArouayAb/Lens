@@ -17,6 +17,9 @@ namespace Lens::Internal {
         float shadowDistance{100.0f};             // how far in front of the camera the shadows reach
         float shadowSoftness{1.0f};               // the size of the sun in degrees: how soft the edges of its shadows are
         ColorGrade grade;                         // contrast, saturation, warmth and vignette, after the curve
+        bool ssgi{false};                         // light bounces off what is on the screen onto the rest
+        float ssgiRadius{2.0f};                   // metres a ray looks
+        float ssgiIntensity{1.0f};                // how much of the light found is added
         bool motionBlur{false};                   // the picture is smeared along the camera's movement
         float motionBlurStrength{0.5f};           // how much of the frame's movement
         bool taa{false};                          // the picture is the blend of frames drawn a fraction of a pixel apart
@@ -51,7 +54,7 @@ namespace Lens::Internal {
     // The renderer's settings for the graphics settings of the engine.
     [[nodiscard]] inline RenderSettings renderSettingsFrom(const GraphicsSettings& graphics)
     {
-        return {static_cast<uint32_t>(graphics.msaa), graphics.exposure, graphics.toneMapper, graphics.hdr, graphics.shadows, static_cast<uint32_t>(graphics.shadowCascades), graphics.shadowDistance, graphics.shadowSoftness, {graphics.contrast, graphics.saturation, graphics.warmth, graphics.vignette, graphics.vignetteRadius}, graphics.motionBlur, graphics.motionBlurStrength, graphics.taa, graphics.taaHistory, graphics.dof, graphics.dofFocusDistance, graphics.dofAperture, graphics.dofMaxBlur, graphics.ssr, graphics.ssrDistance, graphics.ssrIntensity, graphics.ssao, graphics.ssaoRadius, graphics.ssaoIntensity, graphics.bloom, graphics.bloomIntensity, graphics.environment, graphics.culling, graphics.instancing, graphics.lightCulling};
+        return {static_cast<uint32_t>(graphics.msaa), graphics.exposure, graphics.toneMapper, graphics.hdr, graphics.shadows, static_cast<uint32_t>(graphics.shadowCascades), graphics.shadowDistance, graphics.shadowSoftness, {graphics.contrast, graphics.saturation, graphics.warmth, graphics.vignette, graphics.vignetteRadius}, graphics.ssgi, graphics.ssgiRadius, graphics.ssgiIntensity, graphics.motionBlur, graphics.motionBlurStrength, graphics.taa, graphics.taaHistory, graphics.dof, graphics.dofFocusDistance, graphics.dofAperture, graphics.dofMaxBlur, graphics.ssr, graphics.ssrDistance, graphics.ssrIntensity, graphics.ssao, graphics.ssaoRadius, graphics.ssaoIntensity, graphics.bloom, graphics.bloomIntensity, graphics.environment, graphics.culling, graphics.instancing, graphics.lightCulling};
     }
 
 } // Lens::Internal

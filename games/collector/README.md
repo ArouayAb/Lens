@@ -26,6 +26,8 @@ shows the overlay, adds the list of the game's controls to the end of the window
 | `8` | exposure in stops: -2, -1, 0, +1, +2 |
 | `0` | tone mapping: ACES, Reinhard, Neutral, linear (cut off at 1, for comparing) |
 | `9` | the debug shapes: the circles that decide what touches what, and the arena's bounds (drawn with the engine's `debug()`) |
+| `F4` | ambient occlusion on or off (the ambient light is dimmer in creases, under things and where the coins and crates touch the floor) |
+| `F2` | global illumination on or off (light bounces off what is on the screen: the glowing coins tint the floor, a red cube the ground next to it; it needs a few frames to settle) |
 | `F8` | temporal anti-aliasing on or off (the frames are blended, so edges are smooth; things that move are followed) |
 | `F10` | motion blur on or off (moving things and a moving camera smear along their movement) |
 | `F11` | reflections in screen space on or off (shiny things show what is on the screen) |

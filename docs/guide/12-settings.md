@@ -43,6 +43,9 @@ if (result.adjusted) { /* a value was changed to fit the machine; engine->settin
 | `warmth` | [0], -1 (cool, blue) to 1 (warm, orange) |
 | `vignette` | how dark the corners get [0], 0 to 1 |
 | `vignetteRadius` | how far from the middle the vignette starts [0.5]: 0 the middle, 1 the corners |
+| `ssgi` | global illumination in screen space [off]: light bounces off what is on the screen onto other things on it, one bounce: a red wall tints the floor next to it, a lamp lights the corner behind it. Rays from every pixel find what is near in the depth image and take its light from the picture of the last frame, filtered over frames, so it takes a few frames to settle. Added to the diffuse light (metals take none); it only knows what is on the screen. Shares the depth pass with `ssao`, with the velocity written as well |
+| `ssgiRadius` | how far a ray looks, in metres [2], 0.5 to 10 |
+| `ssgiIntensity` | how much of the light found is added [1], 0 to 4 |
 | `motionBlur` | motion blur [off]: when the camera moves or turns the picture is smeared along the movement, the near things more than the far. Things that move by themselves blur too (glass and particles take the blur of what is behind them); comes after the depth of field; shares the depth pass with `ssao`, with the velocity written as well |
 | `motionBlurStrength` | how much of each frame's movement is blurred [0.5], 0.05 to 1: 0.5 is a shutter open for half the frame (film), 1 the whole frame. The blur is at most 24 pixels long |
 | `taa` | temporal anti-aliasing [off]: every frame is drawn shifted by a fraction of a pixel and the frames are blended, so edges and thin things are smooth and the grain of `ssao` and `ssr` settles. Works with `msaa` (both for the cleanest edges). Shares the depth pass with `ssao`, with the velocity of every thing written as well, so moving things do not trail. Glass is blended in the picture (it has no velocity); particles are drawn over the result, after it |

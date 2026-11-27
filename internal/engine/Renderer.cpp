@@ -43,6 +43,7 @@ namespace Lens::Internal {
             {3, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment}, // the sky cube
             {4, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment}, // the ambient occlusion
             {5, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment}, // the light probes
+            {6, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment}, // the global illumination
         }});
         uniformsLayout_ = device.createBindGroupLayout({{{0, Rhi::BindingType::UniformBuffer, Rhi::ShaderStage::Vertex | Rhi::ShaderStage::Fragment}}});
 
@@ -57,6 +58,11 @@ namespace Lens::Internal {
         aoDesc.extent = {1, 1};
         emptyAo_ = device.createRenderTexture(aoDesc);
         boundAo_ = emptyAo_.get();
+        Rhi::RenderTextureDesc giDesc;
+        giDesc.colorFormat = Rhi::Format::Rgba16Float;
+        giDesc.extent = {1, 1};
+        emptyGi_ = device.createRenderTexture(giDesc);
+        boundGi_ = emptyGi_.get();
         const uint8_t noProbe[4] = {0, 0, 0, 0};
         Rhi::TextureDesc probeDesc;
         probeDesc.width = probeDesc.height = 1;
@@ -93,7 +99,7 @@ namespace Lens::Internal {
         for (FrameResources& frame : frames_) {
             const Rhi::Texture* specular = boundEnvironment_ != nullptr ? &boundEnvironment_->specularCube() : emptyCube_.get();
             const Rhi::Texture* sky = boundEnvironment_ != nullptr ? &boundEnvironment_->skyCube() : emptyCube_.get();
-            const Rhi::BindGroupEntry entries[] = {{0, frame.uniforms.get(), nullptr}, {1, nullptr, &shadowPass_->map()}, {2, nullptr, specular}, {3, nullptr, sky}, {4, nullptr, boundAo_}, {5, nullptr, boundProbes_}};
+            const Rhi::BindGroupEntry entries[] = {{0, frame.uniforms.get(), nullptr}, {1, nullptr, &shadowPass_->map()}, {2, nullptr, specular}, {3, nullptr, sky}, {4, nullptr, boundAo_}, {5, nullptr, boundProbes_}, {6, nullptr, boundGi_}};
             frame.bindGroup = device_.createBindGroup(*frameLayout_, entries);
         }
     }
@@ -112,9 +118,9 @@ namespace Lens::Internal {
         }
         if (shadowPass_->adapt(settings_.shadows)) createFrameGroups();
         // The depth image, which the passes that look at the picture read: made when something wants it, and again for a new size.
-        if (settings_.ssao || settings_.ssr || settings_.dof || settings_.taa || settings_.motionBlur) {
+        if (settings_.ssao || settings_.ssr || settings_.dof || settings_.taa || settings_.motionBlur || settings_.ssgi) {
             if (!depth_) depth_ = std::make_unique<DepthPass>(device_, *uniformsLayout_);
-            if (depth_->adapt(target_.extent(), settings_.taa || settings_.motionBlur)) ssrIsForImages_ = dofIsForImages_ = taaIsForImages_ = motionBlurIsForImages_ = false; // the depth image is a new one
+            if (depth_->adapt(target_.extent(), settings_.taa || settings_.motionBlur || settings_.ssgi)) ssrIsForImages_ = dofIsForImages_ = taaIsForImages_ = motionBlurIsForImages_ = giIsForImages_ = false; // the depth image is a new one
         }
         // The ambient occlusion: its images are made when it is first on, and again for a new depth image; the groups point to them (or to the white pixel when it is off).
         bool aoChanged = false;
@@ -126,6 +132,19 @@ namespace Lens::Internal {
         if (aoChanged || wantedAo != boundAo_) {
             device_.waitIdle(); // frames in flight still read the old one through their groups
             boundAo_ = wantedAo;
+            createFrameGroups();
+        }
+        // The global illumination: its images are made when it is first on, and again for a new size; the groups point to them (or to the black pixel when it is off).
+        bool giChanged = false;
+        if (settings_.ssgi) {
+            if (!gi_) gi_ = std::make_unique<SsgiPass>(device_);
+            giChanged = gi_->adapt(target_.extent());
+            if (giChanged) giIsForImages_ = false;
+        }
+        const Rhi::Texture* wantedGi = settings_.ssgi ? &gi_->result() : emptyGi_.get();
+        if (giChanged || wantedGi != boundGi_) {
+            device_.waitIdle(); // frames in flight still read the old one through their groups
+            boundGi_ = wantedGi;
             createFrameGroups();
         }
         if (environment != boundEnvironment_) {
@@ -142,6 +161,7 @@ namespace Lens::Internal {
         ssrIsForImages_ = false;       // and so are the reflections
         dofIsForImages_ = false;       // and the blur
         motionBlurIsForImages_ = false;
+        giIsForImages_ = false;        // and the light of the global illumination, which reads the picture
         taaIsForImages_ = false;       // and the blend of frames
     }
 
@@ -159,7 +179,7 @@ namespace Lens::Internal {
         scenePass_->particlePass().adaptOver(taa_->result().colorFormat()); // the particles are drawn over its result, tested against the depth image
         scenePass_->particlePass().bindDepth(depth_->image());
         toneMap_->setSource(taa_->result());
-        bloomIsForSceneImage_ = ssrIsForImages_ = dofIsForImages_ = motionBlurIsForImages_ = false; // they read the blend now
+        bloomIsForSceneImage_ = ssrIsForImages_ = dofIsForImages_ = motionBlurIsForImages_ = giIsForImages_ = false; // they read the blend now
         taaIsForImages_ = true;
         hasPreviousViewProjection_ = false;
     }
@@ -181,6 +201,14 @@ namespace Lens::Internal {
         if (!settings_.motionBlur) toneMap_->setBlurred(dof_->result()); // with motion blur, that is what the tone mapping reads
         dofIsForImages_ = true;
         motionBlurIsForImages_ = false; // it reads this
+    }
+
+    void Renderer::prepareGi()
+    {
+        if (giIsForImages_) return;
+        gi_->setSource(colorImage(), depth_->image());
+        giIsForImages_ = true;
+        giRadianceReady_ = false; // the picture it reads has not been drawn since: the first frame is black
     }
 
     void Renderer::prepareMotionBlur()
@@ -339,6 +367,11 @@ namespace Lens::Internal {
             commandList->endRendering();
             emptyAoNeedsClear_ = false;
         }
+        if (emptyGiNeedsClear_) {
+            commandList->beginRendering(*emptyGi_, {{0.0f, 0.0f, 0.0f, 0.0f}, 1.0f}); // no light, and no ray met anything: the probes are not reduced
+            commandList->endRendering();
+            emptyGiNeedsClear_ = false;
+        }
         if (emptyCubeNeedsClear_) {
             environmentBuilder_->clear(*emptyCube_, *commandList);
             emptyCubeNeedsClear_ = false;
@@ -366,8 +399,8 @@ namespace Lens::Internal {
             particleDraw = {particleInstances_, particleBatches_};
         }
 
-        const bool depthNeeded = settings_.ssao || settings_.ssr || settings_.dof || settings_.taa || settings_.motionBlur;
-        const ScenePass::Frame sceneFrame{frame, *frames_[frame].bindGroup, camera.position, environment != nullptr, settings_.culling ? &frustum : nullptr, settings_.instancing, debugLines, settings_.taa ? nullptr : &particleDraw, frameNumber_, settings_.taa || settings_.motionBlur};
+        const bool depthNeeded = settings_.ssao || settings_.ssr || settings_.dof || settings_.taa || settings_.motionBlur || settings_.ssgi;
+        const ScenePass::Frame sceneFrame{frame, *frames_[frame].bindGroup, camera.position, environment != nullptr, settings_.culling ? &frustum : nullptr, settings_.instancing, debugLines, settings_.taa ? nullptr : &particleDraw, frameNumber_, settings_.taa || settings_.motionBlur || settings_.ssgi};
         PassCount depthDrawn;
         if (depthNeeded) {
             LENS_PROFILE(profiler_, "Record depth");
@@ -378,6 +411,14 @@ namespace Lens::Internal {
             LENS_PROFILE(profiler_, "Record occlusion");
             const Mat4 projection = camera.projection(aspect);
             ao_->record(*commandList, {projection[0][0], projection[1][1], settings_.ssaoRadius, settings_.ssaoIntensity});
+        }
+        // The global illumination: rays through the depth image, taking the light of what they meet from the picture of the last frame. Before the scene, which reads it.
+        if (settings_.ssgi) {
+            LENS_PROFILE(profiler_, "Record global illumination");
+            prepareGi();
+            const Mat4 projection = camera.projection(aspect);
+            gi_->record(*commandList, {reprojection(hasPreviousViewProjection_ ? previousViewProjection_ : projection * camera.view(), camera.view()), projection[0][0], projection[1][1], settings_.ssgiRadius,
+                                       settings_.ssgiIntensity, 0.9f, static_cast<uint32_t>(frameNumber_), giRadianceReady_});
         }
         ScenePass::Drawn drawn;
         {
@@ -435,7 +476,7 @@ namespace Lens::Internal {
             motionBlurWasOn_ = true;
         }
         // Where the camera was, for the passes that follow it (temporal anti-aliasing, motion blur): this frame's, kept for the next.
-        if (settings_.taa || settings_.motionBlur) {
+        if (settings_.taa || settings_.motionBlur || settings_.ssgi) {
             previousViewProjection_ = camera.projection(aspect) * camera.view();
             hasPreviousViewProjection_ = true;
         } else {
@@ -468,6 +509,7 @@ namespace Lens::Internal {
             commandList->endRegion();
             countPass("Tone mapping", {1, 1, 0, 0}); // one triangle that covers the screen
         }
+        if (settings_.ssgi) giRadianceReady_ = true; // the picture it takes light from (the scene's, or the temporal anti-aliasing's) has been drawn now
 
         // The canvas and the overlay go last, so they are on top of everything, and are not tone mapped. The canvas is under the overlay.
         const bool drawCanvas = canvas != nullptr && canvas->canvas != nullptr && !canvas->canvas->items().empty();

@@ -33,7 +33,7 @@ namespace Collector {
         // Tell the engine what the settings keys are. The controls of the player come from the actions (see Controls). The engine shows both in the window
         // title and the overlay, but only while the developer tools are enabled (the game does not have to check).
         const Lens::ControlHint hints[] = {
-            {"3", "vsync"}, {"4", "window mode"}, {"5", "anisotropy"}, {"6", "overlay size"}, {"7", "msaa"}, {"1", "shadows"}, {"2", "hdr"}, {"F6", "environment"}, {"8", "exposure"}, {"0", "tone mapping"}, {"9", "debug shapes"}, {"F8", "temporal aa"}, {"F10", "motion blur"}, {"F11", "reflections"}, {"F12", "fog"}, {"F7", "volume"}, {"F5", "save settings"}, {"F9", "load settings"},
+            {"3", "vsync"}, {"4", "window mode"}, {"5", "anisotropy"}, {"6", "overlay size"}, {"7", "msaa"}, {"1", "shadows"}, {"2", "hdr"}, {"F6", "environment"}, {"8", "exposure"}, {"0", "tone mapping"}, {"9", "debug shapes"}, {"F4", "ambient occlusion"}, {"F2", "global illumination"}, {"F8", "temporal aa"}, {"F10", "motion blur"}, {"F11", "reflections"}, {"F12", "fog"}, {"F7", "volume"}, {"F5", "save settings"}, {"F9", "load settings"},
         };
         engine_.setControlHints(hints);
 

@@ -106,6 +106,9 @@ namespace Lens::Internal {
             Field{"warmth", &GraphicsSettings::warmth},
             Field{"vignette", &GraphicsSettings::vignette},
             Field{"vignetteRadius", &GraphicsSettings::vignetteRadius},
+            Field{"ssgi", &GraphicsSettings::ssgi},
+            Field{"ssgiRadius", &GraphicsSettings::ssgiRadius},
+            Field{"ssgiIntensity", &GraphicsSettings::ssgiIntensity},
             Field{"motionBlur", &GraphicsSettings::motionBlur},
             Field{"motionBlurStrength", &GraphicsSettings::motionBlurStrength},
             Field{"taa", &GraphicsSettings::taa},
@@ -229,6 +232,8 @@ namespace Lens::Internal {
         limit(graphics.warmth, -1.0f, 1.0f, 0.0f);
         limit(graphics.vignette, 0.0f, 1.0f, 0.0f);
         limit(graphics.vignetteRadius, 0.0f, 1.0f, 0.5f);
+        limit(graphics.ssgiRadius, minimumSsgiRadius, maximumSsgiRadius, 2.0f);
+        limit(graphics.ssgiIntensity, 0.0f, maximumSsgiIntensity, 1.0f);
         limit(graphics.motionBlurStrength, minimumMotionBlurStrength, maximumMotionBlurStrength, 0.5f);
         limit(graphics.taaHistory, minimumTaaHistory, maximumTaaHistory, 0.9f);
         limit(graphics.dofFocusDistance, minimumDofFocus, maximumDofFocus, 10.0f);

@@ -145,6 +145,28 @@ TEST_CASE("keys F8, F10 and F11 turn temporal anti-aliasing, motion blur and ref
     CHECK_FALSE(engine->settings().graphics.ssr);
 }
 
+TEST_CASE("key F4 turns the ambient occlusion on and off")
+{
+    auto engine = makeEngine();
+    SettingsKeys keys(*engine);
+    REQUIRE_FALSE(engine->settings().graphics.ssao);
+    CHECK(pressSettingsKey(*engine, keys, Lens::Key::F4) == "Ambient occlusion: on");
+    CHECK(engine->settings().graphics.ssao);
+    CHECK(pressSettingsKey(*engine, keys, Lens::Key::F4) == "Ambient occlusion: off");
+    CHECK_FALSE(engine->settings().graphics.ssao);
+}
+
+TEST_CASE("key F2 turns the global illumination on and off")
+{
+    auto engine = makeEngine();
+    SettingsKeys keys(*engine);
+    REQUIRE_FALSE(engine->settings().graphics.ssgi);
+    CHECK(pressSettingsKey(*engine, keys, Lens::Key::F2) == "Global illumination: on");
+    CHECK(engine->settings().graphics.ssgi);
+    CHECK(pressSettingsKey(*engine, keys, Lens::Key::F2) == "Global illumination: off");
+    CHECK_FALSE(engine->settings().graphics.ssgi);
+}
+
 TEST_CASE("key F12 turns the fog off and on, and brings back the same fog")
 {
     auto engine = makeEngine();

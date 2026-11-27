@@ -26,6 +26,7 @@ layout(set = 0, binding = 1) uniform sampler2D shadowMap;
 // surface does. Declared here because only this shader reads it.
 layout(set = 0, binding = 2) uniform samplerCube environmentSpecular;
 layout(set = 0, binding = 5) uniform sampler2D lightProbes; // the baked probes (one black pixel and not read when there are none)
+layout(set = 0, binding = 6) uniform sampler2D indirectLight; // rgb: the light that bounced off what is on the screen (global illumination), a: the share of the rays that met a surface; half the size of the picture, and clear (one pixel) when there is none
 layout(set = 0, binding = 4) uniform sampler2D ambientOcclusion; // 1 where nothing hides the sky (white and one pixel when there is no ambient occlusion)
 
 layout(location = 0) in vec3 worldNormal;
@@ -224,15 +225,20 @@ void main() {
     } else {
         light = frame.ambient.rgb * (diffuseColor + ambientSpecular(F0, roughness, max(dot(N, V), 0.0))) * occlusion;
     }
-    // Light probes: inside their box the light they baked replaces the sky's or the ambient light for diffuse surfaces (blended out one cell beyond the box).
+    vec4 indirect = texture(indirectLight, gl_FragCoord.xy / vec2(frame.counts.yz)); // rgb: the light that bounced off what is on the screen, a: the share of the directions where the screen knows what is there
+    // Light probes: inside their box the light they baked replaces the sky's or the ambient light for diffuse surfaces (blended out one cell beyond the box). Where the picture knows what is near (the rays of
+    // the global illumination met it), that light is what the global illumination has found, and the probes give only the rest: otherwise a wall next to the surface would be counted twice, once in the probe
+    // (which was baked with it) and once by the rays.
     if (frame.probeCounts.w > 0.5) {
         float probeWeight;
         vec3 probes = probeIndirect(worldPosition, N, probeWeight);
         if (probeWeight > 0.0) {
             vec3 replaced = frame.environmentParams.x > 0.5 ? skyDiffuse(N) * frame.environmentParams.z : frame.ambient.rgb;
-            light += (probes * frame.probeMin.w - replaced) * probeWeight * diffuseColor * occlusion;
+            light += (probes * frame.probeMin.w * (1.0 - indirect.a) - replaced) * probeWeight * diffuseColor * occlusion;
         }
     }
+    // Global illumination: the light other things on the screen bounce onto this one, found by the rays of the pass before the scene; a surface of any colour takes in as much as its own colour keeps.
+    light += indirect.rgb * diffuseColor;
     light += direct(N, V, -normalize(frame.lightDirection.xyz), frame.lightColor.rgb * sunVisibility(worldPosition, N), diffuseColor, F0, roughness);
 
     // Only the lights that reach this part of the picture: the list of the tile this pixel is in.

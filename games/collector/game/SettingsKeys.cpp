@@ -156,6 +156,16 @@ namespace Collector {
             engine_.applySettings(settings);
             return std::format("Debug shapes: {}", engine_.settings().developer.debugDraw ? "on" : "off");
         }
+        if (input.wasPressed(Lens::Key::F4)) {
+            settings.graphics.ssao = !settings.graphics.ssao;
+            engine_.applySettings(settings);
+            return std::format("Ambient occlusion: {}", engine_.settings().graphics.ssao ? "on" : "off");
+        }
+        if (input.wasPressed(Lens::Key::F2)) {
+            settings.graphics.ssgi = !settings.graphics.ssgi;
+            engine_.applySettings(settings);
+            return std::format("Global illumination: {}", engine_.settings().graphics.ssgi ? "on" : "off");
+        }
         if (input.wasPressed(Lens::Key::F8)) {
             settings.graphics.taa = !settings.graphics.taa;
             engine_.applySettings(settings);

@@ -318,8 +318,8 @@ namespace Lens::Internal {
                                           ? std::min(static_cast<float>(size.width) / screen.width, static_cast<float>(size.height) / screen.height)
                                           : 1.0f;
                 const CanvasFrame canvasFrame{canvas_.get(), fit};
-                // Temporal anti-aliasing blends frames, and a picture made by itself has only the one: a whole sequence of shifts is drawn, so the picture is the smooth one that the window settles on.
-                const uint32_t frames = settings_->current().graphics.taa ? taaSequenceLength : 1;
+                // Temporal anti-aliasing and the global illumination blend frames (and the second needs the picture of the one before), and a picture made by itself has only the one: a whole sequence is drawn, so the picture is the one that the window settles on.
+                const uint32_t frames = settings_->current().graphics.taa || settings_->current().graphics.ssgi ? taaSequenceLength : 1;
                 for (uint32_t i = 0; i < frames; ++i) {
                     renderer.drawFrame(*scene_, tools_->overlayFrame(settings_->current().developer), tools_->debug().enabled() ? &tools_->debug().vertices() : nullptr,
                                        &canvasFrame, particles_.get());

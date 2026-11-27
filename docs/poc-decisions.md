@@ -1377,3 +1377,29 @@ The user asked for both "the proper way", after 19.11 and 19.12 followed only th
   the state they were taken in.
 - **Not done:** velocity for glass and particles, and a depth history for rejecting what was uncovered (the colour range does that for now).
 
+## Phase 19 - step 19.13: global illumination in screen space (2026-11-27)
+
+- **The bounce is added in the scene's shader, from the last frame's picture.** The usual screen-space GI multiplies by an albedo image; this engine draws forward and has none, and writing one is another image
+  from the scene pass. Instead the rays run before the scene is drawn, read the light from the picture of the last frame (the temporal anti-aliasing's result when it is on, else the scene image), and the scene's shader
+  adds `light * diffuse colour` next to the ambient light: the colour of the surface is available there. The cost is a frame of lag, which the velocity of the hit takes out for things that move (the same velocity
+  image as the temporal anti-aliasing).
+- **Half size, four rays, a blend and a blur.** Eight rays of ten steps took 2.1 ms; four of eight took 1.3 ms and looked the same in the test scene, because the blend over frames does the averaging the rays would. The
+  blend keeps nine tenths and clamps the history to the 3 by 3 around, as the anti-aliasing does, so what moved is not trusted for long. The history is the blurred result, so the blur is applied to it again each
+  frame, which is soft but this light is soft.
+- **No picture to read means black, not a read of something never drawn.** The first frame and the frame after the images it reads are made again clear the result and trace nothing (the null backend would refuse the read, and
+  a GPU would read garbage): `SsgiPass::View::radianceReady`, set by the renderer when the picture has been drawn.
+- **`Engine::renderToImage` draws a sequence for it too** (the same eight frames as for the temporal anti-aliasing), since the light is made from the frame before.
+- **Not done:** more than one bounce by design (it feeds itself over frames, which is documented as a known effect), light from outside the screen, a depth-aware upsample from the half size (the blur does it), and
+  glass and particles as receivers.
+
+## Phase 19 - step 19.13b: light probes and the screen-space light, counted once (2026-11-27)
+
+- **Rays that meet a surface replace the probes there.** The user asked whether Lens can do the combined approach (probes for the large scale, the screen for the detail). It had both and added them, which counts a wall
+  next to a surface twice: once in the probe baked beside it and once by the rays. The trace now writes the share of its four rays that met a surface in the alpha it was not using; the filters carry it; the scene's
+  shader scales the probes' light by one minus it. The test, a red wall by a white floor with and without each, shows 34.2 together where the two added are 47.1, and 45.2 without the rule.
+- **The ambient light is not scaled the same way**: the probes replace it inside their box as before. Where the rays meet a wall, that part of the sky's light is hidden (what ambient occlusion also does), so the loss
+  there is right, and with both on the ambient occlusion is partly redundant with it. Not merged: they are separate settings with separate costs.
+- **A clear result means no hits**: the first frame, the sky and "off" all clear the alpha to 0 (a clear to 1 would take the probes' light away where nothing was found: the GPU test fails with it).
+- **Still not done** (the rest of what the combination needs, none of it for static levels): probes that update while playing (needs the GPU to project a capture: no compute shader), a visibility weight so a probe does not
+  light the room behind a wall, and more than one volume at a time.
+

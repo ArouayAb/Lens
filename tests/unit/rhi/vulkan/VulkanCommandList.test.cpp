@@ -78,7 +78,8 @@ TEST_CASE("the real mesh pipeline draws a triangle, with an instance buffer and 
                                                                   {2, BindingType::SampledTexture, ShaderStage::Fragment},
                                                                   {3, BindingType::SampledTexture, ShaderStage::Fragment},
                                                               {4, BindingType::SampledTexture, ShaderStage::Fragment},
-                                                              {5, BindingType::SampledTexture, ShaderStage::Fragment}}}); // the uniforms, the shadow map, the two cubes, the occlusion and the probes
+                                                              {5, BindingType::SampledTexture, ShaderStage::Fragment},
+                                                              {6, BindingType::SampledTexture, ShaderStage::Fragment}}}); // the uniforms, the shadow map, the two cubes, the occlusion, the probes and the global illumination
         std::vector<BindingDesc> materialBindings{{0, BindingType::UniformBuffer, ShaderStage::Fragment}};
         for (uint32_t binding = 1; binding <= 5; ++binding) materialBindings.push_back({binding, BindingType::SampledTexture, ShaderStage::Fragment});
         const auto materialLayout = device->createBindGroupLayout({materialBindings});

@@ -32,7 +32,8 @@ namespace {
             uniformsLayout = device.createBindGroupLayout({{{0, Rhi::BindingType::UniformBuffer, both}}});
             frameLayout = device.createBindGroupLayout({{{0, Rhi::BindingType::UniformBuffer, both}, {1, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment},
                                                          {2, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment}, {3, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment},
-                                                         {4, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment}, {5, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment}}});
+                                                         {4, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment}, {5, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment},
+                                                         {6, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment}}});
             uniforms = device.createBuffer({sizeof(FrameUniforms), Rhi::BufferUsage::Uniform, Rhi::MemoryKind::CpuWritable}, nullptr);
             const Rhi::BindGroupEntry one{0, uniforms.get(), nullptr};
             uniformsGroup = device.createBindGroup(*uniformsLayout, {&one, 1});

@@ -21,7 +21,7 @@ TEST_CASE("the renderer creates its resources once and draws the whole scene eve
     const Rhi::Null::NullStats created = world.device.stats();
     CHECK(created.pipelines == 7);        // opaque and blended, each with back faces culled or drawn, the sky, the tone mapping and the shadow pass
     CHECK(created.textures == 5);         // the three stand-ins (white colour, white data, flat normal), the demo's checkerboard and the empty pixel of the light probes
-    CHECK(created.renderTextures == 4);   // the HDR image the scene is drawn into, the shadow map (one pixel while there are no shadows), the empty cube and the white pixel of the ambient occlusion
+    CHECK(created.renderTextures == 5);   // the HDR image the scene is drawn into, the shadow map (one pixel while there are no shadows), the empty cube, the white pixel of the ambient occlusion and the black one of the global illumination
     CHECK(created.bindGroupLayouts == 5); // frame uniforms, materials, the tone mapping's source, the environment builder's and the uniforms alone (the ambient occlusion's depth pass)
     CHECK(created.bindGroups == 6);       // two materials and, for each frame in flight, one with everything and one with the uniforms alone (the tone mapping makes its own at its first draw)
     CHECK(created.buffers == 6);          // cube vertices and indices, one uniform buffer per frame in flight, one per material
@@ -30,8 +30,8 @@ TEST_CASE("the renderer creates its resources once and draws the whole scene eve
 
     const Rhi::Null::NullStats drawn = world.device.stats();
     CHECK(drawn.frames == 3);
-    CHECK(drawn.renderPasses == 14);       // per frame: the scene into its HDR image, and the picture; and once the one-pixel shadow map, the six faces of the empty cube and the white pixel of the occlusion are cleared
-    CHECK(drawn.renderTexturePasses == 11);
+    CHECK(drawn.renderPasses == 15);       // per frame: the scene into its HDR image, and the picture; and once the one-pixel shadow map, the six faces of the empty cube and the white pixel of the occlusion are cleared
+    CHECK(drawn.renderTexturePasses == 12);
     CHECK(drawn.draws == 12);              // per frame: three objects, and the tone mapping's triangle
     CHECK(drawn.unindexedDraws == 3);      // that triangle has no vertex data
     CHECK(drawn.indices == 9u * 36u);

@@ -26,6 +26,7 @@ namespace {
             {0, 2, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment, 0}, // the blurred cube of the environment
             {0, 4, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment, 0}, // the ambient occlusion
             {0, 5, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment, 0}, // the light probes
+            {0, 6, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment, 0}, // the global illumination
             {1, 0, Rhi::BindingType::UniformBuffer, Rhi::ShaderStage::Fragment, sizeof(MaterialUniforms)},
             {1, 1, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment, 0}, // base colour
             {1, 2, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment, 0}, // metallic-roughness
@@ -112,7 +113,7 @@ TEST_CASE("every resource the shaders use must be bound, as the right kind, and 
     }
     SUBCASE("the wrong kind of resource") {
         ShaderInterface expected = meshInterface();
-        expected.bindings[6].type = Rhi::BindingType::UniformBuffer; // the base colour texture bound as a buffer
+        expected.bindings[7].type = Rhi::BindingType::UniformBuffer; // the base colour texture bound as a buffer
         CHECK_THROWS_WITH_AS(checkMesh(expected), doctest::Contains("declares something else"), std::runtime_error);
     }
     SUBCASE("a resource hidden from the stage that uses it") {
@@ -221,6 +222,24 @@ TEST_CASE("the depth of field's shader fits what DofPass gives it")
     CHECK_NOTHROW(validateShaderInterface("dof", embeddedSpirv("dof.vert"), embeddedSpirv("dof.frag"), blur));
     blur.pushConstantSize = 8;
     CHECK_THROWS_AS(validateShaderInterface("dof", embeddedSpirv("dof.vert"), embeddedSpirv("dof.frag"), blur), std::runtime_error);
+}
+
+TEST_CASE("the global illumination shaders match the interfaces their passes declare")
+{
+    const auto textures = [](uint32_t count) {
+        ShaderInterface interface;
+        for (uint32_t i = 0; i < count; ++i) interface.bindings.push_back({0, i, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment, 0});
+        return interface;
+    };
+    ShaderInterface trace = textures(3);
+    trace.pushConstantSize = 32;
+    CHECK_NOTHROW(validateShaderInterface("ssgitrace", embeddedSpirv("ssgitrace.vert"), embeddedSpirv("ssgitrace.frag"), trace));
+    trace.pushConstantSize = 16;
+    CHECK_THROWS_AS(validateShaderInterface("ssgitrace", embeddedSpirv("ssgitrace.vert"), embeddedSpirv("ssgitrace.frag"), trace), std::runtime_error);
+    ShaderInterface temporal = textures(4);
+    temporal.pushConstantSize = 80;
+    CHECK_NOTHROW(validateShaderInterface("ssgitemporal", embeddedSpirv("ssgitemporal.vert"), embeddedSpirv("ssgitemporal.frag"), temporal));
+    CHECK_NOTHROW(validateShaderInterface("ssgiblur", embeddedSpirv("ssgiblur.vert"), embeddedSpirv("ssgiblur.frag"), textures(2)));
 }
 
 TEST_CASE("the motion blur shader matches the interface its pass declares")

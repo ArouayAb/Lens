@@ -410,6 +410,32 @@ is behind them. The pass keeps what is in the image (`RenderingDesc::keepColor`)
 out so the edges of the particles do not shimmer. Without `taa` they are drawn in the scene pass as before. Tests: with a wall in front of the emitter they add nothing (a shader without the depth test fails with 51120
 against 3247), with none they are as bright as without `taa`; the pass and its draws are counted on the null backend and the pass is in the statistics once either way.
 
+## Global illumination
+
+`graphics.ssgi` (off by default) adds one bounce of light between things on the screen: a red wall tints the floor next to it, a lamp lights the corner behind it. Each pixel of an image half the size of the
+picture sends **four rays** over the half sphere above its surface, spread by the cosine (the way diffuse light arrives) and turned differently in each pixel and each frame; each ray is marched through the depth
+image in eight steps that grow, up to `ssgiRadius` metres. Where a ray passes behind a surface that faces it, it reads that surface's light from **the picture of the last frame**, at the place the point was then
+(its velocity): the scene of this frame is not drawn yet, because the scene's shader is what uses the result. A pass blends the result with the earlier frames along the velocity (nine tenths stay, the history
+brought inside the range of the neighbours), and a 5 by 5 blur that does not cross a surface's edge smooths it. `mesh.frag` adds it, times the surface's colour, to the diffuse light (shiny metals have no diffuse
+colour, so they take none). It needs the depth pass with the velocity, which it turns on, and a frame before it has anything to read: the first frame, and the one after the images it reads are made again, are black.
+
+**With light probes.** The alpha of the result is the share of the four rays that met a surface (blended over frames and blurred like the light). Where it is high, the scene's shader scales the light of the probes
+by one minus it: the picture knows what is near there, and the probes (baked with that wall in them) would count it a second time. Rays that meet nothing leave the probes' light as it was. On a white floor
+next to a dim red lamp wall (a metre or less from it), the red gain is 35.3 with the probes alone, 11.9 with the rays alone, and **34.2 with both**; added without the rule it is 45.2 (the two added, 47.1). The rays
+only reach 2 metres, so further from the wall they leave the probes nearly all of it (over 0.6 to 2 metres the gains are 31.4, 5.3 and 29.4). With no global illumination, and before the first frame it can read, the result
+is clear in the alpha too, so the probes keep all their light.
+
+**Cost** (1280 by 720, release, 5,000 cubes, 32 lights, 4x anti-aliasing, with temporal anti-aliasing, motion blur and reflections on, three runs each alternating, a steady machine state): the first version, with
+eight rays of ten steps, took **2.1 ms** for its region and made the frame 2.3 ms longer (3.4 to 5.7 ms). With **four rays of eight steps** it takes **1.3 ms** and the frame is **1.45 ms longer** (3.37 to 4.81 ms),
+and the picture does not change in the test scene (the red gain at the floor next to the wall is 32.9 and 32.3 of 255). The trace is most of it; the blend and the blur are the rest. Memory: three images of half the
+size, 8 bytes a pixel (2.8 MB at 1280 by 720), made when it is first on.
+
+Tests: a red glowing wall gives the white floor next to it a red gain of more than 8 (about 32 of 255) and the floor far from it none, green and blue gain much less than red, an intensity of 0 is the picture
+without the setting to the bit, twice the intensity gives more, a ray of half a metre finds nothing 1.2 metres from the wall and one of three does, it works with temporal anti-aliasing, with probes the wall is counted once (a shader that does not scale the probes' light fails with 45.2 against a limit of 44.2), and the result, its alpha too,
+is zero to the last bit with no picture to read and over nothing but sky (on a GPU, read back); the passes, the images and the black first frame are counted on the null backend and the three shaders' interfaces are checked. **Not done / known:** it only knows what is on the screen (what is out of view or behind a thing bounces
+nothing), the light of glass and particles is in the picture it reads but they themselves take none, the light that it adds is in the picture of the next frame (so the bounce feeds itself: with a surface that
+keeps most of the light, a close wall and a long radius it brightens over a few frames before it settles), and faint vertical bands show in the far part of a long smooth gradient.
+
 ## Light probes
 
 Baked on the CPU, at the request of the game (`Engine::bakeLightProbes`): each probe is six renders of 64 by 64 pixels by a second renderer, read back and reduced to six colours. Release build, Apple M4 Pro,
