@@ -8,6 +8,7 @@
 #include <stdexcept>
 #include <string>
 #include "engine/CameraMath.hpp"
+#include "engine/TaaMath.hpp"
 #include "engine/CanvasLayout.hpp"
 
 namespace Lens::Internal {
@@ -112,10 +113,10 @@ namespace Lens::Internal {
         if (shadowPass_->adapt(settings_.shadows)) createFrameGroups();
         // The ambient occlusion: its images are made when it is first on, and again for a new size; the groups point to them (or to the white pixel when it is off).
         bool aoChanged = false;
-        if (settings_.ssao || settings_.ssr || settings_.dof) { // all read the depth image
+        if (settings_.ssao || settings_.ssr || settings_.dof || settings_.taa) { // all read the depth image
             if (!ao_) ao_ = std::make_unique<AoPass>(device_, *uniformsLayout_);
             aoChanged = ao_->adapt(target_.extent());
-            if (aoChanged) ssrIsForImages_ = dofIsForImages_ = false; // the depth image is a new one
+            if (aoChanged) ssrIsForImages_ = dofIsForImages_ = taaIsForImages_ = false; // the depth image is a new one
         }
         const Rhi::Texture* wantedAo = settings_.ssao ? &ao_->result() : emptyAo_.get();
         if (aoChanged || wantedAo != boundAo_) {
@@ -136,13 +137,31 @@ namespace Lens::Internal {
         bloomIsForSceneImage_ = false; // the glow is made again from the new image, when it is next wanted
         ssrIsForImages_ = false;       // and so are the reflections
         dofIsForImages_ = false;       // and the blur
+        taaIsForImages_ = false;       // and the blend of frames
+    }
+
+    const Rhi::RenderTexture& Renderer::colorImage() const
+    {
+        return colorIsTaa_ ? taa_->result() : scenePass_->image();
+    }
+
+    void Renderer::prepareTaa()
+    {
+        if (!taa_) taa_ = std::make_unique<TaaPass>(device_);
+        if (taaIsForImages_) return;
+        taa_->setSource(scenePass_->image(), ao_->depthNormals());
+        colorIsTaa_ = true;
+        toneMap_->setSource(taa_->result());
+        bloomIsForSceneImage_ = ssrIsForImages_ = dofIsForImages_ = false; // they read the blend now
+        taaIsForImages_ = true;
+        hasPreviousViewProjection_ = false;
     }
 
     void Renderer::prepareBloom()
     {
         if (!bloom_) bloom_ = std::make_unique<BloomPass>(device_); // made when bloom is first asked for: a game that does not use it pays nothing
         if (bloomIsForSceneImage_) return;
-        bloom_->setSource(scenePass_->image());
+        bloom_->setSource(colorImage());
         toneMap_->setBloom(bloom_->result());
         bloomIsForSceneImage_ = true;
     }
@@ -151,7 +170,7 @@ namespace Lens::Internal {
     {
         if (!dof_) dof_ = std::make_unique<DofPass>(device_);
         if (dofIsForImages_) return;
-        dof_->setSource(scenePass_->image(), ao_->depthNormals());
+        dof_->setSource(colorImage(), ao_->depthNormals());
         toneMap_->setBlurred(dof_->result());
         dofIsForImages_ = true;
     }
@@ -160,7 +179,7 @@ namespace Lens::Internal {
     {
         if (!ssr_) ssr_ = std::make_unique<SsrPass>(device_);
         if (ssrIsForImages_) return;
-        ssr_->setSource(scenePass_->image(), ao_->depthNormals());
+        ssr_->setSource(colorImage(), ao_->depthNormals());
         toneMap_->setReflections(ssr_->result());
         ssrIsForImages_ = true;
     }
@@ -190,7 +209,9 @@ namespace Lens::Internal {
 
         FrameUniforms uniforms{};
         uniforms.view = camera.view();
-        uniforms.projection = camera.projection(aspect);
+        const Mat4 plainProjection = camera.projection(aspect);
+        // With temporal anti-aliasing every frame is drawn a fraction of a pixel to one side, a different one each time (the first, which has nothing to blend with, is not).
+        uniforms.projection = settings_.taa && hasPreviousViewProjection_ ? jitteredProjection(plainProjection, taaJitter(taaFrame_), extent.width, extent.height) : plainProjection;
         uniforms.lightDirection = lights.lightDirection;
         uniforms.lightColor = lights.lightColor;
         uniforms.ambient = lights.ambient;
@@ -200,7 +221,7 @@ namespace Lens::Internal {
         for (uint32_t i = 0; i < lights.pointLightCount; ++i) {
             uniforms.pointLights[i] = lights.pointLights[i];
         }
-        buildLightTiles(lights, uniforms.view, uniforms.projection, camera.nearPlane, settings_.lightCulling, uniforms.lightTiles);
+        buildLightTiles(lights, uniforms.view, plainProjection, camera.nearPlane, settings_.lightCulling, uniforms.lightTiles);
         if (shadows != nullptr) {
             // y: how wide the light is, as the tangent of half the sun's size in the sky (a point on a surface sees the sun as a disc this wide, so the shadow edge is this much wider for each metre between the
             // thing and the surface)
@@ -323,7 +344,7 @@ namespace Lens::Internal {
 
         const ScenePass::Frame sceneFrame{frame, *frames_[frame].bindGroup, camera.position, environment != nullptr, settings_.culling ? &frustum : nullptr, settings_.instancing, debugLines, &particleDraw};
         PassCount occlusionDrawn;
-        const bool depthNeeded = settings_.ssao || settings_.ssr || settings_.dof;
+        const bool depthNeeded = settings_.ssao || settings_.ssr || settings_.dof || settings_.taa;
         if (depthNeeded) {
             LENS_PROFILE(profiler_, "Record occlusion");
             scenePass_->prepare(scene, sceneFrame);
@@ -340,6 +361,23 @@ namespace Lens::Internal {
         if (occlusionDrawn.drawCalls > 0) countPass(settings_.ssao ? "Occlusion" : "Depth", occlusionDrawn);
         countPass("Scene", drawn);
         if (scenePass_->particlesDrawn().drawCalls > 0) countPass("Particles", scenePass_->particlesDrawn());
+
+        // Temporal anti-aliasing: this frame blended with the ones before, where the picture was last frame. Everything after reads the result.
+        if (settings_.taa) {
+            LENS_PROFILE(profiler_, "Record temporal anti-aliasing");
+            prepareTaa();
+            const Mat4 projection = camera.projection(aspect);
+            if (!hasPreviousViewProjection_) taa_->forgetHistory();
+            taa_->record(*commandList, {reprojection(hasPreviousViewProjection_ ? previousViewProjection_ : projection * camera.view(), camera.view()), projection[0][0], projection[1][1], settings_.taaHistory});
+            previousViewProjection_ = projection * camera.view();
+            hasPreviousViewProjection_ = true;
+            taaFrame_ = (taaFrame_ + 1) % taaSequenceLength;
+        } else if (colorIsTaa_) {
+            // Turned off: the passes after the scene read the scene image again.
+            colorIsTaa_ = false;
+            hasPreviousViewProjection_ = false;
+            useSceneImage();
+        }
 
         // The depth of field: the scene image blurred by the distance of each pixel from the focus. The reflections and the glow are added to it after, by the tone mapping.
         if (settings_.dof) {

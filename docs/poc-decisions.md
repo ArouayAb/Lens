@@ -1325,3 +1325,17 @@ Debug, release and sanitizer builds passed before it (1103 tests) and after (111
 - **A bug that was not a bug, and one that was.** The second-bounce test failed because the floor it looked at has its normal up and reads the *up* face, which sees nothing the second bounce adds; a block whose side faces the floor
   shows it. The real bug found on the way: the renderer rebound the probe texture only when the pointer changed, and a re-baked texture can take the old one's address, so frames kept the old data. Each baked texture now has a generation.
 - **Not done:** several volumes at once, probes that update while playing (a bake blocks for a second), occlusion of probes by walls (a probe in a wall leaks light into the next room), and specular from probes (reflections still come from the sky and the screen).
+
+## Phase 19 - step 19.11: temporal anti-aliasing (2026-11-27)
+
+- **The camera is followed, not the objects.** A velocity for each object needs last frame's matrix for every instance, which the instanced draw (one buffer of matrices a frame) does not keep, and a second colour
+  target in the scene pass (one target a pass in the rendering interface). The depth image already says where each pixel is, so the camera's move gives where it was. A moving object is held by the colour range of
+  its 3 by 3 neighbourhood: the cost is a faint trail at fast edges. Motion blur (19.12) will use the same reprojection, so it blurs by the camera, not by objects, until per-object velocity is worth its cost.
+- **A copy pass for the history, not a swapped pair.** Everything after the scene (depth of field, reflections, glow, tone mapping) reads one image; swapping two images each frame would rebind all their groups each
+  frame. A full-screen copy is 0.18 ms for both passes together at 1280 by 720.
+- **The shift is in the projection matrix** (`jitteredProjection`), so no shader changed. The light tiles, the culling and the reprojection use the matrix without the shift. The first frame of a renderer has no shift (it has
+  nothing to blend with), so a one-frame picture is the same with or without the setting.
+- **Screenshots draw a whole sequence.** `renderToImage` makes a renderer for the one picture; with TAA it draws eight frames (a full sequence of shifts), so a screenshot is the settled picture and not one frame.
+- **What the tests could not tell.** A shader that reads the history at the same pixel (reprojection removed) passes every picture test, because the colour range pulls any wrong history to within a pixel of the
+  right colour: that is what the range is for. The reprojection is tested as a matrix, and checked once on the GPU with a shader that shows the offset.
+

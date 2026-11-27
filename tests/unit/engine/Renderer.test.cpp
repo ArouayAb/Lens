@@ -669,6 +669,31 @@ TEST_CASE("depth of field is made the first time it is wanted, shares the depth 
     CHECK(passesOf() == plain + 2);
 }
 
+TEST_CASE("temporal anti-aliasing adds the depth pass and its two passes, makes its images once, and leaves nothing behind when it is turned off")
+{
+    NullWorld world;
+    const auto passesOf = [&] {
+        const size_t before = world.device.stats().renderTexturePasses;
+        world.renderer.drawFrame(world.scene);
+        return world.device.stats().renderTexturePasses - before;
+    };
+    world.renderer.drawFrame(world.scene);
+    const size_t plain = passesOf();
+    changeSettings(world.renderer, [](RenderSettings& s) { s.taa = true; });
+    CHECK(passesOf() == plain + 1 /*depth*/ + 2 /*blend and copy*/ + 1 /*the history cleared the first time*/);
+    const size_t textures = world.device.stats().renderTextures;
+    CHECK(passesOf() == plain + 3);
+    CHECK(passesOf() == plain + 3);
+    CHECK(world.device.stats().renderTextures == textures); // made once
+
+    changeSettings(world.renderer, [](RenderSettings& s) { s.taa = true; s.dof = true; s.ssr = true; });
+    CHECK(passesOf() == plain + 1 + 2 + 1 /*blur*/ + 1 /*reflections*/);
+    changeSettings(world.renderer, [](RenderSettings& s) { s.taa = false; });
+    CHECK(passesOf() == plain + 1 + 1 + 1); // the depth pass, the blur and the reflections stay
+    changeSettings(world.renderer, [](RenderSettings& s) { s.taa = false; s.dof = false; s.ssr = false; });
+    CHECK(passesOf() == plain);
+}
+
 TEST_CASE("a renderer that never uses depth of field makes none of its images or pipelines")
 {
     NullWorld world;

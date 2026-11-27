@@ -10,6 +10,7 @@
 #include "engine/BloomPass.hpp"
 #include "engine/CameraMath.hpp"
 #include "engine/DofPass.hpp"
+#include "engine/TaaPass.hpp"
 #include "engine/CanvasImpl.hpp"
 #include "engine/DebugRenderer.hpp"
 #include "engine/Environment.hpp"
@@ -133,6 +134,9 @@ namespace Lens::Internal {
         void prepareReflections();
         // The same for the depth of field.
         void prepareDepthOfField();
+        void prepareTaa();
+        // What the passes after the scene read as the scene: the blend of frames when temporal anti-aliasing is on, else the scene image itself.
+        [[nodiscard]] const Rhi::RenderTexture& colorImage() const;
 
         Rhi::Device& device_;
         Rhi::RenderTarget& target_;
@@ -155,6 +159,12 @@ namespace Lens::Internal {
         std::unique_ptr<Rhi::Texture> emptyProbes_;            // one pixel: what the scene reads when no probes are baked
         uint64_t boundProbesGeneration_{0};                    // the generation of those (0 for the empty pixel)
         const Rhi::Texture* boundProbes_{nullptr};             // the probes the frame groups point to
+        std::unique_ptr<TaaPass> taa_;                         // made the first time temporal anti-aliasing is on
+        bool taaIsForImages_{false};
+        bool colorIsTaa_{false};                               // the passes after the scene read the TAA result
+        Mat4 previousViewProjection_;                          // last frame's, without the shift
+        bool hasPreviousViewProjection_{false};
+        uint32_t taaFrame_{0};                                 // which shift of the sequence this frame has
         std::unique_ptr<DofPass> dof_;                         // made the first time depth of field is on
         bool dofIsForImages_{false};
         std::unique_ptr<SsrPass> ssr_;                         // made the first time reflections are on

@@ -85,6 +85,12 @@ namespace Lens {
         float dofAperture = 2.8f;
         // The most a thing can be blurred, in pixels (of the picture, at any size), from 1 to 32.
         float dofMaxBlur = 12.0f;
+        // Temporal anti-aliasing: every frame the picture is drawn shifted by a fraction of a pixel, and the frames are blended, so edges and thin things are smooth (and the grain of the ambient occlusion
+        // and the reflections settles). It works with `msaa` (use both for the cleanest edges) and needs the depth pass of `ssao`. It follows the camera's movement, not the objects': something that
+        // moves fast leaves a faint trail at its edge. Off by default.
+        bool taa = false;
+        // How much of the earlier frames stays in the picture, from 0.5 (quick to follow, less smooth) to 0.98 (smoother, more trail). 0.9 is a good start.
+        float taaHistory = 0.9f;
         // The look of the picture, after the tone curve. The neutral values (1, 1, 0, 0) do nothing at all: the picture is exactly the one without them.
         // Contrast around the middle grey: above 1 pushes light and dark apart, below 1 flattens. From 0.5 to 2.
         float contrast = 1.0f;
@@ -175,6 +181,8 @@ namespace Lens {
     inline constexpr float minimumContrast = 0.5f;
     inline constexpr float maximumContrast = 2.0f;
     inline constexpr float maximumSaturation = 2.0f;
+    inline constexpr float minimumTaaHistory = 0.5f;
+    inline constexpr float maximumTaaHistory = 0.98f;
     inline constexpr float minimumDofFocus = 0.1f;
     inline constexpr float maximumDofFocus = 1000.0f;
     inline constexpr float minimumDofAperture = 1.0f;

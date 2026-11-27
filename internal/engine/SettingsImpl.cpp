@@ -106,6 +106,8 @@ namespace Lens::Internal {
             Field{"warmth", &GraphicsSettings::warmth},
             Field{"vignette", &GraphicsSettings::vignette},
             Field{"vignetteRadius", &GraphicsSettings::vignetteRadius},
+            Field{"taa", &GraphicsSettings::taa},
+            Field{"taaHistory", &GraphicsSettings::taaHistory},
             Field{"dof", &GraphicsSettings::dof},
             Field{"dofFocusDistance", &GraphicsSettings::dofFocusDistance},
             Field{"dofAperture", &GraphicsSettings::dofAperture},
@@ -225,6 +227,7 @@ namespace Lens::Internal {
         limit(graphics.warmth, -1.0f, 1.0f, 0.0f);
         limit(graphics.vignette, 0.0f, 1.0f, 0.0f);
         limit(graphics.vignetteRadius, 0.0f, 1.0f, 0.5f);
+        limit(graphics.taaHistory, minimumTaaHistory, maximumTaaHistory, 0.9f);
         limit(graphics.dofFocusDistance, minimumDofFocus, maximumDofFocus, 10.0f);
         limit(graphics.dofAperture, minimumDofAperture, maximumDofAperture, 2.8f);
         limit(graphics.dofMaxBlur, 1.0f, maximumDofBlur, 12.0f);

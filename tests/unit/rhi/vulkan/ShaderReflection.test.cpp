@@ -216,3 +216,16 @@ TEST_CASE("the depth of field's shader fits what DofPass gives it")
     blur.pushConstantSize = 8;
     CHECK_THROWS_AS(validateShaderInterface("dof", embeddedSpirv("dof.vert"), embeddedSpirv("dof.frag"), blur), std::runtime_error);
 }
+
+TEST_CASE("the temporal anti-aliasing shaders match the interfaces their passes declare")
+{
+    ShaderInterface blend;
+    blend.bindings = {{0, 0, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment, 0}, {0, 1, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment, 0}, {0, 2, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment, 0}};
+    blend.pushConstantSize = 80;
+    CHECK_NOTHROW(validateShaderInterface("taa", embeddedSpirv("taa.vert"), embeddedSpirv("taa.frag"), blend));
+    blend.pushConstantSize = 64;
+    CHECK_THROWS_AS(validateShaderInterface("taa", embeddedSpirv("taa.vert"), embeddedSpirv("taa.frag"), blend), std::runtime_error);
+    ShaderInterface copy;
+    copy.bindings = {{0, 0, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment, 0}};
+    CHECK_NOTHROW(validateShaderInterface("taacopy", embeddedSpirv("taacopy.vert"), embeddedSpirv("taacopy.frag"), copy));
+}

@@ -43,6 +43,8 @@ if (result.adjusted) { /* a value was changed to fit the machine; engine->settin
 | `warmth` | [0], -1 (cool, blue) to 1 (warm, orange) |
 | `vignette` | how dark the corners get [0], 0 to 1 |
 | `vignetteRadius` | how far from the middle the vignette starts [0.5]: 0 the middle, 1 the corners |
+| `taa` | temporal anti-aliasing [off]: every frame is drawn shifted by a fraction of a pixel and the frames are blended, so edges and thin things are smooth and the grain of `ssao` and `ssr` settles. Works with `msaa` (both for the cleanest edges). Shares the depth pass with `ssao`; follows the camera's movement, not the objects' (a fast object leaves a faint trail at its edge) |
+| `taaHistory` | how much of the earlier frames stays [0.9], 0.5 to 0.98: less follows quickly, more is smoother with more trail |
 | `dof` | depth of field [off]: what is at `dofFocusDistance` is sharp and what is nearer or farther is blurred, as through a lens (a model of one: the blur grows with the distance from the focus as a share of the thing's own distance). Shares the depth pass with `ssao` and `ssr`. Glass and cut-outs are not in the depth, so they blur as what is behind them; the glow and the reflections are added after the blur and are not blurred |
 | `dofFocusDistance` | the distance in focus, in metres [10], 0.1 to 1000 |
 | `dofAperture` | the opening as an f-number [2.8], 1 to 22: small blurs a lot, large hardly at all |

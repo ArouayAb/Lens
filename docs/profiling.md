@@ -358,6 +358,21 @@ GPU time of the Scene pass at 100,000 cubes, 1280 by 720, 4x anti-aliasing, medi
 no tile has more than 32 lights (a GPU test with 12 lights in a grid and 28 scattered ones, which also fails when the rectangle of a light is deliberately made too small). A property test checks, for random
 cameras and lights, that every point inside a light's reach has the light in its tile's list.
 
+## Temporal anti-aliasing
+
+`graphics.taa` (off by default) draws every frame shifted by a fraction of a pixel (a Halton sequence of 8 shifts, put in the projection matrix, so every shader, the depth pass and the particles are shifted
+the same) and blends it with the frames before. Where a pixel was in the last frame is worked out from the depth image (see Ambient occlusion: it holds the distance in front of the camera) and how the camera
+moved; the history is brought inside the range of colours around the pixel in this frame (3 by 3) so what changed is not trusted, and the blend is made on colours squeezed by their brightest channel so one very
+bright pixel does not glitter. Two passes: the blend and a copy of its result to the history; everything after (depth of field, reflections, glow, tone mapping) reads the result.
+
+**Cost** (1280 by 720, release, 5,000 cubes, 32 lights, 4x anti-aliasing, two runs each alternating): the **Temporal anti-aliasing region takes 0.18 ms of GPU** and the frame is 0.3 ms longer (median 2.09 to 2.38 ms
+including the depth pass it needs); the Scene pass is not slower. Memory: 16 bytes a pixel for the result and the history (14.7 MB at 1280 by 720), made when it is first on.
+
+Tests: the shifts stay inside a pixel, are all different and average to the middle; a point straight ahead lands the shift from the middle at any distance; the reprojection of an unmoved camera is the identity
+(checked on a GPU as well: a shader that shows the offset gives exactly 0 for a still camera and grows with the camera's step); slanted edges get in-between steps over frames (189 soft pixels against 0) and the bright area
+stays the same, also with a camera that moves; the passes and images are counted on the null backend. **Not done:** a velocity for each object (only the camera is followed: a moving object relies on the colour
+range and leaves a faint trail), sharpening, and a jitter that is turned off while the camera cuts to another place.
+
 ## Light probes
 
 Baked on the CPU, at the request of the game (`Engine::bakeLightProbes`): each probe is six renders of 64 by 64 pixels by a second renderer, read back and reduced to six colours. Release build, Apple M4 Pro,
