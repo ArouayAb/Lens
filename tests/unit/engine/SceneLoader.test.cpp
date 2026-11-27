@@ -42,6 +42,13 @@ TEST_CASE("scene file materials can set their texture options")
         CHECK_NOTHROW(loadSceneFile(path, world.scene, world.assets, world.registry));
         std::filesystem::remove(path);
     }
+    SUBCASE("a material that fails after its pictures were loaded gives them back") {
+        const auto path = write("lens_tex_leak.json", R"({ "materials": [ { "name": "x", "image": ")" + image + R"(", "alphaMode": "see-through" } ] })");
+        const size_t texturesBefore = world.assets.textureCount();
+        CHECK_THROWS_AS(static_cast<void>(loadSceneFile(path, world.scene, world.assets, world.registry)), std::runtime_error);
+        std::filesystem::remove(path);
+        CHECK(world.assets.textureCount() == texturesBefore);
+    }
     SUBCASE("mistakes name the file and the problem") {
         const auto check = [&](const std::string& options, const std::string& expected) {
             const auto path = write("lens_tex_bad.json", R"({ "materials": [ { "name": "x", "image": ")" + image + R"(", )" + options + " } ] }");

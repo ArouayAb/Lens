@@ -27,7 +27,7 @@ Each kind of test has a `mise` task:
 | `cmake --workflow --preset sanitize` | the same with AddressSanitizer and UndefinedBehaviorSanitizer: a memory error or undefined behaviour fails the test (`build-sanitize`) |
 | `mise run golden:update` | rewrite the golden picture from what the GPU draws now |
 
-The tasks call the presets of `CMakePresets.json` (`debug`, `release`, `sanitize`), which are also what the CI and an IDE use. The same without mise:
+The tasks call the presets of `CMakePresets.json` (`debug`, `release`, `sanitize`), which are also what an IDE uses. The same without mise:
 
 ```
 cmake --preset debug && cmake --build --preset debug
@@ -88,6 +88,6 @@ mise run test window         # ctest --preset window
 ## Limits to be honest about
 
 * The windowing code is checked with a window that is never shown. How full screen *feels*, and a real display going away, are only checked by hand.
-* Linux and Windows have not run these tests yet (the CI workflow is written, and the first run will show what is missing). The tests are written for it: GPU
+* Linux and Windows have not run these tests yet (there is no CI; the first build on each will show what is missing). The tests are written for it: GPU
   and display parts skip, paths use the standard library, environment variables go through `tests/support/ScopedEnvironment.hpp`.
 * The installed library does not carry the Vulkan loader with it yet (phase 10 in the roadmap); the install test says where the loader is.

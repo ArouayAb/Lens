@@ -9,6 +9,7 @@
 #include "util/Errors.hpp"
 #include "util/Log.hpp"
 #include "util/Pixels.hpp"
+#include "util/ScopeGuard.hpp"
 #include "util/Text.hpp"
 
 namespace Lens::Internal {
@@ -144,14 +145,8 @@ namespace Lens::Internal {
     {
         MaterialDesc description;
         description.baseColorTexture = addTexture(baseColor, ColorSpace::Srgb, {}, options);
-        try {
-            const MaterialHandle material = addMaterial(description, name);
-            dropTexture(description.baseColorTexture); // the material holds its own reference now
-            return material;
-        } catch (...) {
-            dropTexture(description.baseColorTexture);
-            throw;
-        }
+        const auto release = scopeExit([&] { dropTexture(description.baseColorTexture); }); // the material holds its own reference
+        return addMaterial(description, name);
     }
 
     ModelHandle AssetsImpl::addModel(ModelData model, const std::string& key)
@@ -188,14 +183,8 @@ namespace Lens::Internal {
         if (const MaterialHandle found = materials_.byKey(key); found.valid()) return reuse(materials_, found);
         MaterialDesc description;
         description.baseColorTexture = textureFromFile(path, ColorSpace::Srgb, {}, options);
-        try {
-            const MaterialHandle material = addMaterial(description, name, key);
-            dropTexture(description.baseColorTexture); // the material holds its own reference now
-            return material;
-        } catch (...) {
-            dropTexture(description.baseColorTexture);
-            throw;
-        }
+        const auto release = scopeExit([&] { dropTexture(description.baseColorTexture); }); // the material holds its own reference
+        return addMaterial(description, name, key);
     }
 
     ModelHandle AssetsImpl::modelFromFile(const std::filesystem::path& path)

@@ -41,7 +41,7 @@ If you learn best by example: do chapter 1, then chapter 14, and come back to th
 
 Lens is version 0.2.0, young, and under active development. Be aware of these facts before you start:
 
-* **macOS (Apple Silicon) is the only platform that has been built and verified.** Linux and Windows are supported in the build files and CI but have never been built;
+* **macOS (Apple Silicon) is the only platform that has been built and verified.** Linux and Windows are supported in the build files but have never been built;
   Windows is a tracked, low-priority goal.
 * The graphics backend is **Vulkan** (through MoltenVK on macOS). The Vulkan loader must be installed on the machine that runs a game.
 * The public API can still change between versions. There is not yet a versioning policy.

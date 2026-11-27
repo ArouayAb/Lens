@@ -14,7 +14,7 @@
     },
     {
       "name": "debug",
-      "displayName": "Debug: logging of every function, validation layers (the everyday build)",
+      "displayName": "Debug: validation layers and log lines (the everyday build)",
       "inherits": "base",
       "binaryDir": "${sourceDir}/build",
       "cacheVariables": {

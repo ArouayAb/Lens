@@ -6,13 +6,25 @@
 #include "backends/DeviceFactory.hpp"
 #include "engine/DeveloperTools.hpp"
 #include "platform/InputImpl.hpp"
-#include "HiddenWindow.hpp"
 
 using namespace Lens;
 using namespace Lens::Internal;
-using namespace LensTest;
 
 namespace {
+
+    // A window that only remembers what the tools wrote to its title, so the tests need no display.
+    class FakeWindow final : public DeveloperWindow {
+    public:
+        void setTitle(const char* title) override { title_ = title; }
+        void setTitleSuffix(std::string suffix) override { suffix_ = std::move(suffix); }
+        float contentScale() const override { return scale; }
+        std::string shown() const { return title_ + suffix_; }
+        float scale{1.0f};
+
+    private:
+        std::string title_;
+        std::string suffix_;
+    };
 
     DeveloperSettings on()
     {
@@ -163,44 +175,43 @@ TEST_CASE("the overlay key counts only while the developer tools are on")
 
 TEST_CASE("the frame rate is written to the window title once per second, and only when asked for")
 {
-    InputImpl input;
-    const auto window = makeHiddenWindow(input);
-    if (!window) {
-        MESSAGE("No display available; the title is not checked");
-        return;
-    }
+    FakeWindow window;
     StatsCollector stats;
-    DeveloperTools tools(stats, window.get(), nullptr, "Game", someInfo());
+    DeveloperTools tools(stats, &window, nullptr, "Game", someInfo());
     DeveloperSettings quiet; // frameRateInTitle is off by default
     tools.frameStarted(1.5, quiet);
-    CHECK(std::string(window->title()).find("FPS") == std::string::npos);
+    CHECK(window.shown().find("FPS") == std::string::npos);
 
     DeveloperSettings showing;
     showing.frameRateInTitle = true;
     tools.frameStarted(0.4, showing);
-    CHECK(std::string(window->title()).find("FPS") == std::string::npos); // not a second yet
+    CHECK(window.shown().find("FPS") == std::string::npos); // not a second yet
     tools.frameStarted(0.7, showing);
-    CHECK(std::string(window->title()).find("FPS") != std::string::npos);
+    CHECK(window.shown().find("FPS") != std::string::npos);
 }
 
 TEST_CASE("the list of controls goes after the window's title while the tools are on")
 {
-    InputImpl input;
-    const auto window = makeHiddenWindow(input);
-    if (!window) {
-        MESSAGE("No display available; the title is not checked");
-        return;
-    }
+    FakeWindow window;
     StatsCollector stats;
-    DeveloperTools tools(stats, window.get(), nullptr, "Game", someInfo());
+    DeveloperTools tools(stats, &window, nullptr, "Game", someInfo());
     const ControlHint hints[] = {{"W A S D", "move"}};
     tools.setControlHints(hints, 1, on());
-    CHECK(std::string(window->title()).find("move") != std::string::npos);
+    CHECK(window.shown().find("move") != std::string::npos);
 
     DeveloperSettings off = on();
     off.enabled = false;
     tools.refresh(off);
-    CHECK(std::string(window->title()).find("move") == std::string::npos);
+    CHECK(window.shown().find("move") == std::string::npos);
+}
+
+TEST_CASE("the overlay is drawn at the screen density of the window, and at 1 without one")
+{
+    FakeWindow window;
+    window.scale = 2.0f;
+    StatsCollector stats;
+    DeveloperTools tools(stats, &window, nullptr, "Game", someInfo());
+    CHECK(tools.overlayFrame(on())->contentScale == 2.0f);
 }
 
 TEST_CASE("the controls of the actions come before the game's hints, replace the ones given before, and go away with the developer tools")
