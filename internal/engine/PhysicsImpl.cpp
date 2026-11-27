@@ -35,6 +35,13 @@ namespace Lens::Internal {
     std::vector<PhysicsImpl::Item> PhysicsImpl::gather() const
     {
         std::vector<Item> items;
+        gatherInto(items);
+        return items;
+    }
+
+    void PhysicsImpl::gatherInto(std::vector<Item>& items) const
+    {
+        items.clear();
         for (const auto [handle, collider] : scene_.registry().view<const Collider>().each()) {
             Item item;
             item.entity = EntityId{static_cast<uint32_t>(entt::to_integral(handle))};
@@ -48,7 +55,6 @@ namespace Lens::Internal {
             item.dynamicBody = body != nullptr && body->type == BodyType::Dynamic;
             items.push_back(item);
         }
-        return items;
     }
 
     bool PhysicsImpl::seesEachOther(const Item& a, const Item& b)
@@ -325,35 +331,49 @@ namespace Lens::Internal {
 
     void PhysicsImpl::updateEvents()
     {
-        const std::vector<Item> items = gather();
-        std::map<std::pair<uint32_t, uint32_t>, bool> now;
-        for (size_t i = 0; i < items.size(); ++i) {
-            for (size_t j = i + 1; j < items.size(); ++j) {
-                const Item& a = items[i];
-                const Item& b = items[j];
-                if (!(a.hasObject || b.hasObject) || !seesEachOther(a, b) || !boundsOverlap(a.bounds, b.bounds) || !shapesOverlap(a.shape, b.shape)) continue;
+        gatherInto(items_);
+
+        // Only a pair with an entity that has an object can make an event (nobody is there to be told otherwise), so only those pairs are looked at: for each entity with an object, every other
+        // collider. A rigid body that nothing listens to costs the pass a gather and nothing more, however many there are: looking at every pair of colliders was the cost of this pass, and grew with the
+        // square of the bodies (4.5 million pairs for 3000 bodies). A pair of two entities that both have objects is looked at once, from the one that comes first.
+        withObject_.clear();
+        for (size_t i = 0; i < items_.size(); ++i) {
+            if (items_[i].hasObject) withObject_.push_back(i);
+        }
+        now_.clear();
+        for (const size_t i : withObject_) {
+            for (size_t j = 0; j < items_.size(); ++j) {
+                if (j == i || (j < i && items_[j].hasObject)) continue;
+                const Item& a = items_[std::min(i, j)];
+                const Item& b = items_[std::max(i, j)];
+                if (!seesEachOther(a, b) || !boundsOverlap(a.bounds, b.bounds) || !shapesOverlap(a.shape, b.shape)) continue;
                 const uint32_t first = idOf(a.entity);
                 const uint32_t second = idOf(b.entity);
-                now[{std::min(first, second), std::max(first, second)}] = a.trigger || b.trigger;
+                now_.push_back({std::min(first, second), std::max(first, second), a.trigger || b.trigger});
             }
         }
+        std::sort(now_.begin(), now_.end(), comesBefore);
 
-        // What is new, what goes on, and what is over; then the entities are told (they may destroy things, so the list is made first).
-        std::vector<Event> events;
-        for (const auto& [pair, trigger] : now) {
-            const bool known = touching_.count(pair) != 0;
-            const Touch touch = known ? Touch::Stay : Touch::Enter;
-            events.push_back({EntityId{pair.first}, EntityId{pair.second}, touch, trigger});
-            events.push_back({EntityId{pair.second}, EntityId{pair.first}, touch, trigger});
+        // What is new, what goes on, and what is over; then the entities are told (they may destroy things, so the list is made first). In the order of the pairs, the new and the continuing ones
+        // first and the ones that are over after them.
+        const auto contains = [](const std::vector<TouchingPair>& sorted, const TouchingPair& pair) {
+            const auto found = std::lower_bound(sorted.begin(), sorted.end(), pair, comesBefore);
+            return found != sorted.end() && !comesBefore(pair, *found);
+        };
+        events_.clear();
+        for (const TouchingPair& pair : now_) {
+            const Touch touch = contains(touching_, pair) ? Touch::Stay : Touch::Enter;
+            events_.push_back({EntityId{pair.first}, EntityId{pair.second}, touch, pair.trigger});
+            events_.push_back({EntityId{pair.second}, EntityId{pair.first}, touch, pair.trigger});
         }
-        for (const auto& [pair, trigger] : touching_) {
-            if (now.count(pair) != 0) continue;
-            events.push_back({EntityId{pair.first}, EntityId{pair.second}, Touch::Exit, trigger});
-            events.push_back({EntityId{pair.second}, EntityId{pair.first}, Touch::Exit, trigger});
+        for (const TouchingPair& pair : touching_) {
+            if (contains(now_, pair)) continue;
+            events_.push_back({EntityId{pair.first}, EntityId{pair.second}, Touch::Exit, pair.trigger});
+            events_.push_back({EntityId{pair.second}, EntityId{pair.first}, Touch::Exit, pair.trigger});
         }
-        touching_ = std::move(now);
+        touching_.swap(now_); // what touches now is what touched at the last update, next time; the old list is the room for the next
 
-        for (const Event& event : events) dispatch(event);
+        for (const Event& event : events_) dispatch(event);
         scene_.flushDestroyed();
     }
 

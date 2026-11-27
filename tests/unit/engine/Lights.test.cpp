@@ -1,11 +1,15 @@
 // Tests of Lights: collecting the lights of a scene for the shader.
 #include <doctest/doctest.h>
 
+#include <algorithm>
+#include <vector>
+
 #include "engine/AssetsImpl.hpp"
 #include "engine/EntitySystem.hpp"
 #include "rhi/null/NullDevice.hpp"
 #include "SceneHelpers.hpp"
 #include "engine/Lights.hpp"
+#include "util/AllocationCounter.hpp"
 
 using namespace Lens;
 using namespace Lens::Internal;
@@ -130,4 +134,52 @@ TEST_CASE("a point light under a parent shines from where it is in the world")
     REQUIRE(lights.pointLightCount == 1);
     CHECK(lights.pointLights[0].positionRadius.x == doctest::Approx(12.0f)); // 10 + 2 * 1
     CHECK(lights.pointLights[0].positionRadius.y == doctest::Approx(2.0f));
+}
+
+TEST_CASE("with a thousand lights the nearest sixteen are chosen and put in order, the same as by sorting all of them")
+{
+    Rhi::Null::NullDevice device;
+    AssetsImpl assets(device);
+    EntityTypeRegistry registry;
+    SceneImpl scene(assets, registry);
+    // A thousand lights on a line, in an order that is not the order of their distance, with some at the same distance.
+    std::vector<float> xs;
+    for (int i = 0; i < 1000; ++i) xs.push_back(static_cast<float>((i * 37) % 500) * 0.5f); // 0 to 249.5, each twice or more
+    for (const float x : xs) addPointLight(scene, {x, 0.0f, 0.0f}, PointLight{Color{1, 1, 1}, 1.0f, 10.0f});
+
+    const FrameLights lights = gatherLights(scene, Vec3{0.0f, 0.0f, 0.0f});
+    REQUIRE(lights.pointLightCount == 16);
+    std::vector<float> nearest = xs;
+    std::sort(nearest.begin(), nearest.end());
+    for (size_t i = 0; i < 16; ++i) CHECK(lights.pointLights[i].positionRadius.x == doctest::Approx(nearest[i])); // in order, from the nearest
+    // The ties are broken by entity, so the answer does not depend on how the nearest were picked: the same again.
+    const FrameLights again = gatherLights(scene, Vec3{0.0f, 0.0f, 0.0f});
+    for (size_t i = 0; i < 16; ++i) CHECK(lights.pointLights[i].positionRadius.x == again.pointLights[i].positionRadius.x);
+}
+
+TEST_CASE("fewer lights than there is room for are all there, in order, and a scratch list that is given is used and kept")
+{
+    Rhi::Null::NullDevice device;
+    AssetsImpl assets(device);
+    EntityTypeRegistry registry;
+    SceneImpl scene(assets, registry);
+    addPointLight(scene, {9.0f, 0.0f, 0.0f}, PointLight{});
+    addPointLight(scene, {3.0f, 0.0f, 0.0f}, PointLight{});
+    addPointLight(scene, {6.0f, 0.0f, 0.0f}, PointLight{});
+
+    std::vector<LightCandidate> scratch;
+    const FrameLights lights = gatherLights(scene, Vec3{0.0f, 0.0f, 0.0f}, scratch);
+    REQUIRE(lights.pointLightCount == 3);
+    CHECK(lights.pointLights[0].positionRadius.x == doctest::Approx(3.0f));
+    CHECK(lights.pointLights[1].positionRadius.x == doctest::Approx(6.0f));
+    CHECK(lights.pointLights[2].positionRadius.x == doctest::Approx(9.0f));
+    CHECK(scratch.capacity() >= 3); // the room is kept
+
+#if LENS_COUNT_ALLOCATIONS
+    const AllocationTotals before = allocationTotals();
+    const FrameLights again = gatherLights(scene, Vec3{0.0f, 0.0f, 0.0f}, scratch);
+    const AllocationTotals after = allocationTotals();
+    CHECK(after.allocations == before.allocations); // the second time allocates nothing
+    CHECK(again.pointLightCount == 3);
+#endif
 }

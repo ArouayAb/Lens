@@ -104,13 +104,8 @@ namespace Lens::Internal {
 
         const Rhi::Pipeline* boundPipeline = nullptr;
         const Rhi::BindGroup* boundMaterial = nullptr;
-        struct Blended {
-            Mat4 model;
-            const Mesh* mesh;
-            const Material* material;
-            float distance;
-        };
-        std::vector<Blended> blended;
+        std::vector<Blended>& blended = blended_; // kept from frame to frame, so a scene with glass allocates only the first time
+        blended.clear();
 
         const auto draw = [&](const Mat4& model, const Mesh& mesh, const Material& material) {
             const Rhi::Pipeline& pipeline = pipelineFor(material);

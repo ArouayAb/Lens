@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 #include <lens/Api.hpp>
+#include "util/AllocationCounter.hpp"
 #include "util/Errors.hpp"
 #include "NullWorld.hpp"
 #include "engine/PhysicsImpl.hpp"
@@ -82,6 +83,18 @@ namespace {
         }
         std::vector<std::string>* log_;
         std::string label_;
+    };
+
+    // An entity that only counts what touches it, so that it allocates nothing itself (the Recorder builds a string for each event).
+    class Tally final : public Entity {
+    public:
+        explicit Tally(int* events) : events_(events) {}
+        void onCollisionEnter(EntityId) override { ++*events_; }
+        void onCollisionStay(EntityId) override { ++*events_; }
+        void onCollisionExit(EntityId) override { ++*events_; }
+
+    private:
+        int* events_;
     };
 
 } // namespace
@@ -609,6 +622,88 @@ TEST_CASE("pairs where neither entity has an object are not looked at, and nor a
     CHECK(log.size() == 1);
     CHECK(log[0] == "watcher collisionEnter " + std::to_string(friend_.id));
 }
+
+TEST_CASE("an entity with an object among a crowd of colliders without one is told about the few it touches, in the order of the pairs")
+{
+    Fixture f;
+    std::vector<std::string> log;
+    const EntityId listener = f.add({0, 0, 0}, sphere(1.0f), "Listener"); // the first made: the smallest id
+    f.world.scene.attach<Recorder>(listener, &log, "listener");
+    std::vector<EntityId> near, far;
+    for (int i = 0; i < 300; ++i) { // a crowd that is all in one place, far from the listener, and overlaps itself everywhere (and nobody is told)
+        far.push_back(f.add({100.0f, 0, 0}, sphere(1.0f), "Far"));
+    }
+    for (int i = 0; i < 3; ++i) near.push_back(f.add({0.5f, 0, 0}, sphere(1.0f), "Near"));
+
+    f.physics.updateEvents();
+    std::vector<std::string> expected;
+    for (const EntityId entity : near) expected.push_back("listener collisionEnter " + std::to_string(entity.id));
+    CHECK(log == expected); // only the three it touches, in the order of the pairs (the others have larger ids, in the order they were made)
+    log.clear();
+
+    f.physics.updateEvents();
+    CHECK(log.size() == 3);
+    for (const std::string& line : log) CHECK(line.find("collisionStay") != std::string::npos);
+}
+
+TEST_CASE("entities that all have objects and all touch are each told once about each of the others, however far apart in the list they are")
+{
+    Fixture f;
+    std::vector<std::string> log;
+    const EntityId a = f.add({0, 0, 0}, sphere(1.0f), "A");
+    for (int i = 0; i < 5; ++i) f.add({50.0f + static_cast<float>(i) * 10.0f, 0, 0}, sphere(1.0f), "In between"); // other colliders between them in the list
+    const EntityId b = f.add({0.5f, 0, 0}, sphere(1.0f), "B");
+    for (int i = 0; i < 5; ++i) f.add({-50.0f - static_cast<float>(i) * 10.0f, 0, 0}, sphere(1.0f), "In between");
+    const EntityId c = f.add({0, 0.5f, 0}, sphere(1.0f), "C");
+    f.world.scene.attach<Recorder>(a, &log, "a");
+    f.world.scene.attach<Recorder>(b, &log, "b");
+    f.world.scene.attach<Recorder>(c, &log, "c");
+
+    f.physics.updateEvents();
+    REQUIRE(log.size() == 6); // three pairs, two events each: not four, not twelve
+    const auto told = [&](const char* who, EntityId other) { return std::count(log.begin(), log.end(), std::string(who) + " collisionEnter " + std::to_string(other.id)); };
+    CHECK(told("a", b) == 1);
+    CHECK(told("a", c) == 1);
+    CHECK(told("b", a) == 1);
+    CHECK(told("b", c) == 1);
+    CHECK(told("c", a) == 1);
+    CHECK(told("c", b) == 1);
+}
+
+TEST_CASE("a pair that stops touching is told once with an exit, and its trigger flag is the one it touched with")
+{
+    Fixture f;
+    std::vector<std::string> log;
+    const EntityId player = f.add({0, 0, 0}, sphere(0.5f), "Player");
+    f.world.scene.attach<Recorder>(player, &log, "player");
+    const EntityId zone = f.add({0, 0, 0}, sphere(1.0f, /*trigger*/ true), "Zone");
+    f.physics.updateEvents();
+    log.clear();
+    f.world.scene.transform(zone).position = {10, 0, 0};
+    f.physics.updateEvents();
+    CHECK(log == std::vector<std::string>{"player triggerExit " + std::to_string(zone.id)}); // a trigger exit, not a collision exit
+}
+
+#if LENS_COUNT_ALLOCATIONS
+TEST_CASE("once its lists have their room, updating the events allocates nothing, with a crowd of colliders and with things touching")
+{
+    Fixture f;
+    int events = 0;
+    const EntityId listener = f.add({0, 0, 0}, sphere(1.0f), "Listener");
+    f.world.scene.attach<Tally>(listener, &events);
+    for (int i = 0; i < 200; ++i) f.add({100.0f + static_cast<float>(i), 0, 0}, sphere(1.0f), "Crowd");
+    for (int i = 0; i < 4; ++i) f.add({0.5f, 0, 0}, sphere(1.0f), "Near");
+
+    f.physics.updateEvents(); // the lists grow to what the scene needs
+    f.physics.updateEvents();
+    const int eventsBefore = events;
+    const AllocationTotals before = allocationTotals();
+    f.physics.updateEvents();
+    const AllocationTotals after = allocationTotals();
+    CHECK(after.allocations == before.allocations);
+    CHECK(events - eventsBefore == 4); // and it did tell the listener about the four things it touches
+}
+#endif
 
 TEST_CASE("an entity that is destroyed while it touches is gone from the other's point of view with an exit")
 {

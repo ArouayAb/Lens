@@ -120,20 +120,19 @@ build-profile/lens_profile_compare tools/baselines/phase15/stress-1k runs/allocs
 What it counts: every call of `operator new` made by the engine's code (the library hides its symbols, so the program that uses Lens is not affected), and the physics library's allocator. **What it cannot see:**
 memory that the graphics driver, the sound library and the operating system allocate, and plain `malloc`. It counts the calls and the bytes asked for, not what is still alive.
 
-**What the engine allocated per frame in the stress scene** (the `profile` build, a window, the developer overlay on, 300 and 600 bodies; measured in step 16.1 of the roadmap, before any work on it):
+**What the engine allocated per frame in the stress scene** (the `profile` build, a window):
 
-| Scope | 1000 cubes, 300 bodies | 5000 cubes, 600 bodies |
+| | Step 16.1 (before any work) | After step 16.2 |
 |---|---|---|
-| the whole frame | 56 allocations, 143 KB | 59 allocations, 283 KB |
-| Record canvas and overlay (the overlay's text) | 36 | 36 |
-| Physics events | 10 | 11 |
-| Gather lights | 5 | 6 |
-| Acquire image | 4 | 4 |
-| Physics step | 0.5 | 0.8 |
-| Record scene, Record shadows, Prepare shadows, entities' update | 0 | 0 |
+| Stress 1000 cubes, 300 bodies, overlay off | | **0.4**, all in "Physics step" |
+| Stress 5000 cubes, 600 bodies, overlay off | | **0.76**, all in "Physics step" |
+| Stress 1000 cubes, overlay on | 56 allocations, 143 KB | 35 allocations, 4.1 KB (the overlay's text) |
+| Collector (a game with a HUD), overlay off | 17 | 9, all in the game's own `Update` and `Fixed update` |
 
-So the drawing of the scene already allocates nothing: what is left is the overlay (a developer tool), the physics events, the lights, and the acquire of the swapchain image. The number of allocations does not
-grow with the scene, but the bytes do (143 KB to 283 KB when the bodies double), which points at the physics events. These are the targets of step 16.2 (a per-frame arena and the memory layout).
+Where it was, per frame, before step 16.2: the overlay's text 36, the physics events 10 to 11 (a list of every collider made again each frame, which is why the bytes grew with the bodies), the lights 5 to 6,
+the GPU timings in "Acquire image" 4, the statistics' sort 1, the canvas text 7 and the see-through objects 1 (in a game). **What is left**: one allocation per physics step inside Jolt (the engine
+cannot change it), the developer overlay's strings (a developer tool: 35 a frame while it is shown, nothing when it is off), and whatever the game itself allocates. The drawing of the scene, the entities,
+the lights, the canvas and the statistics allocate nothing once their lists have grown.
 
 ## Baselines
 

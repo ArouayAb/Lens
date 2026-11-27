@@ -21,24 +21,19 @@ namespace Lens::Internal {
     std::vector<std::string_view> splitLines(std::string_view text)
     {
         std::vector<std::string_view> lines;
-        size_t start = 0;
-        for (;;) {
-            const size_t end = text.find('\n', start);
-            if (end == std::string_view::npos) {
-                lines.push_back(text.substr(start));
-                return lines;
-            }
-            lines.push_back(text.substr(start, end - start));
-            start = end + 1;
-        }
+        forEachLine(text, [&](std::string_view line) { lines.push_back(line); });
+        return lines;
     }
 
     TextExtent textExtent(const OverlayFont& font, std::string_view text)
     {
         TextExtent extent;
-        const std::vector<std::string_view> lines = splitLines(text);
-        for (const std::string_view line : lines) extent.width = std::max(extent.width, font.textWidth(line));
-        extent.height = static_cast<float>(lines.size()) * font.lineHeight();
+        size_t lines = 0;
+        forEachLine(text, [&](std::string_view line) {
+            extent.width = std::max(extent.width, font.textWidth(line));
+            ++lines;
+        });
+        extent.height = static_cast<float>(lines) * font.lineHeight();
         return extent;
     }
 
@@ -51,7 +46,13 @@ namespace Lens::Internal {
     std::vector<const OverlayFont*> canvasFonts(const std::vector<CanvasItem>& items, float pixelsPerUnit, FontBank& bank)
     {
         std::vector<const OverlayFont*> fonts;
-        if (items.empty()) return fonts;
+        addCanvasFonts(items, pixelsPerUnit, bank, fonts);
+        return fonts;
+    }
+
+    void addCanvasFonts(const std::vector<CanvasItem>& items, float pixelsPerUnit, FontBank& bank, std::vector<const OverlayFont*>& fonts)
+    {
+        if (items.empty()) return;
         const auto add = [&](const OverlayFont& font) {
             if (std::find(fonts.begin(), fonts.end(), &font) == fonts.end()) fonts.push_back(&font);
         };
@@ -59,7 +60,6 @@ namespace Lens::Internal {
             if (item.kind == CanvasItem::Kind::Text) add(bank.font(item.face, canvasPixelHeight(item.size, pixelsPerUnit)));
         }
         add(bank.font(FontFace::builtIn(), canvasPixelHeight(solidFontPoints, pixelsPerUnit)));
-        return fonts;
     }
 
     void buildCanvas(OverlayBuilder& builder, const std::vector<CanvasItem>& items, float pixelsPerUnit, FontBank& bank,
@@ -83,13 +83,13 @@ namespace Lens::Internal {
             const GlyphSheet sheet = sheetOf(font);
             if (sheet.font == nullptr) continue; // the atlas could not hold this font
             float lineTop = item.position.y * pixelsPerUnit;
-            for (const std::string_view line : splitLines(item.text)) {
+            forEachLine(item.text, [&](std::string_view line) {
                 float left = item.position.x * pixelsPerUnit;
                 if (item.align == TextAlign::Center) left -= font.textWidth(line) * 0.5f;
                 if (item.align == TextAlign::Right) left -= font.textWidth(line);
                 builder.text(left, lineTop, sheet, line, color);
                 lineTop += font.lineHeight();
-            }
+            });
         }
     }
 

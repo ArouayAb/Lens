@@ -168,7 +168,7 @@ namespace Lens::Internal {
         FrameLights lights;
         {
             LENS_PROFILE(profiler_, "Gather lights");
-            lights = gatherLights(scene, camera.position);
+            lights = gatherLights(scene, camera.position, lightScratch_);
         }
 
         {
@@ -232,14 +232,15 @@ namespace Lens::Internal {
             FontBank& bank = assets_.fontBank();
 
             // Every font and size the frame uses goes into the atlas first (it may be made again, which waits for the GPU), then everything is laid out.
-            std::vector<const OverlayFont*> fonts;
+            std::vector<const OverlayFont*>& fonts = fontScratch_; // kept from frame to frame: a list made again each frame is an allocation each time it grows
+            fonts.clear();
             const OverlayFont* overlayFont = nullptr;
             if (drawOverlay) {
                 overlayFont = &bank.font(FontFace::builtIn(), overlayFontHeight(overlay->contentScale, overlay->overlayScale));
                 fonts.push_back(overlayFont);
             }
             if (drawCanvas) {
-                for (const OverlayFont* font : canvasFonts(canvas->canvas->items(), canvas->pixelsPerUnit, bank)) fonts.push_back(font);
+                addCanvasFonts(canvas->canvas->items(), canvas->pixelsPerUnit, bank, fonts);
             }
             overlay_->prepare(fonts);
 

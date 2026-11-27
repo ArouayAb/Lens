@@ -3,6 +3,7 @@
 
 #include <cmath>
 #include "engine/CanvasLayout.hpp"
+#include "util/AllocationCounter.hpp"
 
 using namespace Lens;
 using namespace Lens::Internal;
@@ -186,3 +187,66 @@ TEST_CASE("an item whose font is not in the atlas is skipped, and the others are
     buildCanvas(none, items, 1.0f, bank, [](const OverlayFont&) { return GlyphSheet{}; });
     CHECK(none.quadCount() == 0);
 }
+
+TEST_CASE("going through the lines without a list gives the same lines as splitting, however the text is cut")
+{
+    for (const char* text : {"one", "a\nbb\nccc", "a\n\nb", "end\n", "", "\n", "\n\n"}) {
+        std::vector<std::string_view> seen;
+        forEachLine(text, [&](std::string_view line) { seen.push_back(line); });
+        INFO(text);
+        CHECK(seen == splitLines(text));
+    }
+}
+
+TEST_CASE("fonts are appended to the list that is given, once each, and what was in it stays")
+{
+    FontBank bank;
+    const std::vector<CanvasItem> items{textItem({0, 0}, "a", 20.0f), textItem({0, 0}, "b", 30.0f), rectItem({0, 0, 1, 1})};
+    const OverlayFont& other = bank.font(FontFace::builtIn(), 40);
+    std::vector<const OverlayFont*> fonts{&other};
+    addCanvasFonts(items, 1.0f, bank, fonts);
+    REQUIRE(fonts.size() == 4); // the one that was there, 20, 30 and the 12 of the rectangles
+    CHECK(fonts[0] == &other);
+    CHECK(fonts[1]->pixelHeight() == 20);
+
+    addCanvasFonts(items, 1.0f, bank, fonts); // again: nothing is repeated
+    CHECK(fonts.size() == 4);
+    const std::vector<CanvasItem> none;
+    addCanvasFonts(none, 1.0f, bank, fonts);
+    CHECK(fonts.size() == 4);
+}
+
+#if LENS_COUNT_ALLOCATIONS
+TEST_CASE("laying out the same canvas again allocates nothing: texts are not split into lists, and the builder keeps its room")
+{
+    FontBank bank;
+    OverlayBuilder builder;
+    const std::vector<CanvasItem> items{rectItem({0, 0, 50, 5}), textItem({10, 10}, "Coins 3/8", 20.0f), textItem({10, 40}, "two\nlines", 20.0f, TextAlign::Center),
+                                        textItem({300, 10}, "right", 30.0f, TextAlign::Right)};
+    std::vector<const OverlayFont*> fonts;
+    const std::function<GlyphSheet(const OverlayFont&)> sheetOf = alone;
+    const auto layout = [&] {
+        fonts.clear();
+        addCanvasFonts(items, 1.0f, bank, fonts);
+        builder.clear();
+        buildCanvas(builder, items, 1.0f, bank, sheetOf);
+    };
+    layout(); // the fonts are baked, and the lists grow, once
+    const AllocationTotals before = allocationTotals();
+    layout();
+    const AllocationTotals after = allocationTotals();
+    CHECK(after.allocations == before.allocations);
+    CHECK(builder.quadCount() > 10);
+}
+
+TEST_CASE("measuring a text allocates nothing")
+{
+    FontBank bank;
+    const OverlayFont& font = bank.font(FontFace::builtIn(), 20);
+    const AllocationTotals before = allocationTotals();
+    const TextExtent extent = textExtent(font, "some words\nand more words");
+    const AllocationTotals after = allocationTotals();
+    CHECK(after.allocations == before.allocations);
+    CHECK(extent.height == doctest::Approx(2.0f * font.lineHeight()));
+}
+#endif

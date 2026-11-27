@@ -19,8 +19,11 @@ namespace Lens {
         // Local space -> world space.
         [[nodiscard]] Mat4 matrix() const
         {
-            // Scale first, then rotate, then move (the rightmost applies first).
-            return Mat4::translation(position) * Mat4::rotation(rotation) * Mat4::scaling(scale);
+            // Scale first, then rotate, then move: translation * rotation * scaling, the rightmost applying first. Written out, because the three matrices multiplied are mostly zeros
+            // and ones (two full 4x4 products for what is the rotation's columns scaled, and the position as the last column): the same numbers for a quarter of the work, which counts
+            // when the renderer asks for the matrix of every entity.
+            const Mat4 turned = Mat4::rotation(rotation);
+            return {turned.columns[0] * scale.x, turned.columns[1] * scale.y, turned.columns[2] * scale.z, Vec4{position.x, position.y, position.z, 1.0f}};
         }
 
         // The directions the entity faces. A camera looks along its forward direction (-Z).

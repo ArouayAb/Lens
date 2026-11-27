@@ -134,7 +134,10 @@ namespace Lens::Internal {
         profiler_->configure(static_cast<size_t>(settings_->current().developer.historyFrames), settings_->current().developer.hitchMs);
         profiler_->startFrame(settings_->current().developer.profiler);
         allocationsAtStart_ = allocationTotals();
-        updateCanvasScreen(); // the window may have been resized or moved to another screen since the last frame
+        {
+            LENS_PROFILE(*profiler_, "Canvas screen");
+            updateCanvasScreen(); // the window may have been resized or moved to another screen since the last frame
+        }
         const bool collect = settings_->current().developer.collectStats;
         auto stageStart = std::chrono::steady_clock::now();
 
@@ -164,18 +167,21 @@ namespace Lens::Internal {
             }
         }
 
-        const PhysicsSettings& physicsSettings = settings_->current().physics;
-        frame_->setFixedStep(1.0 / physicsSettings.stepsPerSecond, physicsSettings.timeScale);
-        scene_->setPhysics(physics_.get(), frame_->fixedStep());
-        frame_->advance();
-        if (collect && frame_->frameCount() > 0) {
-            stats_->addFrameTime(frame_->deltaTime() * 1000.0); // the first frame has no predecessor
-        }
-        tools_->frameStarted(frame_->deltaTime(), settings_->current().developer);
+        {
+            LENS_PROFILE(*profiler_, "Clock");
+            const PhysicsSettings& physicsSettings = settings_->current().physics;
+            frame_->setFixedStep(1.0 / physicsSettings.stepsPerSecond, physicsSettings.timeScale);
+            scene_->setPhysics(physics_.get(), frame_->fixedStep());
+            frame_->advance();
+            if (collect && frame_->frameCount() > 0) {
+                stats_->addFrameTime(frame_->deltaTime() * 1000.0); // the first frame has no predecessor
+            }
+            tools_->frameStarted(frame_->deltaTime(), settings_->current().developer);
 
-        // What was drawn on the canvas in the last frame was shown by it, and stays until a frame begins (so a picture made after the last frame has
-        // it, and a frame that does not happen, because the engine is quitting, does not take it away).
-        canvas_->clear();
+            // What was drawn on the canvas in the last frame was shown by it, and stays until a frame begins (so a picture made after the last frame has
+            // it, and a frame that does not happen, because the engine is quitting, does not take it away).
+            canvas_->clear();
+        }
 
         stageStart = std::chrono::steady_clock::now();
         PhysicsStats physics;
@@ -234,10 +240,13 @@ namespace Lens::Internal {
             const CanvasFrame canvasFrame{canvas_.get(), canvas_->pixelsPerUnit()};
             if (renderer_) figures.drawn = renderer_->drawFrame(*scene_, tools_->overlayFrame(developer), debugShapes.enabled() ? &debugShapes.vertices() : nullptr, &canvasFrame);
         });
-        input_->newFrame();
-        tools_->frameFinished();
-        frame_->finishFrame();
-        assets_->frameFinished(frame_->frameCount(), target_ ? target_->framesInFlight() : 1);
+        {
+            LENS_PROFILE(*profiler_, "Frame end");
+            input_->newFrame();
+            tools_->frameFinished();
+            frame_->finishFrame();
+            assets_->frameFinished(frame_->frameCount(), target_ ? target_->framesInFlight() : 1);
+        }
 
         if (developer.collectStats) {
             figures.target = target_.get();

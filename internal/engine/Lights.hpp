@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <lens/core/Math.hpp>
+#include <vector>
 #include "engine/SceneImpl.hpp"
 
 namespace Lens::Internal {
@@ -27,9 +28,21 @@ namespace Lens::Internal {
         std::array<GpuPointLight, maxPointLights> pointLights{};
     };
 
+    // A point light that may be one of the nearest, with what it takes to choose between lights.
+    struct LightCandidate {
+        float distanceSquared;
+        uint32_t entity;
+        GpuPointLight light;
+    };
+
     // Collects the lights of a scene: the first directional light (or the default one if there is none), the ambient light,
     // and the point lights closest to `cameraPosition`, at most maxPointLights of them. Lights with no brightness or no reach are
-    // left out (they would not change the picture). Ties in distance are broken by entity, so the choice is always the same.
+    // left out (they would not change the picture). Ties in distance are broken by entity, so the choice is always the same. Only the nearest are put in order, so a scene with a thousand
+    // lights costs a pass over them and not a sort of them.
+    //
+    // The version with a `scratch` list works in it, and the list keeps its room from one call to the next: a frame that gathers its lights every time allocates only the first time. The
+    // other makes its own.
+    [[nodiscard]] FrameLights gatherLights(const SceneImpl& scene, const Vec3& cameraPosition, std::vector<LightCandidate>& scratch);
     [[nodiscard]] FrameLights gatherLights(const SceneImpl& scene, const Vec3& cameraPosition);
 
 } // Lens::Internal

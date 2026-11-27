@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 #include "engine/StatsCollector.hpp"
+#include "util/AllocationCounter.hpp"
 
 using namespace Lens;
 using namespace Lens::Internal;
@@ -127,3 +128,17 @@ TEST_CASE("the statistics keep what the frame allocated, and whether this build 
     CHECK(collector.stats().allocations.allocations == 120);
     CHECK(collector.stats().allocations.bytes == 4096);
 }
+
+#if LENS_COUNT_ALLOCATIONS
+TEST_CASE("adding a frame time allocates nothing: the lows are found in room the collector keeps")
+{
+    StatsCollector collector;
+    for (int i = 0; i < 10; ++i) collector.addFrameTime(8.0 + static_cast<double>(i));
+    const AllocationTotals before = allocationTotals();
+    for (int i = 0; i < 300; ++i) collector.addFrameTime(10.0 + static_cast<double>(i % 7)); // past the length of the history, which wraps
+    const AllocationTotals after = allocationTotals();
+    CHECK(after.allocations == before.allocations);
+    CHECK(collector.stats().frameTime.minimum == 10.0);
+    CHECK(collector.stats().frameTime.maximum == 16.0);
+}
+#endif

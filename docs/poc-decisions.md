@@ -1053,3 +1053,22 @@ Debug, release and sanitizer builds passed before it (1103 tests) and after (111
 - **What it found:** the engine allocates 56 to 59 times a frame in the stress scene whatever its size, none of it in the drawing of the scene. The rest is the overlay's text (36), the physics events (10 to 11,
   and the bytes grow with the bodies), the lights (5 to 6) and the swapchain acquire (4). These are the targets of 16.2.
 - **The default gate of `lens_profile_compare` is the average and the median frame time.** See the profiling entry above: recorded plugged in, the 1% low differs by 40% between identical runs, the median by 1%.
+
+## Phase 16 - step 16.2: memory and what the profile found (2026-11-27)
+
+- **The per-frame arena was left out, because the measurements did not ask for it.** The plan had one. Every allocation the counter found in a steady frame was "a list that is made again every frame and
+  grows by doubling", which a list kept in a member (with `clear()` and its room kept) fixes without a new kind of allocator: the physics events, the lights, the GPU timings, the see-through objects, the
+  fonts of the canvas, the statistics' sort. An arena with no user would be speculative; it comes back when instancing (phase 17) needs lists whose size changes from frame to frame.
+- **The biggest finding was not memory: the physics events were O(n squared).** `PhysicsImpl::updateEvents` tested every pair of colliders, then threw away the pairs where neither entity had an object (a
+  script to tell): 4.5 million pairs for 3,000 bodies, 2.96 ms a frame. Now only pairs with an object are looked at (each entity that has an object against every collider), so rigid bodies that nothing
+  listens to cost a gather and nothing more: **2.96 to 0.14 ms (-95%)**, and the frame of that scene 13.5 to 10.6 ms. The two maps became sorted vectors (the order of the events is the same: scripts can see it).
+  Not done and worth doing: the queries (`raycast`, `overlap`...) still gather every collider and test it, for every call; that is the cost a benchmark of thousands of queries a frame would find.
+- **The second finding was a hot spot: `Transform::matrix()`.** A CPU sample of 50,000 cubes showed the driver (MoltenVK and Metal) as most of the busy time, and `worldMatrixOf` and `Mat4::operator*` as
+  the top two functions of Lens's own code. `matrix()` made three matrices and multiplied them twice; it is now the rotation's columns scaled, with the position as the last column, the same numbers
+  (a test compares 500 random transforms exactly) for a quarter of the work. **Prepare shadows 1.59 to 0.85 ms (-46%), Record scene 4.71 to 3.84 ms (-18%), the record stage 8.96 to 7.32 ms (-18%),
+  the frame -6%**, with the GPU time unchanged (-0.3%) in four alternating runs. A cache of world matrices with dirty flags was **not built**: games write `Transform&` directly, so nothing can tell
+  when one changed, and the direct formula took most of the cost anyway.
+- **Method:** the commit before the step was built in a second worktree with the same configuration, and runs of the two were alternated in one session, judged on CPU-side scopes with the GPU time as the
+  control (flat). The "Physics step -20%" in one table was a trap: the simulation runs in real time, so a faster frame owes fewer steps per frame; it is not a faster step.
+- **Not done, left as it is:** the developer overlay's own allocations (a developer tool), and the one allocation per physics step in Jolt. In a scene of 100,000 cubes the CPU time is mostly the driver's
+  (push constants, binding, encoding one draw at a time), which only fewer draws will reduce: that is phase 17.

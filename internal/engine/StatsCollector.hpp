@@ -51,6 +51,7 @@ namespace Lens::Internal {
     private:
         EngineStats stats_;
         std::array<double, historySize> history_{};
+        std::array<double, historySize> sorted_{}; // the history put in order, to find the lows: kept here so that a frame does not make a list of its own
         size_t next_{0};  // where the next value goes
         size_t count_{0}; // how many values are valid
     };

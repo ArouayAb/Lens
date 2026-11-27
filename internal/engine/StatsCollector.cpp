@@ -13,17 +13,19 @@ namespace Lens::Internal {
         next_ = (next_ + 1) % historySize;
         count_ = std::min(count_ + 1, historySize);
 
-        std::vector<double> sorted(history_.begin(), history_.begin() + static_cast<std::ptrdiff_t>(count_));
         // While the history is not full yet, the valid entries are the first `count_` ones in storage.
+        const auto sortedEnd = sorted_.begin() + static_cast<std::ptrdiff_t>(count_);
+        std::copy(history_.begin(), history_.begin() + static_cast<std::ptrdiff_t>(count_), sorted_.begin());
         double total = 0.0;
-        for (const double value : sorted) total += value;
-        std::sort(sorted.begin(), sorted.end());
+        for (auto it = sorted_.begin(); it != sortedEnd; ++it) total += *it;
+        std::sort(sorted_.begin(), sortedEnd);
+        const auto& sorted = sorted_;
 
         FrameTimeStats& frameTime = stats_.frameTime;
         frameTime.latest = milliseconds;
         frameTime.average = total / static_cast<double>(count_);
-        frameTime.minimum = sorted.front();
-        frameTime.maximum = sorted.back();
+        frameTime.minimum = sorted[0];
+        frameTime.maximum = sorted[count_ - 1]; // the array is longer than what is valid
         // The slowest 1%: with 120 frames that is the worst one, so use the 99th percentile by rank (rounded up).
         const auto rank = static_cast<size_t>(std::ceil(0.99 * static_cast<double>(count_)));
         frameTime.onePercentLow = sorted[std::min(std::max<size_t>(rank, 1), count_) - 1];

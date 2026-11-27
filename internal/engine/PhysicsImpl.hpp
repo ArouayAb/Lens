@@ -56,7 +56,7 @@ namespace Lens::Internal {
             uint32_t layer{1};
             uint32_t mask{0xFFFFFFFFu};
             bool hasObject{false}; // the entity has an Entity object, which can be told what touched it
-        bool dynamicBody{false}; // the entity is a dynamic rigid body: the simulation pushes it, so a character is not stopped by it
+            bool dynamicBody{false}; // the entity is a dynamic rigid body: the simulation pushes it, so a character is not stopped by it
         };
         enum class Touch { Enter, Stay, Exit };
         struct Event {
@@ -66,7 +66,17 @@ namespace Lens::Internal {
             bool trigger;
         };
 
+        // A pair of entities that touch, by their two ids (the smaller first), and whether it is a trigger touch.
+        struct TouchingPair {
+            uint32_t first;
+            uint32_t second;
+            bool trigger;
+        };
+        [[nodiscard]] static bool comesBefore(const TouchingPair& a, const TouchingPair& b) { return a.first != b.first ? a.first < b.first : a.second < b.second; }
+
         [[nodiscard]] std::vector<Item> gather() const;
+        // The same, into a list that keeps its room from one call to the next (the events are updated every frame, and a list that is made again every frame is an allocation for each time it grows).
+        void gatherInto(std::vector<Item>& items) const;
         [[nodiscard]] static bool seesEachOther(const Item& a, const Item& b);
         [[nodiscard]] size_t overlapping(const Shape& shape, uint32_t mask, EntityId* out, size_t capacity) const;
         void dispatch(const Event& event);
@@ -75,8 +85,13 @@ namespace Lens::Internal {
         SceneImpl& scene_;
         const CanvasImpl& canvas_;
         RigidBodyWorld& bodies_;
-        // The pairs that touched at the last update, by the two ids (the smaller first), and whether it was a trigger touch.
-        std::map<std::pair<uint32_t, uint32_t>, bool> touching_;
+        // The pairs that touched at the last update, sorted. A steady frame allocates nothing: these lists, and the ones below, keep their room.
+        std::vector<TouchingPair> touching_;
+        // What updateEvents works in, kept between frames for the same reason.
+        std::vector<TouchingPair> now_;
+        std::vector<Item> items_;
+        std::vector<size_t> withObject_;
+        std::vector<Event> events_;
     };
 
 } // Lens::Internal

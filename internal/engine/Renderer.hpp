@@ -124,6 +124,8 @@ namespace Lens::Internal {
         std::unique_ptr<ToneMapPass> toneMap_;
         std::unique_ptr<OverlayRenderer> overlay_; // made the first time an overlay is drawn
         OverlayBuilder overlayBuilder_;
+        std::vector<const OverlayFont*> fontScratch_; // the fonts of the frame's canvas and overlay, for the same reason
+        std::vector<LightCandidate> lightScratch_; // the lights that may be the nearest, kept from one frame to the next so that gathering them allocates nothing
         // The scene's environment: the cubes bound in the frame groups (an empty one without).
         std::unique_ptr<Rhi::RenderTexture> emptyCube_;  // one pixel, black, per face
         bool emptyCubeNeedsClear_{true};

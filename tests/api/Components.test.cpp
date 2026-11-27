@@ -72,6 +72,34 @@ TEST_CASE("a transform converts to a matrix and back, and its forward follows it
     CHECK(transform.forward().x == doctest::Approx(-1.0f));
 }
 
+TEST_CASE("the matrix of a transform is the translation times the rotation times the scale, for every kind of transform")
+{
+    // The matrix is built directly, not by multiplying the three; it must be the same numbers as the product, for any position, rotation (also one that is not of length 1) and scale (also
+    // negative or zero).
+    uint32_t state = 7u;
+    const auto random = [&state](float low, float high) {
+        state = state * 1664525u + 1013904223u;
+        return low + (high - low) * static_cast<float>((state >> 8) & 0xFFFFu) / 65535.0f;
+    };
+    for (int i = 0; i < 500; ++i) {
+        Transform transform;
+        transform.position = {random(-100, 100), random(-100, 100), random(-100, 100)};
+        transform.rotation = i % 3 == 0 ? Quat{random(-1, 1), random(-1, 1), random(-1, 1), random(-1, 1)} // not normalised: the matrix is whatever the formula gives
+                                         : Quat::angleAxis(Angle::radians(random(-6.3f, 6.3f)), normalize(Vec3{random(-1, 1), random(-1, 1), random(-1, 1)} + Vec3{0.01f, 0.0f, 0.0f}));
+        transform.scale = {random(-5, 5), random(-5, 5), i % 7 == 0 ? 0.0f : random(-5, 5)};
+
+        const Mat4 expected = Mat4::translation(transform.position) * Mat4::rotation(transform.rotation) * Mat4::scaling(transform.scale);
+        const Mat4 actual = transform.matrix();
+        for (size_t column = 0; column < 4; ++column) {
+            CHECK(actual[column].x == expected[column].x);
+            CHECK(actual[column].y == expected[column].y);
+            CHECK(actual[column].z == expected[column].z);
+            CHECK(actual[column].w == expected[column].w);
+        }
+    }
+    CHECK(Transform{}.matrix() == Mat4::identity());
+}
+
 TEST_CASE("lights have colours and intensities, and the defaults keep the look of the old fixed light")
 {
     const DirectionalLight sun;

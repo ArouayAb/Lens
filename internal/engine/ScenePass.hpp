@@ -67,6 +67,14 @@ namespace Lens::Internal {
         std::unique_ptr<Rhi::RenderTexture> image_;
         // The mesh pipelines: opaque or blended (alpha mixing, no depth writes), each with back faces culled or drawn (double-sided materials).
         std::unique_ptr<Rhi::Pipeline> pipelines_[2][2]; // [blended][doubleSided]
+        // A see-through thing waiting to be drawn after the others, farthest first. The list is kept between frames.
+        struct Blended {
+            Mat4 model;
+            const Mesh* mesh;
+            const Material* material;
+            float distance;
+        };
+        std::vector<Blended> blended_;
         std::unique_ptr<Rhi::Pipeline> skyPipeline_;     // the background
         uint32_t pipelineSamples_{0};                    // the sample count the pipelines were made for
         std::unique_ptr<DebugRenderer> debug_;           // made the first time debug lines are drawn

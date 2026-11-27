@@ -7,6 +7,12 @@ namespace Lens::Internal {
 
     FrameLights gatherLights(const SceneImpl& scene, const Vec3& cameraPosition)
     {
+        std::vector<LightCandidate> scratch;
+        return gatherLights(scene, cameraPosition, scratch);
+    }
+
+    FrameLights gatherLights(const SceneImpl& scene, const Vec3& cameraPosition, std::vector<LightCandidate>& candidates)
+    {
         FrameLights lights;
 
         // The directional light: the first one in the scene, or the default sun when there is none.
@@ -21,12 +27,7 @@ namespace Lens::Internal {
         const Color ambient = scene.ambient();
         lights.ambient = Vec4{ambient.r, ambient.g, ambient.b, 0.0f};
 
-        struct Candidate {
-            float distanceSquared;
-            uint32_t entity;
-            GpuPointLight light;
-        };
-        std::vector<Candidate> candidates;
+        candidates.clear();
         for (const auto [entity, light] : scene.registry().view<const PointLight>().each()) {
             if (light.intensity <= 0.0f || light.radius <= 0.0f) {
                 continue;
@@ -36,11 +37,11 @@ namespace Lens::Internal {
             candidates.push_back({lengthSquared(toCamera), static_cast<uint32_t>(entt::to_integral(entity)),
                                   {Vec4{position, light.radius}, Vec4{light.color.rgb() * light.intensity, 0.0f}}});
         }
-        std::sort(candidates.begin(), candidates.end(), [](const Candidate& a, const Candidate& b) {
+        lights.pointLightCount = static_cast<uint32_t>(std::min(candidates.size(), maxPointLights));
+        // The nearest ones, in order: the order is total (distance, then entity), so the same lights are chosen as by sorting all of them.
+        std::partial_sort(candidates.begin(), candidates.begin() + lights.pointLightCount, candidates.end(), [](const LightCandidate& a, const LightCandidate& b) {
             return a.distanceSquared != b.distanceSquared ? a.distanceSquared < b.distanceSquared : a.entity < b.entity;
         });
-
-        lights.pointLightCount = static_cast<uint32_t>(std::min(candidates.size(), maxPointLights));
         for (uint32_t i = 0; i < lights.pointLightCount; ++i) {
             lights.pointLights[i] = candidates[i].light;
         }

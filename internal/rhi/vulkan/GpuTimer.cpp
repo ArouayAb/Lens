@@ -44,15 +44,16 @@ namespace Lens::Rhi::Vulkan {
         if (result != VK_SUCCESS) {
             return; // not all written (a frame that did not run to its end): keep the last good results
         }
-        std::vector<Rhi::GpuTiming> timings;
+        // The results are filled in place, so that a frame allocates nothing for them once the list has the room for its regions (a list made again every frame grows by doubling, an allocation
+        // each time). The last good results were kept above when the query failed: nothing has been touched until here.
+        results_.clear();
         for (const Region& region : slot.regions) {
             if (region.last == UINT32_MAX) continue; // a region that never ended
             const uint64_t begin = ticks[region.first] & validMask_;
             const uint64_t end = ticks[region.last] & validMask_;
             const uint64_t elapsed = end >= begin ? end - begin : (validMask_ - begin) + end + 1; // the counter may wrap around
-            timings.push_back({region.name, static_cast<double>(elapsed) * static_cast<double>(periodNanoseconds_) * 1e-6});
+            results_.push_back({region.name, static_cast<double>(elapsed) * static_cast<double>(periodNanoseconds_) * 1e-6});
         }
-        results_ = std::move(timings);
     }
 
     void GpuTimer::beginFrame(VkCommandBuffer commandBuffer, uint32_t slotIndex)
