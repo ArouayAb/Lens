@@ -184,3 +184,101 @@ TEST_CASE("fewer lights than there is room for are all there, in order, and a sc
     CHECK(again.pointLightCount == 3);
 #endif
 }
+
+namespace {
+
+    EntityId addSpot(SceneImpl& scene, const Vec3& position, const Quat& rotation, const SpotLight& light)
+    {
+        const EntityId entity = scene.createEntity("Spot");
+        scene.transform(entity).position = position;
+        scene.transform(entity).rotation = rotation;
+        scene.setSpotLight(entity, light);
+        return entity;
+    }
+
+} // namespace
+
+TEST_CASE("a spot light is collected with its place, reach, colour, the way it points and the cosines of its two angles, and a point light has no cone")
+{
+    Rhi::Null::NullDevice device;
+    AssetsImpl assets(device);
+    EntityTypeRegistry registry;
+    SceneImpl scene(assets, registry);
+    SpotLight spot;
+    spot.color = {1.0f, 0.5f, 0.25f};
+    spot.intensity = 4.0f;
+    spot.radius = 9.0f;
+    spot.innerAngle = 20.0f;
+    spot.outerAngle = 40.0f;
+    addSpot(scene, {1.0f, 2.0f, 3.0f}, Quat::angleAxis(Angle::degrees(-90.0f), Vec3::unitX()), spot); // turned to look down
+    addPointLight(scene, {0.0f, 0.0f, 10.0f}, PointLight{Color{1, 1, 1}, 1.0f, 5.0f});
+
+    const FrameLights lights = gatherLights(scene, Vec3{0.0f, 0.0f, 0.0f});
+    REQUIRE(lights.pointLightCount == 2);
+    const GpuPointLight& lamp = lights.pointLights[0];
+    CHECK(lamp.positionRadius.x == doctest::Approx(1.0f));
+    CHECK(lamp.positionRadius.y == doctest::Approx(2.0f));
+    CHECK(lamp.positionRadius.w == doctest::Approx(9.0f));
+    CHECK(lamp.colorIntensity.x == doctest::Approx(4.0f));
+    CHECK(lamp.colorIntensity.y == doctest::Approx(2.0f));
+    CHECK(lamp.colorIntensity.w == doctest::Approx(std::cos(20.0f * 3.14159265f / 180.0f)));
+    CHECK(lamp.spot.x == doctest::Approx(0.0f).epsilon(1e-4));
+    CHECK(lamp.spot.y == doctest::Approx(-1.0f)); // it looks down
+    CHECK(lamp.spot.z == doctest::Approx(0.0f).epsilon(1e-4));
+    CHECK(lamp.spot.w == doctest::Approx(std::cos(40.0f * 3.14159265f / 180.0f)));
+    CHECK(lights.pointLights[1].spot.w == noCone);
+}
+
+TEST_CASE("point lights and spot lights are one list, the nearest to the camera first, and the limit is for both together")
+{
+    Rhi::Null::NullDevice device;
+    AssetsImpl assets(device);
+    EntityTypeRegistry registry;
+    SceneImpl scene(assets, registry);
+    for (int i = 0; i < static_cast<int>(maxPointLights) + 10; ++i) {
+        const Vec3 where{static_cast<float>(i), 0.0f, 0.0f};
+        if (i % 2 == 0) addPointLight(scene, where, PointLight{Color{1, 1, 1}, 1.0f, 100.0f});
+        else addSpot(scene, where, Quat{}, SpotLight{});
+    }
+    const FrameLights lights = gatherLights(scene, Vec3{0.0f, 0.0f, 0.0f});
+    CHECK(lights.pointLightCount == maxPointLights);
+    for (uint32_t i = 0; i < lights.pointLightCount; ++i) {
+        CHECK(lights.pointLights[i].positionRadius.x == doctest::Approx(static_cast<float>(i))); // in order of distance, the two kinds mixed
+        CHECK((lights.pointLights[i].spot.w == noCone) == (i % 2 == 0));
+    }
+}
+
+TEST_CASE("a spot light that gives no light, reaches nowhere or has no cone is left out, and angles that make no sense are made to")
+{
+    Rhi::Null::NullDevice device;
+    AssetsImpl assets(device);
+    EntityTypeRegistry registry;
+    SceneImpl scene(assets, registry);
+    SpotLight dark;
+    dark.intensity = 0.0f;
+    addSpot(scene, {1, 0, 0}, Quat{}, dark);
+    SpotLight short0;
+    short0.radius = 0.0f;
+    addSpot(scene, {2, 0, 0}, Quat{}, short0);
+    SpotLight flat;
+    flat.outerAngle = 0.0f;
+    addSpot(scene, {3, 0, 0}, Quat{}, flat);
+    CHECK(gatherLights(scene, Vec3{0, 0, 0}).pointLightCount == 0);
+
+    SpotLight odd;
+    odd.innerAngle = 80.0f;   // more than the outer one
+    odd.outerAngle = 30.0f;
+    addSpot(scene, {4, 0, 0}, Quat{}, odd);
+    SpotLight wide;
+    wide.outerAngle = 500.0f; // more than a half sphere
+    wide.innerAngle = -5.0f;
+    addSpot(scene, {5, 0, 0}, Quat{}, wide);
+    const FrameLights lights = gatherLights(scene, Vec3{0, 0, 0});
+    REQUIRE(lights.pointLightCount == 2);
+    for (uint32_t i = 0; i < 2; ++i) {
+        const GpuPointLight& lamp = lights.pointLights[i];
+        CHECK(lamp.colorIntensity.w > lamp.spot.w); // the cosine of the inner angle is more than that of the outer one: a fade with a width
+        CHECK(std::isfinite(lamp.spot.w));
+        CHECK(std::isfinite(lamp.colorIntensity.w));
+    }
+}

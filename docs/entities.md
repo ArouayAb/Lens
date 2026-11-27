@@ -15,7 +15,7 @@ start scene, runs the frame loop and quits. Run any Lens program with `--help` t
 
 ## Parts, from code
 
-What a scene file calls "mesh", "camera", "light" and "pointLight" are the parts an entity can have; every entity also has a `Transform`. From code they are
+What a scene file calls "mesh", "camera", "light", "pointLight" and "spotLight" are the parts an entity can have; every entity also has a `Transform`. From code they are
 read and written **by type**:
 
 ```cpp

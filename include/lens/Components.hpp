@@ -77,6 +77,19 @@ namespace Lens {
         float radius{8.0f};                  // world units; the light has no effect further away
     };
 
+    // A light that shines in a cone from the entity's place, along the entity's forward direction (the way a camera on it would look): a torch, a stage light, a street lamp. Full light inside the
+    // inner angle, fading to nothing at the outer one, and nothing beyond `radius`. Spot lights and point lights are drawn from the same list: together at most 128 (the nearest to the camera).
+    // They cast no shadows yet.
+    struct SpotLight {
+        Color color{1.0f, 1.0f, 1.0f};
+        float intensity{8.0f};
+        float radius{15.0f};          // world units; the light has no effect further away
+        float innerAngle{20.0f};      // the half angle of the cone of full light, in degrees (0 to 90)
+        float outerAngle{35.0f};      // the half angle at which it has faded to nothing, in degrees (more than the inner one, up to 90)
+
+        friend constexpr bool operator==(const SpotLight&, const SpotLight&) = default;
+    };
+
     enum class ColliderShape : uint8_t { Box, Sphere, Capsule };
 
     // Gives an entity a shape that things can touch: for rays, for overlap tests, for events when things touch, and for a character that is moved and
@@ -206,6 +219,7 @@ namespace Lens {
         Camera,
         DirectionalLight,
         PointLight,
+        SpotLight,
         Collider,
         RigidBody,
         AudioSource,
@@ -235,6 +249,10 @@ namespace Lens {
     template<>
     struct ComponentTraits<PointLight> {
         static constexpr ComponentKind kind = ComponentKind::PointLight;
+    };
+    template<>
+    struct ComponentTraits<SpotLight> {
+        static constexpr ComponentKind kind = ComponentKind::SpotLight;
     };
     template<>
     struct ComponentTraits<Collider> {

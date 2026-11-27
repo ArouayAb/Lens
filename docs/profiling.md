@@ -225,6 +225,18 @@ Cost (100,000 cubes, 1280 by 720, release, one run each, same session): the **GP
 before: a camera that sees a part of the world draws only what can shadow that part). The CPU time to prepare the shadows goes from 1.5 to 1.8 and 2.0 ms (each cascade looks through the casters once). The map
 does not grow: the same memory for any number of cascades.
 
+## Spot lights
+
+`SpotLight` is a point light with a cone: the entity's place, its forward direction (-z, as a camera looks), a reach, and an inner and an outer half angle in degrees (full light inside the inner, fading to nothing at
+the outer, squared for a soft edge). Spot and point lights are **one list of at most 128** (the nearest to the camera), in the same uniform block and the same 16 by 9 tiles: a light is put in the tiles its sphere
+of reach covers (the whole sphere, not the cone: more tiles than needed for a narrow spot, never fewer, which is the cheap and safe choice). A light is now 48 bytes (a third vec4 for the way it points and the
+cosines of the two angles; a point light has -2 where the cone is) and the frame's uniforms are 11.6 KB, under the 16 KB every GPU allows. The shader's cost is a dot product and a clamp for a spot light, and a
+test on the cone for a point one. **Cost** (release, 100,000 cubes, medium shadows, 4x anti-aliasing): the Scene pass was 1.7 to 1.9 ms with 16 and with 128 lights, against 1.5 ms when the tiles were measured;
+soft shadows and cascades were added in between, so I cannot say how much, if any, of that is the bigger light. Tests: the collecting (place, reach, colour, direction, the cosines, angles that make no sense, the limit shared
+by both kinds), the part and the scene file, and the pictures (a disc of light under a spot, widening with the cone, nothing when it points away, two lights add up, and the same picture with the tiles on and off; a frame
+was looked at: two soft-edged discs, one white and one blue, adding where they overlap). **Not done:** shadows for spot lights (they are on the list for after the benchmark), a tighter bound of a cone for the tiles, and light
+cookies (a picture projected by the light).
+
 ## Colour grading and vignette
 
 `graphics.contrast`, `saturation`, `warmth`, `vignette` and `vignetteRadius` are applied in the tone mapping pass, after the curve (so they work on what a screen will show, from 0 to 1): warmth moves red up and blue

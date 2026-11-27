@@ -66,7 +66,7 @@ top level:   "ambient": [r,g,b], "fog": {color, density, start, heightFalloff}
              "entities":  [ ...see below... ]
 
 entity:      name, parent, transform {position, rotation (degrees), scale}, mesh, material,
-             camera {fov (degrees), near, far, active}, light {direction, color, intensity}, pointLight {color, intensity, radius},
+             camera {fov (degrees), near, far, active}, light {direction, color, intensity}, pointLight {color, intensity, radius}, spotLight {color, intensity, radius, innerAngle, outerAngle},
              collider {shape, size, offset, trigger, layer, mask}, rigidBody {type, mass, friction, restitution, linearDamping, angularDamping,
              gravityScale, lockRotation, continuous}, audioSource {sound, volume, pitch, loop, playOnStart, spatial, bus, minDistance, maxDistance},
              particleEmitter {emitting, rate, duration, maxParticles, lifetime, speed, spread, acceleration, drag, size, colorStart, colorEnd, blend, seed},

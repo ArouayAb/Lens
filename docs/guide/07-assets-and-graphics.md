@@ -208,6 +208,7 @@ Lighting has four sources, which add up:
 |---|---|---|
 | **Sun** (`DirectionalLight`) | `scene.create("Sun").setLight({.direction = ..., .color = ..., .intensity = 0.75f})` | one direction everywhere; only the direction matters, not the entity's position. The scene uses the **first** directional light. It casts shadows. |
 | **Point lights** (`PointLight`) | `setPointLight({.color, .intensity = 4, .radius = 8})` | shine in all directions from the entity's place (its **world** place), fade to nothing at `radius`. **At most 16** are drawn at once (the closest to the camera). |
+| **Spot** (`SpotLight`) | `scene.create("Torch").setSpotLight({.intensity = 12, .radius = 20, .innerAngle = 15, .outerAngle = 30})` | a cone along the entity's forward direction (turn the entity to aim it); shares the 128 lights with the point lights; casts no shadows yet |
 | **Ambient** | `scene.setAmbient(color)` | reaches every surface equally (default 0.25) |
 | **Environment** | `scene.setEnvironment(handle)` | the sky, as above |
 

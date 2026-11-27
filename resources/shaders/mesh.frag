@@ -239,6 +239,13 @@ void main() {
         float ratio2 = distance2 / (radius * radius);
         float window = 1.0 - ratio2 * ratio2;
         float attenuation = window * window / (distance * distance + 1.0);
+        // A spot light: full inside the inner cone, fading to nothing at the outer one (squared, a soft edge). A point light has no cone.
+        vec4 spot = frame.pointLights[i].spot;
+        if (spot.w > -1.5) {
+            float inCone = dot(spot.xyz, -toLight / max(distance, 0.0001));
+            float fade = clamp((inCone - spot.w) / max(frame.pointLights[i].colorIntensity.w - spot.w, 1e-4), 0.0, 1.0);
+            attenuation *= fade * fade;
+        }
         light += direct(N, V, toLight / max(distance, 0.0001), frame.pointLights[i].colorIntensity.rgb * attenuation, diffuseColor, F0, roughness);
     }
 

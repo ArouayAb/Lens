@@ -44,8 +44,8 @@ namespace Lens::Internal {
                           offsetof(FrameUniforms, cameraPosition) == 624 && offsetof(FrameUniforms, environmentParams) == 640 &&
                           offsetof(FrameUniforms, inverseViewProjection) == 656 && offsetof(FrameUniforms, skyCoefficients) == 720 &&
                           offsetof(FrameUniforms, fogColor) == 864 && offsetof(FrameUniforms, fogParams) == 880 &&
-                          offsetof(FrameUniforms, pointLights) == 896 && offsetof(FrameUniforms, lightTiles) == 896 + 32 * maxPointLights,
+                          offsetof(FrameUniforms, pointLights) == 896 && offsetof(FrameUniforms, lightTiles) == 896 + 48 * maxPointLights,
                   "FrameUniforms must have the layout of FrameData in frame.glsl");
-    static_assert(sizeof(FrameUniforms) == 896 + 32 * maxPointLights + sizeof(LightTileData), "FrameUniforms must have the size of FrameData in frame.glsl");
+    static_assert(sizeof(FrameUniforms) == 896 + 48 * maxPointLights + sizeof(LightTileData), "FrameUniforms must have the size of FrameData in frame.glsl");
 
 } // Lens::Internal

@@ -203,6 +203,7 @@ namespace Lens::Internal {
                 case ComponentKind::Camera: return function(std::type_identity<CameraSettings>{});
                 case ComponentKind::DirectionalLight: return function(std::type_identity<DirectionalLight>{});
                 case ComponentKind::PointLight: return function(std::type_identity<PointLight>{});
+                case ComponentKind::SpotLight: return function(std::type_identity<SpotLight>{});
                 case ComponentKind::Collider: return function(std::type_identity<Collider>{});
                 case ComponentKind::RigidBody: return function(std::type_identity<RigidBody>{});
                 case ComponentKind::AudioSource: return function(std::type_identity<AudioSource>{});

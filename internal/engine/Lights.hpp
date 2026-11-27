@@ -9,15 +9,19 @@
 
 namespace Lens::Internal {
 
-    // How many point lights the shader has room for (the nearest to the camera are the ones used). Must match MAX_POINT_LIGHTS in resources/shaders/include/frame.glsl.
+    // How many lights, point and spot together, the shader has room for (the nearest to the camera are the ones used). Must match MAX_POINT_LIGHTS in resources/shaders/include/frame.glsl.
     inline constexpr size_t maxPointLights = 128;
 
-    // One point light as the shader reads it.
+    // One light as the shader reads it, a point light or a spot light (a point light has no cone: its `spot.w` is -2).
     struct GpuPointLight {
         Vec4 positionRadius; // xyz: where it is, w: how far it reaches
-        Vec4 colorIntensity; // rgb: colour times intensity
+        Vec4 colorIntensity; // rgb: colour times intensity, w: the cosine of the inner half angle of a spot light
+        Vec4 spot;           // xyz: the way a spot light points (length 1), w: the cosine of its outer half angle; -2 for a point light
     };
-    static_assert(sizeof(GpuPointLight) == 32, "PointLight in frame.glsl is two vec4s");
+    static_assert(sizeof(GpuPointLight) == 48, "PointLight in frame.glsl is three vec4s");
+
+    // What `spot.w` is for a light that has no cone.
+    inline constexpr float noCone = -2.0f;
 
     // All the lights of a frame, ready to be copied into the per-frame uniform buffer.
     struct FrameLights {

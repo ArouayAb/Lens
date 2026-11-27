@@ -1,6 +1,8 @@
 #include "engine/Lights.hpp"
 
 #include <algorithm>
+#include <cmath>
+#include <numbers>
 #include <vector>
 
 namespace Lens::Internal {
@@ -35,7 +37,20 @@ namespace Lens::Internal {
             const Vec3 position = scene.worldMatrixOf(entity)[3].xyz(); // where it is in the world, under whatever it hangs from
             const Vec3 toCamera = position - cameraPosition;
             candidates.push_back({lengthSquared(toCamera), static_cast<uint32_t>(entt::to_integral(entity)),
-                                  {Vec4{position, light.radius}, Vec4{light.color.rgb() * light.intensity, 0.0f}}});
+                                  {Vec4{position, light.radius}, Vec4{light.color.rgb() * light.intensity, 0.0f}, Vec4{0.0f, 0.0f, 0.0f, noCone}}});
+        }
+        for (const auto [entity, light] : scene.registry().view<const SpotLight>().each()) {
+            if (light.intensity <= 0.0f || light.radius <= 0.0f || !(light.outerAngle > 0.0f)) continue;
+            const Mat4 world = scene.worldMatrixOf(entity);
+            const Vec3 position = world[3].xyz();
+            const Vec3 axis = -world[2].xyz(); // the way the entity looks: -z, as a camera does
+            if (!(lengthSquared(axis) > 1e-12f)) continue;
+            const float outer = std::clamp(light.outerAngle, 0.1f, 90.0f);
+            const float inner = std::clamp(light.innerAngle, 0.0f, outer - 0.05f); // always a little less than the outer: the fade has a width
+            const auto cosine = [](float degrees) { return std::cos(degrees * (std::numbers::pi_v<float> / 180.0f)); };
+            const Vec3 toCamera = position - cameraPosition;
+            candidates.push_back({lengthSquared(toCamera), static_cast<uint32_t>(entt::to_integral(entity)),
+                                  {Vec4{position, light.radius}, Vec4{light.color.rgb() * light.intensity, cosine(inner)}, Vec4{normalize(axis), cosine(outer)}}});
         }
         lights.pointLightCount = static_cast<uint32_t>(std::min(candidates.size(), maxPointLights));
         // The nearest ones, in order: the order is total (distance, then entity), so the same lights are chosen as by sorting all of them.

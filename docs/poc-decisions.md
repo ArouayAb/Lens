@@ -1302,3 +1302,14 @@ Debug, release and sanitizer builds passed before it (1103 tests) and after (111
   nothing), and the bit-for-bit claim is carried by the skipped branches and the comparison with the C++.
 - **Left out:** lookup tables, tinted shadows and highlights, per-channel curves.
 
+## Phase 19 - step 19.9: spot lights (2026-11-27)
+
+- **A point light with a cone, in the same list.** Two lists (points and spots) would have doubled the tiles, the uniform block and the shader loop; one list with a `spot.w` of -2 for "no cone" kept all three. The
+  light grew from 32 to 48 bytes because a direction and two angles do not fit in the spare float of the other two vec4s; the frame's uniforms are 11.6 KB, still under the 16 KB minimum.
+- **The direction is the entity's forward, like a camera's.** A spot light needs no direction field: turn the entity. The cosines of the angles are made on the CPU (and the inner one is kept a little under the
+  outer, so the fade has a width and the shader never divides by nothing, whatever the game wrote).
+- **Tiles use the sphere of the light, not its cone.** A cone's bound in the picture (a projected cone) is more code and more ways to be wrong; the sphere is never too small, and the tests that compare the tiles on and
+  off with spot lights say the picture is the same. A tighter bound is a saving, not a fix.
+- **I misread the stale numbers in my own docs:** the scene guide still said "at most 16 are drawn" from before the tiles; it now says 128 for both kinds.
+- **Not done:** shadows from spot lights (the cascaded map is the sun's; a spot would need a map of its own, and each costs a pass), and cookies.
+

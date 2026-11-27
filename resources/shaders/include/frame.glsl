@@ -13,7 +13,8 @@ const uint TILE_SLOTS = 32;
 
 struct PointLight {
     vec4 positionRadius; // xyz: where it is, w: how far it reaches
-    vec4 colorIntensity; // rgb: colour times intensity (linear light)
+    vec4 colorIntensity; // rgb: colour times intensity (linear light), a: the cosine of the inner half angle of a spot light
+    vec4 spot;           // xyz: the way a spot light points (length 1), w: the cosine of its outer half angle (-2: a point light, no cone)
 };
 
 layout(set = 0, binding = 0) uniform FrameData {

@@ -28,6 +28,7 @@ namespace Lens {
         inline EntityRef& setCamera(const CameraSettings& settings = {});
         inline EntityRef& setLight(const DirectionalLight& light = {});
         inline EntityRef& setPointLight(const PointLight& light = {});
+        inline EntityRef& setSpotLight(const SpotLight& light = {});
         inline EntityRef& setCollider(const Collider& collider);
         inline EntityRef& setRigidBody(const RigidBody& body);
         inline EntityRef& setAudioSource(const AudioSource& source);
@@ -148,6 +149,9 @@ namespace Lens {
         void setPointLight(EntityId entity, const PointLight& light) { set(entity, light); }
         [[nodiscard]] bool hasPointLight(EntityId entity) const { return has<PointLight>(entity); }
         [[nodiscard]] PointLight pointLight(EntityId entity) const { return valueOf<PointLight>(entity); }
+        void setSpotLight(EntityId entity, const SpotLight& light) { set(entity, light); }
+        [[nodiscard]] bool hasSpotLight(EntityId entity) const { return has<SpotLight>(entity); }
+        [[nodiscard]] SpotLight spotLight(EntityId entity) const { return valueOf<SpotLight>(entity); }
 
         void setCollider(EntityId entity, const Collider& collider) { set(entity, collider); }
         [[nodiscard]] bool hasCollider(EntityId entity) const { return has<Collider>(entity); }
@@ -295,6 +299,11 @@ namespace Lens {
     inline EntityRef& EntityRef::setLight(const DirectionalLight& light)
     {
         scene_->setLight(entity_, light);
+        return *this;
+    }
+    inline EntityRef& EntityRef::setSpotLight(const SpotLight& light)
+    {
+        scene_->setSpotLight(entity_, light);
         return *this;
     }
     inline EntityRef& EntityRef::setPointLight(const PointLight& light)

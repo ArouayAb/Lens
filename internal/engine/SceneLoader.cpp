@@ -123,11 +123,12 @@ namespace Lens::Internal {
                 const char* name;
                 void (SceneReader::*read)(EntityId, const Json& value) const;
             };
-            static const std::array<PartKey, 7>& partKeys()
+            static const std::array<PartKey, 8>& partKeys()
             {
-                static const std::array<PartKey, 7> keys{{{"camera", &SceneReader::readCamera},
+                static const std::array<PartKey, 8> keys{{{"camera", &SceneReader::readCamera},
                                                           {"light", &SceneReader::readLight},
                                                           {"pointLight", &SceneReader::readPointLight},
+                                                          {"spotLight", &SceneReader::readSpotLight},
                                                           {"collider", &SceneReader::readCollider},
                                                           {"rigidBody", &SceneReader::readRigidBody},
                                                           {"audioSource", &SceneReader::readAudioSource},
@@ -287,6 +288,21 @@ namespace Lens::Internal {
                 if (settings.contains("color")) light.color = reader.lightColor(settings["color"], "light color");
                 light.intensity = reader.nonNegative(settings, "intensity", light.intensity, "light");
                 scene.setLight(entity, light);
+            }
+
+            // A light in a cone: "color", "intensity", "radius", "innerAngle" and "outerAngle" (degrees, the half angles of the cone: the inner one is full light, at the outer one it is gone).
+            void readSpotLight(EntityId entity, const Json& settings) const
+            {
+                SpotLight light;
+                if (settings.contains("color")) light.color = reader.lightColor(settings["color"], "spotLight color");
+                light.intensity = reader.nonNegative(settings, "intensity", light.intensity, "spotLight");
+                light.radius = reader.nonNegative(settings, "radius", light.radius, "spotLight");
+                light.innerAngle = reader.nonNegative(settings, "innerAngle", light.innerAngle, "spotLight");
+                light.outerAngle = reader.nonNegative(settings, "outerAngle", light.outerAngle, "spotLight");
+                if (light.radius == 0.0f) reader.fail("spotLight radius must be more than 0");
+                if (light.outerAngle <= 0.0f || light.outerAngle > 90.0f) reader.fail("spotLight outerAngle must be more than 0 and at most 90 degrees");
+                if (light.innerAngle >= light.outerAngle) reader.fail("spotLight innerAngle must be less than outerAngle");
+                scene.setSpotLight(entity, light);
             }
 
             void readPointLight(EntityId entity, const Json& settings) const
