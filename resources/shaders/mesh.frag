@@ -24,6 +24,7 @@ layout(set = 0, binding = 1) uniform sampler2D shadowMap;
 // The blurred cube of the scene's environment (set 0, binding 2): level 0 is the sky as it is, the last level the sky blurred as much as the roughest
 // surface does. Declared here because only this shader reads it.
 layout(set = 0, binding = 2) uniform samplerCube environmentSpecular;
+layout(set = 0, binding = 4) uniform sampler2D ambientOcclusion; // 1 where nothing hides the sky (white and one pixel when there is no ambient occlusion)
 
 layout(location = 0) in vec3 worldNormal;
 layout(location = 1) in vec2 uv;
@@ -181,6 +182,7 @@ void main() {
     float metallic = clamp(material.params.x * packedMaterial.b, 0.0, 1.0);
     float roughness = clamp(material.params.y * packedMaterial.g, 0.045, 1.0); // a perfect mirror would need a perfect light to show
     float occlusion = 1.0 + material.params.z * (texture(occlusionMap, uv).r - 1.0);
+    occlusion *= texture(ambientOcclusion, gl_FragCoord.xy / vec2(frame.counts.yz)).r; // and what hides the sky around it, from the picture (ambient light only)
 
     // The surface frame: normal, and the two directions along the texture. A normal map tilts the normal inside that frame.
     vec3 N = normalize(worldNormal);

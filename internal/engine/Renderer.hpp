@@ -6,6 +6,7 @@
 #include <memory>
 #include <vector>
 #include "engine/AssetsImpl.hpp"
+#include "engine/AoPass.hpp"
 #include "engine/BloomPass.hpp"
 #include "engine/CameraMath.hpp"
 #include "engine/CanvasImpl.hpp"
@@ -39,7 +40,7 @@ namespace Lens::Internal {
             const char* name{""};
             PassCount count;
         };
-        static constexpr size_t maxPasses = 4;
+        static constexpr size_t maxPasses = 8; // shadows, occlusion, scene, particles, tone mapping: five at most today
         std::array<Pass, maxPasses> passes{};
         size_t passCount{0};
         double acquireMs{0.0}; // waiting for the GPU and for a free image
@@ -100,6 +101,7 @@ namespace Lens::Internal {
         struct FrameResources {
             std::unique_ptr<Rhi::Buffer> uniforms;
             std::unique_ptr<Rhi::BindGroup> bindGroup;
+            std::unique_ptr<Rhi::BindGroup> uniformsGroup; // the uniforms alone: what the depth and normals pass of the ambient occlusion binds (the frame's own group holds the occlusion it makes)
         };
 
         // The camera of the scene (its active camera entity, or a default viewpoint when there is none).
@@ -127,6 +129,11 @@ namespace Lens::Internal {
         std::unique_ptr<EnvironmentBuilder> environmentBuilder_;
         std::unique_ptr<ShadowPass> shadowPass_;
         std::unique_ptr<ScenePass> scenePass_;
+        std::unique_ptr<Rhi::BindGroupLayout> uniformsLayout_; // set 0 of the depth and normals pass: the uniforms
+        std::unique_ptr<AoPass> ao_;                           // made the first time ambient occlusion is on
+        std::unique_ptr<Rhi::RenderTexture> emptyAo_;          // one pixel, white: what the scene reads when there is no ambient occlusion
+        bool emptyAoNeedsClear_{true};
+        const Rhi::Texture* boundAo_{nullptr};                 // the occlusion the frame groups point to
         std::unique_ptr<BloomPass> bloom_; // made the first time bloom is on
         bool bloomIsForSceneImage_{false};
         std::unique_ptr<ToneMapPass> toneMap_;

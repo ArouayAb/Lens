@@ -95,12 +95,9 @@ namespace Lens::Internal {
         return true;
     }
 
-    ScenePass::Drawn ScenePass::record(Rhi::CommandList& commandList, const SceneImpl& scene, const Frame& frame)
+    void ScenePass::prepare(const SceneImpl& scene, const Frame& frame)
     {
-        Drawn drawn;
-        commandList.beginRegion("Scene");
-        commandList.beginRendering(*image_, {backgroundColor, 1.0f});
-
+        seen_ = 0;
         // What the things of the scene are, before anything is drawn: the opaque ones in groups (or each its own), the blended ones in a list. The lists are kept from frame to frame.
         blended_.clear();
         items_.clear();
@@ -109,7 +106,7 @@ namespace Lens::Internal {
         for (const auto [entity, renderer] : scene.registry().view<const MeshRenderer>().each()) {
             const Mesh* mesh = assets_.tryMesh(renderer.mesh); // null for a mesh that was released: that entity is not drawn
             if (mesh == nullptr) continue;
-            ++drawn.entitiesSeen;
+            ++seen_;
             const Mat4 model = scene.worldMatrixOf(entity);
             // What is entirely outside the view is not drawn at all: no state is bound for it, nothing is written, no draw is recorded. The box is the mesh's, placed as the entity is.
             if (frame.frustum != nullptr && !frame.frustum->intersects(transformBounds(mesh->boundsMin(), mesh->boundsMax(), model))) continue;
@@ -143,8 +140,39 @@ namespace Lens::Internal {
             instanceData_[group.first + group.cursor++] = item.model;
         }
         for (size_t i = 0; i < blended_.size(); ++i) instanceData_[items_.size() + i] = blended_[i].model;
-        const bool anything = !instanceData_.empty();
-        if (anything) commandList.setInstanceBuffer(instanceBuffers_.upload(frame.index, instanceData_.data(), instanceData_.size()));
+        instanceBuffer_ = instanceData_.empty() ? nullptr : &instanceBuffers_.upload(frame.index, instanceData_.data(), instanceData_.size());
+        prepared_ = true;
+    }
+
+    PassCount ScenePass::recordDepthNormals(Rhi::CommandList& commandList, const Rhi::Pipeline& pipeline, const Rhi::BindGroup& group)
+    {
+        PassCount drawn;
+        if (!prepared_) throw std::logic_error("ScenePass::recordDepthNormals needs prepare first");
+        if (instanceBuffer_ == nullptr) return drawn;
+        commandList.setPipeline(pipeline);
+        commandList.setBindGroup(0, group);
+        commandList.setInstanceBuffer(*instanceBuffer_);
+        for (const Group& g : groups_) {
+            if (g.material->alphaMode() == AlphaMode::Mask) continue; // cut-outs are not in the depth: what is behind the holes must not be occluded by the whole of the quad
+            g.mesh->bind(commandList);
+            g.mesh->drawInstances(commandList, g.count, g.first);
+            ++drawn.drawCalls;
+            drawn.entitiesDrawn += g.count;
+            drawn.triangles += static_cast<uint64_t>(g.mesh->indexCount() / 3) * g.count;
+        }
+        drawn.entitiesSeen = seen_;
+        return drawn;
+    }
+
+    ScenePass::Drawn ScenePass::record(Rhi::CommandList& commandList, const SceneImpl& scene, const Frame& frame)
+    {
+        Drawn drawn;
+        if (!prepared_) prepare(scene, frame);
+        prepared_ = false; // the next frame prepares again
+        drawn.entitiesSeen = seen_;
+        commandList.beginRegion("Scene");
+        commandList.beginRendering(*image_, {backgroundColor, 1.0f});
+        if (instanceBuffer_ != nullptr) commandList.setInstanceBuffer(*instanceBuffer_);
 
         const Rhi::Pipeline* boundPipeline = nullptr;
         const Rhi::BindGroup* boundMaterial = nullptr;

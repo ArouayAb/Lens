@@ -38,6 +38,9 @@ if (result.adjusted) { /* a value was changed to fit the machine; engine->settin
 | `toneMapper` | `Aces` [default], `Reinhard`, `Neutral`, `Linear` |
 | `hdr` | draw in HDR [on] |
 | `shadows` | `Off`, `Low`, `Medium` [default], `High`: the size of the sun's shadow map (1024, 2048, 4096 pixels across) |
+| `ssao` | ambient occlusion [off]: the ambient light is dimmer in creases and corners and under things, where less sky can reach (a wall meeting the floor, under a crate). Costs a depth pass and two full-screen passes. It darkens ambient light only (the sky's and the ambient colour), not the sun's or lamps' light |
+| `ssaoRadius` | how far from a point, in metres, things can hide it [0.5], 0.05 to 5: bigger shows wider dark patches |
+| `ssaoIntensity` | how dark it is [1], 0 to 4: more is darker, 0 is none |
 | `bloom` | light that is brighter than white glows [off]: a lamp, the sun on a shiny surface or a bright sky get a soft halo, as in a camera. Needs `hdr` (without it nothing is brighter than white) |
 | `bloomIntensity` | how much of the glow is added, 0 to 2 [0.2]: 0.2 is a hint, 1 is the glow as bright as the light it comes from |
 | `shadowCascades` | how many slices the sun's shadow cuts the camera's view into, 1 to 4 [3]: each slice has a part of the shadow map (a quarter of it, with two or more), so near things, which are small, get many pixels for each metre and far things fewer. More cascades are sharper near the camera and cost a draw for each mesh in each |

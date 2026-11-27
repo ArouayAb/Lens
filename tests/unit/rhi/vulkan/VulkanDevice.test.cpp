@@ -145,7 +145,8 @@ TEST_CASE("a pipeline can be made for the mesh shader, and an unknown shader is 
     const auto frame = device->createBindGroupLayout({{{0, BindingType::UniformBuffer, ShaderStage::Vertex | ShaderStage::Fragment},
                                                        {1, BindingType::SampledTexture, ShaderStage::Fragment},
                                                               {2, BindingType::SampledTexture, ShaderStage::Fragment},
-                                                              {3, BindingType::SampledTexture, ShaderStage::Fragment}}}); // the uniforms, the shadow map and the two cubes
+                                                              {3, BindingType::SampledTexture, ShaderStage::Fragment},
+                                                              {4, BindingType::SampledTexture, ShaderStage::Fragment}}}); // the uniforms, the shadow map, the two cubes and the occlusion
     const auto material = device->createBindGroupLayout({{{0, BindingType::UniformBuffer, ShaderStage::Fragment},
                                                           {1, BindingType::SampledTexture, ShaderStage::Fragment},
                                                           {2, BindingType::SampledTexture, ShaderStage::Fragment},

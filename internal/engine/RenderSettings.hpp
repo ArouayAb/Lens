@@ -16,6 +16,9 @@ namespace Lens::Internal {
         uint32_t shadowCascades{3};               // the slices of the camera's view that the sun's shadow is cut into
         float shadowDistance{100.0f};             // how far in front of the camera the shadows reach
         float shadowSoftness{1.0f};               // the size of the sun in degrees: how soft the edges of its shadows are
+        bool ssao{false};                         // ambient light is dimmer in creases
+        float ssaoRadius{0.5f};                   // metres
+        float ssaoIntensity{1.0f};
         bool bloom{false};                        // light brighter than white glows
         float bloomIntensity{0.2f};               // how much of the glow is added
         bool environmentLighting{true};           // off: the scene's environment, if it has one, is ignored (the ambient light lights things)
@@ -36,7 +39,7 @@ namespace Lens::Internal {
     // The renderer's settings for the graphics settings of the engine.
     [[nodiscard]] inline RenderSettings renderSettingsFrom(const GraphicsSettings& graphics)
     {
-        return {static_cast<uint32_t>(graphics.msaa), graphics.exposure, graphics.toneMapper, graphics.hdr, graphics.shadows, static_cast<uint32_t>(graphics.shadowCascades), graphics.shadowDistance, graphics.shadowSoftness, graphics.bloom, graphics.bloomIntensity, graphics.environment, graphics.culling, graphics.instancing, graphics.lightCulling};
+        return {static_cast<uint32_t>(graphics.msaa), graphics.exposure, graphics.toneMapper, graphics.hdr, graphics.shadows, static_cast<uint32_t>(graphics.shadowCascades), graphics.shadowDistance, graphics.shadowSoftness, graphics.ssao, graphics.ssaoRadius, graphics.ssaoIntensity, graphics.bloom, graphics.bloomIntensity, graphics.environment, graphics.culling, graphics.instancing, graphics.lightCulling};
     }
 
 } // Lens::Internal

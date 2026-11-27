@@ -20,17 +20,17 @@ TEST_CASE("the renderer creates its resources once and draws the whole scene eve
     const Rhi::Null::NullStats created = world.device.stats();
     CHECK(created.pipelines == 7);        // opaque and blended, each with back faces culled or drawn, the sky, the tone mapping and the shadow pass
     CHECK(created.textures == 4);         // the three stand-ins (white colour, white data, flat normal) and the demo's checkerboard
-    CHECK(created.renderTextures == 3);   // the HDR image the scene is drawn into, the shadow map (one pixel while there are no shadows) and the empty cube
-    CHECK(created.bindGroupLayouts == 4); // frame uniforms, materials, the tone mapping's source and the environment builder's
-    CHECK(created.bindGroups == 5);       // two materials, one per frame in flight, and the tone mapping's source
+    CHECK(created.renderTextures == 4);   // the HDR image the scene is drawn into, the shadow map (one pixel while there are no shadows), the empty cube and the white pixel of the ambient occlusion
+    CHECK(created.bindGroupLayouts == 5); // frame uniforms, materials, the tone mapping's source, the environment builder's and the uniforms alone (the ambient occlusion's depth pass)
+    CHECK(created.bindGroups == 7);       // two materials, one per frame in flight (twice: with everything, and the uniforms alone) and the tone mapping's source
     CHECK(created.buffers == 6);          // cube vertices and indices, one uniform buffer per frame in flight, one per material
 
     for (int i = 0; i < 3; ++i) world.renderer.drawFrame(world.scene);
 
     const Rhi::Null::NullStats drawn = world.device.stats();
     CHECK(drawn.frames == 3);
-    CHECK(drawn.renderPasses == 13);       // per frame: the scene into its HDR image, and the picture; and once the one-pixel shadow map and the six faces of the empty cube are cleared
-    CHECK(drawn.renderTexturePasses == 10);
+    CHECK(drawn.renderPasses == 14);       // per frame: the scene into its HDR image, and the picture; and once the one-pixel shadow map, the six faces of the empty cube and the white pixel of the occlusion are cleared
+    CHECK(drawn.renderTexturePasses == 11);
     CHECK(drawn.draws == 12);              // per frame: three objects, and the tone mapping's triangle
     CHECK(drawn.unindexedDraws == 3);      // that triangle has no vertex data
     CHECK(drawn.indices == 9u * 36u);
@@ -567,5 +567,44 @@ TEST_CASE("a renderer that never uses bloom makes none of its images, pipelines 
     // The draws made the instance buffer (one) of the scene and nothing for bloom: no pipeline, layout or render texture of it.
     CHECK(world.device.stats().pipelines == before.pipelines);
     CHECK(world.device.stats().bindGroupLayouts == before.bindGroupLayouts);
+    CHECK(world.device.stats().renderTextures == before.renderTextures);
+}
+
+TEST_CASE("ambient occlusion is made the first time it is wanted, adds three passes and the depth of the opaque things while it is on, and its images are made again for a new size")
+{
+    NullWorld world;
+    const auto passesOf = [&]() {
+        const size_t before = world.device.stats().renderTexturePasses;
+        world.renderer.drawFrame(world.scene);
+        return world.device.stats().renderTexturePasses - before;
+    };
+    world.renderer.drawFrame(world.scene);
+    const size_t plain = passesOf();
+    const size_t textures = world.device.stats().renderTextures;
+
+    changeSettings(world.renderer, [](RenderSettings& s) { s.ssao = true; });
+    CHECK(passesOf() == plain + 3);
+    CHECK(world.device.stats().renderTextures == textures + 3); // depth and normals, occlusion, blur: made at the first frame with it
+    const size_t made = world.device.stats().renderTextures;
+    const size_t draws = world.device.stats().draws;
+    const RenderStats stats = world.renderer.drawFrame(world.scene);
+    CHECK(world.device.stats().renderTextures == made); // once
+    bool listed = false;
+    for (size_t i = 0; i < stats.passCount; ++i) listed = listed || std::string(stats.passes[i].name) == "Occlusion";
+    CHECK(listed);
+    CHECK(world.device.stats().draws - draws == 3 /*opaque things again*/ + 3 /*the scene*/ + 1 /*tone mapping*/ + 2 /*the two full-screen passes*/);
+
+    changeSettings(world.renderer, [](RenderSettings& s) { s.ssao = false; });
+    CHECK(passesOf() == plain);
+    changeSettings(world.renderer, [](RenderSettings& s) { s.ssao = true; s.ssaoRadius = 2.0f; s.ssaoIntensity = 2.0f; });
+    CHECK(passesOf() == plain + 3);
+}
+
+TEST_CASE("a renderer that never uses ambient occlusion makes none of its images or pipelines")
+{
+    NullWorld world;
+    const Rhi::Null::NullStats before = world.device.stats();
+    for (int i = 0; i < 3; ++i) world.renderer.drawFrame(world.scene);
+    CHECK(world.device.stats().pipelines == before.pipelines);
     CHECK(world.device.stats().renderTextures == before.renderTextures);
 }

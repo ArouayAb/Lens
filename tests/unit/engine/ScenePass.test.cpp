@@ -24,6 +24,7 @@ namespace {
         SceneImpl scene{assets, registry};
         ShadowPass shadow{device, 2};
         std::unique_ptr<Rhi::RenderTexture> emptyCube;
+        std::unique_ptr<Rhi::RenderTexture> occlusion; // one white pixel: no ambient occlusion
         std::unique_ptr<Rhi::BindGroupLayout> layout;
         std::unique_ptr<Rhi::Buffer> uniforms;
         std::unique_ptr<Rhi::BindGroup> group;
@@ -36,14 +37,19 @@ namespace {
             layout = device.createBindGroupLayout({{{0, Rhi::BindingType::UniformBuffer, both},
                                                     {1, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment},
                                                     {2, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment},
-                                                    {3, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment}}});
+                                                    {3, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment},
+                                                    {4, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment}}});
             Rhi::RenderTextureDesc cube;
             cube.cube = true;
             cube.colorFormat = Rhi::Format::Rgba16Float;
             cube.extent = {1, 1};
             emptyCube = device.createRenderTexture(cube);
+            Rhi::RenderTextureDesc white;
+            white.colorFormat = Rhi::Format::Rgba8Unorm;
+            white.extent = {1, 1};
+            occlusion = device.createRenderTexture(white);
             uniforms = device.createBuffer({sizeof(FrameUniforms), Rhi::BufferUsage::Uniform, Rhi::MemoryKind::CpuWritable}, nullptr);
-            const Rhi::BindGroupEntry entries[] = {{0, uniforms.get(), nullptr}, {1, nullptr, &shadow.map()}, {2, nullptr, emptyCube.get()}, {3, nullptr, emptyCube.get()}};
+            const Rhi::BindGroupEntry entries[] = {{0, uniforms.get(), nullptr}, {1, nullptr, &shadow.map()}, {2, nullptr, emptyCube.get()}, {3, nullptr, emptyCube.get()}, {4, nullptr, occlusion.get()}};
             group = device.createBindGroup(*layout, entries);
         }
 
@@ -68,6 +74,8 @@ namespace {
                     commandList->beginRendering(*emptyCube, face, 0, {});
                     commandList->endRendering();
                 }
+                commandList->beginRendering(*occlusion, {{1.0f, 1.0f, 1.0f, 1.0f}, 1.0f});
+                commandList->endRendering();
                 bindingsReadable = true;
             }
             const ScenePass::Drawn drawn = pass.record(*commandList, scene, {0, *group, {0, 0, 5}, sky, frustum, instancing, lines});

@@ -76,7 +76,8 @@ TEST_CASE("the real mesh pipeline draws a triangle, with an instance buffer and 
         const auto frameLayout = device->createBindGroupLayout({{{0, BindingType::UniformBuffer, ShaderStage::Vertex | ShaderStage::Fragment},
                                                                   {1, BindingType::SampledTexture, ShaderStage::Fragment},
                                                                   {2, BindingType::SampledTexture, ShaderStage::Fragment},
-                                                                  {3, BindingType::SampledTexture, ShaderStage::Fragment}}}); // the uniforms, the shadow map and the two cubes
+                                                                  {3, BindingType::SampledTexture, ShaderStage::Fragment},
+                                                              {4, BindingType::SampledTexture, ShaderStage::Fragment}}}); // the uniforms, the shadow map, the two cubes and the occlusion
         std::vector<BindingDesc> materialBindings{{0, BindingType::UniformBuffer, ShaderStage::Fragment}};
         for (uint32_t binding = 1; binding <= 5; ++binding) materialBindings.push_back({binding, BindingType::SampledTexture, ShaderStage::Fragment});
         const auto materialLayout = device->createBindGroupLayout({materialBindings});
@@ -112,7 +113,12 @@ TEST_CASE("the real mesh pipeline draws a triangle, with an instance buffer and 
         cubeDesc.colorFormat = Format::Rgba16Float;
         cubeDesc.extent = {2, 2};
         const auto emptyCube = device->createRenderTexture(cubeDesc);
-        const BindGroupEntry frameEntries[] = {{0, frameBuffer.get(), nullptr}, {1, nullptr, shadowMap.get()}, {2, nullptr, emptyCube.get()}, {3, nullptr, emptyCube.get()}};
+    // The ambient occlusion: one white pixel (cleared by the frame), as the engine binds when there is none.
+    RenderTextureDesc occlusionDesc;
+    occlusionDesc.colorFormat = Format::Rgba8Unorm;
+    occlusionDesc.extent = {1, 1};
+    const auto occlusion = device->createRenderTexture(occlusionDesc);
+        const BindGroupEntry frameEntries[] = {{0, frameBuffer.get(), nullptr}, {1, nullptr, shadowMap.get()}, {2, nullptr, emptyCube.get()}, {3, nullptr, emptyCube.get()}, {4, nullptr, occlusion.get()}};
         const auto frameGroup = device->createBindGroup(*frameLayout, frameEntries);
 
         std::vector<float> material{1, 1, 1, 1, 0, 0, 0, 1, 0, 1, 1, 0.5f, 0, 0, 0, 0}; // white, rough, opaque
@@ -139,6 +145,8 @@ TEST_CASE("the real mesh pipeline draws a triangle, with an instance buffer and 
             commands->endRendering();
         }
         commands->beginRendering(*shadowMap, {{0.0f, 0.0f, 0.0f, 1.0f}, 1.0f});
+        commands->endRendering();
+        commands->beginRendering(*occlusion, {{1.0f, 1.0f, 1.0f, 1.0f}, 1.0f});
         commands->endRendering();
         commands->beginRendering({{0.0f, 0.0f, 0.0f, 1.0f}, 1.0f});
         if (quarter) commands->setViewport(0, 0, 16, 16); // only the top left quarter of the picture

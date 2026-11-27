@@ -24,6 +24,7 @@ namespace {
             {0, 0, Rhi::BindingType::UniformBuffer, Rhi::ShaderStage::Vertex | Rhi::ShaderStage::Fragment, sizeof(FrameUniforms)},
             {0, 1, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment, 0}, // the shadow map
             {0, 2, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment, 0}, // the blurred cube of the environment
+            {0, 4, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment, 0}, // the ambient occlusion
             {1, 0, Rhi::BindingType::UniformBuffer, Rhi::ShaderStage::Fragment, sizeof(MaterialUniforms)},
             {1, 1, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment, 0}, // base colour
             {1, 2, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment, 0}, // metallic-roughness
@@ -110,7 +111,7 @@ TEST_CASE("every resource the shaders use must be bound, as the right kind, and 
     }
     SUBCASE("the wrong kind of resource") {
         ShaderInterface expected = meshInterface();
-        expected.bindings[4].type = Rhi::BindingType::UniformBuffer; // the base colour texture bound as a buffer
+        expected.bindings[5].type = Rhi::BindingType::UniformBuffer; // the base colour texture bound as a buffer
         CHECK_THROWS_WITH_AS(checkMesh(expected), doctest::Contains("declares something else"), std::runtime_error);
     }
     SUBCASE("a resource hidden from the stage that uses it") {
@@ -166,4 +167,23 @@ TEST_CASE("the debug shaders fit what the debug renderer gives them")
     expected.bindings[0].blockSize = 64; // a struct that drifted
     CHECK_THROWS_WITH_AS(validateShaderInterface("debug", embeddedSpirv("debug.vert"), embeddedSpirv("debug.frag"), expected),
                          doctest::Contains((std::to_string(sizeof(FrameUniforms)) + " bytes").c_str()), std::runtime_error);
+}
+
+TEST_CASE("the ambient occlusion's shaders fit what AoPass gives them, and a wrong size of push constants is caught")
+{
+    ShaderInterface depth;
+    depth.vertexInputs = {{0, 3}, {1, 3}, {4, 4}, {5, 4}, {6, 4}, {7, 4}}; // position, normal and the columns of the model matrix
+    depth.bindings = {{0, 0, Rhi::BindingType::UniformBuffer, Rhi::ShaderStage::Vertex | Rhi::ShaderStage::Fragment, sizeof(FrameUniforms)}};
+    CHECK_NOTHROW(validateShaderInterface("aonormal", embeddedSpirv("aonormal.vert"), embeddedSpirv("aonormal.frag"), depth));
+
+    ShaderInterface occlusion;
+    occlusion.bindings = {{0, 0, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment, 0}};
+    occlusion.pushConstantSize = 16;
+    CHECK_NOTHROW(validateShaderInterface("ao", embeddedSpirv("ao.vert"), embeddedSpirv("ao.frag"), occlusion));
+    occlusion.pushConstantSize = 8;
+    CHECK_THROWS_AS(validateShaderInterface("ao", embeddedSpirv("ao.vert"), embeddedSpirv("ao.frag"), occlusion), std::runtime_error);
+
+    ShaderInterface blur;
+    blur.bindings = {{0, 0, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment, 0}, {0, 1, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment, 0}};
+    CHECK_NOTHROW(validateShaderInterface("aoblur", embeddedSpirv("aoblur.vert"), embeddedSpirv("aoblur.frag"), blur));
 }

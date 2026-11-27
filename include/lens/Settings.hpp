@@ -60,6 +60,13 @@ namespace Lens {
         bool bloom = false;
         // How much of the glow is added to the picture, from 0 to 2: 0.2 is a hint of it, 1 is the glow as bright as the light it comes from.
         float bloomIntensity = 0.2f;
+        // Ambient occlusion: the ambient light (the sky's, and the plain ambient colour) is dimmer in creases and corners and under things, where less of the sky can reach: where a wall meets the floor,
+        // under a crate. Done in screen space from the depth of the picture, so it costs a pass of drawing the opaque things again, and two full-screen passes. Off by default.
+        bool ssao = false;
+        // How far from a point, in metres, things can hide it: bigger shows wider dark patches. From 0.05 to 5.
+        float ssaoRadius = 0.5f;
+        // How dark the occlusion is: 1 as it is measured, more is darker, less is a hint. From 0 to 4.
+        float ssaoIntensity = 1.0f;
         // The sun's shadow is cut into cascades: slices of what the camera sees, by distance, each with a part of the shadow map of its own, so the near ones (which are small) get many pixels for
         // each metre and the far ones fewer. 1 to 4: more are sharper near the camera and cost more draws. With one the whole range shares the map.
         int shadowCascades = 3;
@@ -137,6 +144,9 @@ namespace Lens {
     // How the physics is paced. It runs in steps of a fixed length whatever the framerate is (see Entity::onFixedUpdate), as many of them in a frame as the time that
     // passed asks for, so a body falls the same way at 30 and at 300 frames a second; the pictures between steps are blended, so it also looks smooth.
     inline constexpr float maximumBloomIntensity = 2.0f;
+    inline constexpr float minimumSsaoRadius = 0.05f;
+    inline constexpr float maximumSsaoRadius = 5.0f;
+    inline constexpr float maximumSsaoIntensity = 4.0f;
     inline constexpr int maximumShadowCascades = 4;
     inline constexpr float maximumShadowSoftness = 10.0f;
     inline constexpr float minimumShadowDistance = 1.0f;

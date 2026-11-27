@@ -40,7 +40,9 @@ namespace Lens::Internal {
             {1, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment}, // the shadow map
             {2, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment}, // the blurred cube of the environment
             {3, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment}, // the sky cube
+            {4, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment}, // the ambient occlusion
         }});
+        uniformsLayout_ = device.createBindGroupLayout({{{0, Rhi::BindingType::UniformBuffer, Rhi::ShaderStage::Vertex | Rhi::ShaderStage::Fragment}}});
 
         environmentBuilder_ = std::make_unique<EnvironmentBuilder>(device);
         Rhi::RenderTextureDesc emptyDesc;
@@ -48,6 +50,11 @@ namespace Lens::Internal {
         emptyDesc.colorFormat = Rhi::Format::Rgba16Float;
         emptyDesc.extent = {1, 1};
         emptyCube_ = device.createRenderTexture(emptyDesc);
+        Rhi::RenderTextureDesc aoDesc;
+        aoDesc.colorFormat = Rhi::Format::Rgba8Unorm;
+        aoDesc.extent = {1, 1};
+        emptyAo_ = device.createRenderTexture(aoDesc);
+        boundAo_ = emptyAo_.get();
         shadowPass_ = std::make_unique<ShadowPass>(device, target.framesInFlight());
         scenePass_ = std::make_unique<ScenePass>(device, assets, *frameLayout_, target.framesInFlight(), target.extent(), settings_);
         toneMap_ = std::make_unique<ToneMapPass>(device, target);
@@ -59,6 +66,8 @@ namespace Lens::Internal {
             FrameResources frame;
             frame.uniforms = device.createBuffer(
                     {sizeof(FrameUniforms), Rhi::BufferUsage::Uniform, Rhi::MemoryKind::CpuWritable});
+            const Rhi::BindGroupEntry entry{0, frame.uniforms.get(), nullptr};
+            frame.uniformsGroup = device.createBindGroup(*uniformsLayout_, {&entry, 1});
             frames_.push_back(std::move(frame));
         }
         createFrameGroups();
@@ -75,7 +84,7 @@ namespace Lens::Internal {
         for (FrameResources& frame : frames_) {
             const Rhi::Texture* specular = boundEnvironment_ != nullptr ? &boundEnvironment_->specularCube() : emptyCube_.get();
             const Rhi::Texture* sky = boundEnvironment_ != nullptr ? &boundEnvironment_->skyCube() : emptyCube_.get();
-            const Rhi::BindGroupEntry entries[] = {{0, frame.uniforms.get(), nullptr}, {1, nullptr, &shadowPass_->map()}, {2, nullptr, specular}, {3, nullptr, sky}};
+            const Rhi::BindGroupEntry entries[] = {{0, frame.uniforms.get(), nullptr}, {1, nullptr, &shadowPass_->map()}, {2, nullptr, specular}, {3, nullptr, sky}, {4, nullptr, boundAo_}};
             frame.bindGroup = device_.createBindGroup(*frameLayout_, entries);
         }
     }
@@ -84,6 +93,18 @@ namespace Lens::Internal {
     {
         if (scenePass_->adapt(target_.extent(), settings_)) useSceneImage();
         if (shadowPass_->adapt(settings_.shadows)) createFrameGroups();
+        // The ambient occlusion: its images are made when it is first on, and again for a new size; the groups point to them (or to the white pixel when it is off).
+        bool aoChanged = false;
+        if (settings_.ssao) {
+            if (!ao_) ao_ = std::make_unique<AoPass>(device_, *uniformsLayout_);
+            aoChanged = ao_->adapt(target_.extent());
+        }
+        const Rhi::Texture* wantedAo = settings_.ssao ? &ao_->result() : emptyAo_.get();
+        if (aoChanged || wantedAo != boundAo_) {
+            device_.waitIdle(); // frames in flight still read the old one through their groups
+            boundAo_ = wantedAo;
+            createFrameGroups();
+        }
         if (environment != boundEnvironment_) {
             device_.waitIdle(); // frames in flight still read the cubes the groups point to
             boundEnvironment_ = environment;
@@ -220,6 +241,11 @@ namespace Lens::Internal {
         commandList->beginRegion("Frame");
 
         // The cubes of the environment are drawn once; the empty cube (bound when there is no environment) is cleared once.
+        if (emptyAoNeedsClear_) {
+            commandList->beginRendering(*emptyAo_, {{1.0f, 1.0f, 1.0f, 1.0f}, 1.0f});
+            commandList->endRendering();
+            emptyAoNeedsClear_ = false;
+        }
         if (emptyCubeNeedsClear_) {
             environmentBuilder_->clear(*emptyCube_, *commandList);
             emptyCubeNeedsClear_ = false;
@@ -247,13 +273,22 @@ namespace Lens::Internal {
             particleDraw = {particleInstances_, particleBatches_};
         }
 
+        const ScenePass::Frame sceneFrame{frame, *frames_[frame].bindGroup, camera.position, environment != nullptr, settings_.culling ? &frustum : nullptr, settings_.instancing, debugLines, &particleDraw};
+        PassCount occlusionDrawn;
+        if (settings_.ssao) {
+            LENS_PROFILE(profiler_, "Record occlusion");
+            scenePass_->prepare(scene, sceneFrame);
+            const Mat4 projection = camera.projection(aspect);
+            occlusionDrawn = ao_->record(*commandList, *scenePass_, *frames_[frame].uniformsGroup, {projection[0][0], projection[1][1], settings_.ssaoRadius, settings_.ssaoIntensity});
+        }
         ScenePass::Drawn drawn;
         {
             LENS_PROFILE(profiler_, "Record scene");
-            drawn = scenePass_->record(*commandList, scene, {frame, *frames_[frame].bindGroup, camera.position, environment != nullptr, settings_.culling ? &frustum : nullptr, settings_.instancing, debugLines, &particleDraw});
+            drawn = scenePass_->record(*commandList, scene, sceneFrame);
         }
         stats.drawCalls = drawn.drawCalls;
         stats.triangles = drawn.triangles;
+        if (occlusionDrawn.drawCalls > 0) countPass("Occlusion", occlusionDrawn);
         countPass("Scene", drawn);
         if (scenePass_->particlesDrawn().drawCalls > 0) countPass("Particles", scenePass_->particlesDrawn());
 

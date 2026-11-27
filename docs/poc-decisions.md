@@ -1238,3 +1238,16 @@ Debug, release and sanitizer builds passed before it (1103 tests) and after (111
 - **Seen, not only counted:** I wrote a frame to a file: a flame, bright at the base and fading up.
 - **Left out:** lit or shadowed particles, soft particles (fading near surfaces, which needs the depth image: with SSAO/SSR), collisions, textures and flipbooks, and a stress knob for the speed of the particles. Collector has no emitters.
 
+## Phase 19 - step 19.4: ambient occlusion (2026-11-27)
+
+- **Why a pass of its own for the depth.** The scene image is anti-aliased and so is its depth; reading a multisampled depth needs a texture type the rendering interface does not have, and resolving it needs a
+  step it does not have either. A one-sample image of normals and depth, drawn from the same grouped instances the scene uses, was the smallest thing that needed neither. The price is the opaque things drawn
+  twice (the vertex work and a very cheap fragment shader), which is the most of the 1.2 to 1.4 ms.
+- **Applied to the ambient light in the scene shader, not to the picture afterwards.** That needed a fifth binding in the frame's group (a white pixel when it is off, so a game that does not use it has no extra
+  pass and an unchanged picture) and a second, smaller group over the uniforms alone for the depth pass: the frame's own group holds the image the pass is making.
+- **`ScenePass::prepare` split out of `record`** (`record` calls it when it was not done, so every existing user and test is unchanged); the instance data of the frame is written once and drawn by both.
+- **Things the pictures showed me:** a fine pattern across the floor was a blur that sampled between pixels (a nearest sampler picks one at a boundary): the offsets are now whole pixels; and far floor at a
+  slant darkened by a level or two because its bias did not grow with distance (now 0.02 + 1% of the depth). A test for each: the far corner within one level, and a bare floor within one level.
+- **A bug the tests caught in my own tests:** a test that made the pass throw left a rendering pass open and `endFrame` threw instead; the pass now checks what it needs before it begins anything.
+- **Limits, said in the setting's text:** glass and cut-outs (alpha mode Mask) are left out of the depth; no temporal filtering; the radius is in metres.
+

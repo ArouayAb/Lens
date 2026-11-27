@@ -225,6 +225,23 @@ Cost (100,000 cubes, 1280 by 720, release, one run each, same session): the **GP
 before: a camera that sees a part of the world draws only what can shadow that part). The CPU time to prepare the shadows goes from 1.5 to 1.8 and 2.0 ms (each cascade looks through the casters once). The map
 does not grow: the same memory for any number of cascades.
 
+## Ambient occlusion
+
+`graphics.ssao` (off by default) dims the ambient light where less sky can reach: creases, corners, under things. The scene's own depth is anti-aliased, which no shader of the engine can read (no multisampled
+textures in the rendering interface), so the pass draws the opaque things **again** into a one-sample image of its own (the normal in camera space and the distance from the camera, 12 bytes a pixel with its depth
+buffer), reusing the grouped instance data of the scene pass (`ScenePass::prepare` is the first half of `record`, so nothing is collected twice). Then sixteen points in a half sphere above each pixel are looked
+up in that depth (turned a different way in each pixel of a 4 by 4 block), and a 4 by 4 blur that does not cross the edge of a surface takes the pattern out. The scene's shader multiplies the **ambient** light
+by the result: the sun's and the lamps' light are not dimmed (an occlusion applied to the whole picture, which is cheaper, darkens lit surfaces, and is what ambient occlusion is most often blamed for).
+
+**Cost** (1280 by 720, 4x anti-aliasing, release, two runs alternating at 20,000 cubes): the **Ambient occlusion passes take 1.2 to 1.4 ms of GPU** (the depth pass is most of it at many cubes: 1.7 ms at 100,000), the
+Scene pass is not slower, and the CPU spends 0.4 ms recording it at 20,000 cubes (1.7 at 100,000, which includes the collecting that the scene pass then no longer does). Memory: 20 bytes a pixel, 18 MB at
+1920 by 1080, made when it is first on.
+
+Tests: a cube on a floor under ambient light only shows a crease at its foot (darker by more than 25 of 255) while the far floor is within 1 level, a floor with nothing on it is not darkened, more radius and more
+intensity darken more, an intensity of 0 is no occlusion to the bit, and it works with 4x anti-aliasing; the passes and the images are counted on the null backend; the three shaders' interfaces are checked against
+the C++ side. **Not done:** glass and cut-outs are not in the depth (a cut-out receives the occlusion of what is behind it), no horizon-based or temporal version, and the radius is in metres at any distance (a
+far crease is a few pixels).
+
 ## Particles
 
 `ParticleEmitter` entities make particles on the CPU (`ParticleSystem`: a place, a velocity and an age each, a generator seeded by the emitter, one update a frame, nothing allocated in a steady frame, counted

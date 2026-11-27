@@ -63,6 +63,16 @@ namespace Lens::Internal {
         // the groups (the groups in the order their first member comes in the scene), and a group draws its part of it. Blended things are not grouped (their order matters): each is a draw of its own.
         Drawn record(Rhi::CommandList& commandList, const SceneImpl& scene, const Frame& frame);
 
+        // Does the first half of `record` alone: looks through the scene, groups the opaque things and writes the instance data. `record` does it itself when it was not done for the frame; a pass
+        // that wants the same opaque things before the scene (the depth and normals of the ambient occlusion) calls it first, and then `recordDepthNormals`.
+        void prepare(const SceneImpl& scene, const Frame& frame);
+        // Whether `prepare` has been done for the frame that `record` has not drawn yet.
+        [[nodiscard]] bool isPrepared() const noexcept { return prepared_; }
+
+        // Draws the opaque things of the prepared frame (not the glass, and not the cut-outs) with `pipeline`, in the pass that is open, with `group` at set 0. The pipeline must take the instance
+        // layout of the matrices and read nothing at set 1. Needs `prepare` first.
+        PassCount recordDepthNormals(Rhi::CommandList& commandList, const Rhi::Pipeline& pipeline, const Rhi::BindGroup& group);
+
     private:
         void createImage(Rhi::Extent extent, const RenderSettings& settings);
         void createPipelines(const RenderSettings& settings);
@@ -100,6 +110,9 @@ namespace Lens::Internal {
         GroupIndex groupIndex_;
         std::vector<Mat4> instanceData_; // what is written to the instance buffer: the groups' matrices one after the other, then the blended things'
         InstanceBuffers instanceBuffers_;
+        const Rhi::Buffer* instanceBuffer_{nullptr}; // this frame's, after prepare; null when there is nothing to draw
+        bool prepared_{false};
+        uint32_t seen_{0};
         std::unique_ptr<Rhi::Pipeline> skyPipeline_;     // the background
         uint32_t pipelineSamples_{0};                    // the sample count the pipelines were made for
         std::unique_ptr<DebugRenderer> debug_;           // made the first time debug lines are drawn
