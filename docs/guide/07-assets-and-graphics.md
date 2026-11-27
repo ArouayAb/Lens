@@ -1,0 +1,209 @@
+# 7. Assets, materials and lighting
+
+**Assets** are the things your game loads or makes and then refers to: meshes, textures, materials, models, environments (skies), fonts and sounds (sounds are in
+[chapter 10](10-audio.md)). They live in the engine, mostly on the GPU, and you refer to them with small **handles**. All of it is `engine->assets()` (in an entity: `assets()`).
+
+## The rules, short
+
+* **A handle is a copyable value.** `MeshHandle`, `TextureHandle`, `MaterialHandle`, `ModelHandle`, `EnvironmentHandle`, `FontHandle`, `SoundHandle`. Store them in your classes.
+  `handle.valid()` says that it was set; whether it still refers to something is the engine's to say.
+* **What you make or load, you `release`**: one call per make or load. Until then it lives as long as the engine.
+* **Loading the same file again does not load it again.** `loadTexture("a.png", ...)` twice gives the same handle and counts two references, so it needs two `release` calls. "The same"
+  means the same file (as the file system names it, so `./a.png` and `a.png` meet) and the same options (colour space, texture options, intensity).
+* **A material keeps its textures alive, and a model keeps its meshes and materials.** So release a texture right after making the materials that use it, and release a model to give back
+  everything it brought. A texture is never destroyed under a material that shows it.
+* **A stale handle is safe.** A released handle, one never made, or one from another engine, finds nothing: the call fails with `lastError()` set, or in the renderer the thing is simply
+  not drawn. It never crashes and is never mistaken for another asset.
+* **Release is lazy.** A released asset leaves its pool at once, but the memory is freed a few frames later, when the GPU is done with it. Releasing never waits for the GPU.
+* **A name belongs to one asset of a kind at a time.** Naming a second mesh the same as the first fails. The name is free after the release.
+* **The engine's own assets are not yours**: the cube, the `white` and `checker` materials. They cannot be released.
+* **Do not release more often than you made or loaded.** An extra `release` takes a reference that a material or model holds. Likewise the texture of a material you loaded is not yours to release.
+* A failing call returns an invalid handle or `false`; `Lens::lastError()` says why.
+
+```cpp
+Lens::Assets& assets = engine->assets();
+Lens::MaterialHandle wood = assets.loadMaterial("textures/wood.png", "wood");
+if (!wood.valid()) throw Lens::Error(Lens::lastError());
+// ... use it ...
+assets.release(wood);          // when you are done, once
+```
+
+## Built in
+
+```cpp
+assets.cube();                 // a cube mesh, 1 x 1 x 1, centred on the origin
+assets.whiteMaterial();        // plain white (what a mesh without a material uses)
+assets.checkerMaterial();      // a checkerboard
+```
+
+## Meshes
+
+A mesh is vertices and triangles.
+
+```cpp
+Lens::MeshData data = Lens::makeSphere(0.5f);                    // or fill it yourself
+Lens::MeshHandle ball = assets.createMesh(data, "ball");         // the name is optional; a named mesh can be found again with findMesh and used by scene files
+```
+
+A `Vertex` is a `position`, a `normal` (the direction the surface faces: used for lighting), a `uv` (the place in the texture, 0 to 1 on both axes) and a `tangent` (for normal maps).
+`indices` lists the vertices three at a time; triangles are **counter-clockwise** when seen from the front, and the back of a triangle is not drawn (unless its material is `doubleSided`), so a mesh with the wrong winding looks inside out or invisible. The engine makes tangents when a mesh has none.
+
+Give an entity a mesh with `scene.create("Ball").setMesh(ball, material)`, or `scene.setMesh(entity, mesh, material)`. An entity without a material uses the white one.
+
+## Textures
+
+```cpp
+Lens::TextureOptions options;
+options.mipmaps = true;                                  // smaller copies so distant textures do not shimmer (default: on)
+options.filter = Lens::TextureFilter::Nearest;           // hard pixels, for pixel art (default: Linear)
+options.wrapU = options.wrapV = Lens::TextureWrap::Clamp;   // Repeat (default), Clamp or Mirror: what happens outside 0..1
+options.anisotropy = 8.0f;                               // sharpness at grazing angles; 1 turns it off, the GPU limits it (usually 16)
+
+Lens::TextureHandle t = assets.loadTexture("textures/heart.png", Lens::ColorSpace::Srgb, "heart", options);   // PNG, JPEG, ...
+Lens::TextureHandle u = assets.createTexture(width, height, rgbaPixels, Lens::ColorSpace::Srgb, "generated", options);   // 4 bytes a pixel
+```
+
+**Colour space** says what the numbers in a picture mean. A picture you *look at* (a photo, a painted texture) is **sRGB**. A picture that holds *data* (normals, roughness, metallic,
+occlusion) must be **Linear**, or its values come out wrong. A texture read as colour and as data is two textures. Materials pick the right one for you when you use `MaterialDesc`.
+
+A global ceiling for anisotropy is a setting (`graphics.anisotropy`).
+
+## Materials
+
+A material says how a surface looks. Three ways to make one:
+
+```cpp
+// 1. From a picture file, the simple way: sRGB, rough, not metallic.
+Lens::MaterialHandle wood = assets.loadMaterial("textures/wood.png", "wood");
+
+// 2. From pixels you made.
+Lens::MaterialHandle gen = assets.createMaterial(Lens::makeCheckerboard(64, 4), "generated");
+
+// 3. Fully described: physically based (the way glTF does it).
+Lens::MaterialDesc gold;
+gold.baseColor = Lens::Color{1.0f, 0.77f, 0.34f};
+gold.metallic = 1.0f;
+gold.roughness = 0.25f;
+Lens::MaterialHandle goldMaterial = assets.createMaterial(gold, "gold");
+```
+
+`MaterialDesc` fields (all optional, with sensible defaults):
+
+| Field | Meaning |
+|---|---|
+| `baseColorTexture`, `baseColor` | the colour of the surface (for metals, the colour of the reflection). Picture and factor are multiplied. Without a picture, the surface is just `baseColor`. |
+| `metallic`, `roughness` | `0` plastic/wood/stone ... `1` bare metal; `0` mirror ... `1` chalk. Out-of-range values are brought into range. |
+| `metallicRoughnessTexture` | a picture: roughness in **green**, metallic in **blue** (glTF) |
+| `normalTexture`, `normalScale` | fake bumps: a picture of surface directions, and how strong they are |
+| `emissiveTexture`, `emissive` | light the surface gives off by itself (a lamp, a screen); not affected by lights |
+| `occlusionTexture`, `occlusionStrength` | baked darkness in creases (red channel); 0 ignores it, 1 fully uses it |
+| `alphaMode`, `alphaCutoff` | `Opaque` ignores alpha; `Mask` cuts out pixels with alpha below the cutoff (leaves, fences); `Blend` mixes with what is behind (glass), drawn after opaque things, far to near |
+| `doubleSided` | draw the back of the triangles too (leaves, paper, anything open) |
+
+A texture handle that is not from these assets makes `createMaterial` fail. After you made a material from textures you loaded, you can release the textures (the material holds them).
+
+## Models (glTF)
+
+```cpp
+Lens::ModelHandle tree = assets.loadModel("models/tree.gltf");        // .gltf with its files beside it, or one .glb
+std::vector<Lens::EntityId> parts = engine->scene().instantiate(assets, tree, {.position = {0, 0, -3}});
+assets.modelPartCount(tree);       // meshes in the model
+assets.modelEntityCount(tree);     // how many entities instantiate makes: the root, each node, and one more for every extra mesh of a node
+assets.modelPart(tree, 0);         // name, mesh, material and placement of one part
+assets.release(tree);              // gives back everything the model made (entities already placed keep what they need until destroyed)
+```
+
+glTF 2.0 is the format to use: export it from Blender or any modeller. Meshes, PBR materials (including the normal, emissive and occlusion maps) and the node hierarchy are kept.
+See [Scenes](04-scenes.md#models) for how a model becomes entities.
+
+## Fonts
+
+```cpp
+Lens::FontHandle font = assets.loadFont("fonts/Mine.ttf");     // any TrueType file
+engine->canvas().text({20, 20}, "Hello", {.font = font, .size = 32});
+```
+
+Without a font, text uses the engine's own (Roboto Mono). Characters from space to `~` (plain ASCII) are drawn. See [chapter 11](11-canvas.md).
+
+## Environments (the sky)
+
+An environment lights the scene from all around, is reflected by shiny things (metals above all, which have nothing else to show) and is drawn as the background. It is opt-in.
+
+```cpp
+Lens::SkyDesc sky;                                  // a gradient: all colours are linear light and may be brighter than 1
+sky.zenith  = {0.25f, 0.45f, 0.85f};                // straight up
+sky.horizon = {0.75f, 0.85f, 0.95f};                // all around at eye level
+sky.ground  = {0.25f, 0.22f, 0.2f};                 // below the horizon
+sky.sunDirection = {-0.5f, -1.0f, -0.3f};           // the way the sun's light travels; the glow is on the opposite side
+sky.sunGlowStrength = 0.5f;                         // a soft haze around the sun (the sun itself is the directional light)
+Lens::EnvironmentHandle env = assets.createSkyEnvironment(sky, "day");
+
+// or a picture of the whole sky: an equirectangular Radiance .hdr (twice as wide as high), with a multiplier for its light
+Lens::EnvironmentHandle hdr = assets.loadEnvironment("skies/studio.hdr", /*intensity=*/1.0f);
+
+engine->scene().setEnvironment(env);                 // an invalid handle takes it away again
+```
+
+The setting `graphics.environment` turns every environment off and on (for comparing and for slow machines).
+
+## Lighting
+
+Lighting has four sources, which add up:
+
+| Source | Set with | Notes |
+|---|---|---|
+| **Sun** (`DirectionalLight`) | `scene.create("Sun").setLight({.direction = ..., .color = ..., .intensity = 0.75f})` | one direction everywhere; only the direction matters, not the entity's position. The scene uses the **first** directional light. It casts shadows. |
+| **Point lights** (`PointLight`) | `setPointLight({.color, .intensity = 4, .radius = 8})` | shine in all directions from the entity's place (its **world** place), fade to nothing at `radius`. **At most 16** are drawn at once (the closest to the camera). |
+| **Ambient** | `scene.setAmbient(color)` | reaches every surface equally (default 0.25) |
+| **Environment** | `scene.setEnvironment(handle)` | the sky, as above |
+
+Colours of lights are **linear light values**, not sRGB: `(1, 1, 1)` is white, and the strength of a light is its colour times its intensity. The defaults (sun 0.75, ambient 0.25)
+give a surface that faces the sun full brightness. Light may be brighter than 1: the scene is drawn in HDR.
+
+```cpp
+Lens::Scene& scene = engine->scene();
+scene.create("Sun").setLight({.direction = {-0.5f, -1.0f, -0.3f}, .intensity = 0.8f});
+scene.create("Lamp").setPointLight({.color = {1.0f, 0.4f, 0.1f}, .intensity = 6.0f, .radius = 10.0f}).transform().position = {2, 1, 0};
+scene.setAmbient({0.1f, 0.1f, 0.15f});
+```
+
+### Colours
+
+* **Light and material colours are linear.** A colour you picked in a paint program or took from a hex code is sRGB; convert with `color.toLinear()` before using it for a light or a
+  material: `desc.baseColor = Lens::Color::fromHex(0xC8A040).toLinear();`.
+* **Pictures** loaded as colour (`image`, `emissiveImage`) are read as sRGB and converted by the GPU for you.
+* **Things drawn flat on screen** (canvas text and rectangles, debug lines) are sRGB, "as you see them".
+
+## Picture quality: settings
+
+These are the player's choices (see [chapter 12](12-settings.md)); the engine limits them to what the machine can do.
+
+| Setting | Meaning |
+|---|---|
+| `graphics.msaa` | anti-aliasing: 1 (off), 2, 4, 8 samples per pixel, as far as the GPU supports |
+| `graphics.anisotropy` | ceiling for texture sharpness at grazing angles |
+| `graphics.shadows` | `off`, `low` (1024 pixel shadow map), `medium` (2048), `high` (4096) |
+| `graphics.hdr` | draw in 16-bit floating point (default) or in an ordinary 8-bit image, where light above 1 is cut off |
+| `graphics.exposure` | brightness in stops (+1 doubles the light), from -8 to 8 |
+| `graphics.toneMapper` | how HDR light becomes screen colours: `aces` (filmic, the default), `reinhard`, `neutral` (keeps colours as they are), `linear` (cuts at 1) |
+| `graphics.environment` | whether environments are used |
+| `graphics.vsync` | `off`, `on`, `low-latency` |
+
+### What the frame is made of
+
+A frame is a list of passes: **shadows** (a depth-only picture from the sun) → **scene** (opaque things, then transparent ones far to near, in HDR with anti-aliasing) → **tone mapping**
+(HDR to screen colours) → **canvas and overlay** (flat text and rectangles on top, not changed by exposure). You do not manage these; know them so that you understand, for example,
+why canvas colours do not change with exposure, and why a transparent material must come after opaque ones.
+
+## Looking at the scene without a window
+
+`engine->renderToFile({1280, 720}, "out.png")` and `renderToImage(size, rgba, capacity)` draw the current scene into an image: handy for thumbnails and automated pictures. They need the
+Vulkan backend (see [chapter 3](03-projects-and-building.md#headless-and-offscreen-use)).
+
+## Limits to know
+
+* 16 point lights drawn at once; one sun (the first directional light).
+* Canvas: 4096 things a frame; text height 4 to 256.
+* Sounds: 64 voices; a sound decoded in memory may take 128 MB (stream long ones).
+* Rigid bodies: 4096.
+* No custom shaders or custom materials yet; no bloom or ambient occlusion yet (planned: see the [roadmap](../roadmap.md)).

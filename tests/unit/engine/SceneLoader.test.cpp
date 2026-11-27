@@ -387,6 +387,35 @@ TEST_CASE("a scene file can list sounds, and entities can have an audio source t
     CHECK(plain == AudioSource{loading.assets.findSound("again")});
 }
 
+TEST_CASE("an entity in a scene file can have a behaviour and every kind of part at once")
+{
+    // Whatever the engine reads itself must not be handed to the entity's object as a setting: a part and a "type" in the same entry used to clash.
+    Loading loading;
+    const std::string click = (std::filesystem::path(LENS_RESOURCE_DIR) / "sounds" / "click.ogg").generic_string();
+    loading.load(R"({ "sounds": [ { "name": "click", "file": ")" + click + R"(" } ],
+        "entities": [
+            { "name": "Everything", "type": "Spin", "speed": 90, "axis": [0, 1, 0],
+              "mesh": "cube", "material": "white", "camera": {}, "light": {}, "pointLight": {}, "collider": {}, "rigidBody": {},
+              "audioSource": { "sound": "click" } }
+        ] })");
+    const EntityId entity = loading.scene.find("Everything");
+    CHECK(std::string(loading.scene.typeName(entity)) == "Spin");
+    CHECK(loading.scene.hasMesh(entity));
+    CHECK(loading.scene.hasCamera(entity));
+    CHECK(loading.scene.hasLight(entity));
+    CHECK(loading.scene.hasPointLight(entity));
+    CHECK(loading.scene.hasCollider(entity));
+    CHECK(loading.scene.hasRigidBody(entity));
+    CHECK(loading.scene.hasAudioSource(entity));
+}
+
+TEST_CASE("a key that is neither the engine's nor a setting is still reported when the entry has a behaviour")
+{
+    Loading loading;
+    CHECK_THROWS_WITH_AS(static_cast<void>(loading.load(R"({ "entities": [ { "name": "A", "type": "Spin", "audioSourse": { "sound": "x" } } ] })")),
+                         doctest::Contains("setting 'audioSourse'"), std::runtime_error);
+}
+
 TEST_CASE("sounds and audio sources in a scene file that are wrong are reported with what is wrong")
 {
     const std::string click = (std::filesystem::path(LENS_RESOURCE_DIR) / "sounds" / "click.ogg").generic_string();

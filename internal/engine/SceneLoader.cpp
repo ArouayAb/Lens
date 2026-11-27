@@ -1,6 +1,8 @@
 #include "engine/SceneLoader.hpp"
 #include "util/Log.hpp"
 
+#include <algorithm>
+#include <array>
 #include <nlohmann/json.hpp>
 #include <optional>
 #include <stdexcept>
@@ -106,22 +108,6 @@ namespace Lens::Internal {
             }
         };
 
-        // The settings of an entity's object: every key of its entry that is not one the engine reads itself.
-        PropertiesImpl toProperties(const Json& json, const Reader& reader)
-        {
-            static const char* const engineKeys[] = {"name", "type", "parent", "transform", "mesh", "material", "camera", "light", "pointLight", "collider", "rigidBody"};
-            PropertiesImpl params;
-            for (const auto& [key, value] : json.items()) {
-                if (std::find(std::begin(engineKeys), std::end(engineKeys), key) != std::end(engineKeys)) continue;
-                if (value.is_number()) params.set(key, value.get<double>());
-                else if (value.is_string()) params.set(key, value.get<std::string>());
-                else if (value.is_array() && value.size() == 3) params.set(key, reader.vec3(value, key));
-                else reader.fail("setting '" + key + "' must be a number, a string or [x, y, z]");
-            }
-            return params;
-        }
-
-
         // Reads the entries of a scene file into the scene and the assets, one function for each kind of entry. `reader.fail` says what is wrong and where.
         struct SceneReader {
             const Reader reader;
@@ -129,6 +115,30 @@ namespace Lens::Internal {
             SceneImpl& scene;
             AssetsImpl& assets;
             const EntityTypeRegistry& types;
+
+            // The keys of an entity entry that the engine reads itself. There is one list of them, here: reading an entry and telling the engine's keys from the settings
+            // of the entity's object both use it, so a new kind of part is one more row and cannot be mistaken for a setting.
+            struct PartKey {
+                const char* name;
+                void (SceneReader::*read)(EntityId, const Json& value) const;
+            };
+            static const std::array<PartKey, 6>& partKeys()
+            {
+                static const std::array<PartKey, 6> keys{{{"camera", &SceneReader::readCamera},
+                                                          {"light", &SceneReader::readLight},
+                                                          {"pointLight", &SceneReader::readPointLight},
+                                                          {"collider", &SceneReader::readCollider},
+                                                          {"rigidBody", &SceneReader::readRigidBody},
+                                                          {"audioSource", &SceneReader::readAudioSource}}};
+                return keys;
+            }
+            // The other keys the engine reads itself: what the entity is called, where it is, what it is drawn with, and which behaviour it has.
+            static bool isEngineKey(const std::string& key)
+            {
+                static const char* const others[] = {"name", "type", "parent", "transform", "mesh", "material"};
+                return std::find(std::begin(others), std::end(others), key) != std::end(others) ||
+                       std::any_of(partKeys().begin(), partKeys().end(), [&](const PartKey& part) { return key == part.name; });
+            }
 
             // Returns how many entities were made.
             size_t read(const Json& root) const
@@ -229,12 +239,9 @@ namespace Lens::Internal {
                 if (json.contains("parent")) readParent(entity, name, json["parent"]);
 
                 if (json.contains("mesh")) readMesh(entity, json);
-                if (json.contains("camera")) readCamera(entity, json["camera"]);
-                if (json.contains("light")) readLight(entity, json["light"]);
-                if (json.contains("pointLight")) readPointLight(entity, json["pointLight"]);
-                if (json.contains("collider")) readCollider(entity, json["collider"]);
-                if (json.contains("rigidBody")) readRigidBody(entity, json["rigidBody"]);
-                if (json.contains("audioSource")) readAudioSource(entity, json["audioSource"]);
+                for (const PartKey& part : partKeys()) {
+                    if (json.contains(part.name)) (this->*part.read)(entity, json[part.name]);
+                }
                 if (json.contains("scripts")) reader.fail("entity '" + name + "' has \"scripts\": scripts are gone, give the entity a \"type\" instead (see docs/entities.md)");
                 if (json.contains("type")) readBehaviour(entity, json);
                 return 1;
@@ -401,12 +408,26 @@ namespace Lens::Internal {
                 scene.setAudioSource(entity, source);
             }
 
+            // The settings of an entity's object: every key of its entry that is not one the engine reads itself.
+            PropertiesImpl settingsOf(const Json& json) const
+            {
+                PropertiesImpl params;
+                for (const auto& [key, value] : json.items()) {
+                    if (isEngineKey(key)) continue;
+                    if (value.is_number()) params.set(key, value.get<double>());
+                    else if (value.is_string()) params.set(key, value.get<std::string>());
+                    else if (value.is_array() && value.size() == 3) params.set(key, reader.vec3(value, key));
+                    else reader.fail("setting '" + key + "' must be a number, a string or [x, y, z]");
+                }
+                return params;
+            }
+
             // The object that gives the entity its behaviour: made from the registered type of the entry, with the rest of the entry as its settings.
             void readBehaviour(EntityId entity, const Json& json) const
             {
                 const std::string type = json["type"].get<std::string>();
                 try {
-                    const PropertiesImpl properties = toProperties(json, reader);
+                    const PropertiesImpl properties = settingsOf(json);
                     Entity* object = types.create(type, properties);
                     scene.attach(entity, object, type);
                 } catch (const std::out_of_range& error) {

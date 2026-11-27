@@ -82,7 +82,9 @@ namespace Lens::Internal {
         if (length > largestFontFile) throw std::runtime_error("The font file " + path.string() + " is too big to be a font (more than 64 MB)");
         std::ifstream file(path, std::ios::binary);
         if (!file) throw std::runtime_error("The font file " + path.string() + " cannot be opened");
-        std::vector<unsigned char> bytes((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+        std::vector<unsigned char> bytes(static_cast<size_t>(length));
+        file.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(bytes.size())); // in one go: a character at a time is very slow under sanitizers
+        bytes.resize(static_cast<size_t>(file.gcount()));                                           // the file may have become shorter since its size was asked
         return fromBytes(std::move(bytes), path.stem().string());
     }
 

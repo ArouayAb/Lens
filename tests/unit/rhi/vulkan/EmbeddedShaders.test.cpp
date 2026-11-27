@@ -1,6 +1,7 @@
 // Tests of EmbeddedShaders: the shaders that are part of the library.
 #include <doctest/doctest.h>
 
+#include <stdexcept>
 #include "rhi/vulkan/EmbeddedShaders.hpp"
 
 using namespace Lens;

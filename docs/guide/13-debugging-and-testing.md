@@ -1,0 +1,198 @@
+# 13. Debugging, tools and testing
+
+Lens has tools to see what the engine and your game are doing, and it is built to be tested without a window or a GPU.
+
+## The developer tools
+
+One master switch, `settings.developer.enabled`, turns on the visible tools: the **overlay**, the **list of the game's controls** (in the window title and the overlay), and the shapes you draw with
+`engine->debug()`. Everything about them works only while `enabled` is true, so a released game carries no trace of them.
+
+Turn them on:
+
+```sh
+./mygame --devtools                      # from the command line
+```
+
+```json
+{ "settings": { "developer": { "enabled": true } } }      // in lens.json, or the settings file
+```
+
+### The overlay
+
+A panel drawn over the game with a frame-time graph, the numbers below, memory and counters, and the controls. **`F3`** shows and hides it (`developer.overlayKey`; set it to `Key::Count` to give
+the key to your game, and toggle `developer.overlay` from your own code). `developer.overlayScale` makes its text bigger or smaller.
+
+### Statistics
+
+The numbers are plain data you can read from code, in tests, and in a headless engine: `engine->stats()` returns an `EngineStats` that is updated every frame. Collecting costs a little
+(`developer.collectStats`, on by default) and works without `enabled`.
+
+| Field | |
+|---|---|
+| `frame`, `fps` | frames completed; 1000 / average frame time |
+| `frameTime` | `latest`, `average` (last 120 frames), `minimum`, `maximum`, `onePercentLow` (the slowest 1% of frames were at least this slow), all in milliseconds |
+| `stages` | where the CPU spent the last frame: `events`, `entities` (your hooks), `acquire` (waiting for the GPU), `record` (preparing drawing), `present` (vsync waits here) |
+| `gpuPasses[gpuPassCount]` | GPU time per named part of the frame (`"Frame"` is all of it), a couple of frames old; `gpuPassCount` is 0 when the GPU cannot take timestamps |
+| `drawCalls`, `triangles` | in the last frame |
+| `entities`, `meshes`, `materials` | counts |
+| `memory` | `gpuUsed`, `gpuBudget`, `meshBytes`, `textureBytes`, `process` (bytes) |
+| `cpuLoad` | CPU time of the program per second of real time: 1.0 = one core fully busy |
+
+```cpp
+const Lens::EngineStats& stats = engine->stats();                  // the reference stays valid and is updated until the engine is released
+if (stats.frameTime.onePercentLow > 33.0) { /* hitches: find out why */ }
+```
+
+To put the frame rate in the window title, set `developer.frameRateInTitle` (works without `enabled`).
+
+A portable "GPU usage percent" does not exist in Vulkan; what Lens reports honestly is GPU time per pass and GPU memory use and budget.
+
+### Drawing for the developer: `engine->debug()`
+
+Lines, boxes and circles over the world, **for one frame**: call them every frame for as long as you want to see them. They are drawn with the camera's view, depth-tested against the scene (but
+they hide nothing).
+
+```cpp
+Lens::DebugDraw& d = engine->debug();
+if (d.enabled()) {                                              // skip work you only do for the drawing
+    d.line(a, b, Lens::Color::yellow());
+    d.sphere(enemy.position, 2.0f, Lens::Color::red());         // three circles: its field of view, this frame
+    d.box(transform, {0.5f, 0.5f, 0.5f}, Lens::Color::green()); // centre, rotation, scale; halfExtents before scaling
+    d.circle(center, radius, normal);                           // in the plane perpendicular to `normal`
+    d.axes(transform, 1.0f);                                    // red X, green Y, blue Z
+    d.boxBetween(low, high);                                    // a box that is not turned
+    d.point(position, 0.1f);                                    // a small cross
+}
+```
+
+They do nothing unless `developer.enabled` **and** `developer.debugDraw` are both true. Colours are sRGB. Shapes live for one frame, so they appear in what the window shows but **not** in a
+`--screenshot`, which is made after the last frame.
+
+The engine does not draw anything by itself with this (not even colliders). Drawing the colliders of the scene takes a few lines; this is the `drawColliders()` of the tutorial:
+
+```cpp
+void drawColliders(Lens::Engine& engine)
+{
+    Lens::DebugDraw& debug = engine.debug();
+    if (!debug.enabled()) return;
+
+    Lens::Scene& scene = engine.scene();
+    scene.forEach([&](Lens::EntityId entity) {
+        const Lens::Collider* collider = scene.component<Lens::Collider>(entity);
+        if (collider == nullptr) return;
+
+        const Lens::Transform world = scene.worldTransform(entity);
+        const Lens::Color color = collider->trigger ? Lens::Color::yellow() : Lens::Color::green();
+        const Lens::Vec3 centre = world.position + world.rotation * (collider->offset * world.scale);
+
+        if (collider->shape == Lens::ColliderShape::Box) {
+            Lens::Transform box = world;
+            box.position = centre;
+            debug.box(box, collider->size, color);
+        } else if (collider->shape == Lens::ColliderShape::Sphere) {
+            debug.sphere(centre, collider->size.x * std::max({world.scale.x, world.scale.y, world.scale.z}), color);
+        }
+    });
+}
+```
+
+Call it every frame from `Game::onUpdate`.
+
+### The list of controls
+
+While the tools are enabled, the game's controls are added to the end of the window title and listed in the overlay. They come from your actions' descriptions; add others with
+`engine->setControlHints({{"F5", "save settings"}})`.
+
+## Running without a window
+
+| You want | Do |
+|---|---|
+| a run with no window, then quit | `--headless --frames N` |
+| a picture of the game | `--headless --frames N --screenshot out.png` (needs the Vulkan backend) |
+| the same picture every run | add `--fixed-time 2.0`: `time()` is constant, so entities that pose themselves from `time()` draw identically |
+| no graphics at all | `--backend null` |
+
+Two small tools are built with Lens (`./build/lens_offscreen --scene a.json --time 2 --output out.png` renders a scene file without a window, and `./build/lens_inspect a.json` lists
+what a scene file contains and needs no GPU).
+
+## Logging
+
+The engine logs what is worth knowing about afterwards (the device chosen, files loaded, settings applied, a caught error), **in debug builds only**. Example:
+
+```
+2026-11-26 20:04:38.411 [info] [t2832551] Engine 0.2.0 created: Vulkan backend, GPU "Apple M4 Pro", headless
+2026-11-26 20:04:38.814 [info] [t2832551] Model loaded: games/collector/assets/models/coin.glb (1 parts)
+```
+
+Control it with environment variables, no code change:
+
+| Variable | Meaning | Default |
+|---|---|---|
+| `LENS_LOG` | level of the file: `trace`, `debug`, `info`, `warn`, `error`, `off` | `debug` |
+| `LENS_LOG_FILE` | path of the log file; `off` for no file | `lens.log` in the user's log folder (`~/Library/Logs/Lens` on macOS, `$XDG_STATE_HOME/lens` or `~/.local/state/lens` on Linux, `%LOCALAPPDATA%\Lens\logs` on Windows) |
+| `LENS_LOG_CONSOLE` | level of the console (standard error) | `warn` |
+
+The file rotates (8 MB, three files). A release build has no logging at all, but messages the player must see (a missing Vulkan driver, a damaged settings file) are still written to standard error.
+The `LENS_LOG` macro is for Lens' own code; for your game, use your own logging or `std::clog`.
+
+When something goes wrong, **ask `Lens::lastError()` first**: it names the file and the problem. In debug builds also look at the log.
+
+## Finding problems
+
+| Symptom | Where to look |
+|---|---|
+| A call returned `false`/`nullptr`/an invalid handle | `Lens::lastError()` |
+| A scene file will not load | the message names the file and the problem; `lens_inspect file.json` |
+| The program stops with a message about a call and a thread | you called into Lens from another thread: see [chapter 2](02-concepts.md#threads) |
+| Something is missing from the picture | wrong triangle winding (the back is not drawn), no active camera, a material with `alphaMode: mask/blend`, the entity is outside the camera's `near`/`far` |
+| Collisions do not happen | draw the colliders (see above); check layers and masks; a trigger blocks nothing; `move` needs a sphere or capsule |
+| Physics body does nothing | it needs a `Collider` as well as a `RigidBody`; a dynamic body must not have a parent |
+| No sound | `audio().hasOutput()`; the master volume and `muted`; a streamed sound's file must stay where it is |
+| Slow | `--devtools`, look at `stages` and `frameTime.onePercentLow`, and the draw call and triangle counts |
+| Memory errors | build Lens with the `sanitize` preset and run your game against it |
+
+## Testing your game
+
+Lens is built to be tested without a window, a GPU or a sound card. Create an engine with the **null backend** and no window, and drive it a frame at a time:
+
+```cpp
+#include <lens/lens.hpp>
+#include <cassert>
+
+class Counter final : public Lens::Entity {
+public:
+    void onUpdate() override { ++updates; }
+    int updates{0};
+};
+LENS_ENTITY(Counter);
+
+int main()
+{
+    Lens::EngineConfig config;
+    config.headless = true;                                   // no window, no input
+    config.device.backend = Lens::Backend::Null;              // no GPU: draws nothing, but everything else is real
+    config.clock.fixed = true;                                // time() is constant: every run is the same
+    auto engine = Lens::Engine::create(config);
+
+    Counter& counter = engine->scene().spawn<Counter>("Counter");
+    for (int frame = 0; frame < 10; ++frame) {
+        if (!engine->beginFrame()) break;
+        engine->endFrame();
+    }
+    assert(counter.updates == 10);                            // the object is the entity's own: read its state directly
+    return 0;
+}
+```
+
+* **Scene, entities, assets, physics, input, actions, audio (without a device) and settings all work** on the null backend, so you can test gameplay: spawn things, step frames, ask the physics.
+* **Press keys without a keyboard** with the input sink: `engine->inputSink().keyEvent(Lens::Key::W, true);` then `beginFrame()`. Actions react to it like to the real thing. (`gamepadAxisEvent`
+  takes the raw stick position, before the dead zone.)
+* **Time:** with `clock.fixed`, `time()` is constant, so code that poses things from `time()` is reproducible. But `deltaTime()` is still the **real** time between frames (0 on the first frame), and the
+  fixed steps (physics, `onFixedUpdate`) are paid for with that real time. Frames in a tight test loop take microseconds, so physics hardly advances per frame: loop until the condition you wait for holds
+  (with a limit on the number of frames or on the real time), instead of counting frames.
+* **Pictures:** with the Vulkan backend and `headless`, `renderToImage` gives you pixels. Compare against a golden picture with a tolerance; Lens does this for its own demo scene.
+* **Keep your rules in plain C++** that does not include Lens types at all, and unit-test them with numbers (Collector's `logic/` does this: its tests need nothing but the math headers).
+* Run tests with sanitizers on. A crash in an entity hook is a crash in your game.
+
+Lens' own tests are a good reference: `tests/api/*.test.cpp` are written *as a user would write them* (only public headers and the shared library), one file per part of the API, and
+`games/collector/tests/` tests a whole game. The layers (unit, integration, api, e2e) are described in `docs/testing.md`.

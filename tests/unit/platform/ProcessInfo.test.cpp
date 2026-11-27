@@ -1,6 +1,7 @@
 // Tests of ProcessInfo: what the operating system says about this program.
 #include <doctest/doctest.h>
 
+#include <cmath>
 #include "platform/ProcessInfo.hpp"
 
 using namespace Lens;

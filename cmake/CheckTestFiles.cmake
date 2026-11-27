@@ -3,6 +3,9 @@
 # header under include/lens/core/ one under tests/unit/core/. And the other way round: a test file must belong to a source file.
 # Run as a CTest test (see tests/CMakeLists.txt): cmake -DSOURCE_DIR=<repository> -P cmake/CheckTestFiles.cmake
 
+# Run with `cmake -P`, which starts with no policies set: say which CMake this script is written for (IN_LIST below needs it).
+cmake_minimum_required(VERSION 3.25)
+
 if(NOT SOURCE_DIR)
     message(FATAL_ERROR "SOURCE_DIR is not set")
 endif()

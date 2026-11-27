@@ -59,7 +59,7 @@ namespace Lens {
         virtual void onStart() {}
         // Called every frame.
         virtual void onUpdate() {}
-        // Called zero, one or more times before onUpdate in a frame, at a fixed interval (fixedDeltaTime(), 1/60 s by default; see ClockConfig::fixedStep): as often
+        // Called zero, one or more times before onUpdate in a frame, at a fixed interval (fixedDeltaTime(), 1/60 s by default; a setting: EngineSettings::physics.stepsPerSecond): as often
         // as it takes to catch up with the time that has passed, at most a few times a frame. For what has to behave the same at any frame rate. Not called before onStart.
         virtual void onFixedUpdate() {}
 
