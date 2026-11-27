@@ -220,6 +220,138 @@ TEST_CASE("a crowd of tumbling bodies dropped into an arena all come down and se
     CHECK(awake < 8);      // nearly everything has settled and gone to sleep
 }
 
+namespace {
+
+    // A floor, four walls and `count` tumbling bodies dropped into the arena, made the same way every time (a small generator of our own).
+    std::vector<EntityId> fillArena(Fixture& f, int count, uint32_t seed = 12345u)
+    {
+        f.floor();
+        Collider wall = box({0.5f, 0.5f, 0.5f});
+        RigidBody fixed;
+        fixed.type = BodyType::Static;
+        for (int side = 0; side < 4; ++side) {
+            const float x = side < 2 ? (side == 0 ? 6.25f : -6.25f) : 0.0f;
+            const float z = side < 2 ? 0.0f : (side == 2 ? 6.25f : -6.25f);
+            const EntityId entity = f.add("Wall", {x, 1.5f, z}, wall, fixed);
+            f.world.scene.transform(entity).scale = side < 2 ? Vec3{0.5f, 3.0f, 13.0f} : Vec3{13.0f, 3.0f, 0.5f};
+        }
+        uint32_t state = seed;
+        const auto random = [&state](float low, float high) {
+            state = state * 1664525u + 1013904223u;
+            return low + (high - low) * static_cast<float>((state >> 8) & 0xFFFFu) / 65535.0f;
+        };
+        std::vector<EntityId> crowd;
+        for (int i = 0; i < count; ++i) {
+            const float size = random(0.6f, 1.2f);
+            const EntityId entity = f.add("Body", {random(-5.0f, 5.0f), random(3.0f, 12.0f), random(-5.0f, 5.0f)}, box(), dynamic());
+            f.world.scene.transform(entity).scale = {size, size, size};
+            f.bodies.setAngularVelocity(entity, {random(-3.0f, 3.0f), random(-3.0f, 3.0f), random(-3.0f, 3.0f)});
+            crowd.push_back(entity);
+        }
+        return crowd;
+    }
+
+    struct BodyState {
+        Vec3 position;
+        Quat rotation;
+        Vec3 velocity;
+        bool operator==(const BodyState&) const = default;
+    };
+
+    // Everything the simulation made of the crowd, after `steps` steps at `threads` threads (the thread count changed as `changeAt` says, if it does).
+    std::vector<BodyState> simulate(int count, int steps, int threads, int changeAt = -1, int changeTo = 1)
+    {
+        Fixture f;
+        const std::vector<EntityId> crowd = fillArena(f, count);
+        f.bodies.setThreads(threads);
+        for (int step = 0; step < steps; ++step) {
+            if (step == changeAt) f.bodies.setThreads(changeTo);
+            f.bodies.step(stepLength);
+        }
+        f.bodies.interpolate(1.0f);
+        std::vector<BodyState> states;
+        for (const EntityId entity : crowd) {
+            const Transform& place = f.world.scene.transform(entity);
+            states.push_back({place.position, place.rotation, f.bodies.velocity(entity)});
+        }
+        return states;
+    }
+
+} // namespace
+
+TEST_CASE("a world starts with the stepping thread alone, and the number of threads is kept, never less than one")
+{
+    Fixture f;
+    CHECK(f.bodies.threads() == 1);
+    f.bodies.setThreads(4);
+    CHECK(f.bodies.threads() == 4);
+    f.bodies.setThreads(4); // again: nothing to do
+    CHECK(f.bodies.threads() == 4);
+    f.bodies.setThreads(0);
+    CHECK(f.bodies.threads() == 1);
+    f.bodies.setThreads(-3);
+    CHECK(f.bodies.threads() == 1);
+}
+
+TEST_CASE("the simulation gives exactly the same bodies with one thread and with many")
+{
+    const std::vector<BodyState> alone = simulate(150, 240, 1);
+    const std::vector<BodyState> two = simulate(150, 240, 2);
+    const std::vector<BodyState> many = simulate(150, 240, 8);
+    REQUIRE(alone.size() == 150);
+    size_t differing = 0;
+    for (size_t i = 0; i < alone.size(); ++i) {
+        if (!(alone[i] == two[i])) ++differing;
+        if (!(alone[i] == many[i])) ++differing;
+    }
+    CHECK(differing == 0); // bit for bit: position, rotation and velocity of every body
+}
+
+TEST_CASE("the same simulation at the same number of threads is the same every time")
+{
+    const std::vector<BodyState> first = simulate(150, 200, 6);
+    const std::vector<BodyState> second = simulate(150, 200, 6);
+    CHECK(first == second);
+}
+
+TEST_CASE("the number of threads can change while the simulation runs without changing what it makes")
+{
+    const std::vector<BodyState> steady = simulate(120, 200, 1);
+    const std::vector<BodyState> changed = simulate(120, 200, 1, /*changeAt*/ 80, /*changeTo*/ 6);
+    const std::vector<BodyState> back = simulate(120, 200, 6, /*changeAt*/ 50, /*changeTo*/ 1);
+    CHECK(steady == changed);
+    CHECK(steady == back);
+}
+
+TEST_CASE("a crowd simulated on many threads settles and goes to sleep like one on a single thread")
+{
+    Fixture f;
+    const std::vector<EntityId> crowd = fillArena(f, 120);
+    f.bodies.setThreads(8);
+    for (int step = 0; step < 1800; ++step) {
+        f.bodies.step(stepLength);
+        f.bodies.interpolate(0.37f);
+    }
+    int awake = 0, inTheAir = 0;
+    for (const EntityId entity : crowd) {
+        awake += f.bodies.isSleeping(entity) ? 0 : 1;
+        inTheAir += f.y(entity) > 5.0f ? 1 : 0;
+    }
+    CHECK(awake < 8);
+    CHECK(inTheAir == 0);
+}
+
+TEST_CASE("worlds with threads can be made and destroyed again and again, and a world destroyed while it has workers is not a problem")
+{
+    for (int round = 0; round < 6; ++round) {
+        Fixture f;
+        const std::vector<EntityId> crowd = fillArena(f, 20);
+        f.bodies.setThreads(2 + round);
+        for (int step = 0; step < 10; ++step) f.bodies.step(stepLength);
+        CHECK(f.bodies.bodyCount() == 25);
+    } // each world, with its workers, goes away here
+}
+
 TEST_CASE("an entity that is really turned by hand, even a little, still takes its body with it")
 {
     Fixture f;

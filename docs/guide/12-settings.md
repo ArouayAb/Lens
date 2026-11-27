@@ -59,6 +59,12 @@ On macOS, `Fullscreen` is the system's own full screen (the green button), which
 | `stepsPerSecond` | fixed physics rate [60], 10 to 480 |
 | `timeScale` | speed of physics and fixed updates against real time [1], 0 to 10 (0 pauses; 0.25 is slow motion) |
 
+### `performance`
+
+| Field | Meaning |
+|---|---|
+| `threads` | how many threads get a frame done [0], from 0 to 64. **0 lets the engine choose** (the machine's fast cores where it has fast and slow ones, otherwise all its hardware threads); **1 is the engine's own thread alone** (nothing runs in parallel: the same results, all in one place, for debugging and for measuring); 2 and more is the engine's thread and that many minus one workers. A machine is not given more than it has. Takes effect at the next frame. Today the workers run the physics simulation (on a scene with thousands of bodies the step is about 3 to 4 times faster); they never run your code (see [docs/threading.md](../threading.md)). |
+
 ### `audio`
 
 `master`, `music`, `effects` (0 to 1 each, [1]) and `muted` [false]. See [chapter 10](10-audio.md#buses-and-volumes).
@@ -104,6 +110,7 @@ A settings file is plain JSON:
   "input":     { "mouseSensitivity": 1.2, "invertY": false, "gamepadDeadZone": 0.2, "bindings": { "jump": ["key:J"] } },
   "physics":   { "stepsPerSecond": 120, "timeScale": 1 },
   "audio":     { "master": 0.8, "music": 0.6, "effects": 1, "muted": false },
+  "performance": { "threads": 0 },
   "developer": { "enabled": false, "overlayKey": "F3" }
 }
 ```

@@ -26,6 +26,18 @@ if(LENS_SANITIZE)
     add_link_options(${LENS_SANITIZER_FLAGS})
 endif()
 
+# Data races between threads (ThreadSanitizer), built with the `tsan` preset. The engine uses worker threads for the physics, and this is what finds a thread reading what another is writing. It cannot be
+# combined with the memory checks above (each wants to own the memory the program uses), and it is slower still.
+option(LENS_TSAN "Build with ThreadSanitizer" OFF)
+if(LENS_TSAN)
+    if(LENS_SANITIZE)
+        message(FATAL_ERROR "LENS_TSAN and LENS_SANITIZE cannot be used together (ThreadSanitizer and AddressSanitizer each want to own the memory): use the tsan and the sanitize presets one at a time")
+    endif()
+    set(LENS_TSAN_FLAGS -fsanitize=thread -fno-omit-frame-pointer)
+    add_compile_options(${LENS_TSAN_FLAGS})
+    add_link_options(${LENS_TSAN_FLAGS})
+endif()
+
 # Logging of every function (see internal/util/Log.hpp and docs/logging.md). On in Debug builds, off in every other build type, where the
 # macros expand to nothing and the logging library is not even fetched. A release build can still ask for it: -DLENS_LOGGING=ON.
 if(CMAKE_BUILD_TYPE STREQUAL "Debug" OR NOT CMAKE_BUILD_TYPE)

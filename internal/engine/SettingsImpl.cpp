@@ -117,6 +117,9 @@ namespace Lens::Internal {
             Field{"effects", &AudioSettings::effects},
             Field{"muted", &AudioSettings::muted});
 
+        constexpr auto performanceFields = std::make_tuple(
+            Field{"threads", &PerformanceSettings::threads});
+
         constexpr auto developerFields = std::make_tuple(
             Field{"enabled", &DeveloperSettings::enabled},
             Field{"collectStats", &DeveloperSettings::collectStats},
@@ -196,6 +199,8 @@ namespace Lens::Internal {
         fix(result.physics.stepsPerSecond, std::clamp(result.physics.stepsPerSecond, minimumStepsPerSecond, maximumStepsPerSecond));
         limit(result.physics.timeScale, 0.0f, maximumTimeScale, 1.0f);
 
+        fix(result.performance.threads, std::clamp(result.performance.threads, 0, maximumThreads));
+
         limit(result.audio.master, 0.0f, 1.0f, 1.0f);
         limit(result.audio.music, 0.0f, 1.0f, 1.0f);
         limit(result.audio.effects, 0.0f, 1.0f, 1.0f);
@@ -228,6 +233,7 @@ namespace Lens::Internal {
         readSection(root, "input", settings.input, inputFields);
         readSection(root, "physics", settings.physics, physicsFields);
         readSection(root, "audio", settings.audio, audioFields);
+        readSection(root, "performance", settings.performance, performanceFields);
         readSection(root, "developer", settings.developer, developerFields);
     }
 
@@ -238,6 +244,7 @@ namespace Lens::Internal {
         root["input"] = writeSection(settings.input, inputFields);
         root["physics"] = writeSection(settings.physics, physicsFields);
         root["audio"] = writeSection(settings.audio, audioFields);
+        root["performance"] = writeSection(settings.performance, performanceFields);
         root["developer"] = writeSection(settings.developer, developerFields);
         return root;
     }

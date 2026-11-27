@@ -10,6 +10,7 @@
 #include <vector>
 #include "engine/EngineImpl.hpp"
 #include "util/Errors.hpp"
+#include "util/Threads.hpp"
 #include "TestResources.hpp"
 
 using namespace Lens;
@@ -97,6 +98,36 @@ TEST_CASE("entities run in beginFrame with the time of the frame")
     engine.beginFrame();
     engine.endFrame();
     CHECK(updates == 2);
+}
+
+TEST_CASE("the simulation uses the number of threads the setting asks for, as the machine allows, and follows the setting while the game runs")
+{
+    EngineConfig config = headless();
+    config.settings.performance.threads = 1;
+    EngineImpl engine(config);
+    const auto frame = [&] {
+        REQUIRE(engine.beginFrame());
+        engine.endFrame();
+    };
+    frame();
+    CHECK(engine.stats().physics.threads == 1);
+
+    EngineSettings settings = engine.settings();
+    settings.performance.threads = 3;
+    engine.applySettings(settings);
+    frame();
+    CHECK(engine.stats().physics.threads == static_cast<uint32_t>(resolveThreads(3))); // 3 where the machine has them
+
+    settings.performance.threads = 0;
+    engine.applySettings(settings);
+    frame();
+    CHECK(engine.stats().physics.threads == static_cast<uint32_t>(defaultThreads()));
+
+    settings.performance.threads = 100000; // more than a machine has, and more than the limit
+    engine.applySettings(settings);
+    CHECK(engine.settings().performance.threads == maximumThreads);
+    frame();
+    CHECK(engine.stats().physics.threads == static_cast<uint32_t>(hardwareThreads()));
 }
 
 TEST_CASE("registering an entity type needs a name and a factory, and registering a name again replaces it")

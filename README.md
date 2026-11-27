@@ -72,7 +72,7 @@ examples/            programs written against the public API only
 games/collector/    Collector, a small game built only on the public API (see its README)
 resources/           shaders, sample models/scenes/textures, the overlay font (Roboto Mono, OFL)
 cmake/               the build, in parts: Dependencies (what is fetched, and at which version), Shaders (compiled and embedded), Install, LensGame (installed
-                     with the package), LensTesting; the version is written once, in include/lens/Api.hpp. CMakePresets.json: debug, release, sanitize, profile
+                     with the package), LensTesting; the version is written once, in include/lens/Api.hpp. CMakePresets.json: debug, release, sanitize, tsan, profile
 tools/               Python scripts that generate sample files (see tools/README.md)
 tests/               unit (one file per class, mirroring internal/), integration, api (public API only), e2e (the built programs); see docs/testing.md
 ```

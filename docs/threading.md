@@ -2,16 +2,31 @@
 
 **Every call into Lens must come from the thread that created the engine.** That is `Engine`, `Scene`, `Assets`, `Input`, `Actions`, `Window`, `DebugDraw`, `Canvas`, `Physics`, `Audio`, the
 entities' hooks (the engine calls them from the frame loop, on that thread) and the objects you get from them. Nothing in Lens is thread-safe, and nothing
-runs a thread of its own that calls your code. (With a sound device, the audio library mixes on a thread of its own; it only reads numbers that the engine's thread sets, and never calls anything
+runs a thread of its own that calls your code (the engine's worker threads, below, run only its own work). (With a sound device, the audio library mixes on a thread of its own; it only reads numbers that the engine's thread sets, and never calls anything
 of yours: see `audio.md`.)
 
 The one exception is `Lens::lastError()`: the message is kept per thread, so a thread that makes a call reads the error of its own call.
 
 Why: the scene, the assets and the graphics device share state without locks, and `Transform&` and similar references stay valid only until the scene
-changes. Keeping to one thread keeps all of that simple. Multi-threading (loading assets in the background, physics, audio) is planned, and will come
-with its own rules; it will not change what is promised here for code that stays on one thread.
+changes. Keeping to one thread keeps all of that simple. The engine does use more threads inside a frame (below), and loading assets in the background is planned; neither changes what is promised here for code that stays on one thread.
+
+## What the engine does with more threads
+
+`settings().performance.threads` (0 for the engine's choice, 1 for none) says how many threads work on a frame. The extra ones are **workers owned by the engine**. The rules they keep:
+
+* **A worker never runs your code.** No entity hook (`onUpdate`, `onFixedUpdate`, the touch events), no `Game` hook, no callback of yours runs on a worker. Everything of yours is called from the thread that made the engine, in the
+  same order as ever.
+* **A worker only works inside a call that waits for it.** Today that is the physics step (`engine->beginFrame` runs the fixed steps): the thread that steps hands the simulation's jobs to the workers, helps with them,
+  and goes on only when all of them are done. No work of the engine is left running behind your back between two calls, so `Transform&` and the other references stay valid exactly as before.
+* **The results do not depend on the number of threads.** The same scene gives the same bodies, bit for bit, with 1 thread and with 14 (there is a test). A recorded run or a test can be made with `threads = 1` to have
+  everything in one place, and the numbers are the same.
+* **Workers touch no part of the scene.** The simulation keeps its own copy of what it needs (the bodies are Jolt's); the engine's thread copies the places in before the step and out after it.
+
+What the workers are today: the physics simulation. More will come (culling, recording the drawing), under the same rules, and be listed here.
 
 ## Checks
+
+The `tsan` preset builds everything with ThreadSanitizer and runs the tests (`cmake --workflow --preset tsan`): a thread that reads what another writes, without ordering, fails the test.
 
 In **Debug builds** the entry points that change something check the calling thread (`internal/util/ThreadGuard.hpp`): creating, destroying, parenting and attaching
 entities, loading and creating assets, the frame calls (`beginFrame`, `endFrame`, `run`), settings, and rendering to an image. A call from another thread

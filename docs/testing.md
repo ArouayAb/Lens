@@ -25,10 +25,11 @@ Each kind of test has a `mise` task:
 | `mise run test window` | the end-to-end tests that open windows and change window modes (a display and a GPU; they flash the screen, so a normal run skips them) |
 | `cmake --workflow --preset release` | configure, build and run everything on an optimised build with warnings as errors, logging off (`build-release`) |
 | `cmake --workflow --preset profile` | the release build with the allocation counter on (`build-profile`): the tests that only make sense when allocations are counted run here (`util/AllocationCounter`, the per-scope counts). Run it when touching those; it is not for timing |
+| `cmake --workflow --preset tsan` | the same with ThreadSanitizer (`build-tsan`): finds data races between the engine's threads. It cannot be combined with `sanitize`. Run it when touching code that runs on workers (the physics world) |
 | `cmake --workflow --preset sanitize` | the same with AddressSanitizer and UndefinedBehaviorSanitizer: a memory error or undefined behaviour fails the test (`build-sanitize`) |
 | `mise run golden:update` | rewrite the golden picture from what the GPU draws now |
 
-The tasks call the presets of `CMakePresets.json` (`debug`, `release`, `sanitize`, `profile`), which are also what an IDE uses. The same without mise:
+The tasks call the presets of `CMakePresets.json` (`debug`, `release`, `sanitize`, `tsan`, `profile`), which are also what an IDE uses. The same without mise:
 
 ```
 cmake --preset debug && cmake --build --preset debug

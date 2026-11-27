@@ -129,7 +129,7 @@ it every later feature needs. Phases 13 and 14 are deferred for this. The order:
 
 | Phase | What |
 |---|---|
-| **16 Performance foundations** (16.1 and 16.2 done: see the decision log, "Phase 16"; the arena was left out, see there) | Build flags and allocation counters; a per-frame arena and the memory layout of the scene; a job system (a thread pool inside the engine; the public API stays on one thread) with Jolt on it; SIMD kernels with scalar versions and tests that they agree; a ThreadSanitizer preset and a test that the result does not depend on the number of workers |
+| **16 Performance foundations** (done: 16.1 build flags and allocation counters, 16.2 memory and what the profile found, 16.3 threads for the physics with a ThreadSanitizer preset; see the decision log, "Phase 16") | The arena, the engine's own thread pool and the SIMD layer were **left out of phase 16**: none had a user yet. They come with culling in phase 17, where they are measured on a real loop |
 | **17 Scale** | Frustum culling (main pass and shadow pass); GPU instancing; capacity: more point lights (clustered, or a tile grid), and the rigid-body limit (4096 today) as a setting |
 | **18 Performance, engine-wide** | Recording the passes in parallel; loading assets in the background; GPU and memory work: a saved pipeline cache, compressed textures (BC7 and ASTC through KTX2), quantised vertices, aliased render targets, optional dynamic resolution |
 | **19 Graphics** | Cascaded shadow maps for the sun, bloom, SSAO, screen-space reflections, particles (simulated on the CPU, drawn instanced). Each is a setting and a pass, so it shows in the profile |

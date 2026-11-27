@@ -134,6 +134,31 @@ the GPU timings in "Acquire image" 4, the statistics' sort 1, the canvas text 7 
 cannot change it), the developer overlay's strings (a developer tool: 35 a frame while it is shown, nothing when it is off), and whatever the game itself allocates. The drawing of the scene, the entities,
 the lights, the canvas and the statistics allocate nothing once their lists have grown.
 
+## Threads
+
+The physics simulation runs on worker threads (`settings().performance.threads`, see [docs/threading.md](threading.md)). **Time a step, not a frame:** the simulation runs in real time, so a faster frame owes
+fewer steps, and "the physics took less time per frame" can be nothing but that. The cost of one step is the total `physicsStepMs` over the total `physicsSteps` of `frames.csv`.
+
+**How it scales** (Apple M4 Pro, 10 fast + 4 slow cores, 3,500 bodies in an arena, 200 cubes, one run for each count, so about, not exact; the step with one thread is 9.8 ms):
+
+| Threads | 1 | 2 | 3 | 4 | 6 | 8 | 10 | 12 | 14 |
+|---|---|---|---|---|---|---|---|---|---|
+| Step (ms) | 9.77 | 5.50 | 3.85 | 3.07 | 3.50 | 2.48 | **2.43** | 3.06 | 2.93 |
+| Faster by | 1.0x | 1.8x | 2.5x | 3.2x | 2.8x | 3.9x | **4.0x** | 3.2x | 3.3x |
+
+It goes up to about 4 times and flattens, and it **gets worse when the slow cores join** (12 and 14 threads): the fast ones wait for them at the end of every step. That is why `threads = 0` is the number of
+fast cores on a machine that says it has two kinds (10 here), and all the hardware threads elsewhere. On the machine's own default:
+
+| Scene | 1 thread | 4 threads |
+|---|---|---|
+| 3,000 bodies, 1,000 cubes: step | 9.13 ms | 2.74 ms (3.3x) |
+| 3,000 bodies: frame | 10.2 ms | 6.2 ms (-39%) |
+| 100,000 cubes, 4,000 bodies (the "max" scene): step | 9.85 ms | 2.88 ms (3.4x) |
+| 100,000 cubes, 4,000 bodies: frame | 97.8 ms | 55.0 ms (-44%) |
+
+(The GPU time, the control of these comparisons, moved by up to 20% between the settings of the max scene: a GPU that is idle for longer in a slower frame may run at a lower clock, so for a comparison
+between frame times of very different lengths, trust the step times, which are the engine's own.)
+
 ## Baselines
 
 `tools/baselines/phase15/` holds the numbers of the engine before the work on speed (phases 16 to 18 of the roadmap): the `summary.json` of `lens_stress` in two sizes, each **the middle of three

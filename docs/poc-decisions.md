@@ -1072,3 +1072,24 @@ Debug, release and sanitizer builds passed before it (1103 tests) and after (111
   control (flat). The "Physics step -20%" in one table was a trap: the simulation runs in real time, so a faster frame owes fewer steps per frame; it is not a faster step.
 - **Not done, left as it is:** the developer overlay's own allocations (a developer tool), and the one allocation per physics step in Jolt. In a scene of 100,000 cubes the CPU time is mostly the driver's
   (push constants, binding, encoding one draw at a time), which only fewer draws will reduce: that is phase 17.
+
+## Phase 16 - step 16.3: threads for the physics (2026-11-27)
+
+- **Jolt's own thread pool, not a pool of ours.** The simulation's jobs run on `JPH::JobSystemThreadPool`, owned by the physics world and sized by `performance.threads`. Jolt's header calls it an example
+  implementation, but it is what the library is built and tested with, and a pool of ours would have had to implement Jolt's barriers for no gain. **The engine's own general pool (a `parallelFor`) was not
+  built in this step**, and nor was the SIMD layer (16.4): neither had a user yet, and the arena (16.2) taught the cost of building the tool before its user. Both come with frustum culling (phase 17),
+  where they are measured on a real loop. This shrinks phase 16 to three steps.
+- **The setting is `performance.threads`, and 1 means "no workers".** The plan said `workerThreads`; with that name "1" would be "one worker", and a way to say none is needed (debugging, exact repeatability).
+  `threads` counts the engine's own thread, which also runs jobs while it waits. 0 is the engine's choice, 1 is no workers, up to 64, and never more than the machine has. It changes while the game runs.
+- **What "automatic" means was decided by measuring, not by the core count.** On a 10 fast + 4 slow cores machine the step was 4.0x faster with 10 threads and 3.3x with 14 (the sweep in `docs/profiling.md`): the
+  fast cores wait for the slow ones at the end of every step. So automatic is the number of fast cores where the system says (`hw.perflevel0.physicalcpu` on macOS), and all hardware threads elsewhere (not
+  verified there: Linux and Windows have never been built).
+- **The results do not depend on the thread count, and this is tested, not assumed.** The same crowd simulated with 1, 2 and 8 threads, and with the count changed in the middle of the run, ends with the same
+  position, rotation and velocity for every body, bit for bit. Jolt promises it; the test makes the engine's use of it keep the promise. A run for a benchmark can therefore use any thread count.
+- **The rule that makes it safe:** no listener is registered with Jolt, so a worker never calls into Lens, let alone into the game's code. The step returns only when its jobs are done, and the engine's thread
+  copies the places in before it and out after it. `docs/threading.md` says so as the contract for every later use of workers.
+- **ThreadSanitizer came with it** (the `tsan` preset, moved up from 16.5): the whole suite passes under it, and it was checked to catch a deliberate race built with the same flags. It cannot be combined with
+  AddressSanitizer, so it is a preset of its own.
+- **The result:** the physics step 3.3 to 3.4 times faster with 4 or more threads; the frame of the maximum scene (100,000 cubes, 4,000 bodies) 97.8 to 55.0 ms. What is left in that frame is the driver's
+  submission of 104,000 draws and the engine's recording of them (phase 17).
+- **A trap worth keeping:** a comparison of "physics time per frame" between thread counts is not a comparison of the physics: faster frames owe fewer steps. The step is the unit.

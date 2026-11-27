@@ -95,6 +95,13 @@ TEST_CASE("fullscreen becomes borderless where it is not offered, and windowed w
 TEST_CASE("the overlay scale is limited and survives a file")
 {
     EngineSettings wanted;
+    wanted.performance.threads = -4;
+    CHECK(clampSettings(wanted, windowCapabilities(), nullptr).performance.threads == 0); // automatic
+    wanted.performance.threads = 1000;
+    CHECK(clampSettings(wanted, windowCapabilities(), nullptr).performance.threads == maximumThreads);
+    wanted.performance.threads = 8;
+    CHECK(clampSettings(wanted, windowCapabilities(), nullptr).performance.threads == 8);
+    wanted.performance.threads = 0;
     wanted.developer.overlayPageKey = static_cast<Key>(1000);
     CHECK(clampSettings(wanted, windowCapabilities(), nullptr).developer.overlayPageKey == Key::Count);
     wanted.developer.overlayPageKey = Key::F4;
@@ -210,6 +217,7 @@ TEST_CASE("every setting is written to the file and read back from it, none is l
     original.graphics.environment = false;
     original.physics.stepsPerSecond = 120;
     original.physics.timeScale = 0.5f;
+    original.performance.threads = 6;
     original.input.mouseSensitivity = 2.5f;
     original.input.invertY = true;
     original.input.gamepadDeadZone = 0.4f;
@@ -243,6 +251,7 @@ TEST_CASE("every setting is written to the file and read back from it, none is l
     CHECK(loaded.graphics.environment == original.graphics.environment);
     CHECK(loaded.physics.stepsPerSecond == 120);
     CHECK(loaded.physics.timeScale == doctest::Approx(0.5f));
+    CHECK(loaded.performance.threads == 6);
     CHECK(loaded.input.mouseSensitivity == doctest::Approx(original.input.mouseSensitivity));
     CHECK(loaded.input.invertY == original.input.invertY);
     CHECK(loaded.input.gamepadDeadZone == doctest::Approx(original.input.gamepadDeadZone));

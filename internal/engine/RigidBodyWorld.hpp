@@ -15,11 +15,17 @@ namespace Lens::Internal {
     // Bodies are made, remade and removed by looking at the scene before every step (reconcile): an entity that got a RigidBody has one at the next step, one that is
     // destroyed, or lost its RigidBody or Collider, or got a parent while dynamic, loses it, and one whose RigidBody, Collider or scale changed gets a new one.
     //
-    // Everything is called from the thread that made the engine. Jolt runs its jobs on that thread too.
+    // Everything is called from the thread that made the engine. The simulation runs its jobs on worker threads too, when it is given any (setThreads): they run Jolt's own code and never anything
+    // of the entities' or the game's (no listener is registered), and the step returns only when they are all done.
     class RigidBodyWorld : Immovable {
     public:
         explicit RigidBodyWorld(SceneImpl& scene);
         ~RigidBodyWorld();
+
+        // How many threads the simulation uses: the one that steps, and that many minus one workers. 1 (what a world starts with) is the stepping thread alone. It may be changed between steps, and
+        // starts or stops the workers when it does. The results do not depend on it (they are the same bodies in the same places; there is a test for it).
+        void setThreads(int threads);
+        [[nodiscard]] int threads() const;
 
         // One step of the simulation, of `seconds`: what the entities say goes in (a kinematic body is moved to its entity's place, a dynamic one whose entity was moved
         // by hand is put there), Jolt simulates, and the places of the dynamic bodies are remembered as the new state.

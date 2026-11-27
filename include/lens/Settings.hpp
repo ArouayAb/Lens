@@ -134,11 +134,23 @@ namespace Lens {
         bool muted = false; // silences everything, and keeps the volumes (a mute button)
     };
 
+    // How many threads the engine uses to get a frame done. The engine's own thread is one of them: it does what only it may do (everything you call) and helps with the rest. The others
+    // are workers that run the engine's own work, today the physics simulation, and never a line of yours (see docs/threading.md). The number can be changed while the game runs.
+    inline constexpr int maximumThreads = 64;
+
+    struct PerformanceSettings {
+        // 0 lets the engine choose (the machine's fast cores where it has fast and slow ones, otherwise all its hardware threads), 1 is the engine's own thread alone (nothing runs in parallel: the same work, the same results, in
+        // one place, which is what debugging and a measurement of the single-threaded cost want), 2 and more is the engine's thread and that many minus one workers. From 0 to 64.
+        // A machine with fewer hardware threads than this asks for is not given more than it has.
+        int threads = 0;
+    };
+
     struct EngineSettings {
         GraphicsSettings graphics;
         InputSettings input;
         PhysicsSettings physics;
         AudioSettings audio;
+        PerformanceSettings performance;
         DeveloperSettings developer;
     };
 

@@ -426,9 +426,11 @@ TEST_CASE("the physics page shows the bodies, the ones awake and asleep, and the
     stats.physics.awakeBodies = 30;
     stats.physics.steps = 2;
     stats.physics.stepMs = 1.25;
+    stats.physics.threads = 6;
     const std::vector<OverlayLine> lines = overlayPageLines(OverlayPage::Physics, stats, {});
     CHECK(anyLineHas(lines, "bodies 100 | awake 30 | asleep 70"));
     CHECK(anyLineHas(lines, "steps this frame 2 | 1.25 ms"));
+    CHECK(anyLineHas(lines, "threads 6"));
 }
 
 TEST_CASE("the frame page has no extra lines of its own: it is the overlay as it always was")

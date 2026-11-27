@@ -35,6 +35,16 @@
       }
     },
     {
+      "name": "tsan",
+      "displayName": "Debug with ThreadSanitizer (finds data races between the engine's threads while the tests run)",
+      "inherits": "base",
+      "binaryDir": "${sourceDir}/build-tsan",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "LENS_TSAN": "ON"
+      }
+    },
+    {
       "name": "release",
       "displayName": "Release: optimised with link-time optimisation, warnings are errors, logging off",
       "inherits": "base",
@@ -69,6 +79,10 @@
     {
       "name": "profile",
       "configurePreset": "profile"
+    },
+    {
+      "name": "tsan",
+      "configurePreset": "tsan"
     },
     {
       "name": "sanitize",
@@ -185,6 +199,16 @@
           "label": "^window$"
         }
       }
+    },
+    {
+      "name": "tsan",
+      "inherits": "base",
+      "configurePreset": "tsan",
+      "filter": {
+        "exclude": {
+          "label": "^window$"
+        }
+      }
     }
   ],
   "workflowPresets": [
@@ -236,6 +260,23 @@
         {
           "type": "test",
           "name": "profile"
+        }
+      ]
+    },
+    {
+      "name": "tsan",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "tsan"
+        },
+        {
+          "type": "build",
+          "name": "tsan"
+        },
+        {
+          "type": "test",
+          "name": "tsan"
         }
       ]
     }

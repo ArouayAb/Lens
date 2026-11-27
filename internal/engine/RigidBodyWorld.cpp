@@ -4,7 +4,7 @@
 #include <Jolt/Jolt.h>
 
 #include <Jolt/Core/Factory.h>
-#include <Jolt/Core/JobSystemSingleThreaded.h>
+#include <Jolt/Core/JobSystemThreadPool.h>
 #include <Jolt/Core/TempAllocator.h>
 #include <Jolt/Physics/Body/BodyCreationSettings.h>
 #include <Jolt/Physics/Body/BodyInterface.h>
@@ -209,7 +209,7 @@ namespace Lens::Internal {
     };
 
     struct RigidBodyWorld::Impl {
-        explicit Impl(SceneImpl& sceneToUse) : scene(sceneToUse), temporary(tempMemory), jobs(JPH::cMaxPhysicsJobs)
+        explicit Impl(SceneImpl& sceneToUse) : scene(sceneToUse), temporary(tempMemory), jobs(JPH::cMaxPhysicsJobs, JPH::cMaxPhysicsBarriers, 0)
         {
             system.Init(maxBodies, 0, maxPairs, maxContacts, layers, layers, layers);
             system.SetGravity(JPH::Vec3(0.0f, -9.81f, 0.0f));
@@ -233,7 +233,9 @@ namespace Lens::Internal {
         Layers layers;
         JPH::PhysicsSystem system;
         JPH::TempAllocatorImpl temporary;
-        JPH::JobSystemSingleThreaded jobs;
+        // The simulation's jobs. It starts with no workers: the thread that steps does all the work, as it always did, until setThreads says otherwise.
+        JPH::JobSystemThreadPool jobs;
+        int threadCount{1};
         std::unordered_map<uint32_t, BodyRecord> bodies;
         std::unordered_set<uint32_t> refused; // entities whose body could not be made, so the reason is said once
 
@@ -417,6 +419,19 @@ namespace Lens::Internal {
     RigidBodyWorld::RigidBodyWorld(SceneImpl& scene) : impl_(std::make_unique<Impl>(scene)) {}
 
     RigidBodyWorld::~RigidBodyWorld() = default;
+
+    // --- Threads ----------------------------------------------------------------------------------------------------
+
+    void RigidBodyWorld::setThreads(int threads)
+    {
+        Impl& world = *impl_;
+        const int wanted = std::max(threads, 1);
+        if (wanted == world.threadCount) return;
+        world.jobs.SetNumThreads(wanted - 1); // the thread that steps is one of them: it runs jobs too while it waits for the others
+        world.threadCount = wanted;
+    }
+
+    int RigidBodyWorld::threads() const { return impl_->threadCount; }
 
     // --- Stepping ---------------------------------------------------------------------------------------------------
 

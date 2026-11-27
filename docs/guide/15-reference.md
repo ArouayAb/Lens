@@ -85,6 +85,7 @@ graphics:   vsync (off | on | low-latency), windowMode (windowed | borderless | 
 input:      mouseSensitivity, invertY, gamepadDeadZone, bindings { action: ["key:J", "pad:B", "padaxis:LeftX+"] }
 physics:    stepsPerSecond, timeScale
 audio:      master, music, effects, muted
+performance: threads
 developer:  enabled, collectStats, profiler, historyFrames, hitchMs, overlay, debugDraw, frameRateInTitle, overlayKey, overlayPageKey, overlayScale
 ```
 

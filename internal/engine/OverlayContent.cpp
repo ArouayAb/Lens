@@ -99,6 +99,7 @@ namespace Lens::Internal {
             std::vector<OverlayLine> lines;
             lines.push_back({std::format("bodies {} | awake {} | asleep {}", physics.bodies, physics.awakeBodies, physics.bodies - std::min(physics.awakeBodies, physics.bodies)), -1.0f});
             lines.push_back({std::format("steps this frame {} | {:.2f} ms", physics.steps, physics.stepMs), -1.0f});
+            lines.push_back({std::format("threads {}", physics.threads), -1.0f});
             return lines;
         }
 

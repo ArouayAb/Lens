@@ -10,6 +10,7 @@
 #include "engine/SettingsImpl.hpp"
 #include "util/AllocationCounter.hpp"
 #include "util/Errors.hpp"
+#include "util/Threads.hpp"
 #include "util/Pixels.hpp"
 
 namespace Lens {
@@ -189,6 +190,7 @@ namespace Lens::Internal {
         guardedVoid([&] {
             scene_->setFrame(*input_, frame_->deltaTime(), frame_->time());
             // Every fixed step: the entities' own fixed updates, then the simulation moves the bodies. Then the frame draws the bodies between the last two steps.
+            bodies_->setThreads(resolveThreads(settings_->current().performance.threads)); // changes only when the setting did
             const int steps = frame_->takeFixedSteps();
             for (int step = 0; step < steps; ++step) {
                 {
@@ -220,6 +222,7 @@ namespace Lens::Internal {
             stats_->setEntitiesTime(millisecondsSince(stageStart));
             physics.bodies = static_cast<uint32_t>(bodies_->bodyCount());
             physics.awakeBodies = static_cast<uint32_t>(bodies_->awakeBodyCount());
+            physics.threads = static_cast<uint32_t>(bodies_->threads());
             stats_->setPhysics(physics);
         }
         return true;

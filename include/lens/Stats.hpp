@@ -56,6 +56,7 @@ namespace Lens {
         uint32_t awakeBodies = 0; // of them, the ones that are moving or were pushed (the others sleep and cost almost nothing)
         uint32_t steps = 0;       // fixed steps run in the frame (0 when the frame was shorter than a step, more than 1 after a long frame)
         double stepMs = 0.0;      // the time all of those steps took together
+        uint32_t threads = 1;     // the threads the simulation used (settings().performance.threads, as the machine allows)
     };
 
     // What the engine allocated in the last frame, when this build of Lens counts (it is a build option; `counted` says). A steady frame that allocates nothing is the aim. It counts
