@@ -12,6 +12,7 @@
 #include <vector>
 #include "util/Errors.hpp"
 #include "util/Log.hpp"
+#include "util/ScopeGuard.hpp"
 
 namespace Lens::Internal {
 
@@ -235,7 +236,8 @@ namespace Lens::Internal {
             const SoundData& data = assets.sound(handle); // throws for a handle that finds nothing
             const size_t index = state.acquire();
             VoiceSlot& slot = state.slots[index];
-            try {
+            { // the slot is given back if anything in here fails
+                const auto rollback = onFailure([&] { state.free(slot); });
                 slot.sound = std::make_unique<ma_sound>();
                 ma_data_source* source = nullptr;
                 if (data.streamed()) {
@@ -255,9 +257,6 @@ namespace Lens::Internal {
                 const ma_result result = ma_sound_init_from_data_source(&state.engine, source, flags, group, slot.sound.get());
                 if (result != MA_SUCCESS) throw std::runtime_error(std::format("the sound cannot be played ({})", ma_result_description(result)));
                 slot.soundInitialised = true;
-            } catch (...) {
-                state.free(slot);
-                throw;
             }
 
             ma_sound* sound = slot.sound.get();

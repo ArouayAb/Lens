@@ -1,5 +1,6 @@
 #include "engine/SceneLoader.hpp"
 #include "util/Log.hpp"
+#include "util/ScopeGuard.hpp"
 
 #include <algorithm>
 #include <array>
@@ -184,6 +185,7 @@ namespace Lens::Internal {
                 // Every key is optional. The pictures: "image" is the base colour (sRGB); the others are data (linear).
                 MaterialDesc desc;
                 std::vector<TextureHandle> loaded; // the references this function holds; the material gets its own
+                const auto release = scopeExit([&] { for (const TextureHandle texture : loaded) assets.dropTexture(texture); });
                 const auto picture = [&](const char* key, ColorSpace space) {
                     if (!material.contains(key)) return TextureHandle{};
                     loaded.push_back(assets.textureFromFile(directory / material[key].get<std::string>(), space, {}, options));
@@ -213,13 +215,7 @@ namespace Lens::Internal {
                     else if (mode == "blend") desc.alphaMode = AlphaMode::Blend;
                     else reader.fail("unknown alphaMode '" + mode + "' (use \"opaque\", \"mask\" or \"blend\")");
                 }
-                try {
-                    assets.addMaterial(desc, name);
-                } catch (...) {
-                    for (const TextureHandle texture : loaded) assets.dropTexture(texture);
-                    throw;
-                }
-                for (const TextureHandle texture : loaded) assets.dropTexture(texture);
+                assets.addMaterial(desc, name);
             }
 
             // A model file, placed in the scene under a root entity (named by "name", or after the file); returns how many entities that made.

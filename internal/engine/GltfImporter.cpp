@@ -9,6 +9,7 @@
 #include <iostream>
 #include "engine/AssetsImpl.hpp"
 #include "platform/ImageIO.hpp"
+#include "util/ScopeGuard.hpp"
 #include <map>
 #include <optional>
 #include <stdexcept>
@@ -265,7 +266,12 @@ namespace Lens::Internal {
         TextureCache textures(assets, directory);
 
         // What the import makes is the model's, and given back when the model is released. If the import fails halfway, what was made is given back now.
-        try {
+        {
+            const auto rollback = onFailure([&] {
+                for (const auto& [material, handle] : uploadedMaterials) assets.dropMaterial(handle);
+                for (const auto& [primitive, handle] : uploadedMeshes) assets.dropMesh(handle);
+                textures.giveBack();
+            });
             // The nodes, parents before children (a file may list a child before its parent): the order the nodes are visited in, and where each ended up.
             const cgltf_size nodeCount = file.data->nodes_count;
             std::vector<int> placed(nodeCount, -1);
@@ -325,11 +331,6 @@ namespace Lens::Internal {
                     model.parts.push_back(ModelPartData{std::move(name), meshHandle, materialHandle, transform});
                 }
             }
-        } catch (...) {
-            for (const auto& [material, handle] : uploadedMaterials) assets.dropMaterial(handle);
-            for (const auto& [primitive, handle] : uploadedMeshes) assets.dropMesh(handle);
-            textures.giveBack();
-            throw;
         }
         for (const auto& [primitive, handle] : uploadedMeshes) model.meshes.push_back(handle);
         for (const auto& [material, handle] : uploadedMaterials) model.materials.push_back(handle);

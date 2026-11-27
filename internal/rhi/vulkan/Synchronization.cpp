@@ -1,5 +1,7 @@
 #include "rhi/vulkan/Synchronization.hpp"
 
+#include "util/ScopeGuard.hpp"
+
 namespace Lens::Rhi::Vulkan {
 
     Synchronization::Synchronization(const Device& device, uint32_t swapchainImageCount, uint32_t framesInFlight) :
@@ -16,7 +18,8 @@ namespace Lens::Rhi::Vulkan {
         fenceInfo.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
         fenceInfo.flags = VK_FENCE_CREATE_SIGNALED_BIT; // so the very first wait does not block forever
 
-        try {
+        { // a constructor that throws never runs its destructor, so clean up here
+            const auto rollback = Internal::onFailure([&] { destroy(); });
             for (auto& semaphore : imageAvailable_) {
                 LENS_VK_CHECK(vkCreateSemaphore(device_, &semaphoreInfo, nullptr, &semaphore));
             }
@@ -26,9 +29,6 @@ namespace Lens::Rhi::Vulkan {
             for (auto& fence : inFlightFences_) {
                 LENS_VK_CHECK(vkCreateFence(device_, &fenceInfo, nullptr, &fence));
             }
-        } catch (...) {
-            destroy(); // a constructor that throws never runs its destructor, so clean up here
-            throw;
         }
     }
 
