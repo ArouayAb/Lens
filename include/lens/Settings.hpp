@@ -113,10 +113,20 @@ namespace Lens {
         float timeScale = 1.0f;
     };
 
+    // How loud things are, from 0 (silent) to 1 (as loud as the sounds are made). A voice is on the Music or the Effects bus (see AudioBus); what is heard is its
+    // own volume times its bus's times the master. For the sliders of an options menu.
+    struct AudioSettings {
+        float master = 1.0f;
+        float music = 1.0f;
+        float effects = 1.0f;
+        bool muted = false; // silences everything, and keeps the volumes (a mute button)
+    };
+
     struct EngineSettings {
         GraphicsSettings graphics;
         InputSettings input;
         PhysicsSettings physics;
+        AudioSettings audio;
         DeveloperSettings developer;
     };
 

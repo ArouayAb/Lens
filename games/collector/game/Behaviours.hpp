@@ -71,6 +71,21 @@ namespace Collector {
         float height_;
     };
 
+    // Knocks: plays a sound at the crate's place when it bumps into something. Crates are dropped and shoved all over, so it waits a moment between knocks
+    // (a crate that rattles on the floor is one knock, not forty).
+    class CrateSound final : public Lens::Entity {
+    public:
+        static constexpr double pause = 0.15; // seconds between two knocks
+
+        CrateSound(Lens::Audio& audio, Lens::SoundHandle sound) : audio_(audio), sound_(sound) {}
+        void onCollisionEnter(Lens::EntityId other) override;
+
+    private:
+        Lens::Audio& audio_;
+        Lens::SoundHandle sound_;
+        double lastKnock_{-1000.0};
+    };
+
     // Follows another entity from a fixed offset and keeps looking at it, easing into position instead of snapping.
     class ChaseCamera final : public Lens::Entity {
     public:

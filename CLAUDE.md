@@ -25,7 +25,7 @@ All of debug, release and sanitize must pass before a commit. `LENS_FUZZ_ROUNDS=
 ## Where to read
 
 * `docs/conventions.md`: coordinate system, math types, **code practices** (read before writing code).
-* `docs/testing.md`, `docs/logging.md`, `docs/threading.md`, `docs/assets.md`, `docs/entities.md`, `docs/canvas.md`, `docs/input.md`, `docs/physics.md`: one area each.
+* `docs/testing.md`, `docs/logging.md`, `docs/threading.md`, `docs/assets.md`, `docs/entities.md`, `docs/canvas.md`, `docs/input.md`, `docs/physics.md`, `docs/audio.md`: one area each.
 * `docs/roadmap.md`: what is done and what is next. `docs/poc-decisions.md`: why things are the way they are (a history; see its "Superseded since" table).
 
 ## Known facts

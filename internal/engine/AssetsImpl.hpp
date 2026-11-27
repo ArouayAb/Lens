@@ -12,6 +12,7 @@
 #include "engine/FontFace.hpp"
 #include "engine/Material.hpp"
 #include "engine/Mesh.hpp"
+#include "engine/SoundFile.hpp"
 #include "engine/ModelData.hpp"
 #include "rhi/Device.hpp"
 #include "util/ThreadGuard.hpp"
@@ -24,7 +25,17 @@ namespace Lens::Internal {
         std::shared_ptr<const FontFace> face;
     };
 
-    // Owns the meshes, textures, materials, models, environments and fonts. The functions without an Assets-interface signature are for the engine's own use
+    // A sound a game loaded or made: its name, what it is, and either its samples (decoded whole; shared with the voices that play it, so releasing the sound
+    // does not cut them off) or, for a streamed one, the file to read from as it plays.
+    struct SoundData {
+        std::string name;
+        SoundInfo info;
+        std::shared_ptr<const SoundPcm> pcm; // null for a streamed sound
+        std::filesystem::path path;          // the file; empty for a sound made of samples
+        [[nodiscard]] bool streamed() const noexcept { return pcm == nullptr; }
+    };
+
+    // Owns the meshes, textures, materials, models, environments, fonts and sounds. The functions without an Assets-interface signature are for the engine's own use
     // and throw on failure; the interface functions catch and report through Lens::lastError(). The device must outlive the assets.
     //
     // How long things live: everything made has one reference, the maker's, and `release` gives it back. A material also holds a reference to each of its
@@ -47,6 +58,7 @@ namespace Lens::Internal {
         EnvironmentHandle addSkyEnvironment(const SkyDesc& sky, const std::string& name = {});
         EnvironmentHandle addEnvironment(const HdrImage& image, float intensity, const std::string& name = {}, const std::string& key = {});
         FontHandle addFont(std::shared_ptr<const FontFace> face, const std::string& name = {}, const std::string& key = {});
+        SoundHandle addSound(SoundData data, const std::string& key = {});
 
         // From files, shared: the same file with the same options is loaded once. Every call is one reference, to be released.
         TextureHandle textureFromFile(const std::filesystem::path& path, ColorSpace colorSpace, const std::string& name, const TextureOptions& options);
@@ -54,6 +66,7 @@ namespace Lens::Internal {
         ModelHandle modelFromFile(const std::filesystem::path& path);
         EnvironmentHandle environmentFromFile(const std::filesystem::path& path, float intensity, const std::string& name);
         FontHandle fontFromFile(const std::filesystem::path& path, const std::string& name);
+        SoundHandle soundFromFile(const std::filesystem::path& path, const std::string& name, const SoundOptions& options);
 
         // One reference less (see above). Throw for a handle that finds nothing, and for the assets every engine has (they cannot be released).
         void dropMesh(MeshHandle handle);
@@ -62,6 +75,7 @@ namespace Lens::Internal {
         void dropModel(ModelHandle handle);
         void dropEnvironment(EnvironmentHandle handle);
         void dropFont(FontHandle handle);
+        void dropSound(SoundHandle handle);
 
         // The assets, or an exception for a handle that finds nothing (never set, released, or from other assets).
         [[nodiscard]] const Mesh& mesh(MeshHandle handle) const;
@@ -74,6 +88,10 @@ namespace Lens::Internal {
         [[nodiscard]] const Material& materialOrDefault(MaterialHandle handle) const noexcept;
         // The environment, or null for a handle that finds nothing.
         [[nodiscard]] Environment* environment(EnvironmentHandle handle) const noexcept { return environments_.find(handle); }
+
+        // The sound of the handle, or an exception for a handle that finds nothing. The reference is good until the next change of the assets.
+        [[nodiscard]] const SoundData& sound(SoundHandle handle) const;
+        [[nodiscard]] size_t soundCount() const noexcept { return sounds_.size(); }
 
         // The font of the handle; the font of the library for a handle that was not set or finds nothing (a released font, a font of other assets).
         [[nodiscard]] std::shared_ptr<const FontFace> fontOrDefault(FontHandle handle) const noexcept;
@@ -120,6 +138,11 @@ namespace Lens::Internal {
         EnvironmentHandle loadEnvironment(const char* hdrPath, float intensity, const char* name) override;
         FontHandle loadFont(const char* ttfPath, const char* name) override;
         using Assets::loadFont;
+        SoundHandle loadSound(const char* path, const char* name, const SoundOptions& options) override;
+        SoundHandle createSound(uint32_t channels, uint32_t sampleRate, const float* samples, size_t frameCount, const char* name) override;
+        [[nodiscard]] float soundDuration(SoundHandle sound) const override;
+        using Assets::loadSound;
+        using Assets::createSound;
         using Assets::createSkyEnvironment;
         using Assets::loadEnvironment;
 
@@ -129,12 +152,14 @@ namespace Lens::Internal {
         bool release(ModelHandle handle) override;
         bool release(EnvironmentHandle handle) override;
         bool release(FontHandle handle) override;
+        bool release(SoundHandle handle) override;
 
         MeshHandle findMesh(const char* name) const override;
         MaterialHandle findMaterial(const char* name) const override;
         TextureHandle findTexture(const char* name) const override;
         EnvironmentHandle findEnvironment(const char* name) const override;
         FontHandle findFont(const char* name) const override;
+        SoundHandle findSound(const char* name) const override;
         size_t modelPartCount(ModelHandle model) const override;
         size_t modelEntityCount(ModelHandle model) const override;
         ModelPart modelPart(ModelHandle model, size_t index) const override;
@@ -159,6 +184,7 @@ namespace Lens::Internal {
         [[nodiscard]] bool isBuiltIn(ModelHandle) const noexcept { return false; }
         [[nodiscard]] bool isBuiltIn(EnvironmentHandle) const noexcept { return false; }
         [[nodiscard]] bool isBuiltIn(FontHandle) const noexcept { return false; }
+        [[nodiscard]] bool isBuiltIn(SoundHandle) const noexcept { return false; }
 
         Rhi::Device& device_;
         ThreadGuard thread_; // every call comes from the thread that made the assets
@@ -169,6 +195,7 @@ namespace Lens::Internal {
         AssetPool<ModelTag, ModelData> models_;
         AssetPool<EnvironmentTag, Environment> environments_;
         AssetPool<FontTag, FontData> fonts_;
+        AssetPool<SoundTag, SoundData> sounds_;
         mutable FontBank fontBank_;
         std::vector<Retired> retired_;
         uint64_t frame_{0};

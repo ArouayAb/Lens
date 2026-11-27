@@ -69,6 +69,9 @@ namespace Lens::Internal {
         parts.scene->setActions(parts.actions.get());
         parts.bodies = std::make_unique<RigidBodyWorld>(*parts.scene);
         parts.physics = std::make_unique<PhysicsImpl>(*parts.scene, *parts.canvas, *parts.bodies);
+        // The sound: a device, unless the engine is headless (nothing to look at, nothing to hear) or the game asked for none.
+        const bool wantDevice = config.audio.output == AudioOutput::Device || (config.audio.output == AudioOutput::Auto && !config.headless);
+        parts.audio = std::make_unique<AudioImpl>(*parts.scene, *parts.assets, wantDevice);
         if (parts.target) {
             parts.renderer = std::make_unique<Renderer>(*parts.device, *parts.target, *parts.assets,
                                                         renderSettingsFrom(parts.settings->current().graphics));

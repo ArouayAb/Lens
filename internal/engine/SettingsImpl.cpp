@@ -111,6 +111,12 @@ namespace Lens::Internal {
             Field{"stepsPerSecond", &PhysicsSettings::stepsPerSecond},
             Field{"timeScale", &PhysicsSettings::timeScale});
 
+        constexpr auto audioFields = std::make_tuple(
+            Field{"master", &AudioSettings::master},
+            Field{"music", &AudioSettings::music},
+            Field{"effects", &AudioSettings::effects},
+            Field{"muted", &AudioSettings::muted});
+
         constexpr auto developerFields = std::make_tuple(
             Field{"enabled", &DeveloperSettings::enabled},
             Field{"collectStats", &DeveloperSettings::collectStats},
@@ -186,6 +192,10 @@ namespace Lens::Internal {
         fix(result.physics.stepsPerSecond, std::clamp(result.physics.stepsPerSecond, minimumStepsPerSecond, maximumStepsPerSecond));
         limit(result.physics.timeScale, 0.0f, maximumTimeScale, 1.0f);
 
+        limit(result.audio.master, 0.0f, 1.0f, 1.0f);
+        limit(result.audio.music, 0.0f, 1.0f, 1.0f);
+        limit(result.audio.effects, 0.0f, 1.0f, 1.0f);
+
         limit(result.developer.overlayScale, minimumOverlayScale, maximumOverlayScale, 1.0f);
         if (static_cast<size_t>(result.developer.overlayKey) > static_cast<size_t>(Key::Count)) fix(result.developer.overlayKey, Key::Count);
 
@@ -210,6 +220,7 @@ namespace Lens::Internal {
         readSection(root, "graphics", settings.graphics, graphicsFields);
         readSection(root, "input", settings.input, inputFields);
         readSection(root, "physics", settings.physics, physicsFields);
+        readSection(root, "audio", settings.audio, audioFields);
         readSection(root, "developer", settings.developer, developerFields);
     }
 
@@ -220,6 +231,7 @@ namespace Lens::Internal {
         root["graphics"] = writeSection(settings.graphics, graphicsFields);
         root["input"] = writeSection(settings.input, inputFields);
         root["physics"] = writeSection(settings.physics, physicsFields);
+        root["audio"] = writeSection(settings.audio, audioFields);
         if (actions != nullptr) root["input"]["bindings"] = actions->overrides();
         root["developer"] = writeSection(settings.developer, developerFields);
 

@@ -9,6 +9,7 @@
 #include "Rules.hpp"
 #include "Controls.hpp"
 #include "SettingsKeys.hpp"
+#include "Sounds.hpp"
 #include "World.hpp"
 
 namespace Collector {
@@ -47,6 +48,7 @@ namespace Collector {
         void handleKeys();
         void collectCoins();
         void checkHazards();
+        void playEndSounds();
         void showState();
         void drawDebugShapes();
         void drawHud(float deltaTime);
@@ -57,8 +59,10 @@ namespace Collector {
         Palette palette_;
         Rules rules_;
         Controls controls_; // defined before the world is built: the player's controller reads them
+        Sounds sounds_;     // likewise: the crates knock with them
         World world_;
         SettingsKeys settingsKeys_;
+        Phase lastPhase_{Phase::Playing}; // the phase of the last frame: the win and lose sounds play once, when it changes
         std::string status_;
         std::string notice_;
         std::string shownNotice_; // what the screen shows at the bottom...

@@ -27,6 +27,7 @@ namespace Lens::Internal {
         InputSink& inputSink() override { return *input_; }
         Actions& actions() override { return *actions_; }
         Physics& physics() override { return *physics_; }
+        Audio& audio() override { return *audio_; }
         Window* window() override { return window_.get(); }
 
         bool beginFrame() override;
@@ -79,6 +80,7 @@ namespace Lens::Internal {
         std::unique_ptr<SceneImpl> scene_;
         std::unique_ptr<RigidBodyWorld> bodies_;
         std::unique_ptr<PhysicsImpl> physics_;
+        std::unique_ptr<AudioImpl> audio_; // after the scene and the assets it reads; before the renderer is irrelevant
         std::unique_ptr<Renderer> renderer_;
         std::unique_ptr<StatsRecorder> stats_;
         std::unique_ptr<DeveloperTools> tools_;

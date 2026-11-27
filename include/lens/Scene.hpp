@@ -30,6 +30,7 @@ namespace Lens {
         inline EntityRef& setPointLight(const PointLight& light = {});
         inline EntityRef& setCollider(const Collider& collider);
         inline EntityRef& setRigidBody(const RigidBody& body);
+        inline EntityRef& setAudioSource(const AudioSource& source);
         // Gives the entity the behaviour of type T (see Entity); the arguments go to T's constructor.
         template<typename T, typename... Args>
         EntityRef& attach(Args&&... args);
@@ -154,6 +155,10 @@ namespace Lens {
         void setRigidBody(EntityId entity, const RigidBody& body) { set(entity, body); }
         [[nodiscard]] bool hasRigidBody(EntityId entity) const { return has<RigidBody>(entity); }
         [[nodiscard]] RigidBody rigidBody(EntityId entity) const { return valueOf<RigidBody>(entity); }
+
+        void setAudioSource(EntityId entity, const AudioSource& source) { set(entity, source); }
+        [[nodiscard]] bool hasAudioSource(EntityId entity) const { return has<AudioSource>(entity); }
+        [[nodiscard]] AudioSource audioSource(EntityId entity) const { return valueOf<AudioSource>(entity); }
 
         // Light that reaches every surface from everywhere, so nothing is completely black. A linear colour like the lights' (default 0.25).
         virtual void setAmbient(const Color& color) = 0;
@@ -297,6 +302,11 @@ namespace Lens {
     inline EntityRef& EntityRef::setRigidBody(const RigidBody& body)
     {
         scene_->setRigidBody(entity_, body);
+        return *this;
+    }
+    inline EntityRef& EntityRef::setAudioSource(const AudioSource& source)
+    {
+        scene_->setAudioSource(entity_, source);
         return *this;
     }
     template<typename T, typename... Args>

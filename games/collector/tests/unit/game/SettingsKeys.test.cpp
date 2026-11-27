@@ -189,3 +189,24 @@ TEST_CASE("loading settings that are not there, or saving without a file, is exp
     CHECK(said.find("settings.json") != std::string::npos);
     CHECK(pressSettingsKey(*other, missing, Lens::Key::F5).find("not saved") != std::string::npos);
 }
+
+TEST_CASE("F7 cycles the master volume")
+{
+    auto engine = makeEngine();
+    SettingsKeys keys(*engine);
+    CHECK(pressSettingsKey(*engine, keys, Lens::Key::F7) == "Volume: 0%");
+    CHECK(engine->settings().audio.master == doctest::Approx(0.0f));
+    CHECK(pressSettingsKey(*engine, keys, Lens::Key::F7) == "Volume: 25%");
+    CHECK(pressSettingsKey(*engine, keys, Lens::Key::F7) == "Volume: 50%");
+    CHECK(pressSettingsKey(*engine, keys, Lens::Key::F7) == "Volume: 75%");
+    CHECK(pressSettingsKey(*engine, keys, Lens::Key::F7) == "Volume: 100%");
+    CHECK(pressSettingsKey(*engine, keys, Lens::Key::F7) == "Volume: 0%");
+}
+
+TEST_CASE("the volume steps go up to full and around, from any value")
+{
+    CHECK(SettingsKeys::nextVolume(1.0f) == doctest::Approx(0.0f));
+    CHECK(SettingsKeys::nextVolume(0.0f) == doctest::Approx(0.25f));
+    CHECK(SettingsKeys::nextVolume(0.3f) == doctest::Approx(0.5f));
+    CHECK(SettingsKeys::nextVolume(0.99f) == doctest::Approx(1.0f));
+}

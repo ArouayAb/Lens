@@ -357,3 +357,55 @@ TEST_CASE("a rigid body in a scene file that makes no sense is reported with wha
     fails("[1]", "rigidBody must be an object");
     CHECK_NOTHROW(static_cast<void>(loading.load(R"({ "entities": [ { "name": "B", "rigidBody": { "type": "static", "mass": 0 } } ] })"))); // no mass needed for a body that never moves
 }
+
+TEST_CASE("a scene file can list sounds, and entities can have an audio source that names one")
+{
+    Loading loading;
+    const std::string click = (std::filesystem::path(LENS_RESOURCE_DIR) / "sounds" / "click.ogg").generic_string();
+    loading.load(R"({ "sounds": [ { "name": "click", "file": ")" + click + R"(" }, { "name": "again", "file": ")" + click + R"(", "stream": true } ],
+        "entities": [
+            { "name": "Lamp", "audioSource": { "sound": "click", "volume": 0.5, "pitch": 1.5, "loop": true, "playOnStart": false, "spatial": false,
+                                               "bus": "music", "minDistance": 2, "maxDistance": 9 } },
+            { "name": "Plain", "audioSource": { "sound": "again" } }
+        ] })");
+    CHECK(loading.assets.findSound("click").valid());
+    CHECK(loading.assets.findSound("again").valid());
+    CHECK(loading.assets.findSound("click") != loading.assets.findSound("again")); // in memory, and streamed
+
+    const AudioSource lamp = loading.scene.audioSource(loading.scene.find("Lamp"));
+    CHECK(lamp.sound == loading.assets.findSound("click"));
+    CHECK(lamp.volume == doctest::Approx(0.5f));
+    CHECK(lamp.pitch == doctest::Approx(1.5f));
+    CHECK(lamp.loop);
+    CHECK_FALSE(lamp.playOnStart);
+    CHECK_FALSE(lamp.spatial);
+    CHECK(lamp.bus == AudioBus::Music);
+    CHECK(lamp.minDistance == doctest::Approx(2.0f));
+    CHECK(lamp.maxDistance == doctest::Approx(9.0f));
+
+    const AudioSource plain = loading.scene.audioSource(loading.scene.find("Plain"));
+    CHECK(plain == AudioSource{loading.assets.findSound("again")});
+}
+
+TEST_CASE("sounds and audio sources in a scene file that are wrong are reported with what is wrong")
+{
+    const std::string click = (std::filesystem::path(LENS_RESOURCE_DIR) / "sounds" / "click.ogg").generic_string();
+    const auto fails = [&](const std::string& json, const char* what) {
+        Loading loading;
+        CHECK_THROWS_WITH_AS(static_cast<void>(loading.load(json)), doctest::Contains(what), std::runtime_error);
+    };
+    const std::string sounds = R"("sounds": [ { "name": "click", "file": ")" + click + R"(" } ], )";
+    const auto entity = [&](const char* source) { return "{ " + sounds + R"("entities": [ { "name": "A", "audioSource": )" + source + " } ] }"; };
+
+    fails(R"({ "sounds": [ { "name": "x" } ] })", "needs a \"name\" and a \"file\"");
+    fails(R"({ "sounds": [ { "name": "x", "file": "no_such_file.ogg" } ] })", "no_such_file.ogg");
+    fails(R"({ "sounds": [ { "name": "x", "file": ")" + click + R"(", "stream": 3 } ] })", "stream must be true or false");
+    fails(entity("3"), "must be an object");
+    fails(entity("{}"), "the \"sound\"");
+    fails(entity(R"({ "sound": "ghost" })"), "'ghost'");
+    fails(entity(R"({ "sound": "click", "volume": -1 })"), "volume");
+    fails(entity(R"({ "sound": "click", "pitch": 0 })"), "pitch must be more than 0");
+    fails(entity(R"({ "sound": "click", "loop": "yes" })"), "loop must be true or false");
+    fails(entity(R"({ "sound": "click", "bus": "bass" })"), "'bass'");
+    fails(entity(R"({ "sound": "click", "minDistance": 5, "maxDistance": 2 })"), "maxDistance");
+}

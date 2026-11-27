@@ -17,6 +17,7 @@ namespace Collector {
     //   F6 the sky around the arena (image-based lighting): on/off. Off, the ambient colour lights things and the background is plain
     //   8  exposure, in stops: -2, -1, 0, +1, +2                   0  tone mapping: ACES, Reinhard, Neutral, Linear (cut at 1)
     //   9  debug shapes (the collision circles and the arena's bounds)
+    //   F7 the volume of everything: 0%, 25%, 50%, 75%, 100%
     //   F5 save the settings      F9 load them
     //
     // (F3, the developer overlay, is the one key the engine handles itself.)
@@ -34,6 +35,9 @@ namespace Collector {
 
         // 0.75 -> 1 -> 1.5 -> 2 -> 0.75 (the engine limits it too).
         [[nodiscard]] static float nextOverlayScale(float current);
+
+        // 0 -> 0.25 -> 0.5 -> 0.75 -> 1 -> 0 (the master volume).
+        [[nodiscard]] static float nextVolume(float current);
 
         // -2 -> -1 -> 0 -> 1 -> 2 -> -2 (stops of exposure; the engine limits it too).
         [[nodiscard]] static float nextExposure(float current);

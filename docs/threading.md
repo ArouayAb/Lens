@@ -1,8 +1,9 @@
 # Threads
 
-**Every call into Lens must come from the thread that created the engine.** That is `Engine`, `Scene`, `Assets`, `Input`, `Actions`, `Window`, `DebugDraw`, `Canvas`, `Physics`, the
+**Every call into Lens must come from the thread that created the engine.** That is `Engine`, `Scene`, `Assets`, `Input`, `Actions`, `Window`, `DebugDraw`, `Canvas`, `Physics`, `Audio`, the
 entities' hooks (the engine calls them from the frame loop, on that thread) and the objects you get from them. Nothing in Lens is thread-safe, and nothing
-runs a thread of its own that calls your code.
+runs a thread of its own that calls your code. (With a sound device, the audio library mixes on a thread of its own; it only reads numbers that the engine's thread sets, and never calls anything
+of yours: see `audio.md`.)
 
 The one exception is `Lens::lastError()`: the message is kept per thread, so a thread that makes a call reads the error of its own call.
 

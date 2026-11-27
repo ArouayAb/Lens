@@ -120,3 +120,24 @@ TEST_CASE("the parts of a model hang under its root, follow it, and go with it")
     scene.destroy(root);
     CHECK_FALSE(scene.exists(parts.front()));
 }
+
+TEST_CASE("a crate knocks once for a burst of bumps, and not at all without a sound")
+{
+    auto engine = makeEngine();
+    Lens::Scene& scene = engine->scene();
+    const std::vector<float> samples(4800, 0.2f);
+    const Lens::SoundHandle sound = engine->assets().createSound(1, 48000, samples.data(), samples.size());
+    const Lens::EntityId crate = scene.create("Crate");
+    scene.transform(crate).position = {1, 0, 2};
+    auto& knock = scene.attach<CrateSound>(crate, engine->audio(), sound);
+
+    knock.onCollisionEnter(Lens::NullEntityId);
+    CHECK(engine->audio().playingCount() == 1);
+    knock.onCollisionEnter(Lens::NullEntityId); // the same instant: the same knock
+    CHECK(engine->audio().playingCount() == 1);
+
+    const Lens::EntityId quiet = scene.create("Quiet");
+    auto& silent = scene.attach<CrateSound>(quiet, engine->audio(), Lens::SoundHandle{});
+    silent.onCollisionEnter(Lens::NullEntityId);
+    CHECK(engine->audio().playingCount() == 1);
+}

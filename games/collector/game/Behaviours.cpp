@@ -43,6 +43,15 @@ namespace Collector {
         transform.rotation = slerp(transform.rotation, target, blend);
     }
 
+    void CrateSound::onCollisionEnter(Lens::EntityId /*other*/)
+    {
+        if (!sound_.valid() || time() - lastKnock_ < pause) {
+            return;
+        }
+        lastKnock_ = time();
+        audio_.playAt(sound_, transform().position, {.volume = 0.7f, .minDistance = 4.0f, .maxDistance = 40.0f});
+    }
+
     void Spinner::onUpdate()
     {
         const auto now = static_cast<float>(time());

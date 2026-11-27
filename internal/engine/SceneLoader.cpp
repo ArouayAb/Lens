@@ -137,6 +137,7 @@ namespace Lens::Internal {
                 if (root.contains("ambient")) scene.setAmbient(reader.lightColor(root["ambient"], "ambient"));
                 if (root.contains("environment")) readEnvironment(root["environment"]);
                 for (const Json& material : root.value("materials", Json::array())) readMaterial(material);
+                for (const Json& sound : root.value("sounds", Json::array())) readSound(sound);
                 for (const Json& placement : root.value("models", Json::array())) created += readModel(placement);
                 for (const Json& entity : root.value("entities", Json::array())) created += readEntity(entity);
                 return created;
@@ -233,6 +234,7 @@ namespace Lens::Internal {
                 if (json.contains("pointLight")) readPointLight(entity, json["pointLight"]);
                 if (json.contains("collider")) readCollider(entity, json["collider"]);
                 if (json.contains("rigidBody")) readRigidBody(entity, json["rigidBody"]);
+                if (json.contains("audioSource")) readAudioSource(entity, json["audioSource"]);
                 if (json.contains("scripts")) reader.fail("entity '" + name + "' has \"scripts\": scripts are gone, give the entity a \"type\" instead (see docs/entities.md)");
                 if (json.contains("type")) readBehaviour(entity, json);
                 return 1;
@@ -349,6 +351,54 @@ namespace Lens::Internal {
                     (std::string(key) == "lockRotation" ? body.lockRotation : body.continuous) = settings[key].get<bool>();
                 }
                 scene.setRigidBody(entity, body);
+            }
+
+            // A sound the entities can name: "name", "file" (next to the scene file) and "stream" (true to read it as it plays, for music).
+            void readSound(const Json& sound) const
+            {
+                if (!sound.is_object() || !sound.contains("name") || !sound.contains("file") || !sound["name"].is_string() || !sound["file"].is_string()) {
+                    reader.fail("a sound needs a \"name\" and a \"file\"");
+                }
+                SoundOptions options;
+                if (sound.contains("stream")) {
+                    if (!sound["stream"].is_boolean()) reader.fail("sound stream must be true or false");
+                    options.stream = sound["stream"].get<bool>();
+                }
+                const SoundHandle handle = assets.soundFromFile(directory / sound["file"].get<std::string>(), sound["name"].get<std::string>(), options);
+                static_cast<void>(handle); // the scene file keeps its reference, as for materials: the assets know it by its name
+            }
+
+            // The sound the entity makes: "sound" (the name of one of the file's "sounds", or loaded by the game), "volume", "pitch", "loop", "playOnStart",
+            // "spatial", "bus" (effects or music), "minDistance" and "maxDistance".
+            void readAudioSource(EntityId entity, const Json& settings) const
+            {
+                if (!settings.is_object() || !settings.contains("sound") || !settings["sound"].is_string()) {
+                    reader.fail("audioSource must be an object with the \"sound\" it plays (by name)");
+                }
+                AudioSource source;
+                const std::string soundName = settings["sound"].get<std::string>();
+                source.sound = assets.findSound(soundName.c_str());
+                if (!source.sound.valid()) reader.fail("unknown sound '" + soundName + "'");
+                source.volume = reader.nonNegative(settings, "volume", source.volume, "audioSource");
+                source.pitch = reader.nonNegative(settings, "pitch", source.pitch, "audioSource");
+                if (source.pitch == 0.0f) reader.fail("audioSource pitch must be more than 0");
+                source.minDistance = reader.nonNegative(settings, "minDistance", source.minDistance, "audioSource");
+                source.maxDistance = reader.nonNegative(settings, "maxDistance", source.maxDistance, "audioSource");
+                if (source.maxDistance < source.minDistance) reader.fail("audioSource maxDistance must not be less than minDistance");
+                for (const char* key : {"loop", "playOnStart", "spatial"}) {
+                    if (!settings.contains(key)) continue;
+                    if (!settings[key].is_boolean()) reader.fail(std::string("audioSource ") + key + " must be true or false");
+                    const bool value = settings[key].get<bool>();
+                    const std::string name = key;
+                    (name == "loop" ? source.loop : name == "playOnStart" ? source.playOnStart : source.spatial) = value;
+                }
+                if (settings.contains("bus")) {
+                    const std::string name = settings["bus"].is_string() ? settings["bus"].get<std::string>() : std::string{};
+                    const std::optional<AudioBus> bus = valueOf<AudioBus>(name);
+                    if (!bus) reader.fail("unknown audioSource bus '" + name + "' (use " + choicesOf<AudioBus>(true) + ")");
+                    source.bus = *bus;
+                }
+                scene.setAudioSource(entity, source);
             }
 
             // The object that gives the entity its behaviour: made from the registered type of the entry, with the rest of the entry as its settings.

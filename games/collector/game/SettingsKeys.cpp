@@ -71,6 +71,14 @@ namespace Collector {
         return 0.75f;
     }
 
+    float SettingsKeys::nextVolume(float current)
+    {
+        for (const float step : {0.0f, 0.25f, 0.5f, 0.75f, 1.0f}) {
+            if (step > current + 0.001f) return step;
+        }
+        return 0.0f;
+    }
+
     float SettingsKeys::nextExposure(float current)
     {
         for (const float step : {-2.0f, -1.0f, 0.0f, 1.0f, 2.0f}) {
@@ -146,6 +154,11 @@ namespace Collector {
             settings.developer.debugDraw = !settings.developer.debugDraw;
             engine_.applySettings(settings);
             return std::format("Debug shapes: {}", engine_.settings().developer.debugDraw ? "on" : "off");
+        }
+        if (input.wasPressed(Lens::Key::F7)) {
+            settings.audio.master = nextVolume(settings.audio.master);
+            engine_.applySettings(settings);
+            return std::format("Volume: {:.0f}%", engine_.settings().audio.master * 100.0f);
         }
         if (input.wasPressed(Lens::Key::F5)) {
             if (*engine_.settingsFile() == '\0') return "Settings: there is no settings file";

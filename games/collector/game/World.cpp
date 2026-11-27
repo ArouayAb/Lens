@@ -59,7 +59,7 @@ namespace Collector {
 
     } // namespace
 
-    World::World(Lens::Engine& engine, const Palette& palette) : engine_(engine), palette_(palette) {}
+    World::World(Lens::Engine& engine, const Palette& palette, const Sounds& sounds) : engine_(engine), palette_(palette), sounds_(sounds) {}
 
     World::~World()
     {
@@ -251,6 +251,7 @@ namespace Collector {
             box.layer = Layer::crate; // a unit box: the entity's scale makes it the size of the crate
             scene.setCollider(crate, box);
             scene.setRigidBody(crate, {.type = Lens::BodyType::Dynamic, .mass = 2.0f, .friction = 0.6f, .restitution = 0.1f, .linearDamping = 0.1f, .angularDamping = 0.3f});
+            scene.attach<CrateSound>(crate, engine_.audio(), sounds_.crate);
         }
 
         // The light and the camera

@@ -1,6 +1,6 @@
 # Assets
 
-Meshes, textures, materials, models, environments and fonts live on the GPU (fonts only as bytes on the CPU: see `canvas.md`) and are referred to by **handles** (`MeshHandle`, `TextureHandle`, ...). The rules for how long
+Meshes, textures, materials, models, environments, fonts and sounds live on the GPU (fonts only as bytes on the CPU: see `canvas.md`) and are referred to by **handles** (`MeshHandle`, `TextureHandle`, ...). The rules for how long
 they live are written in `lens/Assets.hpp`; this is the short version, and why.
 
 * **Everything you make or load is yours to `release`, one call for each.** Until then it lives as long as the engine.

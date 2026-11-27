@@ -23,6 +23,7 @@ read the code and the other documents in this folder (`conventions.md`, `entitie
 | A model is placed as one entity per part, flat, and Collector keeps its parts in place with an `Attached` entity ("there is no parent and child yet") | There is a hierarchy (12.1): a model is a root entity with its nodes below it, and `Attached` is gone. |
 | The engine has no text for games; Collector's HUD is the window title | There is a canvas (12.2): text and rectangles, Collector draws a HUD with it, and the title keeps the project's name. |
 | Input is the keyboard and the mouse, and "gamepads will come later"; Collector reads W A S D and R directly | Gamepads, actions with rebindable bindings and the input settings exist (12.3); Collector reads actions. |
+| "Audio: miniaudio, `loadSound`, `play`"; "the audio section of the settings arrives with 12.6" | Done in 12.6: see `audio.md` (what is built) and the entry "12.6 Audio" below (why). |
 | Collector's collisions are circles on the ground (`Collision.hpp`) and its arena is a clamp | Colliders and `Physics` (12.4 and 12.5): walls are boxes the player's sphere slides along, pickups and hits are overlap tests. |
 | The fixed step is `ClockConfig::fixedStep`; nothing is simulated ("rigid bodies come later") | The rate is a setting (`physics.stepsPerSecond`, `physics.timeScale`), and rigid bodies are simulated with Jolt (12.7). |
 | Windows and Linux "have not run any of this" | Still true. Windows is a tracked, low-priority goal (see the roadmap); nothing was run on Linux. |
@@ -943,3 +944,33 @@ what was left out on purpose:
 - **Collector** has a static floor and walls, a kinematic player, and four dynamic crates that fall in when a round starts and are pushed about.
 - **Not done, on purpose:** joints (hinge, fixed, spring: the next step), contact details in events (point, normal, impulse: the events still say that shapes overlap), mesh and convex colliders, and bodies in
   hierarchies that are dynamic.
+
+## Audio (12.6, 2026-11-27)
+
+What was built is in `audio.md`; this is why.
+
+- **miniaudio, hidden inside the library.** One header, public domain (MIT-0), no build of its own (`lens_fetch(... HEADER_ONLY)`); it opens the device on every system, mixes, resamples, positions and
+  fades. Its resource manager (and its threads and job queue) is switched off (`MA_NO_RESOURCE_MANAGER`): Lens decodes and keeps its own sounds. Alternatives: OpenAL Soft (a library to ship next to
+  Lens, and its 3D model is the older one), FMOD and Wwise (commercial, and not something that builds from a fetch), SoLoud (a smaller community). Frameworks linked on macOS: CoreFoundation, CoreAudio,
+  AudioToolbox.
+- **Ogg Vorbis through stb_vorbis, as a miniaudio data source.** miniaudio reads WAV, MP3 and FLAC but not Vorbis, and the free sounds that games use are mostly `.ogg` (all of Collector's are). stb_vorbis is
+  already in the stb files we fetch; it is built as a small C library (like SPIRV-Reflect), and `SoundFile.cpp` makes it a `ma_data_source` (read, seek, format, length), so a streamed or looping
+  Vorbis sound behaves like the others. The format is found out from the first four bytes (`OggS`), not from the name. stb_vorbis is not meant for hostile files; the docs say so.
+- **A sound is an asset with the same rules as the others** (handle with a generation, shared by file, named, released, errors through `lastError()`); in memory (decoded whole to floats, at most 128 MB)
+  or streamed (a file each voice reads from). Voices hold what they play, so releasing a sound does not cut it off. Decoding everything to float costs memory for long sounds, which is what `stream` is for;
+  16-bit storage would halve it and was not worth a second code path.
+- **Voices are handles with generations, not objects.** 64 slots; a stale handle is found out. A full house gives up a fading voice, then the quietest non-looping one (volume times the distance gain, which
+  is what the listener would hear); loops are never evicted, so a game that starts 64 loops is told so instead of losing one silently.
+- **The listener is the active camera**, read once a frame (`setListener` overrides it). Distance is miniaudio's linear model (full up to `minDistance`, silent at `maxDistance`): it is predictable and
+  a game can tune it with two numbers; the inverse-distance models of real sound never reach silence, which costs voices. No Doppler (the factor is set to 0): it needs velocities and sounds wrong at game speeds.
+- **`AudioSource` is a part, read at the end of each frame**, not a hook: the engine keeps a small memory per entity (its voice and the values it was last set from), starts the part on first sight,
+  follows the world matrix, applies changes, and stops when the entity or part is gone (found by looking at what was not seen this frame). A part that ended is not restarted by itself: otherwise a one-shot
+  would play again every frame.
+- **No device is the normal case for tests, and not an error anywhere.** `AudioOutput::Auto` gives a headless engine none. Without a device the engine mixes and discards a frame's worth of sound each
+  frame (at most 0.25 s), so voices end on time and `isPlaying` is true to the sound; the tests also call `render` themselves to read the mixed numbers and check levels, panning and distance.
+- **Settings:** `audio.master`, `music`, `effects` (0 to 1) and `muted`, in the settings file; two buses are miniaudio sound groups, the master is the engine's volume. Applied once a frame.
+- **Collector** has real sounds, CC0, chosen from Kenney's packs and OpenGameArt (the first plan was to synthesise them; the user asked for downloaded ones). `tools/make_collector_assets.py` rebuilds
+  them. Kenney's site answers plain `curl` with 403; the script sends a browser name and the page as referrer, as the page's own "Continue without donating" does. The crates knock (with a pause so that
+  a rattling crate is one knock), the coin, the hit and the jingles play on the events of the rules, and the music (streamed, 35% volume) fades in over two seconds. `F7` cycles the master volume.
+- **Not done, on purpose:** effects, blocking by walls, Doppler, microphone, a mixer graph, surround and scheduling at a sample (the reasons are in `audio.md`).
+

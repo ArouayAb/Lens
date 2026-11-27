@@ -205,6 +205,7 @@ namespace Lens::Internal {
                 case ComponentKind::PointLight: return function(std::type_identity<PointLight>{});
                 case ComponentKind::Collider: return function(std::type_identity<Collider>{});
                 case ComponentKind::RigidBody: return function(std::type_identity<RigidBody>{});
+                case ComponentKind::AudioSource: return function(std::type_identity<AudioSource>{});
             }
             return unknownKind;
         }

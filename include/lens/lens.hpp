@@ -9,6 +9,7 @@
 #include <lens/Api.hpp>
 #include <lens/Application.hpp>
 #include <lens/Assets.hpp>
+#include <lens/Audio.hpp>
 #include <lens/Components.hpp>
 #include <lens/Canvas.hpp>
 #include <lens/DebugDraw.hpp>

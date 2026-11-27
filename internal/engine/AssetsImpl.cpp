@@ -231,6 +231,39 @@ namespace Lens::Internal {
         return font;
     }
 
+    SoundHandle AssetsImpl::addSound(SoundData data, const std::string& key)
+    {
+        requireFreeName(sounds_, data.name, "sound");
+        const std::string name = data.name;
+        return sounds_.add(std::make_unique<SoundData>(std::move(data)), name, key);
+    }
+
+    SoundHandle AssetsImpl::soundFromFile(const std::filesystem::path& path, const std::string& name, const SoundOptions& options)
+    {
+        const std::string key = fileKey("sound", path, options.stream ? "stream" : "memory");
+        if (const SoundHandle found = sounds_.byKey(key); found.valid()) return reuse(sounds_, found);
+        requireFreeName(sounds_, name, "sound");
+        SoundData data;
+        data.name = name;
+        data.path = path;
+        if (options.stream) {
+            data.info = probeSoundFile(path); // the file is read when a voice plays it; here it is only checked
+        } else {
+            data.pcm = decodeSoundFile(path);
+            data.info = data.pcm->info;
+        }
+        const SoundHandle sound = addSound(std::move(data), key);
+        LENS_LOG(info, "Sound loaded: {} ({:.2f} s{})", path.string(), sounds_.find(sound)->info.seconds(), options.stream ? ", streamed" : "");
+        return sound;
+    }
+
+    const SoundData& AssetsImpl::sound(SoundHandle handle) const
+    {
+        const SoundData* found = sounds_.find(handle);
+        if (found == nullptr) throw std::invalid_argument("the sound was never loaded, or is released, or is not of these assets");
+        return *found;
+    }
+
     // --- Looking assets up ------------------------------------------------------------------------------------
 
     std::shared_ptr<const FontFace> AssetsImpl::fontOrDefault(FontHandle handle) const noexcept
@@ -329,6 +362,13 @@ namespace Lens::Internal {
         auto released = fonts_.release(handle);
         if (!released.found) throw std::invalid_argument("release: the font was never loaded, or is released already, or is not of these assets");
         // Nothing waits for the GPU: the pictures of a font live in the overlay renderer's atlas, and text that still uses the font keeps its face alive.
+    }
+
+    void AssetsImpl::dropSound(SoundHandle handle)
+    {
+        auto released = sounds_.release(handle);
+        if (!released.found) throw std::invalid_argument("release: the sound was never loaded, or is released already, or is not of these assets");
+        // Nothing waits for the GPU; a voice that plays the sound holds its samples (or its own file) and goes on to the end.
     }
 
     void AssetsImpl::requireReleasable(bool builtIn)
@@ -440,6 +480,39 @@ namespace Lens::Internal {
         });
     }
 
+    SoundHandle AssetsImpl::loadSound(const char* path, const char* name, const SoundOptions& options)
+    {
+        thread_.check("Assets::loadSound");
+        return guarded(SoundHandle{}, [&] {
+            if (path == nullptr) throw std::invalid_argument("loadSound needs a path");
+            return soundFromFile(path, textOf(name), options);
+        });
+    }
+
+    SoundHandle AssetsImpl::createSound(uint32_t channels, uint32_t sampleRate, const float* samples, size_t frameCount, const char* name)
+    {
+        thread_.check("Assets::createSound");
+        return guarded(SoundHandle{}, [&] {
+            SoundData data;
+            data.name = textOf(name);
+            data.pcm = makeSoundPcm(channels, sampleRate, samples, frameCount);
+            data.info = data.pcm->info;
+            return addSound(std::move(data));
+        });
+    }
+
+    float AssetsImpl::soundDuration(SoundHandle handle) const
+    {
+        const SoundData* found = sounds_.find(handle);
+        return found != nullptr ? static_cast<float>(found->info.seconds()) : 0.0f;
+    }
+
+    bool AssetsImpl::release(SoundHandle handle)
+    {
+        thread_.check("Assets::release");
+        return guarded(false, [&] { dropSound(handle); return true; });
+    }
+
     bool AssetsImpl::release(FontHandle handle)
     {
         thread_.check("Assets::release");
@@ -481,6 +554,7 @@ namespace Lens::Internal {
     TextureHandle AssetsImpl::findTexture(const char* name) const { return textures_.byName(textOf(name)); }
     EnvironmentHandle AssetsImpl::findEnvironment(const char* name) const { return environments_.byName(textOf(name)); }
     FontHandle AssetsImpl::findFont(const char* name) const { return fonts_.byName(textOf(name)); }
+    SoundHandle AssetsImpl::findSound(const char* name) const { return sounds_.byName(textOf(name)); }
 
     size_t AssetsImpl::modelPartCount(ModelHandle handle) const
     {

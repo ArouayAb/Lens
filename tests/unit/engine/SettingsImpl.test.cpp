@@ -604,3 +604,38 @@ TEST_CASE("the physics rate and time scale are brought into their ranges, and a 
     CHECK(clampSettings(wanted, windowCapabilities(), nullptr).physics.timeScale == 1.0f);
     CHECK(clampSettings({}, windowCapabilities(), nullptr).physics.stepsPerSecond == 60);
 }
+
+TEST_CASE("the audio settings are limited to 0 to 1 and survive a file")
+{
+    EngineSettings wanted;
+    wanted.audio.master = 3.0f;
+    wanted.audio.music = -1.0f;
+    wanted.audio.effects = std::nanf("");
+    const EngineSettings clamped = clampSettings(wanted, windowCapabilities(), nullptr);
+    CHECK(clamped.audio.master == doctest::Approx(1.0f));
+    CHECK(clamped.audio.music == doctest::Approx(0.0f));
+    CHECK(clamped.audio.effects == doctest::Approx(1.0f));
+
+    wanted.audio = {0.8f, 0.4f, 0.6f, true};
+    const auto path = settingsPath("lens_settings_audio.json");
+    saveSettingsFile(path, wanted);
+    EngineSettings loaded;
+    loadSettingsFile(path, loaded);
+    std::filesystem::remove(path);
+    CHECK(loaded.audio.master == doctest::Approx(0.8f));
+    CHECK(loaded.audio.music == doctest::Approx(0.4f));
+    CHECK(loaded.audio.effects == doctest::Approx(0.6f));
+    CHECK(loaded.audio.muted);
+}
+
+TEST_CASE("an old settings file without audio keeps the audio defaults, and a damaged audio section is ignored")
+{
+    const auto path = settingsPath("lens_settings_noaudio.json");
+    std::ofstream(path) << R"({ "version": 1, "graphics": { "msaa": 1 }, "audio": { "master": "loud", "muted": 3, "music": 0.25 } })";
+    EngineSettings loaded;
+    loadSettingsFile(path, loaded);
+    std::filesystem::remove(path);
+    CHECK(loaded.audio.master == doctest::Approx(1.0f)); // not a number: left as it was
+    CHECK_FALSE(loaded.audio.muted);
+    CHECK(loaded.audio.music == doctest::Approx(0.25f));
+}

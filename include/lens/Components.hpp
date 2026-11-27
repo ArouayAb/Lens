@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <lens/Audio.hpp>
 #include <lens/Handles.hpp>
 #include <lens/core/Color.hpp>
 #include <lens/core/Math.hpp>
@@ -122,6 +123,24 @@ namespace Lens {
         friend constexpr bool operator==(const RigidBody&, const RigidBody&) = default;
     };
 
+    // A sound that plays from the entity: it comes from where the entity is (its world place, so a child of a moving thing carries its sound along) and is heard from
+    // the listener's side (see Audio). The engine starts it the frame it first sees the part, if `playOnStart`, and stops it when the entity or the part goes away;
+    // Audio::playSource, stopSource and isSourcePlaying start, stop and ask it at other times. The numbers are read every frame, so changing them changes what is
+    // heard; changing the sound or the bus starts it again.
+    struct AudioSource {
+        SoundHandle sound;
+        float volume{1.0f};        // 0 to 4
+        float pitch{1.0f};         // 0.1 to 4
+        bool loop{false};
+        bool playOnStart{true};
+        bool spatial{true};        // false: the same in both ears, from wherever the entity is (music, a menu sound)
+        AudioBus bus{AudioBus::Effects};
+        float minDistance{1.0f};   // spatial: as loud as it gets this close
+        float maxDistance{50.0f};  // spatial: silent from here on
+
+        friend constexpr bool operator==(const AudioSource&, const AudioSource&) = default;
+    };
+
     // The kinds of parts a Scene stores. The Scene works with them by kind (Scene::component, Scene::set, ...), so a new kind (a collider, a rigid body)
     // is one more value here and one more ComponentTraits below, not new functions on Scene. Every kind is a plain struct that can be copied byte by byte.
     enum class ComponentKind : uint32_t {
@@ -132,6 +151,7 @@ namespace Lens {
         PointLight,
         Collider,
         RigidBody,
+        AudioSource,
     };
 
     // Which kind a struct is: ComponentTraits<PointLight>::kind. A type that is not a part has no traits, so `scene.component<Foo>(entity)` does not compile.
@@ -165,6 +185,11 @@ namespace Lens {
     template<>
     struct ComponentTraits<RigidBody> {
         static constexpr ComponentKind kind = ComponentKind::RigidBody;
+    };
+
+    template<>
+    struct ComponentTraits<AudioSource> {
+        static constexpr ComponentKind kind = ComponentKind::AudioSource;
     };
 
 } // Lens

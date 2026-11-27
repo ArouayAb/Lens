@@ -70,6 +70,12 @@ namespace Lens::Internal {
         static constexpr BodyType fallback = BodyType::Dynamic;
     };
 
+    template<>
+    struct EnumNames<AudioBus> {
+        static constexpr std::array<EnumName<AudioBus>, 2> table{{{AudioBus::Effects, "effects"}, {AudioBus::Music, "music"}}};
+        static constexpr AudioBus fallback = AudioBus::Effects;
+    };
+
     // A table that misses a value (or an enumeration that grew without it) is a compile error.
     static_assert(EnumNames<VsyncMode>::table.size() == detail::vsyncModeCount);
     static_assert(EnumNames<WindowMode>::table.size() == detail::windowModeCount);

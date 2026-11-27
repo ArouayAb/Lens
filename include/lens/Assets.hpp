@@ -9,6 +9,13 @@
 
 namespace Lens {
 
+    // How a sound is kept. By default a file is read and decoded whole when it is loaded, so playing it costs nothing more (sound effects). `stream` keeps only the
+    // file: it is read while it plays, so a long track (music) does not sit in memory (4 minutes of stereo are 40 MB decoded), and each voice of it has its own place
+    // in the file.
+    struct SoundOptions {
+        bool stream = false;
+    };
+
     // One drawable piece of an imported model.
     // How a texture is sampled: smoothed, repeated, blurred with distance. The defaults suit most textures.
     enum class TextureFilter { Nearest, Linear }; // Nearest keeps hard pixels (pixel art); Linear blends between them
@@ -128,6 +135,14 @@ namespace Lens {
         // Invalid handle, and Lens::lastError(), if the file cannot be read. The engine has a font of its own (a monospace one) that text uses without one.
         virtual FontHandle loadFont(const char* ttfPath, const char* name) = 0;
 
+        // A sound for Audio from a file: WAV, MP3, FLAC or Ogg Vorbis (found out by what is in the file, not by its name). `name` is optional. Invalid handle, and
+        // Lens::lastError(), if the file cannot be read or is not sound, or (not streamed) is too long to keep decoded (about 6 minutes of stereo: stream it).
+        virtual SoundHandle loadSound(const char* path, const char* name, const SoundOptions& options) = 0;
+        // A sound from samples you made: `frameCount` frames of `channels` (1 or 2) interleaved samples from -1 to 1, played at `sampleRate` frames a second.
+        virtual SoundHandle createSound(uint32_t channels, uint32_t sampleRate, const float* samples, size_t frameCount, const char* name) = 0;
+        // How long a sound is, in seconds (0 for a handle that finds nothing).
+        [[nodiscard]] virtual float soundDuration(SoundHandle sound) const = 0;
+
         // Gives back what you made or loaded (one reference; see above). The memory is freed when the GPU is done with it, a few frames later. False, and
         // Lens::lastError() says why, for a handle that finds nothing or an asset that is built in.
         virtual bool release(MeshHandle mesh) = 0;
@@ -136,6 +151,8 @@ namespace Lens {
         virtual bool release(ModelHandle model) = 0;
         virtual bool release(EnvironmentHandle environment) = 0;
         virtual bool release(FontHandle font) = 0; // text already written with it this frame is still drawn
+        virtual bool release(SoundHandle sound) = 0; // voices that play it go on to the end
+        [[nodiscard]] virtual SoundHandle findSound(const char* name) const = 0;
         [[nodiscard]] virtual MeshHandle findMesh(const char* name) const = 0;
         [[nodiscard]] virtual MaterialHandle findMaterial(const char* name) const = 0;
         [[nodiscard]] virtual TextureHandle findTexture(const char* name) const = 0;
@@ -188,6 +205,18 @@ namespace Lens {
         FontHandle loadFont(const char* ttfPath)
         {
             return loadFont(ttfPath, nullptr);
+        }
+        SoundHandle loadSound(const char* path, const char* name = nullptr)
+        {
+            return loadSound(path, name, SoundOptions{});
+        }
+        SoundHandle loadSound(const char* path, const SoundOptions& options)
+        {
+            return loadSound(path, nullptr, options);
+        }
+        SoundHandle createSound(uint32_t channels, uint32_t sampleRate, const float* samples, size_t frameCount)
+        {
+            return createSound(channels, sampleRate, samples, frameCount, nullptr);
         }
 
     protected:

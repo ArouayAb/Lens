@@ -38,12 +38,16 @@ namespace Lens {
     struct EnvironmentTag;
     struct FontTag;
     struct ActionTag;
+    struct SoundTag;
+    struct VoiceTag;
     using MeshHandle = Handle<MeshTag>;         // a shape: vertices and triangles
     using TextureHandle = Handle<TextureTag>;   // a picture on the GPU that materials can use
     using MaterialHandle = Handle<MaterialTag>; // how a surface looks
     using ModelHandle = Handle<ModelTag>;       // an imported file: several meshes and materials
     using ActionHandle = Handle<ActionTag>;             // something the player can do (jump, move): see Actions
     using FontHandle = Handle<FontTag>;                 // a typeface for text (the default one needs no handle)
+    using SoundHandle = Handle<SoundTag>;               // a sound loaded from a file or made from samples: see Assets::loadSound
+    using Voice = Handle<VoiceTag>;                     // one sound that is playing now (see Audio); it stops being valid when the sound ends
     using EnvironmentHandle = Handle<EnvironmentTag>; // the sky around a scene: what it lights surfaces with and what they reflect
 
 } // Lens

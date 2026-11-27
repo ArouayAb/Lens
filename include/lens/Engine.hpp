@@ -5,6 +5,7 @@
 #include <lens/Api.hpp>
 #include <lens/Assets.hpp>
 #include <lens/Actions.hpp>
+#include <lens/Audio.hpp>
 #include <lens/Canvas.hpp>
 #include <lens/Physics.hpp>
 #include <lens/DebugDraw.hpp>
@@ -48,6 +49,14 @@ namespace Lens {
         int maxFixedSteps = 8;
     };
 
+    // Where sound goes. Auto opens the sound device, except in a headless engine (nothing to look at, nothing to hear: tests, servers, tools), which gets none. Device
+    // asks for one in any case, and None for none. Without a device voices still start, take their time and end; and a machine where none can be opened is the same.
+    enum class AudioOutput { Auto, Device, None };
+
+    struct AudioConfig {
+        AudioOutput output = AudioOutput::Auto;
+    };
+
     // How to create the engine, one group per concern. Every field has a sensible default, so `Engine::create({})` works.
     struct EngineConfig {
         // No window at all: render with renderToImage(). Useful for servers, tests and screenshots.
@@ -55,6 +64,7 @@ namespace Lens {
         WindowConfig window;
         DeviceConfig device;
         ClockConfig clock;
+        AudioConfig audio;
 
         // How the engine starts: window size and mode, vsync, texture filtering, developer tools. The engine limits what the
         // machine cannot do (see Engine::capabilities). Settings can be changed later with Engine::applySettings.
@@ -94,6 +104,8 @@ namespace Lens {
         [[nodiscard]] virtual Actions& actions() = 0;
         // Rays, overlap tests and moving a character through the colliders of the scene (see Physics).
         [[nodiscard]] virtual Physics& physics() = 0;
+        // Playing sounds (see Audio and Assets::loadSound).
+        [[nodiscard]] virtual Audio& audio() = 0;
         [[nodiscard]] virtual Window* window() = 0; // null in a headless engine
 
         // --- The frame loop -----------------------------------------------------------------------------------

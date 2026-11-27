@@ -51,6 +51,7 @@ namespace Lens::Internal {
         scene_(std::move(parts.scene)),
         bodies_(std::move(parts.bodies)),
         physics_(std::move(parts.physics)),
+        audio_(std::move(parts.audio)),
         renderer_(std::move(parts.renderer)),
         stats_(std::move(parts.stats)),
         tools_(std::move(parts.tools)),
@@ -174,6 +175,7 @@ namespace Lens::Internal {
             bodies_->interpolate(frame_->fixedAlpha());
             updateEntities(*scene_, *assets_, *input_, frame_->deltaTime(), frame_->time());
             physics_->updateEvents();
+            audio_->update(frame_->deltaTime(), settings_->current().audio);
         });
         if (collect) stats_->setEntitiesTime(millisecondsSince(stageStart));
         return true;

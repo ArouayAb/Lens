@@ -5,6 +5,7 @@
 #include <string>
 #include "engine/ActionsImpl.hpp"
 #include "engine/AssetsImpl.hpp"
+#include "engine/AudioImpl.hpp"
 #include "engine/CanvasImpl.hpp"
 #include "engine/DeveloperTools.hpp"
 #include "engine/FrameLoop.hpp"
@@ -38,6 +39,7 @@ namespace Lens::Internal {
         std::unique_ptr<SceneImpl> scene;
         std::unique_ptr<RigidBodyWorld> bodies;
         std::unique_ptr<PhysicsImpl> physics;
+        std::unique_ptr<AudioImpl> audio;
         std::unique_ptr<Renderer> renderer; // only with a window
         std::unique_ptr<StatsRecorder> stats;
         std::unique_ptr<DeveloperTools> tools;

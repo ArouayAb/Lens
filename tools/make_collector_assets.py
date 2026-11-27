@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Builds the game assets of Collector in games/collector/assets/ (models/ and textures/).
+"""Builds the game assets of Collector in games/collector/assets/ (models/, textures/ and sounds/).
 
 What comes from where (all CC0, see games/collector/assets/LICENSE.md):
   coin.glb     "Coin" by Quaternius, downloaded from poly.pizza, with its material changed (more metal, a glow of its own)
@@ -7,6 +7,7 @@ What comes from where (all CC0, see games/collector/assets/LICENSE.md):
   player.glb   made here: a glowing core inside a thin glass shell (a "dot of light")
   textures/wall_*.jpg  "Stone wall" (Bricks075A) from ambientCG: colour, normal (OpenGL), roughness, ambient occlusion
   textures/floor_*.jpg the normal (OpenGL) and roughness maps that go with floor.jpg (Paving Stones 128, ambientCG)
+  sounds/*.ogg  chosen from three CC0 packs by Kenney (Interface Sounds, Impact Sounds, Music Jingles) and one CC0 track from OpenGameArt, copied unchanged
 
 The geometry of the downloaded models is not touched; only the material part of the .glb is rewritten, because the originals are plain
 colours and the engine now supports real materials. The materials say what the game needs: coins that stay readable without an environment
@@ -26,6 +27,7 @@ import tempfile
 ROOT = os.path.join(os.path.dirname(__file__), "..", "games", "collector", "assets")
 MODELS = os.path.join(ROOT, "models")
 TEXTURES = os.path.join(ROOT, "textures")
+SOUNDS = os.path.join(ROOT, "sounds")
 
 # poly.pizza model pages (the .glb link is found on the page), and the ambientCG material.
 POLY = {
@@ -35,8 +37,37 @@ POLY = {
 AMBIENTCG = "https://ambientcg.com/get?file={name}_1K-JPG.zip"
 
 
+# Kenney's packs: the page of a pack gives a signed download link for the pack's id (hex of "assets/<name>"). The site answers a plain curl with "403", so the
+# calls say they are a browser and which page they come from, as the "Continue without donating" button of the page does.
+KENNEY_PAGE = "https://kenney.nl/assets/{pack}"
+KENNEY_LINK = "https://kenney.nl/download-link/{id}"
+BROWSER = "Mozilla/5.0"
+# The track of the music: "Another space background track" by yd (CC0), a loop.
+MUSIC_FILE = "https://opengameart.org/sites/default/files/ObservingTheStar.ogg"
+# What the game plays, and which file of which pack it is.
+SOUNDS_FROM = (
+    ("coin.ogg", "interface-sounds", "confirmation_002.ogg"),
+    ("hit.ogg", "impact-sounds", "impactPunch_medium_000.ogg"),
+    ("crate.ogg", "impact-sounds", "impactWood_medium_000.ogg"),
+    ("win.ogg", "music-jingles", "Pizzicato jingles/jingles_PIZZI09.ogg"),
+    ("lose.ogg", "music-jingles", "Steel jingles/jingles_STEEL03.ogg"),
+)
+
+
 def download(url, path):
     subprocess.run(["curl", "-sfL", "-m", "60", "-o", path, url], check=True)
+
+
+def kenney_pack(pack, directory):
+    """Downloads and unpacks a Kenney pack into `directory`, and returns the folder that holds its Audio folder."""
+    pack_id = ("assets/" + pack).encode().hex()
+    headers = ["-A", BROWSER, "-H", "Referer: " + KENNEY_PAGE.format(pack=pack)]
+    link = subprocess.run(["curl", "-sfL", "-m", "30", *headers, KENNEY_LINK.format(id=pack_id)], check=True, capture_output=True, text=True).stdout
+    url = json.loads(link)["url"]
+    archive = os.path.join(directory, pack + ".zip")
+    subprocess.run(["curl", "-sfL", "-m", "120", *headers, "-o", archive, url], check=True)
+    subprocess.run(["unzip", "-oq", archive, "-d", os.path.join(directory, pack)], check=True)
+    return os.path.join(directory, pack)
 
 
 def poly_glb(page_url, directory):
@@ -187,6 +218,17 @@ def make_player(out):
     write_glb(out, document, bytes(binary))
 
 
+def make_sounds():
+    os.makedirs(SOUNDS, exist_ok=True)
+    with tempfile.TemporaryDirectory() as temp:
+        packs = {}
+        for target, pack, member in SOUNDS_FROM:
+            if pack not in packs:
+                packs[pack] = kenney_pack(pack, temp)
+            shutil.copyfile(os.path.join(packs[pack], "Audio", member), os.path.join(SOUNDS, target))
+        subprocess.run(["curl", "-sfL", "-m", "120", "-A", BROWSER, "-o", os.path.join(SOUNDS, "music.ogg"), MUSIC_FILE], check=True)
+
+
 def main():
     os.makedirs(MODELS, exist_ok=True)
     os.makedirs(TEXTURES, exist_ok=True)
@@ -206,6 +248,7 @@ def main():
             for kept in maps:
                 shutil.copyfile(os.path.join(temp, short, f"{material_name}_1K-JPG_{kept}.jpg"), os.path.join(TEXTURES, f"{short}_{names[kept]}.jpg"))
     make_player(os.path.join(MODELS, "player.glb"))
+    make_sounds()
     print("written to", os.path.abspath(ROOT))
 
 

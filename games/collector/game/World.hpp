@@ -8,6 +8,7 @@
 #include "Behaviours.hpp"
 #include "Level.hpp"
 #include "Palette.hpp"
+#include "Sounds.hpp"
 
 namespace Collector {
 
@@ -21,7 +22,8 @@ namespace Collector {
         static constexpr float coinRadius = 0.35f;
         static constexpr float hazardRadius = 0.5f;
 
-        World(Lens::Engine& engine, const Palette& palette);
+        // The crates knock with `sounds` (a game without sounds passes none).
+        World(Lens::Engine& engine, const Palette& palette, const Sounds& sounds = {});
         ~World();
         World(const World&) = delete;
         World& operator=(const World&) = delete;
@@ -66,6 +68,7 @@ namespace Collector {
 
         Lens::Engine& engine_;
         Palette palette_;
+        Sounds sounds_;
 
         std::vector<Lens::EntityId> spawned_; // everything, so clear() can remove it
         Lens::EntityId player_{Lens::NullEntityId};

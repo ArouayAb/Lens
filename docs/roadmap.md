@@ -78,7 +78,7 @@ Today `EngineConfig` is only what is needed to *create* the engine (title, windo
 - **Change notification:** the game can ask what changed after `applySettings` (for example "needs restart").
 - **Kept separate from `EngineConfig`:** creation-time choices stay in `EngineConfig`; anything the player may change at run
   time lives in `EngineSettings`.
-- Version 1 (11.2) holds the graphics section and the save/load mechanism; input (mouse, gamepad, bindings) arrived with 12.3 and audio comes with 12.6.
+- Version 1 (11.2) holds the graphics section and the save/load mechanism; input (mouse, gamepad, bindings) arrived with 12.3, physics with 12.7 and audio with 12.6 (master, music and effects volumes, mute).
 
 ## Developer tools (a track that runs through phases 11 and 12)
 Tools to see what the engine is doing, so graphics and physics work can be measured instead of guessed.
@@ -109,7 +109,7 @@ Physics is built in three levels, all of them, one after the other.
 | 12.3 | **(done)** **Input:** gamepads (up to 4, GLFW's controller database), more keys and the side mouse buttons, **actions** (`engine->actions()`: buttons and axes with default bindings, rebinding at run time, the player's choices saved in the settings file), the `input` settings (mouse sensitivity, invert Y, gamepad dead zone), and the list of controls made from the actions | See `docs/input.md`. Collector's movement, restart and quit are actions (keys, left stick, d-pad). Cursor capture existed already |
 | 12.4 | **(done, together with 12.5)** **Physics level 1: queries.** Colliders (box, sphere, capsule, with triggers and groups), `raycast`, `raycastAll`, `sphereCast`, overlap tests, `screenRay` | Our own code (`docs/physics.md`). Collector's hand-written circles are gone: the player, coins, hazards and walls have colliders |
 | 12.5 | **(done, together with 12.4)** **Physics level 2: collision and kinematic movement.** Trigger and collision events for entities (`onTriggerEnter` ...), `Physics::move` (a sphere or capsule that slides along walls), the **fixed time step** (`onFixedUpdate`) | Collector's player is moved by `move`, and its pickups and hits are overlap tests |
-| 12.6 | **Audio** (an existing library, hidden behind the API), with the audio settings | |
+| 12.6 | **(done)** **Audio.** Sounds as assets (WAV, MP3, FLAC, Ogg Vorbis; in memory or streamed), `Audio` with `play`, `playAt`, `playMusic` (crossfade), voices as handles, two buses, 64 voices, the `AudioSource` part that follows its entity, the active camera as listener, the `audio` settings (master, music, effects, muted), scene files with `sounds` and `audioSource`; no device is not an error | miniaudio (one header) and stb_vorbis, hidden inside `internal/` (`AudioImpl`, `SoundFile`). Collector has real sounds (CC0) and music, and the volume key `F7`. Effects, occlusion and Doppler are follow-ups. See `docs/audio.md` |
 | 12.7 | **(done)** **Physics level 3: rigid-body dynamics.** `RigidBody` (static, dynamic, kinematic; mass, friction, restitution, damping, gravity scale, lock rotation, continuous), gravity, forces, impulses, torques, velocities, sleeping, stacking; the physics runs in fixed steps at a rate that is a setting (`physics.stepsPerSecond`, `physics.timeScale`) and is drawn blended between steps | Jolt Physics, wrapped inside `internal/` (`RigidBodyWorld`). The same `Collider` gives the shape. Joints are a follow-up. See `docs/physics.md` |
 
 ## Low priority

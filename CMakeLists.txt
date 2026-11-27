@@ -53,6 +53,13 @@ target_include_directories(lens_spirv_reflect SYSTEM PUBLIC ${spirv_reflect_SOUR
 set_target_properties(lens_spirv_reflect PROPERTIES POSITION_INDEPENDENT_CODE ON C_VISIBILITY_PRESET hidden)
 target_compile_options(lens_spirv_reflect PRIVATE -w)
 
+# stb_vorbis is C code from outside, like SPIRV-Reflect: a small library of its own (no push-data API, no 16-bit conversion: Lens reads floats).
+add_library(lens_stb_vorbis STATIC ${stb_SOURCE_DIR}/stb_vorbis.c)
+target_include_directories(lens_stb_vorbis SYSTEM PUBLIC ${stb_SOURCE_DIR})
+target_compile_definitions(lens_stb_vorbis PUBLIC STB_VORBIS_NO_PUSHDATA_API STB_VORBIS_NO_INTEGER_CONVERSION)
+set_target_properties(lens_stb_vorbis PROPERTIES POSITION_INDEPENDENT_CODE ON C_VISIBILITY_PRESET hidden)
+target_compile_options(lens_stb_vorbis PRIVATE -w)
+
 file(GLOB_RECURSE LENS_SOURCES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/internal/*.cpp")
 if(APPLE)
     # The one piece of Objective-C++: macOS' native full screen (internal/platform/MacFullscreen.mm).
@@ -65,11 +72,14 @@ add_library(lens_objects OBJECT ${LENS_SOURCES} ${LENS_EMBEDDED_SHADERS_CPP} ${L
 target_include_directories(lens_objects
     PUBLIC ${CMAKE_SOURCE_DIR}/include
     PRIVATE ${CMAKE_SOURCE_DIR}/internal)
-target_include_directories(lens_objects SYSTEM PRIVATE ${stb_SOURCE_DIR} ${cgltf_SOURCE_DIR})
-target_link_libraries(lens_objects PUBLIC glfw Vulkan::Vulkan EnTT::EnTT nlohmann_json::nlohmann_json GPUOpen::VulkanMemoryAllocator lens_spirv_reflect Jolt)
-target_compile_definitions(lens_objects PUBLIC LENS_BUILDING_LIBRARY LENS_LOGGING=$<BOOL:${LENS_LOGGING}>)
+target_include_directories(lens_objects SYSTEM PRIVATE ${stb_SOURCE_DIR} ${cgltf_SOURCE_DIR} ${miniaudio_SOURCE_DIR})
+target_link_libraries(lens_objects PUBLIC glfw Vulkan::Vulkan EnTT::EnTT nlohmann_json::nlohmann_json GPUOpen::VulkanMemoryAllocator lens_spirv_reflect lens_stb_vorbis Jolt)
+target_compile_definitions(lens_objects PUBLIC MA_NO_RESOURCE_MANAGER MA_NO_ENCODING MA_NO_GENERATION LENS_BUILDING_LIBRARY LENS_LOGGING=$<BOOL:${LENS_LOGGING}>)
 if(LENS_LOGGING)
     target_link_libraries(lens_objects PRIVATE spdlog::spdlog_header_only)
+endif()
+if(APPLE)
+    target_link_libraries(lens_objects PUBLIC "-framework CoreFoundation" "-framework CoreAudio" "-framework AudioToolbox") # the sound device (miniaudio)
 endif()
 if(WIN32)
     target_link_libraries(lens_objects PUBLIC psapi) # process memory (GetProcessMemoryInfo)

@@ -558,3 +558,60 @@ TEST_CASE("the baked sizes of the fonts are kept between frames, and dropped whe
     assets.frameFinished(2, 2); // ...and a frame in which they were not used lets the extra ones go
     CHECK(assets.fontBank().size() == FontBank::keepAtMost);
 }
+
+TEST_CASE("sounds are loaded from files and made from samples, shared by file, found by name, and released")
+{
+    Rhi::Null::NullDevice device;
+    AssetsImpl assets(device);
+    const std::string file = (std::filesystem::path(LENS_RESOURCE_DIR) / "sounds" / "click.ogg").string();
+
+    const SoundHandle click = assets.loadSound(file.c_str(), "click");
+    REQUIRE(click.valid());
+    CHECK(assets.findSound("click") == click);
+    CHECK(assets.soundCount() == 1);
+    CHECK(assets.soundDuration(click) > 0.0f);
+    CHECK_FALSE(assets.sound(click).streamed());
+
+    CHECK(assets.loadSound(file.c_str()) == click); // the same file, in the same way: the same sound, one more reference
+    CHECK(assets.soundCount() == 1);
+    const SoundHandle streamed = assets.loadSound(file.c_str(), SoundOptions{.stream = true});
+    CHECK(streamed != click);
+    CHECK(assets.sound(streamed).streamed());
+    CHECK(assets.soundDuration(streamed) == doctest::Approx(assets.soundDuration(click)).epsilon(0.01));
+
+    const std::vector<float> samples(4800, 0.5f);
+    const SoundHandle beep = assets.createSound(1, 48000, samples.data(), samples.size(), "beep");
+    REQUIRE(beep.valid());
+    CHECK(assets.soundDuration(beep) == doctest::Approx(0.1f));
+    setLastError("");
+    CHECK_FALSE(assets.createSound(1, 48000, samples.data(), samples.size(), "beep").valid()); // the name is taken
+    CHECK(std::string(lastError()).find("beep") != std::string::npos);
+    CHECK_FALSE(assets.createSound(5, 48000, samples.data(), samples.size()).valid());
+    CHECK_FALSE(assets.createSound(1, 48000, nullptr, 10).valid());
+
+    CHECK(assets.release(click));
+    CHECK(assets.release(click)); // two references
+    CHECK_FALSE(assets.release(click));
+    CHECK(std::string(lastError()).find("sound") != std::string::npos);
+    CHECK_FALSE(assets.findSound("click").valid());
+    CHECK(assets.soundDuration(click) == 0.0f);
+    CHECK_THROWS_AS(static_cast<void>(assets.sound(click)), std::invalid_argument);
+    CHECK(assets.release(beep));
+    CHECK(assets.release(streamed));
+    CHECK(assets.soundCount() == 0);
+}
+
+TEST_CASE("a sound file that cannot be loaded gives an invalid handle and an error that names it")
+{
+    Rhi::Null::NullDevice device;
+    AssetsImpl assets(device);
+    setLastError("");
+    CHECK_FALSE(assets.loadSound("no_such_sound.ogg").valid());
+    CHECK(std::string(lastError()).find("no_such_sound.ogg") != std::string::npos);
+    CHECK_FALSE(assets.loadSound(nullptr).valid());
+    const auto junk = writeTempFile("lens_assets_junk.wav", std::string(300, 'x'));
+    CHECK_FALSE(assets.loadSound(junk.string().c_str()).valid());
+    CHECK_FALSE(assets.loadSound(junk.string().c_str(), SoundOptions{.stream = true}).valid());
+    std::filesystem::remove(junk);
+    CHECK(assets.soundCount() == 0);
+}
