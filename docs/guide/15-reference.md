@@ -57,7 +57,7 @@ Everything else is reached through the abstract interfaces.
 ## Scene file keys
 
 ```
-top level:   "ambient": [r,g,b]
+top level:   "ambient": [r,g,b], "fog": {color, density, start, heightFalloff}
              "environment": { "sky": {zenith, horizon, ground, sunDirection, sunGlow, sunGlowStrength, intensity} } | { "file": "sky.hdr", "intensity": 1 }
              "materials": [ {name, image, baseColor, metallic, roughness, metallicRoughness, normal, normalScale, occlusion, occlusionStrength,
                              emissive, emissiveImage, alphaMode, alphaCutoff, doubleSided, mipmaps, filter, wrap, anisotropy} ]

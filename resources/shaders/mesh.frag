@@ -2,6 +2,7 @@
 #extension GL_GOOGLE_include_directive : require
 
 #include "frame.glsl"
+#include "fog.glsl"
 
 // The material (set 1). Must match MaterialUniforms in internal/engine/MaterialUniforms.hpp.
 layout(set = 1, binding = 0) uniform MaterialData {
@@ -242,5 +243,6 @@ void main() {
     }
 
     vec3 emitted = material.emissive.rgb * texture(emissiveMap, uv).rgb;
-    outColor = vec4(light + emitted, material.modes.x == 2u ? base.a : 1.0);
+    // The fog takes the colour out of what is far and puts its own in (the sky is not fogged).
+    outColor = vec4(mix(light + emitted, frame.fogColor.rgb, fogAmount(worldPosition)), material.modes.x == 2u ? base.a : 1.0);
 }

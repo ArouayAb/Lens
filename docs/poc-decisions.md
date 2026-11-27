@@ -1278,3 +1278,15 @@ Debug, release and sanitizer builds passed before it (1103 tests) and after (111
   sharp as with no blur either (a cube's side faces are at other distances than its front), so the test compares the same cube in and out of focus.
 - **Left out:** bokeh, a sharp outline for a blurred foreground, and a focus that follows a thing (a game sets `dofFocusDistance` itself).
 
+## Phase 19 - step 19.7: fog (2026-11-27)
+
+- **Content, not a setting.** Fog is a property of a scene like its ambient light (`Scene::setFog`, `"fog"` in a scene file), because two scenes of one game want different fog and a player's graphics menu
+  should not turn it off. A graphics-quality switch for it would have been wrong in the other direction.
+- **In the mesh shader, per pixel, by the distance from the camera.** A post-process from the depth image would also fog glass wrongly (glass is not in the depth) and would need the depth pass for a game that
+  uses nothing else. `exp(-x^2)` and not `exp(-x)`: it keeps what is near clear and falls fast, which is how fog looks. The height falloff is evaluated at one place, the middle of the way, not integrated along
+  it (the exact form has an integral that costs more than the effect shows).
+- **The sky is not fogged, and a note in the type says to match the fog to the horizon.** Fogging an environment cube would need its own pass; a game that wants the horizon to disappear sets the fog colour to it.
+- **A wrong premise in my test:** I expected a height falloff to change nothing for cubes "at the height of the camera", but the far cubes are 13 metres tall, so the middle of the way to their tops is high. The test
+  now checks what is true (a falloff takes less colour out, and some still).
+- **Left out:** a fogged sky, volumetric light (god rays), and fog colour from the sun's direction.
+

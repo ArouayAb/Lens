@@ -168,6 +168,10 @@ namespace Lens {
         virtual void setAmbient(const Color& color) = 0;
         [[nodiscard]] virtual Color ambient() const = 0;
 
+        // Fog (see Fog): the default has no density, so no fog.
+        virtual void setFog(const Fog& fog) = 0;
+        [[nodiscard]] virtual Fog fog() const = 0;
+
         // The sky around the scene (see Assets::createSkyEnvironment): it lights everything, shiny things reflect it and it is the background. Without
         // one (the default) the scene has only its ambient light and a flat background colour. An invalid handle takes it away again.
         virtual void setEnvironment(EnvironmentHandle environment) = 0;

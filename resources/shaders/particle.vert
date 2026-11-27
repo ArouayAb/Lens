@@ -3,12 +3,14 @@
 
 // A particle: a square that always faces the camera, made from the vertex number and one instance (where it is, how big, and its colour). No vertex buffer: six vertices make the two triangles.
 #include "frame.glsl"
+#include "fog.glsl"
 
 layout(location = 0) in vec4 positionSize; // xyz: the centre in the world, w: the size across, in metres
 layout(location = 1) in vec4 color;        // rgb: linear light, a: opacity
 
 layout(location = 0) out vec2 corner;      // -1..1 across the square, for the round shape
 layout(location = 1) out vec4 particleColor;
+layout(location = 2) out float fogged;     // how much of the fog is between the camera and this particle: it fades into it
 
 void main() {
     // The corners of the two triangles of a square.
@@ -21,4 +23,5 @@ void main() {
     gl_Position = frame.projection * frame.view * vec4(world, 1.0);
     corner = offset;
     particleColor = color;
+    fogged = fogAmount(positionSize.xyz);
 }

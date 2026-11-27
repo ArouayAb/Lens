@@ -33,6 +33,8 @@ layout(set = 0, binding = 0) uniform FrameData {
     vec4 environmentParams; // x: 1 if the scene's environment lights things and is reflected by them, y: the last level of the blurred cube (what the roughest surface reads), z: multiplies the light of the sky, w: 1 if the sky is the background
     mat4 inverseViewProjection; // clip space -> world, to find what direction a pixel of the background looks in
     vec4 sh[9];            // the light the sky gives a surface, as the nine numbers of SphericalHarmonics.hpp (xyz: red, green, blue)
+    vec4 fogColor;         // rgb: the colour of the fog
+    vec4 fogParams;        // x: the density (0: no fog), y: where it starts (metres from the camera), z: the height falloff
     PointLight pointLights[MAX_POINT_LIGHTS];
     uvec4 lightTiles[TILES_X * TILES_Y * TILE_SLOTS / 16]; // 16 bytes in a uvec4: two of them are the list of one tile
 } frame;

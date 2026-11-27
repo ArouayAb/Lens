@@ -31,6 +31,8 @@ namespace Lens::Internal {
         Vec4 environmentParams;                       // x: 1 with an environment, y: last level of the blurred cube, z: multiplies its light, w: 1 for a sky background
         Mat4 inverseViewProjection;                   // clip -> world, for the background
         Vec4 skyCoefficients[9];                      // the light of the sky: see SphericalHarmonics.hpp
+        Vec4 fogColor;                                // rgb
+        Vec4 fogParams;                               // x: the density (0: no fog), y: where it starts, z: the height falloff
         GpuPointLight pointLights[maxPointLights];
         LightTileData lightTiles;                     // which lights reach which part of the picture
     };
@@ -41,8 +43,9 @@ namespace Lens::Internal {
                           offsetof(FrameUniforms, cascadeAtlas) == 544 && offsetof(FrameUniforms, shadowParams) == 608 &&
                           offsetof(FrameUniforms, cameraPosition) == 624 && offsetof(FrameUniforms, environmentParams) == 640 &&
                           offsetof(FrameUniforms, inverseViewProjection) == 656 && offsetof(FrameUniforms, skyCoefficients) == 720 &&
-                          offsetof(FrameUniforms, pointLights) == 864 && offsetof(FrameUniforms, lightTiles) == 864 + 32 * maxPointLights,
+                          offsetof(FrameUniforms, fogColor) == 864 && offsetof(FrameUniforms, fogParams) == 880 &&
+                          offsetof(FrameUniforms, pointLights) == 896 && offsetof(FrameUniforms, lightTiles) == 896 + 32 * maxPointLights,
                   "FrameUniforms must have the layout of FrameData in frame.glsl");
-    static_assert(sizeof(FrameUniforms) == 864 + 32 * maxPointLights + sizeof(LightTileData), "FrameUniforms must have the size of FrameData in frame.glsl");
+    static_assert(sizeof(FrameUniforms) == 896 + 32 * maxPointLights + sizeof(LightTileData), "FrameUniforms must have the size of FrameData in frame.glsl");
 
 } // Lens::Internal

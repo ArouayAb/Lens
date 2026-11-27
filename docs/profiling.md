@@ -225,6 +225,15 @@ Cost (100,000 cubes, 1280 by 720, release, one run each, same session): the **GP
 before: a camera that sees a part of the world draws only what can shadow that part). The CPU time to prepare the shadows goes from 1.5 to 1.8 and 2.0 ms (each cascade looks through the casters once). The map
 does not grow: the same memory for any number of cascades.
 
+## Fog
+
+Fog is a part of the scene (`Scene::setFog`, scene file key `fog`), not a setting: it is content. The mesh shader mixes the fog's colour into every pixel it draws by the distance from the camera
+(`exp(-(density * (distance - start))^2)` of the colour is kept; the height falloff thins the density at the middle of the way), and the particles fade into it. The cost is a distance, an exponential and a mix
+for each pixel of the Scene pass, and **nothing measurable**: the Scene pass at 20,000 cubes was the same with and without fog in the noise of the runs (it is a few instructions, and the pass is limited by
+the number of draws and the lights). The frame's uniforms grew by 32 bytes. Tests: the near cube is untouched and the far one turns toward the fog's colour (a frame was looked at: a grey cube, a slightly fogged
+one, a blue one), no density or a start beyond everything gives the picture without it to the bit, more density is more fog, a falloff thins it, glass and particles are fogged too, and the scene file's
+values are checked with messages that name the key.
+
 ## Depth of field
 
 `graphics.dof` (off by default) blurs what is not at `dofFocusDistance`. It reads the scene image and the depth image (shared with the ambient occlusion and the reflections) and writes a blurred scene image of its own, which the tone

@@ -165,7 +165,7 @@ namespace Lens::Internal {
         return camera;
     }
 
-    void Renderer::updateUniforms(uint32_t frame, const Camera& camera, const FrameLights& lights, const ShadowSet* shadows, const Environment* environment)
+    void Renderer::updateUniforms(uint32_t frame, const Camera& camera, const FrameLights& lights, const ShadowSet* shadows, const Environment* environment, const Fog& fog)
     {
         const Rhi::Extent extent = target_.extent();
         const float aspect = static_cast<float>(extent.width) / static_cast<float>(extent.height);
@@ -196,6 +196,8 @@ namespace Lens::Internal {
                 uniforms.cascadeAtlas[i] = {cascade.uvOffsetX, cascade.uvOffsetY, cascade.uvScale, cascade.texelWorldSize};
             }
         }
+        uniforms.fogColor = {fog.color.r, fog.color.g, fog.color.b, 0.0f};
+        uniforms.fogParams = {fog.density, fog.start, fog.heightFalloff, 0.0f};
         uniforms.cameraPosition = {camera.position.x, camera.position.y, camera.position.z, 1.0f};
         uniforms.inverseViewProjection = (uniforms.projection * uniforms.view).inverse();
         if (environment != nullptr) {
@@ -255,7 +257,7 @@ namespace Lens::Internal {
         }
         {
             LENS_PROFILE(profiler_, "Update uniforms");
-            updateUniforms(frame, camera, lights, shadowPass_->shadows(), environment);
+            updateUniforms(frame, camera, lights, shadowPass_->shadows(), environment, scene.fog());
         }
 
         // Named regions: capture tools show them, and the GPU time of each is measured. "Frame" is all of it.

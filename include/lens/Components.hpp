@@ -182,6 +182,22 @@ namespace Lens {
         friend constexpr bool operator==(const ParticleEmitter&, const ParticleEmitter&) = default;
     };
 
+    // Fog: the air between the camera and what it sees, which takes the colour out of things and puts its own in, more the farther they are. A part of the scene, like its ambient light
+    // (Scene::setFog); there is none by default. How much of a thing's own colour is left at a distance `d` metres from the camera is exp(-(density * (d - start))^2): none lost before `start`, then
+    // faster and faster (the way real fog looks, and cheap).
+    //
+    // With `heightFalloff` the fog is thicker low and thinner high: the density at the middle of the way from the camera to the thing is multiplied by exp(-heightFalloff * height), so a valley fills
+    // with mist and the hills above it are clear. (An approximation: the height is taken at one place, the middle of the way.) The sky is not fogged, so make the fog's colour that of the horizon.
+    // Particles fade into it.
+    struct Fog {
+        Color color{0.7f, 0.78f, 0.88f}; // linear light, like the lights' colours
+        float density{0.0f};             // per metre: 0 is no fog at all; 0.01 is a haze that hides things at a hundred metres, 0.05 a thick fog
+        float start{0.0f};               // metres from the camera: nearer than this there is none
+        float heightFalloff{0.0f};       // per metre of height: 0 is the same at every height, 0.1 is gone ten metres up (for the density)
+
+        friend constexpr bool operator==(const Fog&, const Fog&) = default;
+    };
+
     // The kinds of parts a Scene stores. The Scene works with them by kind (Scene::component, Scene::set, ...), so a new kind (a collider, a rigid body)
     // is one more value here and one more ComponentTraits below, not new functions on Scene. Every kind is a plain struct that can be copied byte by byte.
     enum class ComponentKind : uint32_t {

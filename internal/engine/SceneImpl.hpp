@@ -97,6 +97,8 @@ namespace Lens::Internal {
         EnvironmentHandle environment() const override { return environment_; }
         void setAmbient(const Color& color) override { ambient_ = color; }
         Color ambient() const override { return ambient_; }
+        void setFog(const Fog& fog) override { fog_ = fog; }
+        Fog fog() const override { return fog_; }
 
         bool attach(EntityId entity, Entity* object) override;
         // Attaches an object of a type that came from a scene file or a registered name; `type` is remembered for tools that list entities.
@@ -131,6 +133,7 @@ namespace Lens::Internal {
         EntityServices services_;
         entt::registry registry_;
         Color ambient_{0.25f, 0.25f, 0.25f};
+        Fog fog_;
         EnvironmentHandle environment_;
         EntityId activeCamera_{NullEntityId};
         std::vector<EntityId> pendingDestroy_;

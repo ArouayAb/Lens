@@ -147,6 +147,7 @@ namespace Lens::Internal {
             {
                 size_t created = 0;
                 if (root.contains("ambient")) scene.setAmbient(reader.lightColor(root["ambient"], "ambient"));
+                if (root.contains("fog")) readFog(root["fog"]);
                 if (root.contains("environment")) readEnvironment(root["environment"]);
                 for (const Json& material : root.value("materials", Json::array())) readMaterial(material);
                 for (const Json& sound : root.value("sounds", Json::array())) readSound(sound);
@@ -403,6 +404,18 @@ namespace Lens::Internal {
                     source.bus = *bus;
                 }
                 scene.setAudioSource(entity, source);
+            }
+
+            // The fog of the scene: "color" ([r, g, b], linear light), "density", "start" and "heightFalloff" (see Fog).
+            void readFog(const Json& settings) const
+            {
+                if (!settings.is_object()) reader.fail("fog must be an object");
+                Fog fog;
+                if (settings.contains("color")) fog.color = reader.lightColor(settings["color"], "fog color");
+                fog.density = reader.nonNegative(settings, "density", fog.density, "fog");
+                fog.start = reader.nonNegative(settings, "start", fog.start, "fog");
+                fog.heightFalloff = reader.nonNegative(settings, "heightFalloff", fog.heightFalloff, "fog");
+                scene.setFog(fog);
             }
 
             // The stream of particles the entity makes: "emitting", "rate", "duration", "maxParticles", "lifetime" ([min, max] or one number), "speed" ([min, max] or one number), "spread", "acceleration" ([x, y, z]),

@@ -183,6 +183,7 @@ Pictures other than `image` and `emissiveImage` are read as *data*, not as colou
 * `"light"` is the **sun**: it shines in one direction everywhere, with a `color` and an `intensity`. The scene uses the first directional light it finds, and it casts shadows.
 * `"pointLight"` shines in all directions from the entity's position and fades to nothing at `radius`. **At most 16** are drawn at a time (the ones closest to the camera).
 * `"ambient"` is light that reaches everything, so nothing is pitch black.
+* `"fog"` is `{ "color": [r, g, b], "density": 0.02, "start": 5, "heightFalloff": 0.1 }`: the air between the camera and what it sees (see [Assets and lighting](07-assets-and-graphics.md#fog)). No density, no fog.
 * `"environment"` (opt-in) is a **sky**: made from colours (`"sky"`) or from an equirectangular Radiance picture (`{ "file": "sky.hdr", "intensity": 1 }`). It lights the scene from
   all around, shiny things reflect it, and it is the background. A scene has none unless it asks.
 * Colours are `[red, green, blue]` in **linear light**: 1 is full brightness and larger values are allowed.
@@ -216,7 +217,7 @@ Parts are read and written by type: `scene.set(e, part)`, `scene.component<Part>
 Shorter names exist for the usual ones: `setMesh`, `setCamera`, `setLight`, `setPointLight`, `setCollider`, `setRigidBody`, `setAudioSource`, each with `has...` and a getter.
 A **pointer from `component<>()` or a `Transform&` stays valid only until entities or parts are created or destroyed**; do not keep them across frames, keep the `EntityId`.
 
-`scene.setAmbient(color)` and `scene.setEnvironment(handle)` set the world's light. `scene.activeCamera()` says which camera is drawn.
+`scene.setAmbient(color)`, `scene.setFog(fog)` and `scene.setEnvironment(handle)` set the world's light and air. `scene.activeCamera()` says which camera is drawn.
 
 ## Scene files are data, not a save format
 

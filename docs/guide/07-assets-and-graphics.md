@@ -140,6 +140,20 @@ its result gives the asset back (nothing leaks). `settings().performance.threads
 `assets.pendingLoads()` says how many are not done. A 4096 by 4096 picture: **37 ms stall** with `loadTexture`, **0.1 ms** in the frame that makes it with `loadTextureAsync`
 (the decoding is on a worker; the upload to the GPU of a picture that big, which this number does not include, is the part that still takes a frame's time).
 
+## Fog
+
+```cpp
+Lens::Fog fog;
+fog.color = {0.7f, 0.78f, 0.88f};   // linear light: make it the colour of the horizon (the sky is not fogged)
+fog.density = 0.02f;                // per metre; 0 is no fog. 0.01 is a haze, 0.05 a thick fog
+fog.start = 5.0f;                   // none nearer than this
+fog.heightFalloff = 0.1f;           // thicker low, thinner high (0: the same at every height)
+scene.setFog(fog);
+```
+
+A thing `d` metres from the camera keeps `exp(-(density * (d - start))^2)` of its own colour and the rest is the fog's. Meshes, glass and particles are fogged (particles fade into it); the sky and the
+debug lines are not. With a height falloff the height is taken at the middle of the way from the camera to the thing, which is an approximation (a valley fills with mist and the hills above it are clear).
+
 ## Particles
 
 A `ParticleEmitter` on an entity makes a stream of small dots from where the entity is: fire, smoke, sparks, rain, magic. The engine makes them, moves them, and draws them facing the camera, in one draw call
