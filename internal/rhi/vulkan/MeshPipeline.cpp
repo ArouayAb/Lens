@@ -5,6 +5,7 @@
 #include <lens/core/Geometry.hpp>
 #include "rhi/vulkan/EmbeddedShaders.hpp"
 #include "rhi/vulkan/ShaderModule.hpp"
+#include "util/ScopeGuard.hpp"
 
 namespace Lens::Rhi::Vulkan {
 
@@ -21,6 +22,69 @@ namespace Lens::Rhi::Vulkan {
                 case VK_FORMAT_R8G8B8A8_UNORM: return 4;
                 default: return 0;
             }
+        }
+
+        // How one vertex is laid out in memory. By default that is Lens::Vertex, matching the `in` variables of mesh.vert.
+        struct VertexLayout {
+            VkVertexInputBindingDescription binding{};
+            std::vector<VkVertexInputAttributeDescription> attributes;
+        };
+
+        VertexLayout vertexLayoutOf(const MeshPipelineInfo& info)
+        {
+            VertexLayout layout;
+            layout.binding.binding = 0;
+            layout.binding.inputRate = VK_VERTEX_INPUT_RATE_VERTEX;
+            layout.attributes = info.vertexAttributes;
+            if (info.noVertexInput) {
+                layout.attributes.clear(); // the shader reads no vertex inputs
+            } else if (layout.attributes.empty()) {
+                layout.binding.stride = sizeof(Vertex);
+                layout.attributes = {
+                    {0, 0, VK_FORMAT_R32G32B32_SFLOAT, static_cast<uint32_t>(offsetof(Vertex, position))},
+                    {1, 0, VK_FORMAT_R32G32B32_SFLOAT, static_cast<uint32_t>(offsetof(Vertex, normal))},
+                    {2, 0, VK_FORMAT_R32G32_SFLOAT, static_cast<uint32_t>(offsetof(Vertex, uv))},
+                    {3, 0, VK_FORMAT_R32G32B32A32_SFLOAT, static_cast<uint32_t>(offsetof(Vertex, tangent))},
+                };
+            } else {
+                layout.binding.stride = info.vertexStride;
+            }
+            return layout;
+        }
+
+        VkPipelineColorBlendAttachmentState blendAttachmentOf(bool alphaBlend)
+        {
+            VkPipelineColorBlendAttachmentState attachment{};
+            attachment.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
+            if (alphaBlend) {
+                // New pixel * its alpha + what is there * (1 - alpha).
+                attachment.blendEnable = VK_TRUE;
+                attachment.srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA;
+                attachment.dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+                attachment.colorBlendOp = VK_BLEND_OP_ADD;
+                attachment.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
+                attachment.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+                attachment.alphaBlendOp = VK_BLEND_OP_ADD;
+            }
+            return attachment;
+        }
+
+        // The resources the shaders can reach: the descriptor sets and the push constants.
+        VkPipelineLayout createPipelineLayout(VkDevice device, const MeshPipelineInfo& info)
+        {
+            VkPushConstantRange pushRange{};
+            pushRange.stageFlags = info.pushConstantStages;
+            pushRange.size = info.pushConstantSize;
+
+            VkPipelineLayoutCreateInfo layoutInfo{};
+            layoutInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
+            layoutInfo.setLayoutCount = static_cast<uint32_t>(info.setLayouts.size());
+            layoutInfo.pSetLayouts = info.setLayouts.data();
+            layoutInfo.pushConstantRangeCount = info.pushConstantSize > 0 ? 1u : 0u;
+            layoutInfo.pPushConstantRanges = &pushRange;
+            VkPipelineLayout layout = VK_NULL_HANDLE;
+            LENS_VK_CHECK(vkCreatePipelineLayout(device, &layoutInfo, nullptr, &layout));
+            return layout;
         }
 
     } // namespace
@@ -40,28 +104,11 @@ namespace Lens::Rhi::Vulkan {
         stages[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
         stages[1].pName = "main";
 
-        // How one vertex is laid out in memory. By default that is Lens::Vertex, matching the `in` variables of mesh.vert.
-        VkVertexInputBindingDescription binding{};
-        binding.binding = 0;
-        binding.inputRate = VK_VERTEX_INPUT_RATE_VERTEX;
-        std::vector<VkVertexInputAttributeDescription> attributes = info.vertexAttributes;
-        if (info.noVertexInput) {
-            attributes.clear(); // the shader reads no vertex inputs
-        } else if (attributes.empty()) {
-            binding.stride = sizeof(Vertex);
-            attributes = {
-                {0, 0, VK_FORMAT_R32G32B32_SFLOAT, static_cast<uint32_t>(offsetof(Vertex, position))},
-                {1, 0, VK_FORMAT_R32G32B32_SFLOAT, static_cast<uint32_t>(offsetof(Vertex, normal))},
-                {2, 0, VK_FORMAT_R32G32_SFLOAT, static_cast<uint32_t>(offsetof(Vertex, uv))},
-                {3, 0, VK_FORMAT_R32G32B32A32_SFLOAT, static_cast<uint32_t>(offsetof(Vertex, tangent))},
-            };
-        } else {
-            binding.stride = info.vertexStride;
-        }
+        const VertexLayout vertexLayout = vertexLayoutOf(info);
 
         // Before anything is made on the GPU: do the shaders fit what we are about to give them?
         ShaderInterface expected;
-        for (const VkVertexInputAttributeDescription& attribute : attributes) {
+        for (const VkVertexInputAttributeDescription& attribute : vertexLayout.attributes) {
             expected.vertexInputs.push_back({attribute.location, componentsOf(attribute.format)});
         }
         expected.bindings = info.expectedBindings;
@@ -76,9 +123,9 @@ namespace Lens::Rhi::Vulkan {
         VkPipelineVertexInputStateCreateInfo vertexInput{};
         vertexInput.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
         vertexInput.vertexBindingDescriptionCount = info.noVertexInput ? 0 : 1;
-        vertexInput.pVertexBindingDescriptions = &binding;
-        vertexInput.vertexAttributeDescriptionCount = static_cast<uint32_t>(attributes.size());
-        vertexInput.pVertexAttributeDescriptions = attributes.data();
+        vertexInput.pVertexBindingDescriptions = &vertexLayout.binding;
+        vertexInput.vertexAttributeDescriptionCount = static_cast<uint32_t>(vertexLayout.attributes.size());
+        vertexInput.pVertexAttributeDescriptions = vertexLayout.attributes.data();
 
         VkPipelineInputAssemblyStateCreateInfo inputAssembly{};
         inputAssembly.sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO;
@@ -109,19 +156,7 @@ namespace Lens::Rhi::Vulkan {
         depthStencil.depthWriteEnable = (info.depthTest && info.depthWrite) ? VK_TRUE : VK_FALSE;
         depthStencil.depthCompareOp = VK_COMPARE_OP_LESS;
 
-        VkPipelineColorBlendAttachmentState blendAttachment{};
-        blendAttachment.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT |
-                                         VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
-        if (info.alphaBlend) {
-            // New pixel * its alpha + what is there * (1 - alpha).
-            blendAttachment.blendEnable = VK_TRUE;
-            blendAttachment.srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA;
-            blendAttachment.dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
-            blendAttachment.colorBlendOp = VK_BLEND_OP_ADD;
-            blendAttachment.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
-            blendAttachment.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
-            blendAttachment.alphaBlendOp = VK_BLEND_OP_ADD;
-        }
+        const VkPipelineColorBlendAttachmentState blendAttachment = blendAttachmentOf(info.alphaBlend);
         VkPipelineColorBlendStateCreateInfo colorBlend{};
         colorBlend.sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;
         const bool hasColor = info.colorFormat != VK_FORMAT_UNDEFINED; // a depth-only pipeline (shadow maps) writes no colour
@@ -134,18 +169,8 @@ namespace Lens::Rhi::Vulkan {
         dynamicState.dynamicStateCount = static_cast<uint32_t>(dynamicStates.size());
         dynamicState.pDynamicStates = dynamicStates.data();
 
-        // Resources the shaders can reach: two descriptor sets and the model matrix as a push constant.
-        VkPushConstantRange pushRange{};
-        pushRange.stageFlags = info.pushConstantStages;
-        pushRange.size = info.pushConstantSize;
-
-        VkPipelineLayoutCreateInfo layoutInfo{};
-        layoutInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
-        layoutInfo.setLayoutCount = static_cast<uint32_t>(info.setLayouts.size());
-        layoutInfo.pSetLayouts = info.setLayouts.data();
-        layoutInfo.pushConstantRangeCount = info.pushConstantSize > 0 ? 1u : 0u;
-        layoutInfo.pPushConstantRanges = &pushRange;
-        LENS_VK_CHECK(vkCreatePipelineLayout(device_, &layoutInfo, nullptr, &layout_));
+        layout_ = createPipelineLayout(device_, info);
+        const auto rollback = Internal::onFailure([&] { vkDestroyPipelineLayout(device_, layout_, nullptr); }); // the destructor does not run when the constructor throws
 
         // Dynamic rendering: describe the attachment formats here instead of referring to a render pass.
         VkPipelineRenderingCreateInfo rendering{};
@@ -169,11 +194,7 @@ namespace Lens::Rhi::Vulkan {
         pipelineInfo.pDynamicState = &dynamicState;
         pipelineInfo.layout = layout_;
 
-        const VkResult result = vkCreateGraphicsPipelines(device_, VK_NULL_HANDLE, 1, &pipelineInfo, nullptr, &pipeline_);
-        if (result != VK_SUCCESS) {
-            vkDestroyPipelineLayout(device_, layout_, nullptr); // the destructor does not run when the constructor throws
-            check(result, "vkCreateGraphicsPipelines");
-        }
+        check(vkCreateGraphicsPipelines(device_, VK_NULL_HANDLE, 1, &pipelineInfo, nullptr, &pipeline_), "vkCreateGraphicsPipelines");
     }
 
     MeshPipeline::~MeshPipeline()
