@@ -98,8 +98,6 @@ or in a scene file (sounds first, then the entities that name them):
 }
 ```
 
-> **Known problem in 0.2.0:** in a scene file, an entity entry that has both `"type"` and `"audioSource"` fails to load. Give the sound its own entity (a child, with `"parent"`), or use `setAudioSource` from code.
-
 `AudioSource` fields: `sound`, `volume`, `pitch`, `loop`, `playOnStart` (true), `spatial` (true), `bus` (`"effects"` or `"music"`), `minDistance`, `maxDistance`.
 
 The engine looks at the `AudioSource` parts every frame:

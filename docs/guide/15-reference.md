@@ -162,7 +162,6 @@ developer:  enabled, collectStats, overlay, debugDraw, frameRateInTitle, overlay
 | `onTriggerEnter` never fires | one collider must be a trigger; both must be in groups the other looks at; at least one of the entities needs an `Entity` object |
 | Character passes through a wall | `move` needs a sphere or capsule collider on the character, the wall's `layer` must be in the character's `mask`, and the wall must not be a trigger |
 | Crate does nothing | a `RigidBody` needs a `Collider`; a dynamic body must not have a parent; physics runs in fixed steps (`physics.timeScale` may be 0) |
-| `setting 'audioSource' must be a number...` | a scene entry with both `"type"` and `"audioSource"` fails in 0.2.0: use a separate entity (see [Audio](10-audio.md)) |
 | Sound is silent | `hasOutput()` false (no device, or headless); `audio.muted`; a streamed sound's file moved; a spatial sound outside `maxDistance` |
 | A call from another thread stops the program (debug) | everything must be called from the thread that made the engine |
 | Settings are not remembered | call `saveSettings()`; a headless run neither reads nor writes the player's file |

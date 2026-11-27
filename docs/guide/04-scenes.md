@@ -56,7 +56,7 @@ Every entry of `"entities"` makes one entity. All keys are optional.
 | `"pointLight"` | A lamp: `{ "color": [r, g, b], "intensity": 4, "radius": 8 }` |
 | `"collider"` | A shape things can touch (see [Physics](09-physics.md#colliders)) |
 | `"rigidBody"` | The engine simulates this entity (see [Physics](09-physics.md#rigid-bodies)) |
-| `"audioSource"` | A sound from this entity (see [Audio](10-audio.md#audiosource-sound-on-an-entity)). **Known problem in 0.2.0:** an entry that has both `"type"` and `"audioSource"` fails to load (`setting 'audioSource' must be a number...`), because the engine passes the unknown key to the entity as a setting. Put the sound on an entity without a `"type"` (a child entity works), or call `setAudioSource` from code. |
+| `"audioSource"` | A sound from this entity (see [Audio](10-audio.md#audiosource-sound-on-an-entity)). |
 | `"type"` | Give it the behaviour of an `Entity` class, by name. |
 | *anything else* | Goes to the entity's object as a **setting**: a number, a text, or `[x, y, z]`. |
 
