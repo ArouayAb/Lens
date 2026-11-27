@@ -156,10 +156,13 @@ void main() {
 
     for (uint i = 0u; i < frame.counts.x; ++i) {
         vec3 toLight = frame.pointLights[i].positionRadius.xyz - worldPosition;
-        float distance = length(toLight);
         float radius = frame.pointLights[i].positionRadius.w;
-        // Fades smoothly to nothing at the radius (so lights can be skipped beyond it), and with the square of the distance before that.
-        float window = clamp(1.0 - pow(distance / radius, 4.0), 0.0, 1.0);
+        float distance2 = dot(toLight, toLight);
+        if (distance2 >= radius * radius) continue; // beyond its reach the light is nothing: skip the whole of the lighting for it
+        float distance = sqrt(distance2);
+        // Fades smoothly to nothing at the radius, and with the square of the distance before that.
+        float ratio2 = distance2 / (radius * radius);
+        float window = 1.0 - ratio2 * ratio2;
         float attenuation = window * window / (distance * distance + 1.0);
         light += direct(N, V, toLight / max(distance, 0.0001), frame.pointLights[i].colorIntensity.rgb * attenuation, diffuseColor, F0, roughness);
     }
