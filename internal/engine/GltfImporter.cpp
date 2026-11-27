@@ -175,62 +175,53 @@ namespace Lens::Internal {
             throw std::runtime_error("A glTF image has neither a file nor embedded data");
         }
 
-        // Uploads the textures of a file as they are needed, once each per colour space (one picture can be read as colour in one
-        // material and as data in another).
-        class TextureCache {
+        // Reads the pictures of a file as the materials ask for them, once each per colour space (one picture can be read as colour in one material and as data in another). Nothing is
+        // uploaded here: it is only decoding, and can run on any thread.
+        class TextureCollector {
         public:
-            TextureCache(AssetsImpl& assets, const std::filesystem::path& directory) : assets_(assets), directory_(directory) {
-            }
+            TextureCollector(PreparedModel& model, const std::filesystem::path& directory) : model_(model), directory_(directory) {}
 
-            TextureHandle get(const cgltf_texture* texture, ColorSpace colorSpace)
+            // The index of the texture in the model's list, or -1 for a material slot without one.
+            int get(const cgltf_texture* texture, ColorSpace colorSpace)
             {
-                if (texture == nullptr || texture->image == nullptr) {
-                    return TextureHandle{};
-                }
+                if (texture == nullptr || texture->image == nullptr) return -1;
                 const auto key = std::make_pair(texture, colorSpace);
-                if (const auto found = uploaded_.find(key); found != uploaded_.end()) {
-                    return found->second;
-                }
-                const TextureHandle handle = assets_.addTexture(readImage(*texture->image, directory_), colorSpace, {}, readTextureOptions(texture));
-                uploaded_[key] = handle;
-                return handle;
-            }
-
-            // The materials hold their own reference to the textures they use: the one the import made is given back.
-            void giveBack()
-            {
-                for (const auto& [key, handle] : uploaded_) assets_.dropTexture(handle);
-                uploaded_.clear();
+                if (const auto found = indices_.find(key); found != indices_.end()) return found->second;
+                const int index = static_cast<int>(model_.textures.size());
+                model_.textures.push_back(PreparedTexture{readImage(*texture->image, directory_), colorSpace, readTextureOptions(texture)});
+                indices_[key] = index;
+                return index;
             }
 
         private:
-            AssetsImpl& assets_;
+            PreparedModel& model_;
             std::filesystem::path directory_;
-            std::map<std::pair<const cgltf_texture*, ColorSpace>, TextureHandle> uploaded_;
+            std::map<std::pair<const cgltf_texture*, ColorSpace>, int> indices_;
         };
 
         // What the file says about a material: the metallic-roughness model with its textures, emissive, occlusion, alpha and sides.
         // Primitives without a material get Lens' default material (glTF would make them fully metallic, which looks black without an
         // environment to reflect).
-        MaterialDesc readMaterial(const cgltf_material* material, TextureCache& textures)
+        PreparedMaterial readMaterial(const cgltf_material* material, TextureCollector& textures)
         {
-            MaterialDesc desc;
+            PreparedMaterial prepared;
+            MaterialDesc& desc = prepared.description;
             if (material == nullptr) {
-                return desc;
+                return prepared;
             }
             if (material->has_pbr_metallic_roughness) {
                 const cgltf_pbr_metallic_roughness& pbr = material->pbr_metallic_roughness;
-                desc.baseColorTexture = textures.get(pbr.base_color_texture.texture, ColorSpace::Srgb);
+                prepared.baseColorTexture = textures.get(pbr.base_color_texture.texture, ColorSpace::Srgb);
                 desc.baseColor = {pbr.base_color_factor[0], pbr.base_color_factor[1], pbr.base_color_factor[2], pbr.base_color_factor[3]};
                 desc.metallic = pbr.metallic_factor;
                 desc.roughness = pbr.roughness_factor;
-                desc.metallicRoughnessTexture = textures.get(pbr.metallic_roughness_texture.texture, ColorSpace::Linear);
+                prepared.metallicRoughnessTexture = textures.get(pbr.metallic_roughness_texture.texture, ColorSpace::Linear);
             }
-            desc.normalTexture = textures.get(material->normal_texture.texture, ColorSpace::Linear);
+            prepared.normalTexture = textures.get(material->normal_texture.texture, ColorSpace::Linear);
             desc.normalScale = material->normal_texture.scale;
-            desc.occlusionTexture = textures.get(material->occlusion_texture.texture, ColorSpace::Linear);
+            prepared.occlusionTexture = textures.get(material->occlusion_texture.texture, ColorSpace::Linear);
             desc.occlusionStrength = material->occlusion_texture.scale;
-            desc.emissiveTexture = textures.get(material->emissive_texture.texture, ColorSpace::Srgb);
+            prepared.emissiveTexture = textures.get(material->emissive_texture.texture, ColorSpace::Srgb);
             const float strength = material->has_emissive_strength ? material->emissive_strength.emissive_strength : 1.0f;
             desc.emissive = {material->emissive_factor[0] * strength, material->emissive_factor[1] * strength,
                              material->emissive_factor[2] * strength, 1.0f};
@@ -241,12 +232,12 @@ namespace Lens::Internal {
             }
             desc.alphaCutoff = material->alpha_cutoff;
             desc.doubleSided = material->double_sided != 0;
-            return desc;
+            return prepared;
         }
 
     } // namespace
 
-    ModelData importGltf(AssetsImpl& assets, const std::filesystem::path& path)
+    PreparedModel prepareGltf(const std::filesystem::path& path)
     {
         cgltf_options options{};
         GltfData file;
@@ -256,86 +247,118 @@ namespace Lens::Internal {
         for (cgltf_size i = 0; i < file.data->accessors_count; ++i) requireAligned(&file.data->accessors[i], "an accessor");
         expectSuccess(cgltf_validate(file.data), path, "validating it");
 
-        const std::filesystem::path directory = path.parent_path();
-        ModelData model;
+        PreparedModel model;
         model.name = path.stem().string();
+        TextureCollector textures(model, path.parent_path());
 
-        // A mesh or material used by several nodes is uploaded once.
-        std::map<const cgltf_primitive*, MeshHandle> uploadedMeshes;
-        std::map<const cgltf_material*, MaterialHandle> uploadedMaterials;
-        TextureCache textures(assets, directory);
+        // A mesh or material used by several nodes is read once.
+        std::map<const cgltf_primitive*, int> meshIndex;
+        std::map<const cgltf_material*, int> materialIndex;
 
-        // What the import makes is the model's, and given back when the model is released. If the import fails halfway, what was made is given back now.
-        {
-            const auto rollback = onFailure([&] {
-                for (const auto& [material, handle] : uploadedMaterials) assets.dropMaterial(handle);
-                for (const auto& [primitive, handle] : uploadedMeshes) assets.dropMesh(handle);
-                textures.giveBack();
-            });
-            // The nodes, parents before children (a file may list a child before its parent): the order the nodes are visited in, and where each ended up.
-            const cgltf_size nodeCount = file.data->nodes_count;
-            std::vector<int> placed(nodeCount, -1);
-            std::vector<cgltf_size> order;
-            std::vector<bool> queued(nodeCount, false);
-            const auto visit = [&](auto&& self, cgltf_size n) -> void {
-                if (queued[n]) return;
-                queued[n] = true;
-                if (const cgltf_node* parent = file.data->nodes[n].parent; parent != nullptr) self(self, static_cast<cgltf_size>(parent - file.data->nodes));
-                order.push_back(n);
-            };
-            for (cgltf_size n = 0; n < nodeCount; ++n) visit(visit, n);
+        // The nodes, parents before children (a file may list a child before its parent): the order the nodes are visited in, and where each ended up.
+        const cgltf_size nodeCount = file.data->nodes_count;
+        std::vector<int> placed(nodeCount, -1);
+        std::vector<cgltf_size> order;
+        std::vector<bool> queued(nodeCount, false);
+        const auto visit = [&](auto&& self, cgltf_size n) -> void {
+            if (queued[n]) return;
+            queued[n] = true;
+            if (const cgltf_node* parent = file.data->nodes[n].parent; parent != nullptr) self(self, static_cast<cgltf_size>(parent - file.data->nodes));
+            order.push_back(n);
+        };
+        for (cgltf_size n = 0; n < nodeCount; ++n) visit(visit, n);
 
-            for (const cgltf_size n : order) {
-                const cgltf_node& node = file.data->nodes[n];
+        for (const cgltf_size n : order) {
+            const cgltf_node& node = file.data->nodes[n];
 
-                float localMatrix[16];
-                cgltf_node_transform_local(&node, localMatrix);
-                ModelNodeData placedNode;
-                placedNode.name = node.name != nullptr ? node.name : "node_" + std::to_string(n);
-                placedNode.local = Mat4::fromArray(localMatrix);
-                if (node.parent != nullptr) placedNode.parent = placed[static_cast<size_t>(node.parent - file.data->nodes)];
-                placed[n] = static_cast<int>(model.nodes.size());
-                model.nodes.push_back(std::move(placedNode));
-                if (node.mesh == nullptr) {
+            float localMatrix[16];
+            cgltf_node_transform_local(&node, localMatrix);
+            ModelNodeData placedNode;
+            placedNode.name = node.name != nullptr ? node.name : "node_" + std::to_string(n);
+            placedNode.local = Mat4::fromArray(localMatrix);
+            if (node.parent != nullptr) placedNode.parent = placed[static_cast<size_t>(node.parent - file.data->nodes)];
+            placed[n] = static_cast<int>(model.nodes.size());
+            model.nodes.push_back(std::move(placedNode));
+            if (node.mesh == nullptr) {
+                continue;
+            }
+
+            float worldMatrix[16];
+            cgltf_node_transform_world(&node, worldMatrix); // includes the parents' transforms
+            const Mat4 transform = Mat4::fromArray(worldMatrix);
+
+            for (cgltf_size p = 0; p < node.mesh->primitives_count; ++p) {
+                const cgltf_primitive& primitive = node.mesh->primitives[p];
+
+                int mesh = -1;
+                if (const auto found = meshIndex.find(&primitive); found != meshIndex.end()) {
+                    mesh = found->second;
+                } else if (auto data = readPrimitive(primitive)) {
+                    mesh = static_cast<int>(model.meshes.size());
+                    model.meshes.push_back(std::move(*data));
+                    meshIndex[&primitive] = mesh;
+                } else {
                     continue;
                 }
 
-                float worldMatrix[16];
-                cgltf_node_transform_world(&node, worldMatrix); // includes the parents' transforms
-                const Mat4 transform = Mat4::fromArray(worldMatrix);
-
-                for (cgltf_size p = 0; p < node.mesh->primitives_count; ++p) {
-                    const cgltf_primitive& primitive = node.mesh->primitives[p];
-
-                    MeshHandle meshHandle;
-                    if (const auto found = uploadedMeshes.find(&primitive); found != uploadedMeshes.end()) {
-                        meshHandle = found->second;
-                    } else if (auto data = readPrimitive(primitive)) {
-                        meshHandle = assets.addMesh(*data);
-                        uploadedMeshes[&primitive] = meshHandle;
-                    } else {
-                        continue;
-                    }
-
-                    MaterialHandle materialHandle;
-                    if (const auto found = uploadedMaterials.find(primitive.material); found != uploadedMaterials.end()) {
-                        materialHandle = found->second;
-                    } else {
-                        materialHandle = assets.addMaterial(readMaterial(primitive.material, textures));
-                        uploadedMaterials[primitive.material] = materialHandle;
-                    }
-
-                    std::string name = node.name != nullptr ? node.name : "node_" + std::to_string(n);
-                    if (node.mesh->primitives_count > 1) name += "_" + std::to_string(p);
-                    model.nodes[static_cast<size_t>(placed[n])].parts.push_back(model.parts.size());
-                    model.parts.push_back(ModelPartData{std::move(name), meshHandle, materialHandle, transform});
+                int material = -1;
+                if (const auto found = materialIndex.find(primitive.material); found != materialIndex.end()) {
+                    material = found->second;
+                } else {
+                    material = static_cast<int>(model.materials.size());
+                    model.materials.push_back(readMaterial(primitive.material, textures));
+                    materialIndex[primitive.material] = material;
                 }
+
+                std::string name = node.name != nullptr ? node.name : "node_" + std::to_string(n);
+                if (node.mesh->primitives_count > 1) name += "_" + std::to_string(p);
+                model.nodes[static_cast<size_t>(placed[n])].parts.push_back(model.parts.size());
+                model.parts.push_back(PreparedPart{std::move(name), mesh, material, transform});
             }
         }
-        for (const auto& [primitive, handle] : uploadedMeshes) model.meshes.push_back(handle);
-        for (const auto& [material, handle] : uploadedMaterials) model.materials.push_back(handle);
-        textures.giveBack(); // the materials hold their own references to the textures
         return model;
+    }
+
+    ModelData commitGltf(AssetsImpl& assets, PreparedModel&& prepared)
+    {
+        ModelData model;
+        model.name = std::move(prepared.name);
+        model.nodes = std::move(prepared.nodes);
+
+        std::vector<TextureHandle> textures;
+        std::vector<MaterialHandle> materials;
+        std::vector<MeshHandle> meshes;
+        // What the import makes is the model's, and given back when the model is released. If it fails halfway, what was made is given back now.
+        const auto rollback = onFailure([&] {
+            for (const MaterialHandle handle : materials) assets.dropMaterial(handle);
+            for (const MeshHandle handle : meshes) assets.dropMesh(handle);
+            for (const TextureHandle handle : textures) assets.dropTexture(handle);
+        });
+        for (const PreparedTexture& texture : prepared.textures) textures.push_back(assets.addTexture(texture.image, texture.colorSpace, {}, texture.options));
+        for (const MeshData& mesh : prepared.meshes) meshes.push_back(assets.addMesh(mesh));
+        const auto handleOf = [&](int index) { return index >= 0 ? textures[static_cast<size_t>(index)] : TextureHandle{}; };
+        for (const PreparedMaterial& material : prepared.materials) {
+            MaterialDesc description = material.description;
+            description.baseColorTexture = handleOf(material.baseColorTexture);
+            description.metallicRoughnessTexture = handleOf(material.metallicRoughnessTexture);
+            description.normalTexture = handleOf(material.normalTexture);
+            description.occlusionTexture = handleOf(material.occlusionTexture);
+            description.emissiveTexture = handleOf(material.emissiveTexture);
+            materials.push_back(assets.addMaterial(description));
+        }
+        for (const PreparedPart& part : prepared.parts) {
+            model.parts.push_back(ModelPartData{part.name, meshes[static_cast<size_t>(part.mesh)], materials[static_cast<size_t>(part.material)], part.transform});
+        }
+        model.meshes = meshes;
+        model.materials = materials;
+        for (const TextureHandle handle : textures) assets.dropTexture(handle); // the materials hold their own references to the textures
+        textures.clear();                                                       // (so a failure after this point does not give them back twice)
+        return model;
+    }
+
+    ModelData importGltf(AssetsImpl& assets, const std::filesystem::path& path)
+    {
+        return commitGltf(assets, prepareGltf(path));
     }
 
 } // Lens::Internal

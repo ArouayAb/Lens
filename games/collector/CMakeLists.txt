@@ -17,6 +17,7 @@ add_library(collector_game STATIC
     game/Controls.cpp
     game/Round.cpp
     game/Palette.cpp
+    game/Preload.cpp
     game/SettingsKeys.cpp
     game/Sounds.cpp
     game/World.cpp)

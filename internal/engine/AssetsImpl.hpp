@@ -6,6 +6,7 @@
 #include <memory>
 #include <string>
 #include <vector>
+#include "engine/AssetLoader.hpp"
 #include "engine/AssetPool.hpp"
 #include "engine/Environment.hpp"
 #include "engine/FontBank.hpp"
@@ -16,6 +17,7 @@
 #include "engine/ModelData.hpp"
 #include "rhi/Device.hpp"
 #include "util/ThreadGuard.hpp"
+#include "util/WorkerPool.hpp"
 
 namespace Lens::Internal {
 
@@ -112,6 +114,24 @@ namespace Lens::Internal {
         // How many released assets wait for the GPU to be done with them.
         [[nodiscard]] size_t retiredCount() const noexcept { return retired_.size(); }
 
+        // --- loading in the background (the engine's frame calls these) ------------------------------------------
+        // How many threads read and decode files for the loads that run in the background (0: the engine's thread does it, inside updateLoads).
+        void setLoadWorkers(int workers) { pool_.setWorkers(workers); }
+        // Makes what the workers have decoded, for at most `budgetMilliseconds` (see AssetLoader::update). Returns how many requests it finished.
+        size_t updateLoads(double budgetMilliseconds)
+        {
+            thread_.check("Assets::updateLoads");
+            return loads_.update(budgetMilliseconds);
+        }
+        // The asset of a file that was loaded already, with one more reference, or an invalid handle.
+        [[nodiscard]] TextureHandle loadedTexture(const std::filesystem::path& path, ColorSpace colorSpace, const TextureOptions& options);
+        [[nodiscard]] ModelHandle loadedModel(const std::filesystem::path& path);
+        [[nodiscard]] EnvironmentHandle loadedEnvironment(const std::filesystem::path& path, float intensity);
+        // What a load makes from what was decoded: the asset of that file if it has been made meanwhile (one more reference), or a new one. Throws when it cannot be made.
+        TextureHandle textureFromDecoded(const std::filesystem::path& path, ImageData&& image, ColorSpace colorSpace, const std::string& name, const TextureOptions& options);
+        ModelHandle modelFromPrepared(const std::filesystem::path& path, PreparedModel&& prepared);
+        EnvironmentHandle environmentFromDecoded(const std::filesystem::path& path, HdrImage&& image, float intensity, const std::string& name);
+
         // A frame is finished: `frame` frames so far, and the GPU may have `framesInFlight` of them under way. What was released long enough ago is destroyed.
         void frameFinished(uint64_t frame, uint32_t framesInFlight);
 
@@ -153,6 +173,19 @@ namespace Lens::Internal {
         bool release(EnvironmentHandle handle) override;
         bool release(FontHandle handle) override;
         bool release(SoundHandle handle) override;
+        bool release(LoadHandle request) override;
+
+        LoadHandle loadTextureAsync(const char* imagePath, ColorSpace colorSpace, const char* name, const TextureOptions& options) override;
+        LoadHandle loadModelAsync(const char* path) override;
+        LoadHandle loadEnvironmentAsync(const char* hdrPath, float intensity, const char* name) override;
+        [[nodiscard]] LoadState loadState(LoadHandle request) const override { return loads_.state(request); }
+        [[nodiscard]] const char* loadError(LoadHandle request) const override { return loads_.error(request); }
+        TextureHandle takeTexture(LoadHandle request) override;
+        ModelHandle takeModel(LoadHandle request) override;
+        EnvironmentHandle takeEnvironment(LoadHandle request) override;
+        [[nodiscard]] size_t pendingLoads() const override { return loads_.pending(); }
+        using Assets::loadTextureAsync;
+        using Assets::loadEnvironmentAsync;
 
         MeshHandle findMesh(const char* name) const override;
         MaterialHandle findMaterial(const char* name) const override;
@@ -198,6 +231,8 @@ namespace Lens::Internal {
         AssetPool<SoundTag, SoundData> sounds_;
         mutable FontBank fontBank_;
         std::vector<Retired> retired_;
+        WorkerPool pool_{0};         // before the loader, which gives it jobs: destroyed after it
+        AssetLoader loads_{*this, pool_};
         uint64_t frame_{0};
         uint64_t meshBytes_{0};
         uint64_t textureBytes_{0};

@@ -1150,3 +1150,30 @@ Debug, release and sanitizer builds passed before it (1103 tests) and after (111
   pile up within seconds, so a long profile from frame 0 shows the fall, the landing and the pile (release, 8,000 bodies: 1.9, 2.9 and 5.8 ms a step). The random heights meant that most of a short profile
   measured bodies still falling.
 
+## Phase 18 - the order changed, and the first GPU gain (2026-11-27)
+
+- **Parallel recording (18.1) is postponed, on the profile's word.** At 100,000 cubes the CPU's recording work (3.8 ms) is behind a GPU that takes 5.0 ms: the frame waits for the GPU for 5.2 ms. Faster
+  recording would only wait longer. It comes back when a scene is bound by the CPU (many different meshes and materials, which instancing cannot merge). The order is now: the GPU first (18.3), then the
+  background loading of assets (18.2).
+- **The GPU's passes were looked at before choosing what to build.** The Scene pass took 85% of the GPU, and of it the lights took 2.7 of 4.3 ms: the loop did the whole lighting for every light for every
+  pixel. A one-line skip of the lights that do not reach the pixel took the Scene pass from 4.3 to 2.1 ms. Compressed textures, quantised vertices and the other 18.3 items are about memory and bandwidth,
+  and nothing measured says this scene is limited by either; they wait for a scene or a measurement that asks for them.
+- **Light loops are still the biggest cost and a clustered or tiled light list would be the next step** (it is also what more than 16 lights need): with 1 light the Scene pass is 1.6 ms, with 16 it is
+  2.1 ms now, so about 0.5 ms for the 16 lights remains.
+
+## Phase 18 - step 18.2: loading in the background (2026-11-27)
+
+- **A request object, not a handle that is not ready.** `loadModelAsync` returns a `LoadHandle`; `loadState` says Pending, Ready or Failed; `takeModel` gives the asset (and its reference) once it is Ready.
+  The model handle only exists when the model is whole, so nothing can place half a model in a scene, and every use of a handle stays as it was. Textures, models and environments were done; fonts and sounds
+  were not (small, or streamed already).
+- **Two halves, and only the first runs on a worker.** Reading and decoding (`loadImage`, `loadHdrImage`, and the new `prepareGltf`, which parses the file, reads every mesh and decodes every picture
+  without making anything) touch no engine state; making the asset (`commitGltf`, `addTexture`, ...) is the engine's thread, in the frame, a budget of 2 ms (at least one request a frame). The glTF importer had
+  mixed the two (it uploaded as it read), so it was split: `importGltf` is now `prepareGltf` then `commitGltf`, which is what keeps every existing test of it honest. Its order of meshes and materials in
+  a model is now the order of first use, where it was the order of a map of pointers.
+- **One thread count.** `performance.threads` gives the physics `n` threads and the loads `n - 1` workers; with 1 there are none and `update` does the decoding itself, a job a frame within the budget.
+  The same results either way (a test loads the same model both ways and compares the pictures on a GPU, pixel for pixel).
+- **What it costs and gains:** a 4096 by 4096 picture stalls a frame for 37 ms with `loadTexture` and takes 0.1 ms in the frame of `loadTextureAsync` (decoding only: the null device has no upload). **Not measured:**
+  the upload of a big picture on a real GPU, which still happens in one frame; a model is made in one piece too, so a huge one can use more than the budget in a frame. Splitting a model's making over
+  frames would be the next step if that shows up.
+- **What a worker must not do** is in `docs/threading.md`. The robustness test of the loaders now also loads damaged files through the background path, on two workers.
+

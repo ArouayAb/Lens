@@ -116,6 +116,30 @@ assets.release(tree);              // gives back everything the model made (enti
 glTF 2.0 is the format to use: export it from Blender or any modeller. Meshes, PBR materials (including the normal, emissive and occlusion maps) and the node hierarchy are kept.
 See [Scenes](04-scenes.md#models) for how a model becomes entities.
 
+## Loading without stopping the game
+
+A big picture or model takes tens of milliseconds to read and decode, and the game stops for that long (one long frame, a visible hitch). A texture, a model or an environment can load **in the
+background** instead:
+
+```cpp
+Lens::LoadHandle request = assets.loadModelAsync("levels/two.glb");   // returns at once
+// ... the game goes on; every frame, or when you like:
+if (assets.loadState(request) == Lens::LoadState::Ready) {
+    Lens::ModelHandle level = assets.takeModel(request);               // the model, and its reference: you release it as always
+    assets.release(request);                                           // the request is spent
+    engine->scene().instantiate(assets, level);
+} else if (assets.loadState(request) == Lens::LoadState::Failed) {
+    std::clog << assets.loadError(request) << '\n';                    // names the file and says why
+    assets.release(request);
+}
+```
+
+The file is read and decoded on the engine's worker threads; the asset is then made on the GPU by the engine's frame, a few milliseconds of it at most in each, in the order you asked.
+`loadTextureAsync` and `loadEnvironmentAsync` work the same way (`takeTexture`, `takeEnvironment`). Loading a file that was loaded already is ready at once. A request you release before taking
+its result gives the asset back (nothing leaks). `settings().performance.threads = 1` has the engine's own thread do the reading, a little each frame: slower to arrive, the same result.
+`assets.pendingLoads()` says how many are not done. A 4096 by 4096 picture: **37 ms stall** with `loadTexture`, **0.1 ms** in the frame that makes it with `loadTextureAsync`
+(the decoding is on a worker; the upload to the GPU of a picture that big, which this number does not include, is the part that still takes a frame's time).
+
 ## Fonts
 
 ```cpp

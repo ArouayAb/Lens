@@ -20,5 +20,11 @@ they live are written in `lens/Assets.hpp`; this is the short version, and why.
 * **What you must not do:** release more often than you made or loaded. Every reference is the same to the engine, so an extra `release` takes one that a
   material or a model holds. The handle of a thing you did not make or load yourself (the texture of a material you loaded) is not yours to release.
 
+**Loads in the background.** `loadTextureAsync`, `loadModelAsync` and `loadEnvironmentAsync` return a `LoadHandle` (a request, in `AssetLoader`, with its own pool of slots and generations like any other
+asset). It is Pending until a worker has read the file and the engine's thread has made the asset; then Ready (`takeX` gives the asset and its one reference to the caller) or Failed (`loadError`). A request
+holds the one reference of what it made until it is taken; releasing a request that was not taken releases that reference, and a request released while its file is still being read drops the result with the
+last holder of it (the request and the worker's job share it). A file that is loaded already is Ready at once with one more reference, and two requests for one new file make one asset (the second finds the
+first's by its key when its turn comes). The rules for the workers are in `threading.md`.
+
 Where this lives in the code: `internal/engine/AssetPool.hpp` (slots, generations, counts, names, keys), `AssetsImpl` (the five pools, the deferred
 destruction, the rules above) and `ModelData` (what a model made, so it can give it back).

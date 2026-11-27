@@ -26,6 +26,9 @@ namespace Lens::Internal {
 
     namespace {
 
+        // The most time a frame spends making what the background loads have decoded (the upload to the GPU of textures, meshes and materials). A model made of many pieces takes several frames.
+        constexpr double loadBudgetMilliseconds = 2.0;
+
         double millisecondsSince(std::chrono::steady_clock::time_point start)
         {
             return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
@@ -192,6 +195,12 @@ namespace Lens::Internal {
             // Every fixed step: the entities' own fixed updates, then the simulation moves the bodies. Then the frame draws the bodies between the last two steps.
             bodies_->setThreads(resolveThreads(settings_->current().performance.threads)); // changes only when the setting did
             bodies_->setMaxBodies(settings_->current().physics.maxBodies);                  // the same
+            assets_->setLoadWorkers(resolveThreads(settings_->current().performance.threads) - 1); // the loads that run in the background; none with one thread
+            {
+                // What the workers have read of the files that load in the background is made now, a few milliseconds a frame at most, before the entities look at it.
+                LENS_PROFILE(*profiler_, "Asset loads");
+                assets_->updateLoads(loadBudgetMilliseconds);
+            }
             const int steps = frame_->takeFixedSteps();
             for (int step = 0; step < steps; ++step) {
                 {

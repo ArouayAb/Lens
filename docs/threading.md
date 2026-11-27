@@ -8,7 +8,7 @@ of yours: see `audio.md`.)
 The one exception is `Lens::lastError()`: the message is kept per thread, so a thread that makes a call reads the error of its own call.
 
 Why: the scene, the assets and the graphics device share state without locks, and `Transform&` and similar references stay valid only until the scene
-changes. Keeping to one thread keeps all of that simple. The engine does use more threads inside a frame (below), and loading assets in the background is planned; neither changes what is promised here for code that stays on one thread.
+changes. Keeping to one thread keeps all of that simple. The engine does use more threads inside a frame (below), and loads files in the background; neither changes what is promised here for code that stays on one thread.
 
 ## What the engine does with more threads
 
@@ -22,7 +22,14 @@ changes. Keeping to one thread keeps all of that simple. The engine does use mor
   everything in one place, and the numbers are the same.
 * **Workers touch no part of the scene.** The simulation keeps its own copy of what it needs (the bodies are Jolt's); the engine's thread copies the places in before the step and out after it.
 
-What the workers are today: the physics simulation. More will come (culling, recording the drawing), under the same rules, and be listed here.
+What the workers are today:
+* **The physics simulation**, inside the step (above).
+* **Reading and decoding files for the loads that run in the background** (`Assets::loadModelAsync` and its kind): the file is read and decoded (a picture, a glTF with its pictures and meshes, an
+  environment) into data that the job owns; a worker touches **no part of the assets, the scene or the graphics device**. It hands the result over through a flag with release and acquire
+  ordering, and the engine's thread makes the assets from it (the upload to the GPU) inside its frame, a few milliseconds of it at most, in the order of the requests. With `performance.threads = 1` there is
+  no worker: the engine's thread does the decoding too, a job a frame, with the same results. A job that is still running when the engine is destroyed is waited for. Your code never runs on these workers either.
+
+More will come (culling, recording the drawing), under the same rules, and be listed here.
 
 ## Checks
 

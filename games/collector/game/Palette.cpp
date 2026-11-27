@@ -88,6 +88,18 @@ namespace Collector {
 
     } // namespace
 
+    std::vector<PaletteFile> Palette::files(const std::string& assetDir)
+    {
+        if (assetDir.empty()) return {};
+        using Lens::ColorSpace;
+        const auto texture = [&](const char* file, ColorSpace space) { return PaletteFile{assetDir + "/textures/" + file, file, false, space}; };
+        const auto model = [&](const char* file) { return PaletteFile{assetDir + "/models/" + file, {}, true, ColorSpace::Srgb}; };
+        return {texture("floor_color.jpg", ColorSpace::Srgb),       texture("floor_normal.jpg", ColorSpace::Linear),    texture("floor_roughness.jpg", ColorSpace::Linear),
+                texture("wall_color.jpg", ColorSpace::Srgb),        texture("wall_normal.jpg", ColorSpace::Linear),     texture("wall_roughness.jpg", ColorSpace::Linear),
+                texture("wall_occlusion.jpg", ColorSpace::Linear),  model("coin.glb"),                                  model("hazard.glb"),
+                model("player.glb")};
+    }
+
     Palette Palette::create(Lens::Assets& assets, const std::string& assetDir)
     {
         Palette palette;

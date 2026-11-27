@@ -42,6 +42,7 @@ Everything else is reached through the abstract interfaces.
 | let the player rebind keys | `actions.define(...)`, `startRebind` |
 | load a picture as a material | `assets.loadMaterial(path, name)` |
 | load a 3D model | `assets.loadModel(path)` then `scene.instantiate(assets, model, transform)` |
+| load without a hitch | `assets.loadModelAsync(path)`, then `loadState(request)`, `takeModel(request)`, `release(request)` (also `loadTextureAsync`, `loadEnvironmentAsync`) |
 | play a sound | `audio.play(sound)`, `audio.playAt(sound, position)`, `audio.playMusic(sound)` |
 | show a score | `canvas.text(position, "Score 3", {.size = 28})` every frame |
 | stop a character at walls | `physics.move(entity, motion, &result)` with a sphere or capsule collider |

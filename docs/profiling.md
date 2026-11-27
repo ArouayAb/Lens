@@ -179,6 +179,35 @@ runs (GPU 3.7 ms for the 1,000-cube scene instead of 1.7), identically for both 
 **It must not change the picture:** a render on a real GPU with instancing on and off, glass and shadows included, is identical to the last pixel. A steady frame allocates nothing (counted in the `profile`
 build), and the buffers are made once (tests of the grouping, of the buffer growth and of the counts of draws and instances).
 
+## Where the GPU time goes
+
+The Chrome trace of a run has a GPU track with the time of each pass (`trace.json`, the thread named GPU). At 100,000 cubes the frame is **bound by the GPU**: 5.0 ms of GPU in a frame of 9.4 ms, with
+the CPU waiting for it for 5.2 ms ("Acquire image"), and its own recording work (about 3.8 ms) hidden behind that. So making the CPU faster (parallel recording) would not have shortened the frame, and
+the next gains were in the GPU. The pass times (100,000 cubes, 1280 by 720, 4x anti-aliasing, medium shadows, 16 lights, release, two runs alike):
+
+| Pass | ms |
+|---|---|
+| Scene | 4.2 |
+| Shadows | 0.7 |
+| Tone mapping | 0.05 |
+
+Changing one thing at a time (the Scene pass, in ms):
+
+| | 16 lights | 1 light |
+|---|---|---|
+| 4x anti-aliasing | 4.3 | 1.6 |
+| 2x | 3.8 | 1.6 |
+| none | 3.2 | 1.4 |
+
+**Most of the Scene pass was the lights** (2.7 of 4.3 ms), and the anti-aliasing is worth about 1 ms. The light loop went through every light for every pixel and did the whole of the lighting for lights
+that were too far to reach it (the comment said they were skipped, and they were not). It now skips a light whose reach does not include the pixel, before doing anything else, and the fade is two
+multiplications instead of a `pow`. **Scene 4.3 to 2.1 ms (-51%), the GPU frame 5.0 to 3.6 ms (-29%).** The picture is the same: a light is nothing beyond its radius (a test checks, on a GPU, that a
+light that does not reach the floor leaves the picture identical to the last bit).
+
+A small scene on this machine shows another thing: at 1,000 cubes the same Tone mapping pass (one triangle) took 2 ms in a run where the GPU was in its slow state and 0.05 ms in the fast one. A GPU
+that has little to do is run at a low clock, and its passes take longer: this is the "machine state" that moves timings between sessions. It is the reason a benchmark must keep the GPU busy, and
+why a small scene's GPU time is not its cost.
+
 ## Threads
 
 The physics simulation runs on worker threads (`settings().performance.threads`, see [docs/threading.md](threading.md)). **Time a step, not a frame:** the simulation runs in real time, so a faster frame owes

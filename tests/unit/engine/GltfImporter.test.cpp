@@ -371,3 +371,50 @@ TEST_CASE("the entities a model makes are its root and one for every node, and n
     CHECK(imported.assets.modelEntityCount(imported.model) == 3); // the root and two nodes, each with its one mesh on the node itself
     CHECK(imported.assets.modelEntityCount(ModelHandle{999}) == 0);
 }
+
+TEST_CASE("preparing a model reads and decodes it without making anything, and committing it makes what importing makes")
+{
+    Rhi::Null::NullDevice device;
+    AssetsImpl assets(device);
+    const Rhi::Null::NullStats before = device.stats();
+    const size_t meshesBefore = assets.meshCount();
+    const size_t materialsBefore = assets.materialCount();
+
+    PreparedModel prepared = prepareGltf(sampleModel);
+    // Nothing of the assets or the device was touched: that is what lets it run on a worker.
+    CHECK(device.stats().buffers == before.buffers);
+    CHECK(device.stats().textures == before.textures);
+    CHECK(assets.meshCount() == meshesBefore);
+    CHECK(assets.materialCount() == materialsBefore);
+    CHECK(prepared.meshes.size() == 2);
+    CHECK(prepared.materials.size() == 2);
+    CHECK(prepared.textures.size() == 1);
+    CHECK(prepared.parts.size() == 2);
+    CHECK(prepared.textures[0].image.width > 0);
+
+    const ModelData model = commitGltf(assets, std::move(prepared));
+    CHECK(model.parts.size() == 2);
+    CHECK(model.meshes.size() == 2);
+    CHECK(model.materials.size() == 2);
+    CHECK(assets.meshCount() == meshesBefore + 2);
+    CHECK(assets.materialCount() == materialsBefore + 2);
+    CHECK(device.stats().textures == before.textures + 1);
+}
+
+TEST_CASE("a model that cannot be prepared fails with the file's name and has made nothing, and one prepared twice gives the same parts")
+{
+    Rhi::Null::NullDevice device;
+    AssetsImpl assets(device);
+    const Rhi::Null::NullStats before = device.stats();
+    CHECK_THROWS_WITH_AS(static_cast<void>(prepareGltf("does_not_exist.gltf")), doctest::Contains("does_not_exist.gltf"), std::runtime_error);
+    CHECK(device.stats().buffers == before.buffers);
+
+    const PreparedModel first = prepareGltf(sampleModel);
+    const PreparedModel second = prepareGltf(sampleModel);
+    REQUIRE(first.parts.size() == second.parts.size());
+    for (size_t i = 0; i < first.parts.size(); ++i) {
+        CHECK(first.parts[i].name == second.parts[i].name);
+        CHECK(first.parts[i].mesh == second.parts[i].mesh);
+        CHECK(first.parts[i].material == second.parts[i].material);
+    }
+}

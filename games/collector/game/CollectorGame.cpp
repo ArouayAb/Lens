@@ -34,6 +34,10 @@ namespace Collector {
             selftest_ = true;
             return 1;
         }
+        if (option == "--async-load") {
+            asyncLoad_ = true;
+            return 1;
+        }
         if (option == "--seed" || option == "--assets") {
             if (count < 2) return 0; // the engine reports "Unknown option": the value is missing
             if (option == "--seed") {
@@ -55,6 +59,7 @@ namespace Collector {
     {
         return "  --seed N       the level to play (default 1)\n"
                "  --assets DIR   where the game's pictures are (default: the assets folder of the project; \"\" generates a plain floor)\n"
+               "  --async-load   reads the pictures and models in the background, with a loading screen, instead of before the first frame\n"
                "  --selftest     presses the settings keys by itself (the window modes briefly fill the screen), then quits\n";
     }
 
@@ -74,10 +79,20 @@ namespace Collector {
     void CollectorGame::onStart(Lens::Engine& engine, const Lens::GameInfo& info)
     {
         engine_ = &engine;
-        RoundConfig config;
-        config.seed = seed_;
-        config.assetDir = assetsGiven_ ? assets_ : (std::filesystem::path(info.projectDirectory) / "assets").string();
-        game_ = std::make_unique<Round>(engine, config);
+        roundConfig_.seed = seed_;
+        roundConfig_.assetDir = assetsGiven_ ? assets_ : (std::filesystem::path(info.projectDirectory) / "assets").string();
+        if (asyncLoad_) {
+            preload_ = std::make_unique<Preload>(engine.assets(), Palette::files(roundConfig_.assetDir)); // the round is made when everything is read
+            return;
+        }
+        startRound();
+    }
+
+    void CollectorGame::startRound()
+    {
+        Lens::Engine& engine = *engine_;
+        game_ = std::make_unique<Round>(engine, roundConfig_);
+        preload_.reset(); // after the palette found its files loaded: the requests give back their references, the palette keeps its own
 
         std::cout << "Collector: collect all " << game_->rules().coinsToCollect() << " coins and keep away from the red cubes.\n"
                   << "  W A S D or arrows: move   R: new round   Escape: quit\n"
@@ -96,8 +111,28 @@ namespace Collector {
         ++selftestFrame_;
     }
 
+    void CollectorGame::drawLoading() const
+    {
+        Lens::Canvas& canvas = engine_->canvas();
+        const Lens::Size size = canvas.size();
+        canvas.text({size.width * 0.5f - 90.0f, size.height * 0.5f - 14.0f}, "Loading " + std::to_string(preload_->loaded()) + " of " + std::to_string(preload_->total()), {.size = 28});
+    }
+
     void CollectorGame::onUpdate(double deltaTime)
     {
+        if (preload_) { // still reading the files: the frames go on, with a loading screen
+            preload_->update();
+            if (!preload_->error().empty()) {
+                std::cerr << "Collector: could not load its files: " << preload_->error() << '\n';
+                engine_->requestQuit();
+                return;
+            }
+            if (!preload_->done()) {
+                drawLoading();
+                return;
+            }
+            startRound();
+        }
         if (selftest_) playSelfTest();
         game_->update(static_cast<float>(deltaTime));
         if (const std::string notice = game_->takeNotice(); !notice.empty()) std::cout << notice << '\n';
@@ -105,6 +140,7 @@ namespace Collector {
 
     void CollectorGame::onShutdown()
     {
+        if (!game_) return; // asked to quit while it was still loading
         std::cout << game_->status() << '\n';
         if (selftest_) {
             if (Lens::Window* window = engine_->window()) std::cout << "Window title: " << window->title() << '\n';

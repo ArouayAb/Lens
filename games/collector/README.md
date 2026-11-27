@@ -36,6 +36,7 @@ mise run game                       # build and play
 ./build/games/collector/lens_collector --msaa 4        # anti-aliasing from the start
 ./build/games/collector/lens_collector --devtools      # overlay, controls in the title bar, settings keys
 ./build/games/collector/lens_collector --seed 7
+./build/games/collector/lens_collector --async-load     # reads the pictures and models in the background, with a loading screen (Lens::Assets::loadModelAsync)
 ./build/games/collector/lens_collector --selftest         # presses the settings keys by itself and exits
 ./build/games/collector/lens_collector --assets ""     # no asset folder: a plain floor, plain walls and cubes
 ./build/games/collector/lens_collector --headless --frames 5 --screenshot captures/collector.png

@@ -36,6 +36,7 @@ namespace Lens {
     struct MaterialTag;
     struct ModelTag;
     struct EnvironmentTag;
+    struct LoadTag;
     struct FontTag;
     struct ActionTag;
     struct SoundTag;
@@ -49,6 +50,7 @@ namespace Lens {
     using SoundHandle = Handle<SoundTag>;               // a sound loaded from a file or made from samples: see Assets::loadSound
     using Voice = Handle<VoiceTag>;                     // one sound that is playing now (see Audio); it stops being valid when the sound ends
     using EnvironmentHandle = Handle<EnvironmentTag>; // the sky around a scene: what it lights surfaces with and what they reflect
+    using LoadHandle = Handle<LoadTag>;                 // a load that runs in the background: see Assets::loadModelAsync
 
 } // Lens
 

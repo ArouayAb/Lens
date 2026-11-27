@@ -168,13 +168,33 @@ namespace Lens::Internal {
 
     // --- From files, shared -----------------------------------------------------------------------------------
 
-    TextureHandle AssetsImpl::textureFromFile(const std::filesystem::path& path, ColorSpace colorSpace, const std::string& name, const TextureOptions& options)
+    namespace {
+
+        std::string textureKey(const std::filesystem::path& path, ColorSpace colorSpace, const TextureOptions& options)
+        {
+            return fileKey("texture", path, std::format("{} {}", static_cast<int>(colorSpace), optionsKey(options)));
+        }
+
+    } // namespace
+
+    TextureHandle AssetsImpl::loadedTexture(const std::filesystem::path& path, ColorSpace colorSpace, const TextureOptions& options)
     {
-        const std::string key = fileKey("texture", path, std::format("{} {}", static_cast<int>(colorSpace), optionsKey(options)));
-        if (const TextureHandle found = textures_.byKey(key); found.valid()) return reuse(textures_, found);
-        const TextureHandle texture = addTexture(loadImage(path), colorSpace, name, options, key);
+        const TextureHandle found = textures_.byKey(textureKey(path, colorSpace, options));
+        return found.valid() ? reuse(textures_, found) : TextureHandle{};
+    }
+
+    TextureHandle AssetsImpl::textureFromDecoded(const std::filesystem::path& path, ImageData&& image, ColorSpace colorSpace, const std::string& name, const TextureOptions& options)
+    {
+        if (const TextureHandle found = loadedTexture(path, colorSpace, options); found.valid()) return found;
+        const TextureHandle texture = addTexture(image, colorSpace, name, options, textureKey(path, colorSpace, options));
         LENS_LOG(info, "Texture loaded: {}", path.string());
         return texture;
+    }
+
+    TextureHandle AssetsImpl::textureFromFile(const std::filesystem::path& path, ColorSpace colorSpace, const std::string& name, const TextureOptions& options)
+    {
+        if (const TextureHandle found = loadedTexture(path, colorSpace, options); found.valid()) return found;
+        return textureFromDecoded(path, loadImage(path), colorSpace, name, options);
     }
 
     MaterialHandle AssetsImpl::materialFromFile(const std::filesystem::path& path, const std::string& name, const TextureOptions& options)
@@ -187,22 +207,44 @@ namespace Lens::Internal {
         return addMaterial(description, name, key);
     }
 
-    ModelHandle AssetsImpl::modelFromFile(const std::filesystem::path& path)
+    ModelHandle AssetsImpl::loadedModel(const std::filesystem::path& path)
     {
-        const std::string key = fileKey("model", path, {});
-        if (const ModelHandle found = models_.byKey(key); found.valid()) return reuse(models_, found);
-        const ModelHandle model = addModel(importGltf(*this, path), key);
+        const ModelHandle found = models_.byKey(fileKey("model", path, {}));
+        return found.valid() ? reuse(models_, found) : ModelHandle{};
+    }
+
+    ModelHandle AssetsImpl::modelFromPrepared(const std::filesystem::path& path, PreparedModel&& prepared)
+    {
+        if (const ModelHandle found = loadedModel(path); found.valid()) return found;
+        const ModelHandle model = addModel(commitGltf(*this, std::move(prepared)), fileKey("model", path, {}));
         LENS_LOG(info, "Model loaded: {} ({} parts)", path.string(), models_.find(model)->parts.size());
         return model;
     }
 
-    EnvironmentHandle AssetsImpl::environmentFromFile(const std::filesystem::path& path, float intensity, const std::string& name)
+    ModelHandle AssetsImpl::modelFromFile(const std::filesystem::path& path)
     {
-        const std::string key = fileKey("environment", path, std::format("{}", intensity));
-        if (const EnvironmentHandle found = environments_.byKey(key); found.valid()) return reuse(environments_, found);
-        const EnvironmentHandle environment = addEnvironment(loadHdrImage(path), intensity, name, key);
+        if (const ModelHandle found = loadedModel(path); found.valid()) return found;
+        return modelFromPrepared(path, prepareGltf(path));
+    }
+
+    EnvironmentHandle AssetsImpl::loadedEnvironment(const std::filesystem::path& path, float intensity)
+    {
+        const EnvironmentHandle found = environments_.byKey(fileKey("environment", path, std::format("{}", intensity)));
+        return found.valid() ? reuse(environments_, found) : EnvironmentHandle{};
+    }
+
+    EnvironmentHandle AssetsImpl::environmentFromDecoded(const std::filesystem::path& path, HdrImage&& image, float intensity, const std::string& name)
+    {
+        if (const EnvironmentHandle found = loadedEnvironment(path, intensity); found.valid()) return found;
+        const EnvironmentHandle environment = addEnvironment(image, intensity, name, fileKey("environment", path, std::format("{}", intensity)));
         LENS_LOG(info, "Environment loaded: {}", path.string());
         return environment;
+    }
+
+    EnvironmentHandle AssetsImpl::environmentFromFile(const std::filesystem::path& path, float intensity, const std::string& name)
+    {
+        if (const EnvironmentHandle found = loadedEnvironment(path, intensity); found.valid()) return found;
+        return environmentFromDecoded(path, loadHdrImage(path), intensity, name);
     }
 
     FontHandle AssetsImpl::addFont(std::shared_ptr<const FontFace> face, const std::string& name, const std::string& key)
@@ -536,6 +578,60 @@ namespace Lens::Internal {
     {
         thread_.check("Assets::release");
         return guarded(false, [&] { dropEnvironment(handle); return true; });
+    }
+
+    bool AssetsImpl::release(LoadHandle request)
+    {
+        thread_.check("Assets::release");
+        return guarded(false, [&] {
+            if (!loads_.release(request)) throw std::invalid_argument("release: the request was never made, or is released already, or is not of these assets");
+            return true;
+        });
+    }
+
+    LoadHandle AssetsImpl::loadTextureAsync(const char* imagePath, ColorSpace colorSpace, const char* name, const TextureOptions& options)
+    {
+        thread_.check("Assets::loadTextureAsync");
+        return guarded(LoadHandle{}, [&] {
+            if (imagePath == nullptr) throw std::invalid_argument("loadTextureAsync needs a path");
+            return loads_.startTexture(imagePath, colorSpace, textOf(name), options);
+        });
+    }
+
+    LoadHandle AssetsImpl::loadModelAsync(const char* path)
+    {
+        thread_.check("Assets::loadModelAsync");
+        return guarded(LoadHandle{}, [&] {
+            if (path == nullptr) throw std::invalid_argument("loadModelAsync needs a path");
+            return loads_.startModel(path);
+        });
+    }
+
+    LoadHandle AssetsImpl::loadEnvironmentAsync(const char* hdrPath, float intensity, const char* name)
+    {
+        thread_.check("Assets::loadEnvironmentAsync");
+        return guarded(LoadHandle{}, [&] {
+            if (hdrPath == nullptr) throw std::invalid_argument("loadEnvironmentAsync needs a path");
+            return loads_.startEnvironment(hdrPath, intensity, textOf(name));
+        });
+    }
+
+    TextureHandle AssetsImpl::takeTexture(LoadHandle request)
+    {
+        thread_.check("Assets::takeTexture");
+        return guarded(TextureHandle{}, [&] { return loads_.takeTexture(request); });
+    }
+
+    ModelHandle AssetsImpl::takeModel(LoadHandle request)
+    {
+        thread_.check("Assets::takeModel");
+        return guarded(ModelHandle{}, [&] { return loads_.takeModel(request); });
+    }
+
+    EnvironmentHandle AssetsImpl::takeEnvironment(LoadHandle request)
+    {
+        thread_.check("Assets::takeEnvironment");
+        return guarded(EnvironmentHandle{}, [&] { return loads_.takeEnvironment(request); });
     }
 
     MeshHandle AssetsImpl::findMesh(const char* name) const { return meshes_.byName(textOf(name)); }

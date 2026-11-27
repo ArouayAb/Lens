@@ -159,6 +159,30 @@ TEST_CASE("damaged glTF files are loaded or refused, never a crash")
     std::filesystem::remove_all(folder);
 }
 
+TEST_CASE("damaged files loaded in the background (on worker threads) are loaded or refused, never a crash")
+{
+    const std::filesystem::path folder = std::filesystem::temp_directory_path() / uniqueName("damaged_async_folder");
+    std::filesystem::create_directories(folder);
+    const std::filesystem::path source = std::filesystem::path(sampleModel).parent_path();
+    for (const char* file : {"sample.bin", "checker.png"}) std::filesystem::copy_file(source / file, folder / file);
+
+    // One engine's worth of assets with workers; each damaged file is a request, waited for, whose end is Ready or Failed and nothing else.
+    Rhi::Null::NullDevice device;
+    AssetsImpl assets(device);
+    assets.setLoadWorkers(2);
+    const auto finish = [&](LoadHandle request) {
+        const auto limit = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+        while (assets.loadState(request) == LoadState::Pending && std::chrono::steady_clock::now() < limit) assets.updateLoads(1000.0);
+        const LoadState state = assets.loadState(request);
+        CHECK(state != LoadState::Pending);
+        if (state == LoadState::Failed) throw std::runtime_error(assets.loadError(request));
+        assets.release(request);
+    };
+    shake("damaged_async_model.gltf", readFile(sampleModel), fuzzRounds, [&](const std::filesystem::path& path) { finish(assets.loadModelAsync(path.string().c_str())); }, folder);
+    shake("damaged_async_picture.png", readFile(checkerImage), fuzzRounds, [&](const std::filesystem::path& path) { finish(assets.loadTextureAsync(path.string().c_str(), ColorSpace::Srgb)); });
+    std::filesystem::remove_all(folder);
+}
+
 TEST_CASE("damaged binary glTF files are loaded or refused, never a crash")
 {
     // A binary glTF the repository has: one of Collector's models (the engine's own sample is the text kind).

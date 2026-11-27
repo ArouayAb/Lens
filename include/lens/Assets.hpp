@@ -86,6 +86,13 @@ namespace Lens {
         float intensity{1.0f};              // multiplies all the light of the sky
     };
 
+    // Where a load that runs in the background is (see Assets::loadModelAsync).
+    enum class LoadState {
+        Pending, // still being read and decoded, or waiting for its turn to be made
+        Ready,   // done: take the result with Assets::takeModel (or takeTexture, takeEnvironment)
+        Failed,  // could not be loaded: Assets::loadError says why. Also what a handle that finds no request says.
+    };
+
     // Everything loaded from files or created in code: meshes, textures, materials, models and environments, on the GPU. You refer to them with handles.
     // Functions that can fail return an invalid handle (or false) and Lens::lastError() says why.
     //
@@ -131,6 +138,31 @@ namespace Lens {
         // its light. Invalid handle, and Lens::lastError(), if the file cannot be read.
         virtual EnvironmentHandle loadEnvironment(const char* hdrPath, float intensity, const char* name) = 0;
 
+        // Loading in the background. The three kinds that take the longest, a texture, a model and an environment, can be loaded without stopping the game: the file is read and decoded on
+        // the engine's worker threads (settings().performance.threads), and the result is made on the GPU a little at a time (a few milliseconds a frame at most), so that a frame does not
+        // stall. The call returns at once with a request, and the game goes on and asks `loadState(request)` each frame, or whenever it likes.
+        //   const LoadHandle request = assets.loadModelAsync("level2.glb");
+        //   ...
+        //   if (assets.loadState(request) == LoadState::Ready) { const ModelHandle level = assets.takeModel(request); ... }
+        // The asset is made in the order the requests were made, by the engine's frame (Engine::beginFrame), never in the middle of your own code. Take it when it is Ready: `takeX` gives you
+        // the asset and its reference (you release it, as with any load) and the request is spent, but still has to be released. A request that is released first gives the asset back too: nothing
+        // is lost or leaked. A file that was loaded already is Ready at once (and one more reference). Another thread may not call these: like everything else they are for the engine's thread.
+        virtual LoadHandle loadTextureAsync(const char* imagePath, ColorSpace colorSpace, const char* name, const TextureOptions& options) = 0;
+        virtual LoadHandle loadModelAsync(const char* path) = 0;
+        virtual LoadHandle loadEnvironmentAsync(const char* hdrPath, float intensity, const char* name) = 0;
+        // Where a request is. A handle that finds no request (never made, released, or from another engine) says Failed.
+        [[nodiscard]] virtual LoadState loadState(LoadHandle request) const = 0;
+        // Why a request Failed, or an empty text. Valid until the request is released.
+        [[nodiscard]] virtual const char* loadError(LoadHandle request) const = 0;
+        // The result of a Ready request of the kind the function says: invalid handle, and Lens::lastError() says why, if the request is not Ready, is of another kind, or was taken already.
+        virtual TextureHandle takeTexture(LoadHandle request) = 0;
+        virtual ModelHandle takeModel(LoadHandle request) = 0;
+        virtual EnvironmentHandle takeEnvironment(LoadHandle request) = 0;
+        // Forgets a request. What it made and you did not take is released. False for a handle that finds nothing.
+        virtual bool release(LoadHandle request) = 0;
+        // How many requests are not done yet.
+        [[nodiscard]] virtual size_t pendingLoads() const = 0;
+
         // A font for the canvas (Canvas, TextStyle::font) from a TrueType file (.ttf). `name` is optional. Letters from space to ~ (plain ASCII) are drawn.
         // Invalid handle, and Lens::lastError(), if the file cannot be read. The engine has a font of its own (a monospace one) that text uses without one.
         virtual FontHandle loadFont(const char* ttfPath, const char* name) = 0;
@@ -166,6 +198,14 @@ namespace Lens {
         [[nodiscard]] virtual ModelPart modelPart(ModelHandle model, size_t index) const = 0;
 
         // Conveniences that live in this header and run in your program.
+        LoadHandle loadTextureAsync(const char* imagePath, ColorSpace colorSpace, const char* name = nullptr)
+        {
+            return loadTextureAsync(imagePath, colorSpace, name, TextureOptions{});
+        }
+        LoadHandle loadEnvironmentAsync(const char* hdrPath, float intensity = 1.0f)
+        {
+            return loadEnvironmentAsync(hdrPath, intensity, nullptr);
+        }
         MeshHandle createMesh(const MeshData& data, const char* name = nullptr)
         {
             return createMesh(data.vertices.data(), data.vertices.size(), data.indices.data(), data.indices.size(), name);

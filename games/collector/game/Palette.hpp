@@ -2,8 +2,17 @@
 
 #include <lens/lens.hpp>
 #include <string>
+#include <vector>
 
 namespace Collector {
+
+    // A picture or a model that the palette reads from the asset folder.
+    struct PaletteFile {
+        std::string path;
+        std::string name;         // the name the palette gives a picture (empty for a model)
+        bool model{false};        // a glTF model (false: a picture)
+        Lens::ColorSpace space{Lens::ColorSpace::Srgb}; // for a picture
+    };
 
     // The look of the game: one mesh and a handful of plain-coloured materials, created once and shared by every
     // entity. Materials are handles into the engine's assets, so copying a Palette is cheap and safe.
@@ -30,6 +39,10 @@ namespace Collector {
         Lens::ModelHandle coinModel;
         Lens::ModelHandle hazardModel;
         Lens::ModelHandle playerModel;   // a glowing core (part 0, the part that changes colour) inside a glass shell
+
+        // The files `create` reads from `<assetDir>/textures` and `<assetDir>/models`, so that they can be loaded in the background first (see Preload): `create` then finds them loaded and
+        // makes the materials at once. Empty for an empty `assetDir`.
+        [[nodiscard]] static std::vector<PaletteFile> files(const std::string& assetDir);
 
         // Creates every material and loads the models. The floor and the walls get their pictures (colour, normal map, roughness, occlusion)
         // from `<assetDir>/textures`, the objects their models from `<assetDir>/models`; with an empty `assetDir` a plain grid and plain
