@@ -974,3 +974,26 @@ What was built is in `audio.md`; this is why.
   a rattling crate is one knock), the coin, the hit and the jingles play on the events of the rules, and the music (streamed, 35% volume) fades in over two seconds. `F7` cycles the master volume.
 - **Not done, on purpose:** effects, blocking by walls, Doppler, microphone, a mixer graph, surround and scheduling at a sample (the reasons are in `audio.md`).
 
+
+## Second audit (2026-11-27)
+
+A second full review (architecture, code quality, SOLID and patterns, simplicity, build and tooling) after the features of phase 12 were added, run as the `audit` skill (`.claude/skills/audit`).
+Debug, release and sanitizer builds passed before it (1103 tests) and after (1111). Nothing was pushed. Decisions, with what was left out on purpose:
+
+- **The long loader search found one more bug the short run did not.** The normal sanitizer run was clean; `LENS_FUZZ_ROUNDS=20000` found that the glTF importer loaded a sampler's `wrapS` and `wrapT` as
+  C enums (`cgltf_wrap_mode`), which is undefined behaviour for a number that is not a wrap mode. The first audit made the filters read as numbers and missed these two. A unit test with invalid sampler
+  numbers fails under the sanitizers without the fix. Lesson kept: when a rule says "a number read from a file into a C enum is read as a number first", search for every such field, not the ones that were hit.
+- **`scopeExit` and `onFailure`** (`util/ScopeGuard.hpp`) replaced six `try { ... } catch (...) { undo; throw; }` blocks. `scopeExit` runs always (the texture references a material copies), `onFailure` only
+  when an exception leaves the scope (a half-built model, a voice slot, a half-made set of semaphores, a pipeline layout). A cleanup that throws is dropped, so the caller sees the original error. Alternative:
+  keep the blocks; rejected, because the same shape was written six times and one of them had the wrong extent (next point).
+- **A leak the guard fixed.** A scene file material that loaded its pictures and then failed before `addMaterial` (a bad `alphaMode`) left the textures loaded, because the old block only covered
+  `addMaterial`. The guard covers the whole function; a test fails on the old code (five textures instead of four).
+- **`DeveloperWindow`.** `DeveloperTools` needed three things of a window (set the title, set the title suffix, the screen density) and took the whole `GlfwWindow`. They are a small interface that
+  `GlfwWindow` implements, in `platform/` so that `platform` does not depend on `engine`. The title tests use a fake window, so they run without a display (they used to skip themselves). `Bootstrap`
+  still names `GlfwWindow`: it is the one place that makes it.
+- **`MeshPipeline`'s constructor** went from 149 to 106 lines: the vertex layout, the blend state and the pipeline layout are functions of their own. Not split further: the rest fills Vulkan structures
+  that point at each other's locals, and moving them apart would hide that.
+- **Read and left alone:** `AudioImpl.cpp` (a facade over miniaudio; the length is the public `Audio` surface, and a voice pool would still need miniaudio's sounds), `AssetsImpl.cpp` (seven kinds with the
+  same add, load, drop, release and find, on top of `AssetPool`; splitting moves the repetition, it does not remove it) and `RigidBodyWorld.cpp` (one wrapper that keeps Jolt's types inside; only its outline was read).
+- **Stale text** was fixed: the debug preset's description, the `scripts/` name in the asset generators, and roadmap lines that listed done work (the window mode test, sanitizer builds and fuzzing) as to do.
+- **Not done:** the default layer of `mise run test` is still `debug`, which is a preset name; it works, and the change is cosmetic.
