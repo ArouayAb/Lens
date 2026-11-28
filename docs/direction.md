@@ -48,3 +48,4 @@ A change is done when: it builds and its tests pass in the debug, release and sa
 - 2026-11-28: inspection protocol stability (#160): documented and versioned, experimental until 1.0.
 - 2026-11-28: telemetry (#156): one subsystem for spans, metrics and records (profiler, statistics and trace points are views and sinks of it), gated at run time; epic #173.
 - 2026-11-28: MCP adapter language (#159): TypeScript with the MCP SDK; it is the first part of Lens Zoom, the one external tool that is expected to replace the Python scripts in tools/.
+- 2026-11-28: structure (#179): folders are layers (no folder over about 15 files, one-way includes, tests mirror sources, a check with a shrinking allow-list); the whole code base is moved in mechanical steps (epic #180); new code is layered from now on.

@@ -103,3 +103,7 @@ How code is written in Lens, and why. Most of these were found the hard way (see
 
 The engine logs what is worth knowing about afterwards (a device chosen, a file loaded, settings applied, a caught error) with `LENS_LOG(level, "text {}", values)`,
 in Debug builds only; see `docs/logging.md`. It does not trace every call: for that, use a debugger or a profiler.
+
+## Folders are layers
+
+(Decision #179.) A module's files are grouped into sub-folders by what they are for, so that the folder tree shows the layers and the direction of the dependencies: a lower layer never includes a higher one. No folder holds more than about 15 files or files of more than one responsibility. The tests mirror the source folders (`tests/unit/<module>/<layer>/Foo.test.cpp`). A name should not need a prefix or suffix to say its layer when its folder already does. The existing flat modules are being moved (epic #180); a check fails when a folder goes over the limit and is not on the allow-list of known offenders, which only shrinks.

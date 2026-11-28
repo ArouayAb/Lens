@@ -132,6 +132,20 @@
       "evidence": "the output of git status --short"
     },
     {
+      "id": "all.structure",
+      "appliesTo": [
+        "always"
+      ],
+      "why": "Folders are layers (decision #179, structure): new code is never added to a flat folder.",
+      "how": {
+        "run": [
+          "ctest --preset debug -R \"structure\""
+        ],
+        "read": "every new file is in the folder of its layer; no folder the ticket touched is over about 15 files (unless it is on the allow-list with a ticket); includes between folders go one way"
+      },
+      "evidence": "the check's result and, for each folder the ticket touched, its file count"
+    },
+    {
       "id": "bugfix.regression-test",
       "appliesTo": [
         "bugfix"
