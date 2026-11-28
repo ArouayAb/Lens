@@ -4,7 +4,7 @@ A small game engine in C++20 (Vulkan, with a null backend for tests). Public API
 
 ## Rules for working here
 
-* **Everything stays local.** Do not upload anything to any server, push, or publish. Use only local tools.
+* **Local by default; GitHub for the backlogs.** The code stays local: commit only when asked, and push only when asked. With the user's **personal** Claude account (this one) the GitHub repo `ArouayAb/Lens` (private) is used for **issues and the Project board** (the backlogs: engine, game, tooling, examples; see `docs/direction.md`), through `gh`. The rule of staying fully local, with no plugins or connectors pushed to or read from, is for the user's **professional** account: if the session is not the personal one, do not use GitHub. Never upload assets, tokens or machine details.
 * **Propose first, apply after the user agrees.** Commit only when asked (or when the user has said to commit at the end of a phase), in the user's style: a
   lowercase plain sentence, no prefix, then the line `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`. Check `git status` before `git add -A`.
 * Say how far the plan is at the end of each step.
@@ -30,5 +30,6 @@ All of debug, release and sanitize must pass before a commit. `LENS_FUZZ_ROUNDS=
 
 ## Known facts
 
+* The benchmark: `lens_bench` is in `games/bench`, its plan and findings in `docs/benchmark.md`, the work after it in `docs/roadmap.md` (phases 21 to 25).
 * One test, `integration: settings applied to a windowed engine...`, fails when the display has no usable monitor mode. It is not a regression.
-* Windows and Linux have never been built; Windows is a tracked, low-priority goal.
+* **Platform focus (decided 2026-11-28): macOS only** (Apple silicon, Vulkan through MoltenVK). Linux is expected to be easy later and Windows to need work; neither is built or tested, and nothing is done for them now. **Priority: a stable, resilient, well-maintained engine first, features after** (see `docs/direction.md`).

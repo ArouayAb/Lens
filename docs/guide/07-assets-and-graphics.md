@@ -287,7 +287,7 @@ Vulkan backend (see [chapter 3](03-projects-and-building.md#headless-and-offscre
 
 ## Limits to know
 
-* 128 point lights drawn at once (the nearest to the camera; the picture is cut in tiles and a pixel checks only the lights that reach its tile); one sun (the first directional light).
+* 128 point lights drawn at once (the ones that matter most to the camera: bright, far-reaching and near; the picture is cut in tiles and a pixel checks only the lights that reach its tile); one sun (the first directional light).
 * Canvas: 4096 things a frame; text height 4 to 256.
 * Sounds: 64 voices; a sound decoded in memory may take 128 MB (stream long ones).
 * Rigid bodies: 4096.

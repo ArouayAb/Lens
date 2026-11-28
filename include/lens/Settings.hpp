@@ -118,6 +118,13 @@ namespace Lens {
         // The sun's shadow is cut into cascades: slices of what the camera sees, by distance, each with a part of the shadow map of its own, so the near ones (which are small) get many pixels for
         // each metre and the far ones fewer. 1 to 4: more are sharper near the camera and cost more draws. With one the whole range shares the map.
         int shadowCascades = 3;
+        // How many of the biggest mip levels of a texture that is loaded from now on are left out: 0 keeps the picture at its size, 1 uses half the width and height (a quarter of the memory), 2 a quarter
+        // (a sixteenth), 3 an eighth. A way to make a world fit a smaller graphics card; textures that were loaded before the change keep their size. 0 to 3. Pictures made by the game with
+        // `createTexture` are never reduced.
+        int textureMipSkip = 0;
+        // Level of detail: a mesh that has coarser versions (see MeshLod; models get them from `lens_meshlod`) is drawn with the coarsest one whose difference from the full mesh covers no more than this
+        // many pixels of the picture, so far things use far fewer triangles. 0 switches it off (every mesh is drawn in full); more is faster and shows the change sooner. From 0 to 16.
+        float lodPixelError = 1.0f;
         // How far in front of the camera the sun's shadows reach, in metres (no further than the camera's far plane). Beyond it everything is lit.
         float shadowDistance = 100.0f;
         // How soft the edges of the sun's shadows are: the size the sun has in the sky, in degrees (the real one is 0.53). A shadow is sharp where the thing that casts it touches what it falls on, and softer the
@@ -214,6 +221,8 @@ namespace Lens {
     inline constexpr float maximumSsaoRadius = 5.0f;
     inline constexpr float maximumSsaoIntensity = 4.0f;
     inline constexpr int maximumShadowCascades = 4;
+    inline constexpr int maximumTextureMipSkip = 3;
+    inline constexpr float maximumLodPixelError = 16.0f;
     inline constexpr float maximumShadowSoftness = 10.0f;
     inline constexpr float minimumShadowDistance = 1.0f;
     inline constexpr float maximumShadowDistance = 5000.0f;

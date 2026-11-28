@@ -11,14 +11,29 @@ namespace Lens::Internal {
     // inputs 4 to 7 (they follow the four of the vertex: position, normal, uv, tangent). Must match mesh.vert and shadow.vert.
     [[nodiscard]] Rhi::InstanceLayout matrixInstanceLayout();
 
-    // What a thing that is drawn with its motion looks like: the model matrix as above (inputs 4 to 7) and the one it had in the last frame (inputs 8 to 11). Must match aonormal.vert.
+    // What a thing of the scene looks like (the picture and the depth pass): the model matrix as above (inputs 4 to 7) and its fade (input 8: see `fadeOf`). Must match mesh.vert and aonormal.vert.
+    [[nodiscard]] Rhi::InstanceLayout sceneInstanceLayout();
+
+    // What a thing that is drawn with its motion looks like: the model matrix as above (inputs 4 to 7), the one it had in the last frame (inputs 8 to 11) and its fade (input 12). Must match aovelocity.vert.
     [[nodiscard]] Rhi::InstanceLayout motionInstanceLayout();
+
+    // The fade of an instance, for the cross-fade between two levels of detail: how it is dithered away. 1 draws every pixel of it (the usual); `w` between 0 and 1 draws the pixels whose noise is under w
+    // (the level that is fading in); `-w` draws the others (the level that is fading out, with the weight of the one fading in), so the two together fill every pixel once. Read by `ditherKeep` in the shaders.
+    [[nodiscard]] constexpr float fadeIn(float weight) noexcept { return weight; }
+    [[nodiscard]] constexpr float fadeOut(float weight) noexcept { return -weight; }
+
+    struct SceneInstance {
+        Mat4 model;
+        Vec4 fade{1.0f, 0.0f, 0.0f, 0.0f}; // x: the fade; the rest is padding so that the fade is one input of four numbers
+    };
+    static_assert(sizeof(SceneInstance) == 80, "the scene instance layout says 80 bytes");
 
     struct MotionInstance {
         Mat4 model;
         Mat4 previous; // the model matrix of the last frame, or the same one for a thing that was not drawn then
+        Vec4 fade{1.0f, 0.0f, 0.0f, 0.0f};
     };
-    static_assert(sizeof(MotionInstance) == 128, "the motion instance layout says 128 bytes");
+    static_assert(sizeof(MotionInstance) == 144, "the motion instance layout says 144 bytes");
 
     static_assert(sizeof(Mat4) == 64, "an instance is a matrix of 16 floats: the instance layout says 64 bytes");
 

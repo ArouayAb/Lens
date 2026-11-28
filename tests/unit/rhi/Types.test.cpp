@@ -48,3 +48,27 @@ TEST_CASE("the defaults are the common cases: a colour format, triangles, no ble
     CHECK(Topology::Triangles != Topology::Lines);
     CHECK(CullMode::None != CullMode::Back);
 }
+
+TEST_CASE("the compressed formats are blocks of 16 bytes, 4 by 4 or 6 by 6 pixels, and a level takes whole blocks")
+{
+    for (const Format format : {Format::Astc4x4Srgb, Format::Astc4x4Unorm}) {
+        CHECK(isCompressed(format));
+        CHECK(blockWidth(format) == 4);
+        CHECK(blockBytes(format) == 16);
+        CHECK(levelBytes(format, 8, 8) == 4 * 16);
+        CHECK(levelBytes(format, 9, 8) == 3 * 2 * 16); // a partial block is a whole one
+        CHECK(levelBytes(format, 1, 1) == 16);
+    }
+    for (const Format format : {Format::Astc6x6Srgb, Format::Astc6x6Unorm}) {
+        CHECK(isCompressed(format));
+        CHECK(blockWidth(format) == 6);
+        CHECK(levelBytes(format, 12, 12) == 4 * 16);
+        CHECK(levelBytes(format, 13, 6) == 3 * 1 * 16);
+    }
+    CHECK_FALSE(isCompressed(Format::Rgba8Srgb));
+    CHECK_FALSE(isCompressed(Format::Depth32Float));
+    CHECK(blockWidth(Format::Rgba8Srgb) == 1);
+    CHECK(levelBytes(Format::Rgba8Srgb, 5, 3) == 5 * 3 * 4);
+    CHECK(levelBytes(Format::Rgba16Float, 2, 2) == 2 * 2 * 8);
+    CHECK(levelBytes(Format::Undefined, 2, 2) == 0);
+}

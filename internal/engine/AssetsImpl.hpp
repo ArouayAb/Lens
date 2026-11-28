@@ -1,5 +1,7 @@
 #pragma once
 
+#include "engine/TextureSource.hpp"
+
 #include <filesystem>
 #include <lens/Assets.hpp>
 #include <lens/core/Immovable.hpp>
@@ -53,6 +55,8 @@ namespace Lens::Internal {
         MeshHandle addMesh(const MeshData& data, const std::string& name = {});
         TextureHandle addTexture(const ImageData& image, ColorSpace colorSpace, const std::string& name = {}, const TextureOptions& options = {},
                                  const std::string& key = {});
+        // A texture from a picture read from disk: made from its compressed copy when there is one and the device can sample it, else from the pixels (the original is decoded then).
+        TextureHandle addTexture(const TextureSource& source, ColorSpace colorSpace, const std::string& name = {}, const TextureOptions& options = {}, const std::string& key = {});
         MaterialHandle addMaterial(const MaterialDesc& description, const std::string& name = {}, const std::string& key = {});
         // The simple material: a colour picture, sRGB, rough, not metallic. The material holds the only reference to its texture.
         MaterialHandle addMaterial(const ImageData& baseColor, const std::string& name = {}, const TextureOptions& options = {});
@@ -111,6 +115,8 @@ namespace Lens::Internal {
         // Memory the assets use on the GPU, in bytes (what was released no longer counts).
         [[nodiscard]] uint64_t meshBytes() const noexcept { return meshBytes_; }
         [[nodiscard]] uint64_t textureBytes() const noexcept { return textureBytes_; }
+        // How many of the biggest mip levels of the pictures loaded from files from now on are left out (the `graphics.textureMipSkip` setting). 0 to maximumTextureMipSkip.
+        void setTextureMipSkip(int skip) noexcept { textureMipSkip_ = skip; }
         // How many released assets wait for the GPU to be done with them.
         [[nodiscard]] size_t retiredCount() const noexcept { return retired_.size(); }
 
@@ -128,7 +134,7 @@ namespace Lens::Internal {
         [[nodiscard]] ModelHandle loadedModel(const std::filesystem::path& path);
         [[nodiscard]] EnvironmentHandle loadedEnvironment(const std::filesystem::path& path, float intensity);
         // What a load makes from what was decoded: the asset of that file if it has been made meanwhile (one more reference), or a new one. Throws when it cannot be made.
-        TextureHandle textureFromDecoded(const std::filesystem::path& path, ImageData&& image, ColorSpace colorSpace, const std::string& name, const TextureOptions& options);
+        TextureHandle textureFromDecoded(const std::filesystem::path& path, TextureSource&& source, ColorSpace colorSpace, const std::string& name, const TextureOptions& options);
         ModelHandle modelFromPrepared(const std::filesystem::path& path, PreparedModel&& prepared);
         EnvironmentHandle environmentFromDecoded(const std::filesystem::path& path, HdrImage&& image, float intensity, const std::string& name);
 
@@ -142,6 +148,8 @@ namespace Lens::Internal {
 
         MeshHandle createMesh(const Vertex* vertices, size_t vertexCount, const uint32_t* indices, size_t indexCount,
                               const char* name = nullptr) override;
+        MeshHandle createMesh(const Vertex* vertices, size_t vertexCount, const uint32_t* indices, size_t indexCount, const MeshLodView* lods, size_t lodCount,
+                              const char* name) override;
         TextureHandle createTexture(uint32_t width, uint32_t height, const uint8_t* rgbaPixels, ColorSpace colorSpace, const char* name,
                                     const TextureOptions& options) override;
         TextureHandle loadTexture(const char* imagePath, ColorSpace colorSpace, const char* name, const TextureOptions& options) override;
@@ -166,6 +174,7 @@ namespace Lens::Internal {
         using Assets::createSkyEnvironment;
         using Assets::loadEnvironment;
 
+        bool meshBounds(MeshHandle handle, Vec3* boxMin, Vec3* boxMax) const override;
         bool release(MeshHandle handle) override;
         bool release(TextureHandle handle) override;
         bool release(MaterialHandle handle) override;
@@ -236,6 +245,7 @@ namespace Lens::Internal {
         uint64_t frame_{0};
         uint64_t meshBytes_{0};
         uint64_t textureBytes_{0};
+        int textureMipSkip_{0};
         // What a material slot shows when the user gave no texture: white colour, white data (so the number alone counts), a flat normal map.
         TextureHandle plainColor_;
         TextureHandle plainData_;

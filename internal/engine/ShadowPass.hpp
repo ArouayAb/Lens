@@ -10,6 +10,7 @@
 #include "engine/AssetsImpl.hpp"
 #include "engine/Frustum.hpp"
 #include "engine/GroupIndex.hpp"
+#include "engine/LodSelection.hpp"
 #include "engine/InstanceBuffers.hpp"
 #include "engine/Lights.hpp"
 #include "engine/SceneImpl.hpp"
@@ -31,12 +32,16 @@ namespace Lens::Internal {
         return 1;
     }
 
+    // A shadow is seen blurred and from far, so it can use coarser levels of detail than the picture does: the pixels of error it allows are this many times those of the picture.
+    inline constexpr float shadowLodTolerance = 2.0f;
+
     // What the pass needs to know of the frame to cut the camera's view into cascades.
     struct ShadowView {
         ShadowCamera camera;
         uint32_t cascades{3};   // how many slices (1 to 4)
         float distance{100.0f}; // how far in front of the camera shadows reach (and no further than the camera's far plane)
         bool cull{true};        // false: every caster is drawn into every cascade
+        LodView lod{};          // the levels of detail the casters are drawn at (a shadow is coarse, so the view tolerates more error than the picture does)
     };
 
     // The cascades of a frame, as the shader reads them.
@@ -86,11 +91,13 @@ namespace Lens::Internal {
             Mat4 model; // where the object is in the world
             const Mesh* mesh;
             Bounds bounds; // the box it takes up in the world
+            size_t level;  // the level of detail it is drawn at
         };
         // The casters that share a mesh in a cascade, drawn in one call. The matrices (the sun's view and projection of the cascade times each caster's model matrix, which shadow.vert reads as the
         // per-instance data) are written into one buffer in the order of the groups.
         struct Group {
             const Mesh* mesh;
+            size_t level;
             uint32_t count;
             uint32_t first;
             uint32_t cursor;

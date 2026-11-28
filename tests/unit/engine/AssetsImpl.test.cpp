@@ -615,3 +615,38 @@ TEST_CASE("a sound file that cannot be loaded gives an invalid handle and an err
     std::filesystem::remove(junk);
     CHECK(assets.soundCount() == 0);
 }
+
+TEST_CASE("a mesh with levels of detail is made only if each level is whole triangles of its vertices, coarser than the one before, with a bigger error")
+{
+    Rhi::Null::NullDevice device;
+    AssetsImpl assets(device);
+    MeshData data = makeCube();
+    const std::vector<uint32_t> six(data.indices.begin(), data.indices.begin() + 6);
+    const std::vector<uint32_t> eighteen(data.indices.begin(), data.indices.begin() + 18);
+
+    MeshData good = data;
+    good.lods = {{eighteen, 0.02f}, {six, 0.1f}};
+    const MeshHandle made = assets.addMesh(good, "levelled");
+    CHECK(assets.mesh(made).levelCount() == 3);
+
+    MeshData notTriangles = data;
+    notTriangles.lods = {{std::vector<uint32_t>(data.indices.begin(), data.indices.begin() + 7), 0.02f}};
+    CHECK_THROWS_AS(static_cast<void>(assets.addMesh(notTriangles, "a")), std::invalid_argument);
+    MeshData empty = data;
+    empty.lods = {{{}, 0.02f}};
+    CHECK_THROWS_AS(static_cast<void>(assets.addMesh(empty, "b")), std::invalid_argument);
+    MeshData outside = data;
+    std::vector<uint32_t> past = six;
+    past[0] = static_cast<uint32_t>(data.vertices.size());
+    outside.lods = {{past, 0.02f}};
+    CHECK_THROWS_AS(static_cast<void>(assets.addMesh(outside, "c")), std::invalid_argument);
+    MeshData notCoarser = data;
+    notCoarser.lods = {{data.indices, 0.02f}};
+    CHECK_THROWS_AS(static_cast<void>(assets.addMesh(notCoarser, "d")), std::invalid_argument);
+    MeshData errorNotBigger = data;
+    errorNotBigger.lods = {{eighteen, 0.1f}, {six, 0.1f}};
+    CHECK_THROWS_AS(static_cast<void>(assets.addMesh(errorNotBigger, "e")), std::invalid_argument);
+    MeshData zeroError = data;
+    zeroError.lods = {{six, 0.0f}};
+    CHECK_THROWS_AS(static_cast<void>(assets.addMesh(zeroError, "f")), std::invalid_argument);
+}

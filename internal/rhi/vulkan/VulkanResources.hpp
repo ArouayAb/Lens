@@ -47,16 +47,19 @@ namespace Lens::Rhi::Vulkan {
     public:
         VulkanTexture(ResourceRegistry& registry, const Allocator& allocator, const Device& device, const TextureDesc& desc,
                       const void* pixels);
+        VulkanTexture(ResourceRegistry& registry, const Allocator& allocator, const Device& device, const CompressedTextureDesc& desc, const void* data);
         ~VulkanTexture() override;
 
         [[nodiscard]] Rhi::Extent extent() const noexcept override { return extent_; }
         [[nodiscard]] uint32_t mipLevels() const noexcept override { return texture_->mipLevels(); }
+        [[nodiscard]] Rhi::Format format() const noexcept override { return format_; }
         [[nodiscard]] const Vulkan::Texture& native() const noexcept { return *texture_; }
         [[nodiscard]] Vulkan::Texture& nativeMutable() noexcept { return *texture_; }
 
     private:
         ResourceRegistry& registry_;
         Rhi::Extent extent_;
+        Rhi::Format format_{Rhi::Format::Rgba8Srgb};
         std::unique_ptr<Vulkan::Texture> texture_;
     };
 

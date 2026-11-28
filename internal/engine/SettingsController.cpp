@@ -1,6 +1,7 @@
 #include "engine/SettingsController.hpp"
 #include "util/Log.hpp"
 
+#include "engine/AssetsImpl.hpp"
 #include "engine/SettingsImpl.hpp"
 
 namespace Lens::Internal {
@@ -54,6 +55,7 @@ namespace Lens::Internal {
         if (renderer_) {
             renderer_->setSettings(renderSettingsFrom(after)); // the scene image is made again at the start of the next frame, if the new settings need it
         }
+        if (assets_ && changed(&GraphicsSettings::textureMipSkip)) assets_->setTextureMipSkip(after.textureMipSkip);
         if (window_) {
             if (changed(&GraphicsSettings::windowMode)) window_->setMode(after.windowMode);
             // Also while the window is not windowed: it keeps the size for when it is again (see Window::resize).

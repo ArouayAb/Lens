@@ -40,6 +40,7 @@ namespace Lens::Internal {
         bool culling{true};                       // off: everything is drawn, in view or not
         bool instancing{true};                    // off: every object is a draw call of its own
         bool lightCulling{true};                  // off: every tile of the picture lists the nearest lights, whether they reach it or not
+        float lodPixelError{1.0f};                // the pixels of difference a coarser level of detail of a mesh may cover (0: always the full mesh)
         friend bool operator==(const RenderSettings&, const RenderSettings&) = default;
     };
 
@@ -54,7 +55,7 @@ namespace Lens::Internal {
     // The renderer's settings for the graphics settings of the engine.
     [[nodiscard]] inline RenderSettings renderSettingsFrom(const GraphicsSettings& graphics)
     {
-        return {static_cast<uint32_t>(graphics.msaa), graphics.exposure, graphics.toneMapper, graphics.hdr, graphics.shadows, static_cast<uint32_t>(graphics.shadowCascades), graphics.shadowDistance, graphics.shadowSoftness, {graphics.contrast, graphics.saturation, graphics.warmth, graphics.vignette, graphics.vignetteRadius}, graphics.ssgi, graphics.ssgiRadius, graphics.ssgiIntensity, graphics.motionBlur, graphics.motionBlurStrength, graphics.taa, graphics.taaHistory, graphics.dof, graphics.dofFocusDistance, graphics.dofAperture, graphics.dofMaxBlur, graphics.ssr, graphics.ssrDistance, graphics.ssrIntensity, graphics.ssao, graphics.ssaoRadius, graphics.ssaoIntensity, graphics.bloom, graphics.bloomIntensity, graphics.environment, graphics.culling, graphics.instancing, graphics.lightCulling};
+        return {static_cast<uint32_t>(graphics.msaa), graphics.exposure, graphics.toneMapper, graphics.hdr, graphics.shadows, static_cast<uint32_t>(graphics.shadowCascades), graphics.shadowDistance, graphics.shadowSoftness, {graphics.contrast, graphics.saturation, graphics.warmth, graphics.vignette, graphics.vignetteRadius}, graphics.ssgi, graphics.ssgiRadius, graphics.ssgiIntensity, graphics.motionBlur, graphics.motionBlurStrength, graphics.taa, graphics.taaHistory, graphics.dof, graphics.dofFocusDistance, graphics.dofAperture, graphics.dofMaxBlur, graphics.ssr, graphics.ssrDistance, graphics.ssrIntensity, graphics.ssao, graphics.ssaoRadius, graphics.ssaoIntensity, graphics.bloom, graphics.bloomIntensity, graphics.environment, graphics.culling, graphics.instancing, graphics.lightCulling, graphics.lodPixelError};
     }
 
 } // Lens::Internal

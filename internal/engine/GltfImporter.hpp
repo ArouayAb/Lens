@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 #include "engine/ModelData.hpp"
+#include "engine/TextureSource.hpp"
 
 namespace Lens::Internal {
 
@@ -13,7 +14,7 @@ namespace Lens::Internal {
     // A glTF file read and decoded and nothing more: the meshes, the pictures (decoded, not uploaded), the materials with the pictures they use named by index, and the nodes. Making it
     // takes no part of the assets or the graphics device, so it can be done on a worker thread; `commitGltf` then makes the assets from it, on the engine's thread.
     struct PreparedTexture {
-        ImageData image;
+        TextureSource source;
         ColorSpace colorSpace{ColorSpace::Srgb};
         TextureOptions options;
     };
@@ -44,7 +45,9 @@ namespace Lens::Internal {
     };
 
     // Reads and decodes a glTF 2.0 file. Throws a message that names the file when it cannot. Touches no engine state: safe on any thread.
-    [[nodiscard]] PreparedModel prepareGltf(const std::filesystem::path& path);
+    // With `readTextures` off the pictures are not read (the materials have none): for what only needs the meshes, like the tool that makes the levels of detail. If a file of mesh levels (MeshLodFile.hpp)
+    // is beside the model and fits it, the meshes have their levels.
+    [[nodiscard]] PreparedModel prepareGltf(const std::filesystem::path& path, bool readTextures = true);
 
     // Makes the assets of a prepared model (on the engine's thread). What it makes is given back if it fails.
     [[nodiscard]] ModelData commitGltf(AssetsImpl& assets, PreparedModel&& prepared);

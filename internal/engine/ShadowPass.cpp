@@ -70,7 +70,7 @@ namespace Lens::Internal {
             ++seen_;
             if (assets.materialOrDefault(renderer.material).alphaMode() == AlphaMode::Blend) continue;
             const Mat4 model = scene.worldMatrixOf(entity);
-            casters_.push_back({model, mesh, transformBounds(mesh->boundsMin(), mesh->boundsMax(), model)});
+            casters_.push_back({model, mesh, transformBounds(mesh->boundsMin(), mesh->boundsMax(), model), lodLevelFor(*mesh, model, view.lod)});
         }
         const bool sunShines = lights.lightColor.x + lights.lightColor.y + lights.lightColor.z > 0.0f;
         const Vec3 direction{lights.lightDirection.x, lights.lightDirection.y, lights.lightDirection.z};
@@ -147,10 +147,10 @@ namespace Lens::Internal {
                     uint32_t group = static_cast<uint32_t>(groups_.size());
                     bool isNew = true;
                     if (instancing) {
-                        const uint32_t existing = groupIndex_.groupOf(reinterpret_cast<uintptr_t>(casters_[index].mesh), 0, isNew);
+                        const uint32_t existing = groupIndex_.groupOf(keyOf(casters_[index].mesh, casters_[index].level), 0, isNew);
                         group = firstGroup + existing;
                     }
-                    if (isNew) groups_.push_back({casters_[index].mesh, 0, 0, 0});
+                    if (isNew) groups_.push_back({casters_[index].mesh, casters_[index].level, 0, 0, 0});
                     ++groups_[group].count;
                     casterGroup_.push_back(group);
                 }
@@ -178,11 +178,11 @@ namespace Lens::Internal {
                     if (shadows_->count > 1) commandList.setViewport((cascade % 2) * tile, (cascade / 2) * tile, tile, tile);
                     for (uint32_t g = cascadeGroups_[cascade]; g < cascadeGroups_[cascade + 1]; ++g) {
                         const Group& group = groups_[g];
-                        group.mesh->bind(commandList);
-                        group.mesh->drawInstances(commandList, group.count, group.first);
+                        group.mesh->bind(commandList, group.level);
+                        group.mesh->drawInstances(commandList, group.count, group.first, group.level);
                         ++drawn.drawCalls;
                         drawn.entitiesDrawn += group.count;
-                        drawn.triangles += static_cast<uint64_t>(group.mesh->indexCount() / 3) * group.count;
+                        drawn.triangles += static_cast<uint64_t>(group.mesh->indexCount(group.level) / 3) * group.count;
                     }
                 }
             }

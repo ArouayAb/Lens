@@ -390,7 +390,7 @@ TEST_CASE("preparing a model reads and decodes it without making anything, and c
     CHECK(prepared.materials.size() == 2);
     CHECK(prepared.textures.size() == 1);
     CHECK(prepared.parts.size() == 2);
-    CHECK(prepared.textures[0].image.width > 0);
+    CHECK(prepared.textures[0].source.width() > 0);
 
     const ModelData model = commitGltf(assets, std::move(prepared));
     CHECK(model.parts.size() == 2);

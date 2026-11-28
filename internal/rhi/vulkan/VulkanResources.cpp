@@ -47,6 +47,10 @@ namespace Lens::Rhi::Vulkan {
             case Rhi::Format::Rg16Float: return VK_FORMAT_R16G16_SFLOAT;
             case Rhi::Format::Rgba16Float: return VK_FORMAT_R16G16B16A16_SFLOAT;
             case Rhi::Format::Depth32Float: return VK_FORMAT_D32_SFLOAT;
+            case Rhi::Format::Astc4x4Srgb: return VK_FORMAT_ASTC_4x4_SRGB_BLOCK;
+            case Rhi::Format::Astc4x4Unorm: return VK_FORMAT_ASTC_4x4_UNORM_BLOCK;
+            case Rhi::Format::Astc6x6Srgb: return VK_FORMAT_ASTC_6x6_SRGB_BLOCK;
+            case Rhi::Format::Astc6x6Unorm: return VK_FORMAT_ASTC_6x6_UNORM_BLOCK;
             case Rhi::Format::Undefined: break;
         }
         return VK_FORMAT_UNDEFINED;
@@ -61,6 +65,10 @@ namespace Lens::Rhi::Vulkan {
             case VK_FORMAT_R16G16_SFLOAT: return Rhi::Format::Rg16Float;
             case VK_FORMAT_R16G16B16A16_SFLOAT: return Rhi::Format::Rgba16Float;
             case VK_FORMAT_D32_SFLOAT: return Rhi::Format::Depth32Float;
+            case VK_FORMAT_ASTC_4x4_SRGB_BLOCK: return Rhi::Format::Astc4x4Srgb;
+            case VK_FORMAT_ASTC_4x4_UNORM_BLOCK: return Rhi::Format::Astc4x4Unorm;
+            case VK_FORMAT_ASTC_6x6_SRGB_BLOCK: return Rhi::Format::Astc6x6Srgb;
+            case VK_FORMAT_ASTC_6x6_UNORM_BLOCK: return Rhi::Format::Astc6x6Unorm;
             default: return Rhi::Format::Undefined;
         }
     }
@@ -104,8 +112,31 @@ namespace Lens::Rhi::Vulkan {
         if (mipLevels > fullMipChain(desc.width, desc.height)) {
             throw std::invalid_argument("A texture cannot have more mip levels than a full chain");
         }
+        format_ = desc.format;
         texture_ = std::make_unique<Vulkan::Texture>(allocator, device, image, toVk(desc.format), mipLevels, desc.sampler);
         registry_.textures.push_back(this); // last, so a constructor that throws leaves nothing registered
+    }
+
+    VulkanTexture::VulkanTexture(ResourceRegistry& registry, const Allocator& allocator, const Device& device, const CompressedTextureDesc& desc, const void* data) :
+        registry_(registry),
+        extent_{desc.width, desc.height},
+        format_(desc.format)
+    {
+        if (!isCompressed(desc.format)) throw std::invalid_argument("A compressed texture needs a compressed format");
+        if (desc.width == 0 || desc.height == 0) throw std::invalid_argument("A compressed texture needs a size");
+        if (desc.levels.empty() || desc.levels.size() > fullMipChain(desc.width, desc.height)) throw std::invalid_argument("A compressed texture needs from one mip level to a full chain");
+        uint32_t width = desc.width;
+        uint32_t height = desc.height;
+        uint64_t total = 0;
+        for (const uint64_t size : desc.levels) {
+            if (size != levelBytes(desc.format, width, height)) throw std::invalid_argument("A compressed level has not the size its format needs");
+            total += size;
+            width = width > 1 ? width / 2 : 1;
+            height = height > 1 ? height / 2 : 1;
+        }
+        texture_ = std::make_unique<Vulkan::Texture>(allocator, device, std::span<const uint8_t>(static_cast<const uint8_t*>(data), static_cast<size_t>(total)), toVk(desc.format),
+                                                     VkExtent2D{desc.width, desc.height}, desc.levels, desc.sampler);
+        registry_.textures.push_back(this);
     }
 
     VulkanTexture::~VulkanTexture()

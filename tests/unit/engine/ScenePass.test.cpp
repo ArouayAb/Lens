@@ -1,6 +1,7 @@
 // Tests of ScenePass: the picture of the world, drawn into an image the tone mapping reads afterwards.
 #include <doctest/doctest.h>
 
+#include <lens/core/Shapes.hpp>
 #include "engine/EntitySystem.hpp"
 #include "engine/FrameUniforms.hpp"
 #include "engine/CameraMath.hpp"
@@ -69,7 +70,7 @@ namespace {
             return entity;
         }
         // Records the pass in one frame.
-        ScenePass::Drawn record(ScenePass& pass, bool sky = false, const std::vector<DebugVertex>* lines = nullptr, const Frustum* frustum = nullptr, bool instancing = true)
+        ScenePass::Drawn record(ScenePass& pass, bool sky = false, const std::vector<DebugVertex>* lines = nullptr, const Frustum* frustum = nullptr, bool instancing = true, const LodView& lod = {})
         {
             Rhi::CommandList* commandList = target->beginFrame();
             REQUIRE(commandList != nullptr);
@@ -83,7 +84,7 @@ namespace {
                 commandList->endRendering();
                 bindingsReadable = true;
             }
-            const ScenePass::Drawn drawn = pass.record(*commandList, scene, {0, *group, {0, 0, 5}, sky, frustum, instancing, lines});
+            const ScenePass::Drawn drawn = pass.record(*commandList, scene, {0, *group, {0, 0, 5}, sky, frustum, instancing, lines, nullptr, 0, false, lod});
             target->endFrame();
             return drawn;
         }
@@ -455,3 +456,71 @@ TEST_CASE("once its lists and its buffer have their room, recording the scene al
     }
 }
 #endif
+
+TEST_CASE("a mesh with coarser levels is drawn with fewer triangles as it goes away, and in full when levels of detail are off")
+{
+    Fixture f;
+    MeshData data = makeCube();
+    data.lods.push_back({std::vector<uint32_t>(data.indices.begin(), data.indices.begin() + 18), 0.02f}); // 6 triangles of the cube's 12
+    data.lods.push_back({std::vector<uint32_t>(data.indices.begin(), data.indices.begin() + 6), 0.2f});   // 2
+    const MeshHandle mesh = f.assets.addMesh(data, "levelled");
+    const EntityId entity = f.scene.createEntity("Thing");
+    f.scene.setMesh(entity, mesh, {});
+    f.scene.transform(entity).position = {0, 0, 0};
+    const auto pass = f.makePass();
+    const float ppm = pixelsPerMetre(1.0f, 1080.0f);
+
+    // The cube's radius is 0.87 m: its errors are 0.017 m and 0.17 m. They cover that times the pixels of a metre over the distance.
+    const auto trianglesAt = [&](float distance, float allowedPixels) {
+        return f.record(*pass, false, nullptr, nullptr, true, LodView{{0, 0, distance}, ppm, allowedPixels}).triangles;
+    };
+    CHECK(trianglesAt(2.0f, 1.0f) == 12);       // close: 7.4 and 74 pixels
+    CHECK(trianglesAt(20.0f, 1.0f) == 6);       // 0.74 pixels for the first level, 7.4 for the second
+    CHECK(trianglesAt(500.0f, 1.0f) == 2);      // both under a pixel
+    CHECK(trianglesAt(500.0f, 0.0f) == 12);     // levels of detail off: always the full mesh
+    CHECK(trianglesAt(20.0f, 10.0f) == 2);      // allowing ten pixels of error, the coarsest is fine at 20 m
+}
+
+TEST_CASE("things of one mesh at different distances are drawn in separate groups by level, and each group in one call")
+{
+    Fixture f;
+    MeshData data = makeCube();
+    data.lods.push_back({std::vector<uint32_t>(data.indices.begin(), data.indices.begin() + 18), 0.02f});
+    const MeshHandle mesh = f.assets.addMesh(data, "levelled");
+    for (const float z : {0.0f, -1.0f, -400.0f, -500.0f}) {
+        const EntityId entity = f.scene.createEntity("Thing");
+        f.scene.setMesh(entity, mesh, {});
+        f.scene.transform(entity).position = {0, 0, z};
+    }
+    const auto pass = f.makePass();
+    const ScenePass::Drawn drawn = f.record(*pass, false, nullptr, nullptr, true, LodView{{0, 0, 5}, pixelsPerMetre(1.0f, 1080.0f), 1.0f});
+    CHECK(drawn.drawCalls == 2);                       // the near two in full, the far two coarse
+    CHECK(drawn.triangles == 2 * 12 + 2 * 6);
+    CHECK(drawn.entitiesDrawn == 4);
+}
+
+TEST_CASE("while a thing changes level it is drawn twice, both levels, so that they can cross-fade, and outside the change it is drawn once")
+{
+    Fixture f;
+    MeshData data = makeCube();
+    data.lods.push_back({std::vector<uint32_t>(data.indices.begin(), data.indices.begin() + 18), 0.02f}); // 6 triangles
+    const MeshHandle mesh = f.assets.addMesh(data, "levelled");
+    const EntityId entity = f.scene.createEntity("Thing");
+    f.scene.setMesh(entity, mesh, {});
+    f.scene.transform(entity).position = {0, 0, 0};
+    const auto pass = f.makePass();
+    const float ppm = pixelsPerMetre(1.0f, 1080.0f);
+    // The first level's error covers 17.1 / d pixels: it is allowed (one pixel) from 17.1 m, and fades in from 11.4 m.
+    const auto drawnAt = [&](float distance) { return f.record(*pass, false, nullptr, nullptr, true, LodView{{0, 0, distance}, ppm, 1.0f}); };
+
+    const ScenePass::Drawn close = drawnAt(8.0f);
+    CHECK(close.drawCalls == 1);
+    CHECK(close.triangles == 12);
+    const ScenePass::Drawn changing = drawnAt(14.0f);
+    CHECK(changing.drawCalls == 2);               // the full cube and the coarse one
+    CHECK(changing.entitiesDrawn == 2);
+    CHECK(changing.triangles == 12 + 6);
+    const ScenePass::Drawn far = drawnAt(30.0f);
+    CHECK(far.drawCalls == 1);
+    CHECK(far.triangles == 6);
+}

@@ -9,6 +9,12 @@ namespace Lens::Internal {
     // Numbers the distinct pairs of keys it is shown: the first pair gets 0, the next new one 1, and a pair seen before gets the number it had. It is how the draws of a frame are grouped (by the
     // mesh and the material of each object), and it is made for being used again every frame: clear() forgets everything in a step that does not depend on how much was there, and the table keeps
     // its room, so a frame that groups no more than the one before it allocates nothing. Not for threads.
+    // A key for a pointer and a small number, for the pairs of GroupIndex: the pointer's 48 low bits and the number above them (what is drawn is grouped by mesh, material and the level of detail).
+    [[nodiscard]] inline uint64_t keyOf(const void* pointer, size_t small) noexcept
+    {
+        return static_cast<uint64_t>(reinterpret_cast<uintptr_t>(pointer)) ^ (static_cast<uint64_t>(small) << 56);
+    }
+
     class GroupIndex {
     public:
         GroupIndex() { slots_.resize(initialSlots); }

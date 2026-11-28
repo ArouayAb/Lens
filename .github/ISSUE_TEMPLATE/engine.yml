@@ -1,0 +1,76 @@
+name: Engine ticket
+description: A change to the engine library
+title: "[Engine] "
+labels: ["backlog:engine"]
+body:
+  - type: dropdown
+    id: type
+    attributes:
+      label: Type
+      options: [feature, bug, chore, research, epic]
+    validations: {required: true}
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area (drives which tests run)
+      options:
+        - rhi
+        - renderer
+        - lights
+        - materials
+        - assets
+        - scene
+        - physics
+        - audio
+        - input
+        - canvas
+        - settings
+        - profiling
+        - build
+        - docs
+        - bench
+        - collector
+        - examples
+        - tools
+        - process
+    validations: {required: true}
+  - type: textarea
+    id: context
+    attributes:
+      label: Context
+      description: Why this exists. The finding, bug or decision it comes from, with links.
+    validations: {required: true}
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope and out of scope
+      description: What is in, and what is deliberately not.
+    validations: {required: true}
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: A checklist. Each item can be checked by a test, a measurement or a capture, not by opinion.
+      value: |
+        - [ ] Tests: 
+        - [ ] Evidence (numbers or captures): 
+        - [ ] Docs and API notes updated: 
+    validations: {required: true}
+  - type: dropdown
+    id: tier
+    attributes:
+      label: Test tier
+      description: area = the area's tests. dependents = plus what depends on it. full = the whole matrix (release only).
+      options: [area, dependents, full]
+    validations: {required: true}
+  - type: dropdown
+    id: autonomy
+    attributes:
+      label: Autonomy
+      description: go = decide and do. flag = decide, record, report. ask = needs the owner's answer first.
+      options: [go, flag, ask]
+    validations: {required: true}
+  - type: textarea
+    id: risks
+    attributes:
+      label: Risks, open questions and dependencies

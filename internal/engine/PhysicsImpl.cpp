@@ -221,10 +221,16 @@ namespace Lens::Internal {
                 own.insert(idOf(below));
                 for (const EntityId child : scene_.children(below)) stack.push_back(child);
             }
+            // Only what the mover can reach is looked at: the box around it, grown by the length of the motion and by what being pushed out of something can add (each of the push-out steps moves it
+            // at most a radius and a little), covers everything its sweeps and its push-outs can touch. The sweeps and the signed distances are the expensive part, so most colliders never get to them.
+            Aabb reach = boundsOf(mover);
+            const float margin = ::Lens::length(motion) + static_cast<float>(pushOutSteps) * (mover.radius + pushOut) + 2.0f * skin;
+            reach.min = reach.min - Vec3{margin, margin, margin};
+            reach.max = reach.max + Vec3{margin, margin, margin};
             std::vector<Item> blockers;
             for (const Item& item : gather()) {
                 // Dynamic bodies are not walls: a character goes into them and the simulation pushes them out of its way (it is a kinematic body for them).
-                if (!item.trigger && !item.dynamicBody && own.count(idOf(item.entity)) == 0 && (item.layer & collider->mask) != 0) blockers.push_back(item);
+                if (!item.trigger && !item.dynamicBody && own.count(idOf(item.entity)) == 0 && (item.layer & collider->mask) != 0 && boundsOverlap(reach, item.bounds)) blockers.push_back(item);
             }
 
             MoveResult outcome;

@@ -12,6 +12,7 @@
 #include "engine/DebugRenderer.hpp"
 #include "engine/GroupIndex.hpp"
 #include "engine/InstanceBuffers.hpp"
+#include "engine/LodSelection.hpp"
 #include "engine/ParticlePass.hpp"
 #include "engine/RenderSettings.hpp"
 #include "engine/SceneImpl.hpp"
@@ -43,6 +44,7 @@ namespace Lens::Internal {
             const ParticleDraw* particles{nullptr};           // the particles, drawn after the glass, or null
             uint64_t number{0};                               // which frame this is, counting from 1 (the matrices of the last frame are those of number - 1)
             bool motion{false};                               // keep the matrices of this frame, and write the instance data that has the last frame's too (recordDepthNormals with the motion): for the passes that follow motion
+            LodView lod{};                                    // how far each mesh is drawn with fewer triangles (maxPixelError 0: never)
         };
 
         // `frameLayout` is the layout of set 0, the one the frame's group has. Everything given must outlive the pass.
@@ -99,11 +101,13 @@ namespace Lens::Internal {
             const Mesh* mesh;
             const Material* material;
             float distance;
+            size_t level;
         };
         std::vector<Blended> blended_;
         // The opaque things of a frame, and the groups they fall into. All of these keep their room from one frame to the next, so a frame that is no bigger than the one before allocates nothing.
         struct Group {
             const Mesh* mesh;
+            size_t level;     // the level of detail of the mesh the group is drawn at
             const Material* material;
             uint32_t count;   // how many things are in it
             uint32_t first;   // where its matrices begin in the instance buffer
@@ -113,6 +117,7 @@ namespace Lens::Internal {
             Mat4 model;
             Mat4 previous; // its model matrix in the last frame (the same one when it was not drawn then)
             uint32_t group;
+            float fade;    // see fadeIn and fadeOut: 1 for a thing that is not changing level
         };
         // The model matrix an entity had the last time it was drawn, and in which frame (indexed by the entity's number): what the motion of a thing is worked out from.
         struct PreviousModel {
@@ -123,7 +128,7 @@ namespace Lens::Internal {
         std::vector<OpaqueItem> items_;
         std::vector<Group> groups_;
         GroupIndex groupIndex_;
-        std::vector<Mat4> instanceData_; // what is written to the instance buffer: the groups' matrices one after the other, then the blended things'
+        std::vector<SceneInstance> instanceData_; // what is written to the instance buffer: the groups' matrices one after the other, then the blended things'
         InstanceBuffers instanceBuffers_;
         std::vector<MotionInstance> motionData_;     // the same order as the opaque part of instanceData_, with the previous matrices
         InstanceBuffers motionBuffers_;

@@ -26,7 +26,7 @@ namespace Lens::Internal {
         desc.vertexLayout.stride = sizeof(Vertex);
         desc.vertexLayout.attributes = {{0, Rhi::VertexFormat::Float3, static_cast<uint32_t>(offsetof(Vertex, position))},
                                         {1, Rhi::VertexFormat::Float3, static_cast<uint32_t>(offsetof(Vertex, normal))}};
-        desc.instanceLayout = matrixInstanceLayout();
+        desc.instanceLayout = sceneInstanceLayout();
         desc.bindGroupLayouts = {&frameLayout};
         desc.pushConstantSize = sizeof(float); // the reflectivity of the material of each draw
         desc.pushConstantStages = Rhi::ShaderStage::Fragment;

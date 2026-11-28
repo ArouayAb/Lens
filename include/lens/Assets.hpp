@@ -5,6 +5,7 @@
 #include <lens/Handles.hpp>
 #include <lens/core/Color.hpp>
 #include <lens/core/Geometry.hpp>
+#include <vector>
 #include <lens/core/Shapes.hpp>
 
 namespace Lens {
@@ -114,6 +115,10 @@ namespace Lens {
         // Your own shapes. `name` is optional; named assets can be found again and used by scene files.
         virtual MeshHandle createMesh(const Vertex* vertices, size_t vertexCount, const uint32_t* indices, size_t indexCount,
                                       const char* name = nullptr) = 0;
+        // The same with coarser versions for distance (see MeshLod): `lods` are `lodCount` lists over the same vertices, finest first, each with fewer triangles and a bigger error than the one before. A list that
+        // is not made of triangles of these vertices, or one that is not coarser, is a mistake (reported, no mesh is made).
+        virtual MeshHandle createMesh(const Vertex* vertices, size_t vertexCount, const uint32_t* indices, size_t indexCount, const MeshLodView* lods, size_t lodCount,
+                                      const char* name) = 0;
         // A picture for materials to use; one texture can be shared by many materials. 4 bytes per pixel (red, green, blue, alpha).
         virtual TextureHandle createTexture(uint32_t width, uint32_t height, const uint8_t* rgbaPixels, ColorSpace colorSpace,
                                             const char* name, const TextureOptions& options) = 0;
@@ -177,6 +182,8 @@ namespace Lens {
 
         // Gives back what you made or loaded (one reference; see above). The memory is freed when the GPU is done with it, a few frames later. False, and
         // Lens::lastError() says why, for a handle that finds nothing or an asset that is built in.
+        // The smallest box around the vertices of a mesh, in the mesh's own space. False (and the corners left alone) for a mesh that does not exist or was released.
+        virtual bool meshBounds(MeshHandle mesh, Vec3* boxMin, Vec3* boxMax) const = 0;
         virtual bool release(MeshHandle mesh) = 0;
         virtual bool release(TextureHandle texture) = 0;
         virtual bool release(MaterialHandle material) = 0;
@@ -208,7 +215,11 @@ namespace Lens {
         }
         MeshHandle createMesh(const MeshData& data, const char* name = nullptr)
         {
-            return createMesh(data.vertices.data(), data.vertices.size(), data.indices.data(), data.indices.size(), name);
+            if (data.lods.empty()) return createMesh(data.vertices.data(), data.vertices.size(), data.indices.data(), data.indices.size(), name);
+            std::vector<MeshLodView> views;
+            views.reserve(data.lods.size());
+            for (const MeshLod& lod : data.lods) views.push_back({lod.indices.data(), lod.indices.size(), lod.error});
+            return createMesh(data.vertices.data(), data.vertices.size(), data.indices.data(), data.indices.size(), views.data(), views.size(), name);
         }
         TextureHandle createTexture(const ImageData& image, ColorSpace colorSpace, const char* name = nullptr, const TextureOptions& options = {})
         {

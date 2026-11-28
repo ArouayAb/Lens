@@ -87,6 +87,19 @@ namespace Lens::Internal {
                 throw std::invalid_argument("A mesh index points past the last vertex");
             }
         }
+        // The coarser levels: triangles of these vertices, fewer than the level before, with an error that grows.
+        size_t previousIndices = data.indices.size();
+        float previousError = 0.0f;
+        for (const MeshLod& lod : data.lods) {
+            if (lod.indices.empty() || lod.indices.size() % 3 != 0) throw std::invalid_argument("A level of detail needs whole triangles");
+            for (const uint32_t index : lod.indices) {
+                if (index >= data.vertices.size()) throw std::invalid_argument("A level of detail has an index past the last vertex");
+            }
+            if (lod.indices.size() >= previousIndices) throw std::invalid_argument("A level of detail needs fewer triangles than the level before it");
+            if (!(lod.error > previousError)) throw std::invalid_argument("A level of detail needs a bigger error than the level before it (the full mesh has 0)");
+            previousIndices = lod.indices.size();
+            previousError = lod.error;
+        }
         requireFreeName(meshes_, name, "mesh");
         // Normal maps need tangents; meshes that come without get them here (and meshes that have them keep theirs).
         MeshData prepared;
@@ -109,6 +122,32 @@ namespace Lens::Internal {
         }
         requireFreeName(textures_, name, "texture");
         std::unique_ptr<Rhi::Texture> texture = device_.createTexture(textureDesc(image, options, colorSpace), image.pixels.data());
+        textureBytes_ += textureMemory(*texture);
+        return textures_.add(std::move(texture), name, key);
+    }
+
+    TextureHandle AssetsImpl::addTexture(const TextureSource& wanted, ColorSpace colorSpace, const std::string& name, const TextureOptions& options, const std::string& key)
+    {
+        // The pictures of files may be loaded smaller (graphics.textureMipSkip); the copy is taken only when something is left out.
+        TextureSource reduced;
+        const TextureSource* source = &wanted;
+        if (textureMipSkip_ > 0) {
+            reduced = wanted;
+            reduceTextureSource(reduced, textureMipSkip_);
+            source = &reduced;
+        }
+        if (!source->compressed) return addTexture(source->image, colorSpace, name, options, key);
+        const Rhi::Format format = withColorSpace(source->compressed->format, colorSpace);
+        if (!device_.supportsFormat(format)) {
+            // This device cannot sample the blocks: the picture the copy was made from is the answer (slower to load, and four to nine times the memory).
+            LENS_LOG(warn, "The device cannot sample {}: the picture {} is decoded instead", static_cast<int>(format), wanted.original.string());
+            TextureSource decoded = textureSourceFromPixels(loadImage(wanted.original));
+            reduceTextureSource(decoded, textureMipSkip_);
+            return addTexture(decoded.image, colorSpace, name, options, key);
+        }
+        requireFreeName(textures_, name, "texture");
+        const Rhi::CompressedTextureDesc desc = compressedTextureDesc(*source->compressed, options, colorSpace);
+        std::unique_ptr<Rhi::Texture> texture = device_.createCompressedTexture(desc, source->compressed->data.data());
         textureBytes_ += textureMemory(*texture);
         return textures_.add(std::move(texture), name, key);
     }
@@ -183,10 +222,10 @@ namespace Lens::Internal {
         return found.valid() ? reuse(textures_, found) : TextureHandle{};
     }
 
-    TextureHandle AssetsImpl::textureFromDecoded(const std::filesystem::path& path, ImageData&& image, ColorSpace colorSpace, const std::string& name, const TextureOptions& options)
+    TextureHandle AssetsImpl::textureFromDecoded(const std::filesystem::path& path, TextureSource&& source, ColorSpace colorSpace, const std::string& name, const TextureOptions& options)
     {
         if (const TextureHandle found = loadedTexture(path, colorSpace, options); found.valid()) return found;
-        const TextureHandle texture = addTexture(image, colorSpace, name, options, textureKey(path, colorSpace, options));
+        const TextureHandle texture = addTexture(source, colorSpace, name, options, textureKey(path, colorSpace, options));
         LENS_LOG(info, "Texture loaded: {}", path.string());
         return texture;
     }
@@ -194,7 +233,7 @@ namespace Lens::Internal {
     TextureHandle AssetsImpl::textureFromFile(const std::filesystem::path& path, ColorSpace colorSpace, const std::string& name, const TextureOptions& options)
     {
         if (const TextureHandle found = loadedTexture(path, colorSpace, options); found.valid()) return found;
-        return textureFromDecoded(path, loadImage(path), colorSpace, name, options);
+        return textureFromDecoded(path, readTextureSource(path), colorSpace, name, options);
     }
 
     MaterialHandle AssetsImpl::materialFromFile(const std::filesystem::path& path, const std::string& name, const TextureOptions& options)
@@ -293,6 +332,15 @@ namespace Lens::Internal {
         const SoundData* found = sounds_.find(handle);
         if (found == nullptr) throw std::invalid_argument("the sound was never loaded, or is released, or is not of these assets");
         return *found;
+    }
+
+    bool AssetsImpl::meshBounds(MeshHandle handle, Vec3* boxMin, Vec3* boxMax) const
+    {
+        const Mesh* mesh = meshes_.find(handle);
+        if (mesh == nullptr) return false;
+        if (boxMin != nullptr) *boxMin = mesh->boundsMin();
+        if (boxMax != nullptr) *boxMax = mesh->boundsMax();
+        return true;
     }
 
     // --- Looking assets up ------------------------------------------------------------------------------------
@@ -416,6 +464,24 @@ namespace Lens::Internal {
     }
 
     // --- The public interface: every function catches, so no exception leaves the library ---------------------
+
+    MeshHandle AssetsImpl::createMesh(const Vertex* vertices, size_t vertexCount, const uint32_t* indices, size_t indexCount, const MeshLodView* lods, size_t lodCount,
+                                      const char* name)
+    {
+        thread_.check("Assets::createMesh");
+        return guarded(MeshHandle{}, [&] {
+            if (vertices == nullptr || indices == nullptr) throw std::invalid_argument("createMesh needs vertices and indices");
+            if (lodCount > 0 && lods == nullptr) throw std::invalid_argument("createMesh was given a number of levels of detail but not the levels");
+            MeshData data;
+            data.vertices.assign(vertices, vertices + vertexCount);
+            data.indices.assign(indices, indices + indexCount);
+            for (size_t i = 0; i < lodCount; ++i) {
+                if (lods[i].indices == nullptr) throw std::invalid_argument("a level of detail has no indices");
+                data.lods.push_back({std::vector<uint32_t>(lods[i].indices, lods[i].indices + lods[i].indexCount), lods[i].error});
+            }
+            return addMesh(data, textOf(name));
+        });
+    }
 
     MeshHandle AssetsImpl::createMesh(const Vertex* vertices, size_t vertexCount, const uint32_t* indices, size_t indexCount,
                                       const char* name)

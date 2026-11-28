@@ -344,6 +344,7 @@ namespace Lens::Internal {
         // What the camera sees, from the same matrices the shaders get: it decides what is drawn, and which shadows can reach what is seen.
         const float aspect = static_cast<float>(target_.extent().width) / static_cast<float>(target_.extent().height);
         const Frustum frustum(camera.projection(aspect) * camera.view());
+        const float ppm = pixelsPerMetre(camera.fovY.radians(), static_cast<float>(target_.extent().height));
         {
             LENS_PROFILE(profiler_, "Prepare shadows");
             ShadowView shadowView;
@@ -351,6 +352,7 @@ namespace Lens::Internal {
             shadowView.cascades = settings_.shadowCascades;
             shadowView.distance = settings_.shadowDistance;
             shadowView.cull = settings_.culling;
+            shadowView.lod = {camera.position, ppm, settings_.lodPixelError * shadowLodTolerance};
             shadowPass_->prepare(settings_.shadows, shadowView, scene, assets_, lights);
         }
         {
@@ -400,7 +402,7 @@ namespace Lens::Internal {
         }
 
         const bool depthNeeded = settings_.ssao || settings_.ssr || settings_.dof || settings_.taa || settings_.motionBlur || settings_.ssgi;
-        const ScenePass::Frame sceneFrame{frame, *frames_[frame].bindGroup, camera.position, environment != nullptr, settings_.culling ? &frustum : nullptr, settings_.instancing, debugLines, settings_.taa ? nullptr : &particleDraw, frameNumber_, settings_.taa || settings_.motionBlur || settings_.ssgi};
+        const ScenePass::Frame sceneFrame{frame, *frames_[frame].bindGroup, camera.position, environment != nullptr, settings_.culling ? &frustum : nullptr, settings_.instancing, debugLines, settings_.taa ? nullptr : &particleDraw, frameNumber_, settings_.taa || settings_.motionBlur || settings_.ssgi, LodView{camera.position, ppm, settings_.lodPixelError}};
         PassCount depthDrawn;
         if (depthNeeded) {
             LENS_PROFILE(profiler_, "Record depth");

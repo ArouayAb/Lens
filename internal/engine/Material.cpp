@@ -24,6 +24,22 @@ namespace Lens::Internal {
 
     } // namespace
 
+    namespace {
+
+        Rhi::SamplerDesc samplerDesc(const TextureOptions& options)
+        {
+            Rhi::SamplerDesc sampler;
+            sampler.filter = toRhi(options.filter);
+            // With a nearest filter the mip levels are chosen, not blended, so pixel art stays crisp.
+            sampler.mipFilter = toRhi(options.filter);
+            sampler.wrapU = toRhi(options.wrapU);
+            sampler.wrapV = toRhi(options.wrapV);
+            sampler.anisotropy = options.anisotropy < 1.0f ? 1.0f : options.anisotropy;
+            return sampler;
+        }
+
+    } // namespace
+
     Rhi::TextureDesc textureDesc(const ImageData& image, const TextureOptions& options, ColorSpace colorSpace)
     {
         Rhi::TextureDesc desc;
@@ -32,23 +48,42 @@ namespace Lens::Internal {
         // Colour data: the GPU converts from sRGB when sampling. Data (normals, roughness ...) is read as it is.
         desc.format = colorSpace == ColorSpace::Srgb ? Rhi::Format::Rgba8Srgb : Rhi::Format::Rgba8Unorm;
         desc.mipLevels = options.mipmaps ? 0 : 1; // 0 = the full chain
-        desc.sampler.filter = toRhi(options.filter);
-        // With a nearest filter the mip levels are chosen, not blended, so pixel art stays crisp.
-        desc.sampler.mipFilter = toRhi(options.filter);
-        desc.sampler.wrapU = toRhi(options.wrapU);
-        desc.sampler.wrapV = toRhi(options.wrapV);
-        desc.sampler.anisotropy = options.anisotropy < 1.0f ? 1.0f : options.anisotropy;
+        desc.sampler = samplerDesc(options);
+        return desc;
+    }
+
+    Rhi::Format withColorSpace(Rhi::Format compressed, ColorSpace colorSpace)
+    {
+        // The blocks are the same either way: only how the GPU reads them differs.
+        const bool srgb = colorSpace == ColorSpace::Srgb;
+        switch (compressed) {
+            case Rhi::Format::Astc4x4Srgb: case Rhi::Format::Astc4x4Unorm: return srgb ? Rhi::Format::Astc4x4Srgb : Rhi::Format::Astc4x4Unorm;
+            case Rhi::Format::Astc6x6Srgb: case Rhi::Format::Astc6x6Unorm: return srgb ? Rhi::Format::Astc6x6Srgb : Rhi::Format::Astc6x6Unorm;
+            default: return compressed;
+        }
+    }
+
+    Rhi::CompressedTextureDesc compressedTextureDesc(const CompressedImage& image, const TextureOptions& options, ColorSpace colorSpace)
+    {
+        Rhi::CompressedTextureDesc desc;
+        desc.width = image.width;
+        desc.height = image.height;
+        desc.format = withColorSpace(image.format, colorSpace);
+        // Without mipmaps only the first level is used (the others are in the file for those who want them).
+        desc.levels = image.levels;
+        if (!options.mipmaps) desc.levels.resize(1);
+        desc.sampler = samplerDesc(options);
         return desc;
     }
 
     uint64_t textureMemory(const Rhi::Texture& texture)
     {
-        // 4 bytes per pixel; every level is half as wide and high as the one before.
+        // The bytes of the format (a block of a compressed one); every level is half as wide and high as the one before.
         uint64_t total = 0;
-        uint64_t width = texture.extent().width;
-        uint64_t height = texture.extent().height;
+        uint32_t width = texture.extent().width;
+        uint32_t height = texture.extent().height;
         for (uint32_t level = 0; level < texture.mipLevels(); ++level) {
-            total += width * height * 4;
+            total += Rhi::levelBytes(texture.format(), width, height);
             width = width > 1 ? width / 2 : 1;
             height = height > 1 ? height / 2 : 1;
         }

@@ -40,6 +40,11 @@ namespace Lens::Rhi {
         [[nodiscard]] virtual std::unique_ptr<Buffer> createBuffer(const BufferDesc& desc, const void* initialData = nullptr) = 0;
         // `pixels` holds width * height * 4 bytes.
         [[nodiscard]] virtual std::unique_ptr<Texture> createTexture(const TextureDesc& desc, const void* pixels) = 0;
+        // A texture whose mip levels were compressed ahead of time (see CompressedTextureDesc): `data` holds all of them. Throws if the format is not compressed or not supported (supportsFormat), a size is zero,
+        // or the levels do not add up to what the format needs.
+        [[nodiscard]] virtual std::unique_ptr<Texture> createCompressedTexture(const CompressedTextureDesc& desc, const void* data) = 0;
+        // Whether textures of the format can be made and sampled on this device (the compressed formats are optional on a GPU).
+        [[nodiscard]] virtual bool supportsFormat(Format format) const = 0;
         // An image to draw into and read later (see RenderTextureDesc). Throws if the size is zero, the sample count is not supported or a format
         // cannot be used.
         [[nodiscard]] virtual std::unique_ptr<RenderTexture> createRenderTexture(const RenderTextureDesc& desc) = 0;

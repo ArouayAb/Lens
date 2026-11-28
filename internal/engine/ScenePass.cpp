@@ -20,7 +20,7 @@ namespace Lens::Internal {
 
     ScenePass::ScenePass(Rhi::Device& device, const AssetsImpl& assets, const Rhi::BindGroupLayout& frameLayout, uint32_t framesInFlight, Rhi::Extent extent,
                          const RenderSettings& settings) :
-        device_(device), assets_(assets), frameLayout_(frameLayout), framesInFlight_(framesInFlight), instanceBuffers_(device, framesInFlight), motionBuffers_(device, framesInFlight, sizeof(MotionInstance))
+        device_(device), assets_(assets), frameLayout_(frameLayout), framesInFlight_(framesInFlight), instanceBuffers_(device, framesInFlight, sizeof(SceneInstance)), motionBuffers_(device, framesInFlight, sizeof(MotionInstance))
     {
         createImage(extent, settings);
         createPipelines(settings);
@@ -48,7 +48,7 @@ namespace Lens::Internal {
                     .depthTest = true,
                     .depthWrite = !blended, // what is seen through glass must not be hidden by the glass
                     .cull = doubleSided ? Rhi::CullMode::None : Rhi::CullMode::Back,
-                    .instanceLayout = matrixInstanceLayout(), // the model matrix of each instance
+                    .instanceLayout = sceneInstanceLayout(), // the model matrix and the fade of each instance
                     .blend = blended ? Rhi::BlendMode::Alpha : Rhi::BlendMode::None,
                     .samples = pipelineSamples_,
                     .bindGroupLayouts = {&frameLayout_, &assets_.materialLayout()},
@@ -120,16 +120,26 @@ namespace Lens::Internal {
                 if (last.frame != 0 && last.frame + 1 == frame.number) previous = last.model; // drawn in the frame before: it moved from there
                 last = {model, frame.number};
             }
-            if (material.alphaMode() == AlphaMode::Blend) {
-                blended_.push_back({model, mesh, &material, length(model[3].xyz() - frame.cameraPosition)});
+            const LodChoice choice = lodChoiceFor(*mesh, model, frame.lod);
+            if (material.alphaMode() == AlphaMode::Blend) { // glass is not dithered: it takes the nearer of the two levels
+                blended_.push_back({model, mesh, &material, length(model[3].xyz() - frame.cameraPosition), choice.weight > 0.5f ? choice.next : choice.level});
                 continue;
             }
-            uint32_t group = static_cast<uint32_t>(groups_.size());
-            bool isNew = true;
-            if (frame.instancing) group = groupIndex_.groupOf(reinterpret_cast<uintptr_t>(mesh), reinterpret_cast<uintptr_t>(&material), isNew);
-            if (isNew) groups_.push_back({mesh, &material, 0, 0, 0});
-            ++groups_[group].count;
-            items_.push_back({model, previous, group});
+            // One thing, or two while it changes level: the finer one with the pixels the coarser one does not take.
+            const auto addItem = [&](size_t level, float fade) {
+                uint32_t group = static_cast<uint32_t>(groups_.size());
+                bool isNew = true;
+                if (frame.instancing) group = groupIndex_.groupOf(keyOf(mesh, level), reinterpret_cast<uintptr_t>(&material), isNew);
+                if (isNew) groups_.push_back({mesh, level, &material, 0, 0, 0});
+                ++groups_[group].count;
+                items_.push_back({model, previous, group, fade});
+            };
+            if (choice.fading()) {
+                addItem(choice.level, fadeOut(choice.weight));
+                addItem(choice.next, fadeIn(choice.weight));
+            } else {
+                addItem(choice.level, 1.0f);
+            }
         }
 
         // The blended things, farthest first, because each needs what is behind it already in the image.
@@ -148,10 +158,10 @@ namespace Lens::Internal {
         for (const OpaqueItem& item : items_) {
             Group& group = groups_[item.group];
             const uint32_t slot = group.first + group.cursor++;
-            instanceData_[slot] = item.model;
-            if (frame.motion) motionData_[slot] = {item.model, item.previous};
+            instanceData_[slot] = {item.model, {item.fade, 0.0f, 0.0f, 0.0f}};
+            if (frame.motion) motionData_[slot] = {item.model, item.previous, {item.fade, 0.0f, 0.0f, 0.0f}};
         }
-        for (size_t i = 0; i < blended_.size(); ++i) instanceData_[items_.size() + i] = blended_[i].model;
+        for (size_t i = 0; i < blended_.size(); ++i) instanceData_[items_.size() + i] = {blended_[i].model, {1.0f, 0.0f, 0.0f, 0.0f}};
         motionBuffer_ = frame.motion && !motionData_.empty() ? &motionBuffers_.upload(frame.index, motionData_.data(), motionData_.size()) : nullptr;
         instanceBuffer_ = instanceData_.empty() ? nullptr : &instanceBuffers_.upload(frame.index, instanceData_.data(), instanceData_.size());
         motion_ = frame.motion;
@@ -175,11 +185,11 @@ namespace Lens::Internal {
             const float smooth = 1.0f - look.roughness;
             const float reflectivity = (0.04f + 0.96f * look.metallic) * smooth * smooth;
             commandList.pushConstants(&reflectivity, sizeof(reflectivity));
-            g.mesh->bind(commandList);
-            g.mesh->drawInstances(commandList, g.count, g.first);
+            g.mesh->bind(commandList, g.level);
+            g.mesh->drawInstances(commandList, g.count, g.first, g.level);
             ++drawn.drawCalls;
             drawn.entitiesDrawn += g.count;
-            drawn.triangles += static_cast<uint64_t>(g.mesh->indexCount() / 3) * g.count;
+            drawn.triangles += static_cast<uint64_t>(g.mesh->indexCount(g.level) / 3) * g.count;
         }
         drawn.entitiesSeen = seen_;
         return drawn;
@@ -204,9 +214,10 @@ namespace Lens::Internal {
         const Rhi::Pipeline* boundPipeline = nullptr;
         const Rhi::BindGroup* boundMaterial = nullptr;
         const Mesh* boundMesh = nullptr;
+        size_t boundLevel = 0;
 
         // `count` instances of the mesh with the material, whose matrices are at `first` and after it.
-        const auto draw = [&](const Mesh& mesh, const Material& material, uint32_t count, uint32_t first) {
+        const auto draw = [&](const Mesh& mesh, size_t level, const Material& material, uint32_t count, uint32_t first) {
             const Rhi::Pipeline& pipeline = pipelineFor(material);
             if (&pipeline != boundPipeline) {
                 commandList.setPipeline(pipeline);
@@ -218,17 +229,18 @@ namespace Lens::Internal {
                 commandList.setBindGroup(1, material.bindGroup());
                 boundMaterial = &material.bindGroup();
             }
-            if (&mesh != boundMesh) {
-                mesh.bind(commandList);
+            if (&mesh != boundMesh || level != boundLevel) {
+                mesh.bind(commandList, level);
                 boundMesh = &mesh;
+                boundLevel = level;
             }
-            mesh.drawInstances(commandList, count, first);
+            mesh.drawInstances(commandList, count, first, level);
             ++drawn.drawCalls;
             drawn.entitiesDrawn += count;
-            drawn.triangles += static_cast<uint64_t>(mesh.indexCount() / 3) * count;
+            drawn.triangles += static_cast<uint64_t>(mesh.indexCount(level) / 3) * count;
         };
 
-        for (const Group& group : groups_) draw(*group.mesh, *group.material, group.count, group.first);
+        for (const Group& group : groups_) draw(*group.mesh, group.level, *group.material, group.count, group.first);
         // The sky, behind everything opaque; what is seen through glass is the sky too, so it comes before the blended ones.
         if (frame.sky) {
             commandList.setPipeline(*skyPipeline_);
@@ -237,7 +249,7 @@ namespace Lens::Internal {
             boundPipeline = nullptr;
             boundMaterial = nullptr;
         }
-        for (size_t i = 0; i < blended_.size(); ++i) draw(*blended_[i].mesh, *blended_[i].material, 1, static_cast<uint32_t>(items_.size() + i));
+        for (size_t i = 0; i < blended_.size(); ++i) draw(*blended_[i].mesh, blended_[i].level, *blended_[i].material, 1, static_cast<uint32_t>(items_.size() + i));
 
         // The particles: tested against the depth of everything above, and put over the glass (their own blend decides what they do with what is behind).
         particlesDrawn_ = {};

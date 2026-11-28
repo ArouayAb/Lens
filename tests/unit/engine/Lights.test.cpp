@@ -238,7 +238,7 @@ TEST_CASE("point lights and spot lights are one list, the nearest to the camera 
     for (int i = 0; i < static_cast<int>(maxPointLights) + 10; ++i) {
         const Vec3 where{static_cast<float>(i), 0.0f, 0.0f};
         if (i % 2 == 0) addPointLight(scene, where, PointLight{Color{1, 1, 1}, 1.0f, 100.0f});
-        else addSpot(scene, where, Quat{}, SpotLight{});
+        else addSpot(scene, where, Quat{}, SpotLight{.color = Color{1, 1, 1}, .intensity = 1.0f, .radius = 100.0f}); // as bright and as far-reaching as the points
     }
     const FrameLights lights = gatherLights(scene, Vec3{0.0f, 0.0f, 0.0f});
     CHECK(lights.pointLightCount == maxPointLights);
@@ -281,4 +281,33 @@ TEST_CASE("a spot light that gives no light, reaches nowhere or has no cone is l
         CHECK(std::isfinite(lamp.spot.w));
         CHECK(std::isfinite(lamp.colorIntensity.w));
     }
+}
+
+TEST_CASE("when there are too many lights the ones that matter most are kept: a big bright lamp beats a dim candle that is nearer, and what is kept is listed nearest first")
+{
+    Rhi::Null::NullDevice device;
+    AssetsImpl assets(device);
+    EntityTypeRegistry registry;
+    SceneImpl scene(assets, registry);
+    // A hundred and twenty-eight dim candles at the door (2 m, 1 m reach) and one lamp 40 m away that is bright and reaches 30 m.
+    for (int i = 0; i < static_cast<int>(maxPointLights); ++i) addPointLight(scene, {2.0f + 0.001f * static_cast<float>(i), 0.0f, 0.0f}, PointLight{Color{1, 1, 1}, 0.05f, 1.0f});
+    addPointLight(scene, {40.0f, 0.0f, 0.0f}, PointLight{Color{1, 1, 1}, 50.0f, 30.0f});
+    const FrameLights lights = gatherLights(scene, Vec3{0.0f, 0.0f, 0.0f});
+    CHECK(lights.pointLightCount == maxPointLights);
+    bool lamp = false;
+    for (uint32_t i = 0; i < lights.pointLightCount; ++i) {
+        lamp = lamp || lights.pointLights[i].positionRadius.x == doctest::Approx(40.0f);
+        if (i > 0) CHECK(lights.pointLights[i].positionRadius.x >= lights.pointLights[i - 1].positionRadius.x); // nearest first
+    }
+    CHECK(lamp);
+}
+
+TEST_CASE("the importance of a light grows with its brightness and reach and falls with its distance")
+{
+    const Vec3 white{1, 1, 1};
+    CHECK(lightImportance(white * 2.0f, 5.0f, 100.0f) > lightImportance(white, 5.0f, 100.0f));
+    CHECK(lightImportance(white, 10.0f, 100.0f) > lightImportance(white, 5.0f, 100.0f));
+    CHECK(lightImportance(white, 5.0f, 400.0f) < lightImportance(white, 5.0f, 100.0f));
+    CHECK(std::isfinite(lightImportance(white, 5.0f, 0.0f))); // a light at the camera
+    CHECK(lightImportance(Vec3{0, 0, 0}, 5.0f, 100.0f) == 0.0f);
 }

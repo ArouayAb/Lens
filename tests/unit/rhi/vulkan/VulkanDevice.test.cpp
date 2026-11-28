@@ -160,8 +160,8 @@ TEST_CASE("a pipeline can be made for the mesh shader, and an unknown shader is 
     desc.colorFormat = Format::Rgba8Srgb;
     desc.depthFormat = Format::Depth32Float;
     desc.bindGroupLayouts = {frame.get(), material.get()};
-    desc.instanceLayout.stride = 64; // the model matrix, as four columns at the inputs 4 to 7
-    for (uint32_t column = 0; column < 4; ++column) desc.instanceLayout.attributes.push_back({4 + column, VertexFormat::Float4, column * 16});
+    desc.instanceLayout.stride = 80; // the model matrix, as four columns at the inputs 4 to 7, and the fade at 8
+    for (uint32_t column = 0; column < 5; ++column) desc.instanceLayout.attributes.push_back({4 + column, VertexFormat::Float4, column * 16});
     CHECK_NOTHROW(static_cast<void>(device->createPipeline(desc)));
 
     desc.shader = "nothing";

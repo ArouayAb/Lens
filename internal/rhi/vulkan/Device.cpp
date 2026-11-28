@@ -75,6 +75,14 @@ namespace Lens::Rhi::Vulkan {
         return (properties.optimalTilingFeatures & needed) == needed;
     }
 
+    bool Device::canSample(VkFormat format) const
+    {
+        VkFormatProperties properties;
+        vkGetPhysicalDeviceFormatProperties(physical_, format, &properties);
+        constexpr VkFormatFeatureFlags needed = VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT | VK_FORMAT_FEATURE_TRANSFER_DST_BIT;
+        return (properties.optimalTilingFeatures & needed) == needed;
+    }
+
     void Device::waitIdle() const
     {
         LENS_VK_CHECK(vkDeviceWaitIdle(device_));
@@ -191,6 +199,10 @@ namespace Lens::Rhi::Vulkan {
             vkGetPhysicalDeviceProperties(physical_, &properties);
             maxSamplerAnisotropy_ = properties.limits.maxSamplerAnisotropy;
         }
+
+        // Block-compressed textures are optional too: switch on what the GPU has (Apple GPUs have ASTC; desktop GPUs have BC).
+        if (supportedFeatures.textureCompressionASTC_LDR == VK_TRUE) features2.features.textureCompressionASTC_LDR = VK_TRUE;
+        if (supportedFeatures.textureCompressionBC == VK_TRUE) features2.features.textureCompressionBC = VK_TRUE;
 
         VkDeviceCreateInfo createInfo{};
         createInfo.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;

@@ -55,6 +55,8 @@ namespace Lens::Rhi::Null {
 
         [[nodiscard]] std::unique_ptr<Rhi::Buffer> createBuffer(const BufferDesc& desc, const void* initialData) override;
         [[nodiscard]] std::unique_ptr<Rhi::Texture> createTexture(const TextureDesc& desc, const void* pixels) override;
+        [[nodiscard]] std::unique_ptr<Rhi::Texture> createCompressedTexture(const CompressedTextureDesc& desc, const void* data) override;
+        [[nodiscard]] bool supportsFormat(Format format) const override;
         [[nodiscard]] std::unique_ptr<Rhi::RenderTexture> createRenderTexture(const RenderTextureDesc& desc) override;
         [[nodiscard]] std::unique_ptr<Rhi::BindGroupLayout> createBindGroupLayout(const BindGroupLayoutDesc& desc) override;
         [[nodiscard]] std::unique_ptr<Rhi::BindGroup> createBindGroup(

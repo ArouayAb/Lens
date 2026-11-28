@@ -63,6 +63,18 @@ namespace Lens::Rhi {
         [[nodiscard]] virtual Extent extent() const noexcept = 0;
         // How many mip levels the texture really has (a backend may fall back to 1 if it cannot generate them).
         [[nodiscard]] virtual uint32_t mipLevels() const noexcept = 0;
+        [[nodiscard]] virtual Format format() const noexcept = 0;
+    };
+
+    // A texture that was compressed ahead of time: every mip level is given, already in blocks (the GPU cannot make the smaller ones from a compressed picture). `levels` are the sizes in bytes of
+    // level 0, 1, ... in `data`, one after the other in that order; each must be levelBytes(format, width >> n, height >> n). `format` must be compressed, and the device must support it
+    // (Device::supportsFormat).
+    struct CompressedTextureDesc {
+        uint32_t width{0};
+        uint32_t height{0};
+        Format format{Format::Astc4x4Srgb};
+        std::vector<uint64_t> levels;
+        SamplerDesc sampler{};
     };
 
     // An image that a pass draws into, which a later pass reads like any texture: the scene drawn in HDR and then tone mapped, shadow maps,
@@ -97,6 +109,7 @@ namespace Lens::Rhi {
 
     class RenderTexture : public Texture {
     public:
+        [[nodiscard]] Format format() const noexcept final { return colorFormat(); }
         [[nodiscard]] virtual Format colorFormat() const noexcept = 0;
         [[nodiscard]] virtual Format depthFormat() const noexcept = 0;
         [[nodiscard]] virtual uint32_t samples() const noexcept = 0;

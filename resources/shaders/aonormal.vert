@@ -11,11 +11,14 @@ layout(location = 4) in vec4 inModel0;
 layout(location = 5) in vec4 inModel1;
 layout(location = 6) in vec4 inModel2;
 layout(location = 7) in vec4 inModel3;
+layout(location = 8) in vec4 inFade; // the cross-fade between levels of detail (lodfade.glsl)
 
 layout(location = 0) out vec3 viewNormal;
 layout(location = 1) out float viewDepth;
+layout(location = 2) out flat float fade;
 
 void main() {
+    fade = inFade.x;
     mat4 model = mat4(inModel0, inModel1, inModel2, inModel3);
     vec4 view = frame.view * (model * vec4(inPosition, 1.0));
     gl_Position = frame.projection * view;

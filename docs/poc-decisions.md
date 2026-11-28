@@ -1403,3 +1403,95 @@ The user asked for both "the proper way", after 19.11 and 19.12 followed only th
 - **Still not done** (the rest of what the combination needs, none of it for static levels): probes that update while playing (needs the GPU to project a capture: no compute shader), a visibility weight so a probe does not
   light the room behind a wall, and more than one volume at a time.
 
+
+## Phase 20 - the benchmark (2026-11-28)
+
+What was built: `games/bench` (`lens_bench`), five scenes, a score, a stress ramp. The plan, the numbers and findings 1 to 27 are in `docs/benchmark.md`; this is why things are as they are. Where the user was not
+asked (they said to take the best guess and note it), the guess is marked **guess**.
+
+- **The theme changed twice.** A smugglers' cove (free libraries have no realistic houses) became the Drowned Docks, an abandoned waterfront at night with a street behind it, because the realistic buildings that
+  are free (Sketchfab, personal use, downloaded with the user's token that is never printed or stored in the repository) are ruins, warehouses and apartment blocks.
+- **A GPU test is not done by the CPU.** Where a feature is missing (displacement, decals, water, LOD) the scene is built without it and the gap is a finding. One marked exception: the sea is a loop of meshes made at load time.
+- **Scores:** reference / measured x 10,000 per scene, weighted geometric mean overall. The reference is **this machine at ultra, 1080p**, from the median of three full runs (`tools/calibrate_bench.py` writes
+  `References.inc`): the spread was under 5%, a run straight after gave 9,970 to 10,647 by scene and 10,283 overall. **Guess:** one reference table (not one per preset or resolution): other presets and sizes score
+  against the same numbers, so they compare with each other.
+- **`ultra` is "the most that is smooth", not "the most the machine survives".** 40,000 crates cost 38 ms a physics step; 6,000 cost 4.2 ms at 120 steps a second, which is what `ultra` uses (it was 240 steps in
+  the skeleton). 480,000 rain particles cost 34 ms of CPU; 200,000 is used. 400 walkers took seconds because every query tests every collider; 80 are used. **Guess:** the user's "pushed to the limit and smooth"
+  asks for the point where it is still smooth, and `--stress` shows the limit itself (avalanche 2x, patrol 1x, storm 4x of the reference load, each CPU-bound).
+- **Stress ramp:** twice the reference measure, not "a frame over 33 ms" as first planned: the reference scenes are already at 36 to 80 ms. **Guess.**
+- **Scenes are composed of parts** (`CargoYard`, `Patrol`, `Weather`, the street) so that the finale is the same code as the single scenes, not a copy. The parts take their counts from the preset times the run's load.
+- **The street is tuned by eye** (which way a building faces, its size): the models carry no "front" (finding 27). The street doubled the frame time (16 to 36 ms): kept, as the stress and the case for LOD (finding 26).
+- **Audit of the phase (done on the benchmark's code, as the user asked for one after every phase, with no list sent for approval since they said to decide):** duplicate helpers (`fit`, `addMesh`, a second random
+  number function) in Docks.cpp and Street.cpp moved to Kit and Scatter, dead variables and a stray `(void)` removed from the avalanche and the street, a misplaced comment in Docks.hpp, `DocksParts::none()` instead of
+  positional lists that silently left the new parts on (this had broken two tests), tests for `placePart` parts, `fitAt` and `placeMesh`. Debug, release, sanitize, profile, tsan and the window tests pass (1,656 tests); a
+  flaky Collector timing test failed once under load earlier and passes alone. No memory errors turned up in the sanitize run.
+- **Not done:** the street's quality (facades are flat, the yard is dark and bare, the crates look like plain boxes), sounds in the scenes (the audio assets are downloaded but not played), a second look at the
+  loading steps (finding 12). They are tracked as work for the benchmark's second pass in phase 25.3, after the engine features they wait for.
+
+| Earlier entry | Superseded by |
+|---|---|
+| Phase 20.1: "a first scene (preview)", the reference "calibrated in step 20.6" | the five scenes and the calibration above |
+| the harbour/cove theme in the first benchmark notes | the Drowned Docks |
+
+## Phase 21 - memory: compressed textures (2026-11-28)
+
+- **ASTC in KTX2, made ahead of time, found by name.** `lens_texcompress` writes `wall.ktx2` beside `wall.jpg`; the loaders (`loadTexture`, glTF models, `loadTextureAsync`) read the copy instead of the picture when it is
+  there. **Guess:** a sibling file (like a baked cache) over a manifest or an asset database: nothing to keep in step, nothing to change in a scene or a model file. The copy that cannot be read is skipped with a warning; a device
+  that cannot sample the format decodes the original.
+- **ASTC only, not BC7.** The machine, and every Apple GPU, has ASTC; Vulkan on desktop GPUs has BC. Writing a BC7 encoder is large and astcenc exists; BC7 comes with the second backend (phase 13). `Format` and the KTX2 reader are
+  built so that adding it is a new row.
+- **Colour 6x6 (0.44 bytes a pixel), normals and data 4x4 (1 byte).** **Guess**, from the look of the street at the end (no visible difference by eye) and from the size (17.9 GB became 3.6 GB). The same blocks are read as sRGB or
+  linear by what the material asks, so the file does not say which (a texture used both ways is one file).
+- **astcenc is fetched by the tool's own CMake, not with the engine's dependencies,** since only the tool uses it (`LENS_BUILD_TEXTURE_TOOL=OFF` skips it). It needs a release build: a debug one took minutes for three pictures.
+- **KTX2 is written with a real data format descriptor,** so other tools read the files; the reader accepts only what the writer makes (one flat picture, ASTC 4x4 or 6x6, all levels, no supercompression) and refuses the rest with a
+  reason. Every cut of a file is tested to be refused, never read past its end.
+- **`textureMipSkip` is applied at load, to the pictures of files only.** Textures the game creates with `createTexture` are never reduced (a game's own picture is exactly what it asked for). Changing it does not shrink what is
+  already loaded (it would need to remake textures under the materials that hold them: streaming's job).
+- **Streaming (21.3) is deferred, not dropped.** The reason it was urgent was memory; compression took the benchmark world from 10 GB to 2.7 GB of GPU memory and the build from 15 s to 2.9 s. Streaming is for worlds that are
+  larger than that; it is recorded in the roadmap with that condition.
+- **Audit of the phase:** the new code was reviewed as it was written (the texture source is one place that decides between a copy and a picture; the null and Vulkan devices share the checks of a compressed level; the format
+  tables are one set of `constexpr` functions). A test caught a real mistake on the way: the tests that make files used one folder in parallel (each now has its own).
+
+| Earlier entry | Superseded by |
+|---|---|
+| "no compressed textures" (benchmark findings 5, 13, 16; roadmap phase 18 "compressed textures (BC7 and ASTC through KTX2)") | ASTC through KTX2 done in 21.1; BC7 with the second backend |
+
+## Phase 22 - detail: levels of detail with a smooth change (2026-11-28)
+
+- **Levels share the mesh's vertices.** A level is another list of indices over the same vertex buffer (what meshoptimizer's simplifier makes), so it costs only its indices (the benchmark: 10.6 million triangles in the full meshes, 2.0 at
+  the coarsest level, 14 MB of indices for the biggest rock). **Guess:** over separate meshes per level (more freedom, more memory, and the vertex buffer would be bound again at every change).
+- **Made ahead of time, kept in a `.lods` file beside the model.** Simplifying 100,000 triangles takes tens of milliseconds, hundreds of meshes would add seconds to every load; the file is read with the model, checked against the
+  mesh it was made for (counts of vertices and indices), and ignored with a warning when it does not fit. The tool (`lens_meshlod`, with meshoptimizer, fetched by the tool's CMake only) keeps the normals and uvs as far as it can.
+- **The error is a share of the mesh's radius,** so the same numbers are right at any scale; the renderer turns it into pixels with the distance of the mesh's middle and the largest scale of the entity: a level is used when its error covers
+  at most `graphics.lodPixelError` pixels (1 by default). No per-object state or hysteresis: the cross-fade removes the need for it.
+- **The change is a dithered cross-fade,** not an alpha blend: both levels are drawn opaque, each with the pixels the other leaves (screen-space noise, the same for the depth pass so the effects see the same picture). Alpha would need
+  sorting and no depth writes. The cost is the triangles of two levels while a thing is in the band (half the allowed error wide). **Alternative not taken:** geomorphing (needs the vertices of both levels to correspond, which edge collapse does not give).
+- **Shadows are not cross-faded** and use twice the pixels of error: a shadow is seen blurred, and a second set of casters would double the cost of the most expensive pass.
+- **The instance data grew by a fade** (80 bytes for the scene pass, 144 with the motion). The shadow pass keeps its own 64-byte layout. Every instance has a fade of 1 outside a change.
+- **Measured:** the docks at `ultra`, 1080p: 39.1 ms to 22.3 ms (GPU 36.8 to 19.8) with the street's 27.6 million triangles at 5.6 million, the picture the same by eye; the cross-fade adds about 1.2 ms. The benchmark's reference
+  (`References.inc`) was NOT recalibrated: it stays the phase 20 baseline, so scores above 10,000 now show what the engine work gained.
+
+## Phase 23 - the CPU side, first part (2026-11-28)
+
+- **`Physics::move` prunes by the box of its reach before the expensive tests.** It built and tested every collider with a signed-distance search per sweep; now a collider whose box does not touch the mover's box grown by the motion and
+  by what the push-outs can add is never swept. Same answers (a test with 300 far colliders and the wall, push-out and free cases), the patrol 28.9 to 8.3 ms. **Guess:** do this cheap and exact step before the index, so that the index's
+  design is chosen with its real remaining cost (finding 22: the gathering of every collider on every query, 94 ms at eight times the walkers).
+- **The spatial index is not started, on purpose:** it needs the engine to know when a collider moved, which `Scene::transform()` (a plain reference) cannot say. The three ways to get that are in the roadmap; the choice is a design
+  decision about the public scene API and is left for when the phase starts properly, with the user's view if they give one.
+
+## Benchmark glitches found and fixed (2026-11-28)
+
+Reported: lights appearing and disappearing, the second scene with no ground and everything black, a blurred picture. What was found, and on which side:
+
+- **Game side, the second scene black with no ground (the worst): asset names.** The engine allows one asset of a kind per name; the benchmark named its meshes, materials and sky ("apron", "road", "docks sky", "sea", each material by its file), so the
+  second scene's calls failed (reported in `lastError`, a handle that is not valid) and it was built with default materials, no ground and no sky. The same bug made the crates of the avalanche white even in the first run (the same material was
+  asked for again by every crate). Fixed: the assets of a scene belong to the scene (`SceneContext::makeMesh`, `makeMaterial`, `own`), are made without names, shared by look through a cache, and given back by `clear()`. Test: a second world in the same
+  engine is as complete as the first. **Engine side, to note:** a name that is taken is only an entry in `lastError()`, easy to miss; a warning in the log when it happens would have shown this at once (roadmap, loose ends).
+- **Both sides, lights popping: more than 128 lights.** The docks had about 190 point lights; the engine keeps 128, and chose the **nearest**, so a bright lamp 30 m away lost to a dim window at the door and lights switched as the camera moved. Fixed on
+  the engine side: the 128 kept are the ones that **matter most** (brightness times reach squared over distance squared), listed nearest first as the tiles need; and on the game side: 70 lit windows, under the limit, and floodlights for the yard.
+- **Game side, cameras inside things.** Two keys of the camera paths were inside the container stacks, and the finale's end looked at the back of the buildings (black): moved.
+- **Depth of field is off in the benchmark presets.** One focus distance for a street that runs through many distances blurred most of the picture; the setting stays for a shot that wants it.
+
+- **The camera went through things (also reported):** the paths were written by eye and the street, the containers and the cranes were not where they were imagined (the hero crane's boom crosses the road; the stacks are 10 m tall). Rather than adjust by eye again,
+  `lens_bench --check-camera` walks every path through the boxes of every mesh (a new public `Assets::meshBounds` gives the boxes) and the paths were moved until it said clear (the street is now filmed from 7 to 8 m, at the far side of the road).
+  It found a real bug on the way: the graffiti panels of the alleys were fitted by their thin width and came out 270 m tall (the big black walls). **Guess:** a check on the path over a collision-avoiding camera: an authored camera should not need to be pushed.

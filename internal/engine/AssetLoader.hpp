@@ -54,7 +54,7 @@ namespace Lens::Internal {
         struct Shared {
             std::atomic<Stage> stage{Stage::Decoding};
             std::string error;
-            ImageData image;
+            TextureSource texture;
             HdrImage hdr;
             PreparedModel model;
         };

@@ -33,6 +33,8 @@ namespace Lens::Rhi::Vulkan {
         [[nodiscard]] uint32_t sampleCounts() const;
         // Whether images of this format can be shrunk with a linear blit, which is how mip levels are generated.
         [[nodiscard]] bool canGenerateMipmaps(VkFormat format) const;
+        // Whether images of the format can be sampled with linear filtering and filled by a copy (the block-compressed formats are optional).
+        [[nodiscard]] bool canSample(VkFormat format) const;
 
         // Names a region of commands, for capture tools such as RenderDoc and Xcode. Does nothing if VK_EXT_debug_utils is not on.
         void beginLabel(VkCommandBuffer commandBuffer, const char* name) const;

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "platform/Ktx2.hpp"
+
 #include <lens/Assets.hpp>
 #include <lens/core/Geometry.hpp>
 #include <lens/core/Immovable.hpp>
@@ -9,6 +11,10 @@
 namespace Lens::Internal {
 
     // The description of a texture for the rendering interface, from an image and the user's options. Colours are sRGB, data is linear.
+    // The description of a compressed texture from a KTX2 file: the format in the colour space asked for, and the levels (one, without mipmaps).
+    [[nodiscard]] Rhi::CompressedTextureDesc compressedTextureDesc(const CompressedImage& image, const TextureOptions& options, ColorSpace colorSpace);
+    // The format of the same blocks read as colour (sRGB) or as data.
+    [[nodiscard]] Rhi::Format withColorSpace(Rhi::Format compressed, ColorSpace colorSpace);
     [[nodiscard]] Rhi::TextureDesc textureDesc(const ImageData& image, const TextureOptions& options, ColorSpace colorSpace = ColorSpace::Srgb);
 
     // Memory of a texture with all its mip levels (4 bytes per pixel).

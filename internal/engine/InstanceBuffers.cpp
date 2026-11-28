@@ -1,6 +1,7 @@
 #include "engine/InstanceBuffers.hpp"
 
 #include <algorithm>
+#include <cstddef>
 
 namespace Lens::Internal {
 
@@ -14,6 +15,14 @@ namespace Lens::Internal {
         return layout;
     }
 
+    Rhi::InstanceLayout sceneInstanceLayout()
+    {
+        Rhi::InstanceLayout layout = matrixInstanceLayout();
+        layout.stride = sizeof(SceneInstance);
+        layout.attributes.push_back({8, Rhi::VertexFormat::Float4, static_cast<uint32_t>(offsetof(SceneInstance, fade))});
+        return layout;
+    }
+
     Rhi::InstanceLayout motionInstanceLayout()
     {
         Rhi::InstanceLayout layout = matrixInstanceLayout();
@@ -21,6 +30,7 @@ namespace Lens::Internal {
         for (uint32_t column = 0; column < 4; ++column) {
             layout.attributes.push_back({8 + column, Rhi::VertexFormat::Float4, static_cast<uint32_t>(sizeof(Mat4)) + column * static_cast<uint32_t>(sizeof(Vec4))});
         }
+        layout.attributes.push_back({12, Rhi::VertexFormat::Float4, static_cast<uint32_t>(offsetof(MotionInstance, fade))});
         return layout;
     }
 

@@ -31,17 +31,40 @@ TEST_CASE("the instance layout is a matrix: four columns of four numbers at the 
     }
 }
 
-TEST_CASE("the motion instance layout is the matrix and the matrix of the last frame: eight inputs, 4 to 11, 128 bytes an instance")
+TEST_CASE("the scene instance layout is the matrix and the fade: inputs 4 to 8, 80 bytes an instance, and a plain instance is fully shown")
+{
+    const Rhi::InstanceLayout layout = sceneInstanceLayout();
+    CHECK(layout.stride == 80);
+    REQUIRE(layout.attributes.size() == 5);
+    for (uint32_t i = 0; i < 5; ++i) {
+        CHECK(layout.attributes[i].location == 4 + i);
+        CHECK(layout.attributes[i].format == Rhi::VertexFormat::Float4);
+        CHECK(layout.attributes[i].offset == i * 16);
+    }
+    CHECK(SceneInstance{}.fade.x == 1.0f);
+}
+
+TEST_CASE("the motion instance layout is the matrix, the matrix of the last frame and the fade: inputs 4 to 12, 144 bytes an instance")
 {
     const Rhi::InstanceLayout layout = motionInstanceLayout();
-    CHECK(layout.stride == 128);
-    REQUIRE(layout.attributes.size() == 8);
-    for (uint32_t column = 0; column < 8; ++column) {
-        CHECK(layout.attributes[column].location == 4 + column);
-        CHECK(layout.attributes[column].format == Rhi::VertexFormat::Float4);
-        CHECK(layout.attributes[column].offset == column * 16);
+    CHECK(layout.stride == 144);
+    REQUIRE(layout.attributes.size() == 9);
+    for (uint32_t i = 0; i < 9; ++i) {
+        CHECK(layout.attributes[i].location == 4 + i);
+        CHECK(layout.attributes[i].format == Rhi::VertexFormat::Float4);
+        CHECK(layout.attributes[i].offset == i * 16);
     }
     CHECK(offsetof(MotionInstance, previous) == 64);
+    CHECK(offsetof(MotionInstance, fade) == 128);
+    CHECK(MotionInstance{}.fade.x == 1.0f);
+}
+
+TEST_CASE("the two levels of a cross-fade take the pixels between them: the one fading in the noise under the weight, the one fading out the rest")
+{
+    for (const float w : {0.0f, 0.25f, 0.5f, 1.0f}) {
+        CHECK(fadeIn(w) == w);
+        CHECK(fadeOut(w) == -w);
+    }
 }
 
 TEST_CASE("a buffer is made at the first use, big enough for what is written, and written to")

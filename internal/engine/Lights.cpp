@@ -13,6 +13,12 @@ namespace Lens::Internal {
         return gatherLights(scene, cameraPosition, scratch);
     }
 
+    float lightImportance(const Vec3& colour, float radius, float distanceSquared)
+    {
+        const float brightness = colour.x * 0.2126f + colour.y * 0.7152f + colour.z * 0.0722f;
+        return brightness * radius * radius / (distanceSquared + 1.0f);
+    }
+
     FrameLights gatherLights(const SceneImpl& scene, const Vec3& cameraPosition, std::vector<LightCandidate>& candidates)
     {
         FrameLights lights;
@@ -36,8 +42,9 @@ namespace Lens::Internal {
             }
             const Vec3 position = scene.worldMatrixOf(entity)[3].xyz(); // where it is in the world, under whatever it hangs from
             const Vec3 toCamera = position - cameraPosition;
-            candidates.push_back({lengthSquared(toCamera), static_cast<uint32_t>(entt::to_integral(entity)),
-                                  {Vec4{position, light.radius}, Vec4{light.color.rgb() * light.intensity, 0.0f}, Vec4{0.0f, 0.0f, 0.0f, noCone}}});
+            const Vec3 colour = light.color.rgb() * light.intensity;
+            candidates.push_back({lightImportance(colour, light.radius, lengthSquared(toCamera)), lengthSquared(toCamera), static_cast<uint32_t>(entt::to_integral(entity)),
+                                  {Vec4{position, light.radius}, Vec4{colour, 0.0f}, Vec4{0.0f, 0.0f, 0.0f, noCone}}});
         }
         for (const auto [entity, light] : scene.registry().view<const SpotLight>().each()) {
             if (light.intensity <= 0.0f || light.radius <= 0.0f || !(light.outerAngle > 0.0f)) continue;
@@ -49,12 +56,18 @@ namespace Lens::Internal {
             const float inner = std::clamp(light.innerAngle, 0.0f, outer - 0.05f); // always a little less than the outer: the fade has a width
             const auto cosine = [](float degrees) { return std::cos(degrees * (std::numbers::pi_v<float> / 180.0f)); };
             const Vec3 toCamera = position - cameraPosition;
-            candidates.push_back({lengthSquared(toCamera), static_cast<uint32_t>(entt::to_integral(entity)),
-                                  {Vec4{position, light.radius}, Vec4{light.color.rgb() * light.intensity, cosine(inner)}, Vec4{normalize(axis), cosine(outer)}}});
+            const Vec3 colour = light.color.rgb() * light.intensity;
+            candidates.push_back({lightImportance(colour, light.radius, lengthSquared(toCamera)), lengthSquared(toCamera), static_cast<uint32_t>(entt::to_integral(entity)),
+                                  {Vec4{position, light.radius}, Vec4{colour, cosine(inner)}, Vec4{normalize(axis), cosine(outer)}}});
         }
         lights.pointLightCount = static_cast<uint32_t>(std::min(candidates.size(), maxPointLights));
-        // The nearest ones, in order: the order is total (distance, then entity), so the same lights are chosen as by sorting all of them.
-        std::partial_sort(candidates.begin(), candidates.begin() + lights.pointLightCount, candidates.end(), [](const LightCandidate& a, const LightCandidate& b) {
+        // The ones that matter most are kept (a total order: importance, then entity, so the choice is always the same), and put in order of distance, which the tiles of the picture count on.
+        if (candidates.size() > maxPointLights) {
+            std::nth_element(candidates.begin(), candidates.begin() + static_cast<std::ptrdiff_t>(maxPointLights), candidates.end(), [](const LightCandidate& a, const LightCandidate& b) {
+                return a.importance != b.importance ? a.importance > b.importance : a.entity < b.entity;
+            });
+        }
+        std::sort(candidates.begin(), candidates.begin() + lights.pointLightCount, [](const LightCandidate& a, const LightCandidate& b) {
             return a.distanceSquared != b.distanceSquared ? a.distanceSquared < b.distanceSquared : a.entity < b.entity;
         });
         for (uint32_t i = 0; i < lights.pointLightCount; ++i) {

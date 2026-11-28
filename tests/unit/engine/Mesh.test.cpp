@@ -79,3 +79,27 @@ TEST_CASE("the mesh buffers go away with the mesh")
     }
     CHECK(device.memoryUsage().used == before);
 }
+
+TEST_CASE("a mesh with coarser levels keeps one buffer of vertices, a buffer of indices for each level, and counts all of them")
+{
+    Rhi::Null::NullDevice device;
+    MeshData data = makeCube();
+    const Mesh plain(device, data);
+    CHECK(plain.levelCount() == 1);
+    CHECK(plain.levelError(0) == 0.0f);
+    CHECK(plain.levelError(5) == 0.0f); // a level past the last is the last
+    CHECK(plain.indexCount(7) == plain.indexCount());
+    CHECK(plain.radius() == doctest::Approx(0.5f * std::sqrt(3.0f)).epsilon(1e-4)); // the cube is a metre on each side
+
+    data.lods.push_back({std::vector<uint32_t>(data.indices.begin(), data.indices.begin() + 18), 0.05f});
+    data.lods.push_back({std::vector<uint32_t>(data.indices.begin(), data.indices.begin() + 6), 0.3f});
+    const Mesh levelled(device, data);
+    CHECK(levelled.levelCount() == 3);
+    CHECK(levelled.indexCount() == data.indices.size());
+    CHECK(levelled.indexCount(1) == 18);
+    CHECK(levelled.indexCount(2) == 6);
+    CHECK(levelled.indexCount(9) == 6);
+    CHECK(levelled.levelError(1) == 0.05f);
+    CHECK(levelled.levelError(2) == 0.3f);
+    CHECK(levelled.bytes() == plain.bytes() + (18 + 6) * sizeof(uint32_t));
+}

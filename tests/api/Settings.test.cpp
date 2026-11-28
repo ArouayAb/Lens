@@ -250,3 +250,55 @@ TEST_CASE("anti-aliasing smooths the edges and leaves the rest of the picture al
         for (size_t channel = 0; channel < 3; ++channel) CHECK(plain[pixel * 4 + channel] == smooth[pixel * 4 + channel]);
     }
 }
+
+TEST_CASE("the texture mip skip is a graphics setting: none by default, limited to 0 to 3, saved and loaded")
+{
+    EngineSettings defaults;
+    CHECK(defaults.graphics.textureMipSkip == 0);
+
+    auto engine = makeNullEngine();
+    EngineSettings settings = engine->settings();
+    settings.graphics.textureMipSkip = 9;
+    CHECK(engine->applySettings(settings).applied);
+    CHECK(engine->settings().graphics.textureMipSkip == maximumTextureMipSkip);
+    settings.graphics.textureMipSkip = -2;
+    CHECK(engine->applySettings(settings).applied);
+    CHECK(engine->settings().graphics.textureMipSkip == 0);
+    settings.graphics.textureMipSkip = 2;
+    CHECK(engine->applySettings(settings).applied);
+    CHECK(engine->settings().graphics.textureMipSkip == 2);
+
+    // It goes through the settings file like the others.
+    const std::filesystem::path file = std::filesystem::temp_directory_path() / "lens_texture_mip_skip_settings.json";
+    settings.graphics.textureMipSkip = 2;
+    REQUIRE(saveSettings(settings, file.string().c_str()));
+    EngineSettings loaded;
+    REQUIRE(loadSettings(file.string().c_str(), &loaded));
+    CHECK(loaded.graphics.textureMipSkip == 2);
+    std::filesystem::remove(file);
+}
+
+TEST_CASE("the level of detail error is a graphics setting: one pixel by default, limited to 0 to 16, saved and loaded")
+{
+    EngineSettings defaults;
+    CHECK(defaults.graphics.lodPixelError == 1.0f);
+
+    auto engine = makeNullEngine();
+    EngineSettings settings = engine->settings();
+    settings.graphics.lodPixelError = 100.0f;
+    CHECK(engine->applySettings(settings).applied);
+    CHECK(engine->settings().graphics.lodPixelError == maximumLodPixelError);
+    settings.graphics.lodPixelError = -3.0f;
+    CHECK(engine->applySettings(settings).applied);
+    CHECK(engine->settings().graphics.lodPixelError == 0.0f); // off
+    settings.graphics.lodPixelError = 2.5f;
+    CHECK(engine->applySettings(settings).applied);
+    CHECK(engine->settings().graphics.lodPixelError == 2.5f);
+
+    const std::filesystem::path file = std::filesystem::temp_directory_path() / "lens_lod_pixel_error_settings.json";
+    REQUIRE(saveSettings(settings, file.string().c_str()));
+    EngineSettings loaded;
+    REQUIRE(loadSettings(file.string().c_str(), &loaded));
+    CHECK(loaded.graphics.lodPixelError == 2.5f);
+    std::filesystem::remove(file);
+}

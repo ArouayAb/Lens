@@ -44,14 +44,14 @@ namespace Lens::Rhi::Null {
 
         class NullTexture final : public Rhi::Texture {
         public:
-            NullTexture(Extent extent, uint32_t mipLevels, size_t& bytesInUse) :
-                extent_(extent), mipLevels_(mipLevels), bytesInUse_(bytesInUse)
+            NullTexture(Extent extent, uint32_t mipLevels, Format format, size_t& bytesInUse) :
+                extent_(extent), mipLevels_(mipLevels), format_(format), bytesInUse_(bytesInUse)
             {
-                // 4 bytes per pixel; every mip level is half as wide and high as the one before.
+                // The bytes of the format; every mip level is half as wide and high as the one before.
                 uint32_t width = extent.width;
                 uint32_t height = extent.height;
                 for (uint32_t level = 0; level < mipLevels; ++level) {
-                    bytes_ += Internal::rgbaByteCount(width, height);
+                    bytes_ += levelBytes(format, width, height);
                     width = width > 1 ? width / 2 : 1;
                     height = height > 1 ? height / 2 : 1;
                 }
@@ -60,10 +60,12 @@ namespace Lens::Rhi::Null {
             ~NullTexture() override { bytesInUse_ -= bytes_; }
             [[nodiscard]] Extent extent() const noexcept override { return extent_; }
             [[nodiscard]] uint32_t mipLevels() const noexcept override { return mipLevels_; }
+            [[nodiscard]] Format format() const noexcept override { return format_; }
 
         private:
             Extent extent_;
             uint32_t mipLevels_;
+            Format format_;
             size_t& bytesInUse_;
             size_t bytes_{0};
         };
@@ -510,7 +512,31 @@ namespace Lens::Rhi::Null {
         const uint32_t mipLevels = desc.mipLevels == 0 ? fullChain : desc.mipLevels;
         ++stats_.textures;
         stats_.textureMipLevels += mipLevels;
-        return std::make_unique<NullTexture>(Extent{desc.width, desc.height}, mipLevels, stats_.bytesInUse);
+        return std::make_unique<NullTexture>(Extent{desc.width, desc.height}, mipLevels, desc.format, stats_.bytesInUse);
+    }
+
+    std::unique_ptr<Rhi::Texture> NullDevice::createCompressedTexture(const CompressedTextureDesc& desc, const void* data)
+    {
+        if (data == nullptr) throw std::invalid_argument("createCompressedTexture needs data");
+        if (!isCompressed(desc.format)) throw std::invalid_argument("createCompressedTexture needs a compressed format");
+        if (desc.width == 0 || desc.height == 0) throw std::invalid_argument("createCompressedTexture needs a size");
+        if (desc.levels.empty() || desc.levels.size() > fullMipChain(desc.width, desc.height)) throw std::invalid_argument("A compressed texture needs from one mip level to a full chain");
+        if (desc.sampler.anisotropy < 1.0f) throw std::invalid_argument("Anisotropy is at least 1 (1 means off)");
+        uint32_t width = desc.width;
+        uint32_t height = desc.height;
+        for (const uint64_t size : desc.levels) {
+            if (size != levelBytes(desc.format, width, height)) throw std::invalid_argument("A compressed level has not the size its format needs");
+            width = width > 1 ? width / 2 : 1;
+            height = height > 1 ? height / 2 : 1;
+        }
+        ++stats_.textures;
+        stats_.textureMipLevels += desc.levels.size();
+        return std::make_unique<NullTexture>(Extent{desc.width, desc.height}, static_cast<uint32_t>(desc.levels.size()), desc.format, stats_.bytesInUse);
+    }
+
+    bool NullDevice::supportsFormat(Format) const
+    {
+        return true; // it draws nothing, so any format is as good as another
     }
 
     std::vector<uint8_t> NullDevice::readRenderTexture(const RenderTexture& texture, uint32_t attachment)

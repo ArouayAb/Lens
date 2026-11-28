@@ -8,6 +8,8 @@
 #include "rhi/vulkan/Device.hpp"
 #include "rhi/vulkan/Image.hpp"
 #include <memory>
+#include <span>
+#include <vector>
 
 namespace Lens::Rhi::Vulkan {
 
@@ -19,6 +21,10 @@ namespace Lens::Rhi::Vulkan {
         // least 1, at most Rhi::fullMipChain); the smaller ones are generated from the picture on the GPU.
         Texture(const Allocator& allocator, const Device& device, const ImageData& pixels, VkFormat format,
                 uint32_t mipLevels, const Rhi::SamplerDesc& sampler);
+        // A texture of a block-compressed format whose mip levels are all given: `data` holds them one after the other, level 0 first, `levelSizes` says how many bytes each is. Nothing is
+        // generated: the GPU cannot shrink a compressed picture.
+        Texture(const Allocator& allocator, const Device& device, std::span<const uint8_t> data, VkFormat format, VkExtent2D extent,
+                const std::vector<uint64_t>& levelSizes, const Rhi::SamplerDesc& sampler);
         ~Texture();
 
         [[nodiscard]] VkImageView view() const noexcept { return image_->view(); }

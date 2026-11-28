@@ -67,6 +67,19 @@ namespace Lens::Rhi::Vulkan {
         return std::make_unique<VulkanTexture>(registry_, allocator_, device_, desc, pixels);
     }
 
+    std::unique_ptr<Rhi::Texture> VulkanDevice::createCompressedTexture(const CompressedTextureDesc& desc, const void* data)
+    {
+        if (data == nullptr) throw std::invalid_argument("createCompressedTexture needs data");
+        if (!supportsFormat(desc.format)) throw std::invalid_argument("This device cannot sample that compressed format");
+        return std::make_unique<VulkanTexture>(registry_, allocator_, device_, desc, data);
+    }
+
+    bool VulkanDevice::supportsFormat(Format format) const
+    {
+        const VkFormat vk = toVk(format);
+        return vk != VK_FORMAT_UNDEFINED && device_.canSample(vk);
+    }
+
     std::unique_ptr<Rhi::RenderTexture> VulkanDevice::createRenderTexture(const RenderTextureDesc& desc)
     {
         return std::make_unique<VulkanRenderTexture>(allocator_, device_, desc);

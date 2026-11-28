@@ -42,7 +42,7 @@ namespace Lens::Internal {
         const std::shared_ptr<Shared> shared = request->shared;
         pool_.submit([shared, path] {
             try {
-                shared->image = loadImage(path);
+                shared->texture = readTextureSource(path);
                 shared->stage.store(Stage::Decoded, std::memory_order_release);
             } catch (const std::exception& problem) {
                 shared->error = problem.what();
@@ -178,7 +178,7 @@ namespace Lens::Internal {
         }
         try {
             switch (request.kind) {
-                case Kind::Texture: request.texture = assets_.textureFromDecoded(request.path, std::move(shared.image), request.colorSpace, request.name, request.options); break;
+                case Kind::Texture: request.texture = assets_.textureFromDecoded(request.path, std::move(shared.texture), request.colorSpace, request.name, request.options); break;
                 case Kind::Model: request.model = assets_.modelFromPrepared(request.path, std::move(shared.model)); break;
                 case Kind::Environment: request.environment = assets_.environmentFromDecoded(request.path, std::move(shared.hdr), request.intensity, request.name); break;
             }

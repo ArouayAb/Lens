@@ -576,3 +576,34 @@ TEST_CASE("a scene can have thousands of materials, and the ones that are releas
         for (const MaterialHandle handle : materials) CHECK(engine->assets().release(handle));
     }
 }
+
+TEST_CASE("a mesh made with coarser levels is a mesh, and a level that is not coarser is refused and reported")
+{
+    auto engine = makeNullEngine();
+    Assets& assets = engine->assets();
+    MeshData cube = makeCube();
+    cube.lods.push_back({std::vector<uint32_t>(cube.indices.begin(), cube.indices.begin() + 12), 0.05f});
+    CHECK(assets.createMesh(cube, "levelled").valid());
+
+    MeshData wrong = makeCube();
+    wrong.lods.push_back({wrong.indices, 0.05f}); // as many triangles as the full mesh
+    CHECK_FALSE(assets.createMesh(wrong, "wrong").valid());
+    CHECK(std::string(lastError()).find("fewer triangles") != std::string::npos);
+}
+
+TEST_CASE("the bounds of a mesh are the box around its vertices, and a mesh that is not there has none")
+{
+    auto engine = makeNullEngine();
+    Assets& assets = engine->assets();
+    Vec3 low{9, 9, 9}, high{9, 9, 9};
+    REQUIRE(assets.meshBounds(assets.cube(), &low, &high));
+    CHECK(low == Vec3{-0.5f, -0.5f, -0.5f});
+    CHECK(high == Vec3{0.5f, 0.5f, 0.5f});
+    CHECK(assets.meshBounds(assets.cube(), nullptr, nullptr)); // asking only whether there is one
+    Vec3 untouched{7, 7, 7};
+    CHECK_FALSE(assets.meshBounds(MeshHandle{}, &untouched, &untouched));
+    CHECK(untouched == Vec3{7, 7, 7});
+    const MeshHandle made = assets.createMesh(makeCube(), "to release");
+    REQUIRE(assets.release(made));
+    CHECK_FALSE(assets.meshBounds(made, &untouched, &untouched));
+}

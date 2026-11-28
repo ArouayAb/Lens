@@ -10,6 +10,8 @@
 
 namespace Lens::Internal {
 
+    class AssetsImpl;
+
     // Keeps the engine's current settings and what the machine supports, and is the only thing that puts settings into effect: it limits
     // what is asked for to the capabilities, and passes the result on to the window, the render target and the device. It does not decide
     // when settings change (the game, or the player's keys, do) and does not show anything.
@@ -28,6 +30,9 @@ namespace Lens::Internal {
         // The renderer, once it exists (it is made after the assets, which are made after this controller). Anti-aliasing and the look of the picture
         // belong to it. Null in a headless engine. It must outlive this controller or be set to null first.
         void setRenderer(RenderSettingsSink* renderer) { renderer_ = renderer; }
+
+        // The assets, once they exist (before putIntoEffect): the settings that decide how textures are loaded belong to them. They must outlive this controller or be set to null first.
+        void setAssets(AssetsImpl* assets) { assets_ = assets; }
 
         // The input and the actions, which the mouse and gamepad settings are for. They must outlive this controller or be set to null first.
         void setInput(InputImpl* input, ActionsImpl* actions) { input_ = input; actions_ = actions; }
@@ -55,6 +60,7 @@ namespace Lens::Internal {
         Rhi::RenderTarget* target_;
         Window* window_;
         RenderSettingsSink* renderer_{nullptr};
+        AssetsImpl* assets_{nullptr};
         InputImpl* input_{nullptr};
         ActionsImpl* actions_{nullptr};
     };

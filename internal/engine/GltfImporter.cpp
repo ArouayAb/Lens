@@ -3,6 +3,7 @@
 #include <cgltf.h>
 
 #include "engine/GltfImporter.hpp"
+#include "engine/MeshLodFile.hpp"
 
 #include <cstdint>
 #include <cstring>
@@ -157,11 +158,11 @@ namespace Lens::Internal {
             return options;
         }
 
-        ImageData readImage(const cgltf_image& image, const std::filesystem::path& directory)
+        TextureSource readImage(const cgltf_image& image, const std::filesystem::path& directory)
         {
             if (image.buffer_view != nullptr) { // embedded in a .glb
                 const auto* bytes = static_cast<const uint8_t*>(cgltf_buffer_view_data(image.buffer_view));
-                return loadImageFromMemory({bytes, image.buffer_view->size});
+                return textureSourceFromPixels(loadImageFromMemory({bytes, image.buffer_view->size}));
             }
             if (image.uri != nullptr) {
                 const std::string uri = image.uri;
@@ -170,7 +171,7 @@ namespace Lens::Internal {
                 }
                 std::string decoded = uri;
                 cgltf_decode_uri(decoded.data()); // turns %20 and friends back into characters
-                return loadImage(directory / decoded.c_str());
+                return readTextureSource(directory / decoded.c_str());
             }
             throw std::runtime_error("A glTF image has neither a file nor embedded data");
         }
@@ -179,12 +180,12 @@ namespace Lens::Internal {
         // uploaded here: it is only decoding, and can run on any thread.
         class TextureCollector {
         public:
-            TextureCollector(PreparedModel& model, const std::filesystem::path& directory) : model_(model), directory_(directory) {}
+            TextureCollector(PreparedModel& model, const std::filesystem::path& directory, bool enabled) : model_(model), directory_(directory), enabled_(enabled) {}
 
             // The index of the texture in the model's list, or -1 for a material slot without one.
             int get(const cgltf_texture* texture, ColorSpace colorSpace)
             {
-                if (texture == nullptr || texture->image == nullptr) return -1;
+                if (!enabled_ || texture == nullptr || texture->image == nullptr) return -1;
                 const auto key = std::make_pair(texture, colorSpace);
                 if (const auto found = indices_.find(key); found != indices_.end()) return found->second;
                 const int index = static_cast<int>(model_.textures.size());
@@ -196,6 +197,7 @@ namespace Lens::Internal {
         private:
             PreparedModel& model_;
             std::filesystem::path directory_;
+            bool enabled_;
             std::map<std::pair<const cgltf_texture*, ColorSpace>, int> indices_;
         };
 
@@ -237,7 +239,7 @@ namespace Lens::Internal {
 
     } // namespace
 
-    PreparedModel prepareGltf(const std::filesystem::path& path)
+    PreparedModel prepareGltf(const std::filesystem::path& path, bool readTextures)
     {
         cgltf_options options{};
         GltfData file;
@@ -249,7 +251,7 @@ namespace Lens::Internal {
 
         PreparedModel model;
         model.name = path.stem().string();
-        TextureCollector textures(model, path.parent_path());
+        TextureCollector textures(model, path.parent_path(), readTextures);
 
         // A mesh or material used by several nodes is read once.
         std::map<const cgltf_primitive*, int> meshIndex;
@@ -316,6 +318,7 @@ namespace Lens::Internal {
                 model.parts.push_back(PreparedPart{std::move(name), mesh, material, transform});
             }
         }
+        attachMeshLods(model.meshes, path);
         return model;
     }
 
@@ -334,7 +337,7 @@ namespace Lens::Internal {
             for (const MeshHandle handle : meshes) assets.dropMesh(handle);
             for (const TextureHandle handle : textures) assets.dropTexture(handle);
         });
-        for (const PreparedTexture& texture : prepared.textures) textures.push_back(assets.addTexture(texture.image, texture.colorSpace, {}, texture.options));
+        for (const PreparedTexture& texture : prepared.textures) textures.push_back(assets.addTexture(texture.source, texture.colorSpace, {}, texture.options));
         for (const MeshData& mesh : prepared.meshes) meshes.push_back(assets.addMesh(mesh));
         const auto handleOf = [&](int index) { return index >= 0 ? textures[static_cast<size_t>(index)] : TextureHandle{}; };
         for (const PreparedMaterial& material : prepared.materials) {

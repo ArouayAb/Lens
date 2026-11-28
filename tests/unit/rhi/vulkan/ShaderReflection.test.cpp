@@ -19,7 +19,8 @@ namespace {
     {
         ShaderInterface expected;
         expected.vertexInputs = {{0, 3}, {1, 3}, {2, 2}, {3, 4},           // position, normal, uv, tangent
-                                 {4, 4}, {5, 4}, {6, 4}, {7, 4}};         // and the columns of the model matrix, which each instance brings
+                                 {4, 4}, {5, 4}, {6, 4}, {7, 4},         // the columns of the model matrix, which each instance brings
+                                 {8, 4}};                                // and its fade
         expected.bindings = {
             {0, 0, Rhi::BindingType::UniformBuffer, Rhi::ShaderStage::Vertex | Rhi::ShaderStage::Fragment, sizeof(FrameUniforms)},
             {0, 1, Rhi::BindingType::SampledTexture, Rhi::ShaderStage::Fragment, 0}, // the shadow map
@@ -145,9 +146,9 @@ TEST_CASE("the two stages of a pair must agree about what passes between them")
     // The mesh vertex shader writes a normal, a uv and a world position; the overlay fragment shader reads a uv and a colour.
     ShaderInterface expected = meshInterface();
     CHECK_THROWS_AS(validateShaderInterface("mixed", embeddedSpirv("mesh.vert"), embeddedSpirv("overlay.frag"), expected), std::runtime_error);
-    // Reversed: location 1 is a vec4 (a colour) in the overlay vertex shader and a vec2 (a uv) in the mesh fragment shader.
+    // Reversed: the overlay vertex shader writes a vec4 (a colour) where the mesh fragment shader reads a vec2 (a uv), and nothing where it reads the fade: refused, saying what the fragment shader reads.
     CHECK_THROWS_WITH_AS(validateShaderInterface("mixed", embeddedSpirv("overlay.vert"), embeddedSpirv("mesh.frag"), overlayInterface()),
-                         doctest::Contains("vec4 in the vertex shader but a vec2 in the fragment shader"), std::runtime_error);
+                         doctest::Contains("fragment shader"), std::runtime_error);
 }
 
 TEST_CASE("something that is not a shader is reported, not crashed on")
@@ -174,15 +175,15 @@ TEST_CASE("the debug shaders fit what the debug renderer gives them")
 TEST_CASE("the ambient occlusion's shaders fit what AoPass gives them, and a wrong size of push constants is caught")
 {
     ShaderInterface depth;
-    depth.vertexInputs = {{0, 3}, {1, 3}, {4, 4}, {5, 4}, {6, 4}, {7, 4}}; // position, normal and the columns of the model matrix
+    depth.vertexInputs = {{0, 3}, {1, 3}, {4, 4}, {5, 4}, {6, 4}, {7, 4}, {8, 4}}; // position, normal, the columns of the model matrix and the fade
     depth.bindings = {{0, 0, Rhi::BindingType::UniformBuffer, Rhi::ShaderStage::Vertex | Rhi::ShaderStage::Fragment, sizeof(FrameUniforms)}};
     depth.pushConstantSize = sizeof(float); // the reflectivity of the material of each draw
     CHECK_NOTHROW(validateShaderInterface("aonormal", embeddedSpirv("aonormal.vert"), embeddedSpirv("aonormal.frag"), depth));
 
-    // The same with the velocity: the matrix of the last frame as well.
-    depth.vertexInputs = {{0, 3}, {1, 3}, {4, 4}, {5, 4}, {6, 4}, {7, 4}, {8, 4}, {9, 4}, {10, 4}, {11, 4}};
+    // The same with the velocity: the matrix of the last frame as well, and the fade after it.
+    depth.vertexInputs = {{0, 3}, {1, 3}, {4, 4}, {5, 4}, {6, 4}, {7, 4}, {8, 4}, {9, 4}, {10, 4}, {11, 4}, {12, 4}};
     CHECK_NOTHROW(validateShaderInterface("aovelocity", embeddedSpirv("aovelocity.vert"), embeddedSpirv("aovelocity.frag"), depth));
-    depth.vertexInputs = {{0, 3}, {1, 3}, {4, 4}, {5, 4}, {6, 4}, {7, 4}};
+    depth.vertexInputs = {{0, 3}, {1, 3}, {4, 4}, {5, 4}, {6, 4}, {7, 4}, {8, 4}};
     CHECK_THROWS_AS(validateShaderInterface("aovelocity", embeddedSpirv("aovelocity.vert"), embeddedSpirv("aovelocity.frag"), depth), std::runtime_error); // it reads the last frame's matrix
 
     ShaderInterface occlusion;

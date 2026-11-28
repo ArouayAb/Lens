@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstring>
 #include "platform/ProcessInfo.hpp"
+#include "util/Log.hpp"
 
 namespace Lens::Internal {
 
@@ -50,6 +51,10 @@ namespace Lens::Internal {
         const Rhi::MemoryUsage usage = device_.memoryUsage();
         memory_.gpuUsed = usage.used;
         memory_.gpuBudget = usage.budget;
+        if (budgetWatch_.update(usage.used, usage.budget)) {
+            LENS_LOG(warn, "GPU memory is at {:.0f}% of what the driver gives the game ({} of {} MB): textures and meshes may not fit (see graphics.textureMipSkip, and compressed textures in docs/assets.md)",
+                     100.0 * static_cast<double>(usage.used) / static_cast<double>(usage.budget), usage.used >> 20, usage.budget >> 20);
+        }
         memory_.process = processMemoryBytes();
 
         const double cpuSeconds = processCpuSeconds();

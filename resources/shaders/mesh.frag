@@ -3,6 +3,7 @@
 
 #include "frame.glsl"
 #include "fog.glsl"
+#include "lodfade.glsl"
 
 // The material (set 1). Must match MaterialUniforms in internal/engine/MaterialUniforms.hpp.
 layout(set = 1, binding = 0) uniform MaterialData {
@@ -33,6 +34,7 @@ layout(location = 0) in vec3 worldNormal;
 layout(location = 1) in vec2 uv;
 layout(location = 2) in vec3 worldPosition;
 layout(location = 3) in vec4 worldTangent;
+layout(location = 4) in flat float fade;
 
 layout(location = 0) out vec4 outColor;
 
@@ -179,6 +181,7 @@ vec3 ambientSpecular(vec3 F0, float roughness, float NdotV) {
 }
 
 void main() {
+    if (!lodKeep(fade, gl_FragCoord.xy)) discard; // the other level of detail has this pixel
     vec4 base = texture(baseColorMap, uv) * material.baseColor;
     if (material.modes.x == 1u && base.a < material.params.w) {
         discard; // cut out

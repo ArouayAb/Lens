@@ -16,13 +16,16 @@ layout(location = 8) in vec4 inPrevious0;
 layout(location = 9) in vec4 inPrevious1;
 layout(location = 10) in vec4 inPrevious2;
 layout(location = 11) in vec4 inPrevious3;
+layout(location = 12) in vec4 inFade; // the cross-fade between levels of detail (lodfade.glsl)
 
 layout(location = 0) out vec3 viewNormal;
 layout(location = 1) out float viewDepth;
 layout(location = 2) out vec3 currentClip;  // x, y and w of the position now and of the position in the last frame: divided by w in the fragment shader, so the velocity is right in the middle of a triangle too
 layout(location = 3) out vec3 previousClip;
+layout(location = 4) out flat float fade;
 
 void main() {
+    fade = inFade.x;
     mat4 model = mat4(inModel0, inModel1, inModel2, inModel3);
     mat4 previousModel = mat4(inPrevious0, inPrevious1, inPrevious2, inPrevious3);
     vec4 view = frame.view * (model * vec4(inPosition, 1.0));

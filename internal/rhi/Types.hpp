@@ -20,7 +20,46 @@ namespace Lens::Rhi {
         Rg16Float,    // two 16-bit floating-point numbers per pixel (a velocity): only for render textures
         Rgba16Float, // four 16-bit floating-point numbers per pixel: values above 1 are kept (HDR); the format of the scene before tone mapping
         Depth32Float, // depth buffer
+        // Block-compressed formats: the picture is stored in blocks of pixels, each a fixed number of bytes (a quarter to a ninth of RGBA8). Only for textures made from files that were
+        // compressed ahead of time (see CompressedTextureDesc); never a render target. The 6x6 blocks are 0.44 bytes a pixel, the 4x4 blocks 1.
+        Astc4x4Srgb,
+        Astc4x4Unorm,
+        Astc6x6Srgb,
+        Astc6x6Unorm,
     };
+
+    [[nodiscard]] constexpr bool isCompressed(Format format) noexcept
+    {
+        return format == Format::Astc4x4Srgb || format == Format::Astc4x4Unorm || format == Format::Astc6x6Srgb || format == Format::Astc6x6Unorm;
+    }
+
+    // The size of a block of a compressed format, in pixels (1 for the others), and its size in bytes (the bytes of one pixel for the others).
+    [[nodiscard]] constexpr uint32_t blockWidth(Format format) noexcept
+    {
+        switch (format) {
+            case Format::Astc4x4Srgb: case Format::Astc4x4Unorm: return 4;
+            case Format::Astc6x6Srgb: case Format::Astc6x6Unorm: return 6;
+            default: return 1;
+        }
+    }
+    [[nodiscard]] constexpr uint32_t blockBytes(Format format) noexcept
+    {
+        switch (format) {
+            case Format::Astc4x4Srgb: case Format::Astc4x4Unorm: case Format::Astc6x6Srgb: case Format::Astc6x6Unorm: return 16; // every ASTC block is 128 bits
+            case Format::Rgba16Float: return 8;
+            case Format::Undefined: return 0;
+            default: return 4;
+        }
+    }
+
+    // How many bytes one mip level of the given size takes in the format: whole blocks, so a level smaller than a block still takes one.
+    [[nodiscard]] constexpr uint64_t levelBytes(Format format, uint32_t width, uint32_t height) noexcept
+    {
+        const uint32_t block = blockWidth(format);
+        const uint64_t across = (static_cast<uint64_t>(width) + block - 1) / block;
+        const uint64_t down = (static_cast<uint64_t>(height) + block - 1) / block;
+        return across * down * blockBytes(format);
+    }
 
     // How many bytes a pixel of the format takes.
     [[nodiscard]] constexpr uint32_t bytesPerPixel(Format format) noexcept
@@ -28,6 +67,7 @@ namespace Lens::Rhi {
         switch (format) {
             case Format::Rgba16Float: return 8;
             case Format::Undefined: return 0;
+            case Format::Astc4x4Srgb: case Format::Astc4x4Unorm: case Format::Astc6x6Srgb: case Format::Astc6x6Unorm: return 0; // not a size per pixel: see levelBytes
             default: return 4; // the 8-bit colours, two 16-bit floats, and the 32-bit depth
         }
     }

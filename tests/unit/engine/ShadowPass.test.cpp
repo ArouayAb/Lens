@@ -518,3 +518,28 @@ TEST_CASE("with instancing off every caster is drawn on its own, and the same th
     CHECK(off.entitiesDrawn == on.entitiesDrawn);
     CHECK(off.triangles == on.triangles);
 }
+
+TEST_CASE("a caster with coarser levels is drawn into the shadow map with the level its distance and the view's error allow")
+{
+    Fixture f;
+    MeshData data = makeCube();
+    data.lods.push_back({std::vector<uint32_t>(data.indices.begin(), data.indices.begin() + 18), 0.02f});  // 6 triangles
+    data.lods.push_back({std::vector<uint32_t>(data.indices.begin(), data.indices.begin() + 6), 0.2f});    // 2 triangles
+    const MeshHandle mesh = f.assets.addMesh(data, "levelled");
+    const EntityId entity = f.scene.createEntity("Thing");
+    f.scene.setMesh(entity, mesh, {});
+    f.scene.transform(entity).position = {0, 0, 0};
+
+    const float ppm = pixelsPerMetre(1.0f, 1080.0f);
+    const auto triangles = [&](float distance, float allowedPixels) {
+        ShadowView view = viewOf();
+        view.lod = {{0, 0, distance}, ppm, allowedPixels};
+        f.prepare(ShadowQuality::Medium, view, f.sun());
+        return f.record(ShadowQuality::Medium).triangles;
+    };
+    // The cube's radius is 0.87 m: the errors are 0.017 and 0.17 m, which at d metres cover those times 860 / d pixels.
+    CHECK(triangles(2.0f, 1.0f) == 12);
+    CHECK(triangles(20.0f, 1.0f) == 6);
+    CHECK(triangles(20.0f, 10.0f) == 2);  // a view that allows more error (the renderer gives shadows twice the picture's) takes the coarsest one here
+    CHECK(triangles(20.0f, 0.0f) == 12);  // levels off
+}

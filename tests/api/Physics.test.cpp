@@ -342,3 +342,38 @@ TEST_CASE("a scene file gives entities rigid bodies")
     CHECK(engine->scene().rigidBody(engine->scene().find("Ball")).restitution == doctest::Approx(0.5f));
     CHECK(engine->scene().rigidBody(engine->scene().find("Floor")).type == BodyType::Static);
 }
+
+TEST_CASE("a character is stopped by a wall in its way however many colliders are far from it")
+{
+    auto engine = makeNullEngine();
+    Scene& scene = engine->scene();
+    Collider wallShape;
+    wallShape.size = {0.5f, 2.0f, 5.0f};
+    const EntityId wall = scene.create("Wall").setCollider(wallShape);
+    scene.transform(wall).position = {3.0f, 0.0f, 0.0f};
+    for (int i = 0; i < 300; ++i) { // far away: none of these can matter
+        const EntityId far = scene.create("Far").setCollider(wallShape);
+        scene.transform(far).position = {100.0f + 5.0f * static_cast<float>(i), 0.0f, 50.0f};
+    }
+    Collider body;
+    body.shape = ColliderShape::Capsule;
+    body.size = {0.4f, 0.5f, 0.0f};
+    const EntityId hero = scene.create("Hero").setCollider(body);
+    scene.transform(hero).position = {0.0f, 0.0f, 0.0f};
+
+    MoveResult result;
+    REQUIRE(engine->physics().move(hero, {10.0f, 0.0f, 0.0f}, &result));
+    CHECK(result.collided);
+    CHECK(result.entity == wall);
+    CHECK(result.position.x == doctest::Approx(3.0f - 0.5f - 0.4f).epsilon(0.01)); // the wall's face is at x = 2.5, less the radius
+
+    // And a character that starts inside a wall is pushed out of it, and one that goes the other way is free.
+    scene.transform(hero).position = {3.0f, 0.0f, 0.0f};
+    REQUIRE(engine->physics().move(hero, {0.0f, 0.0f, 0.0f}, &result));
+    CHECK(result.collided);
+    CHECK(std::abs(result.position.x - 3.0f) > 0.5f);
+    scene.transform(hero).position = {-5.0f, 0.0f, 0.0f};
+    REQUIRE(engine->physics().move(hero, {-4.0f, 0.0f, 0.0f}, &result));
+    CHECK_FALSE(result.collided);
+    CHECK(result.position.x == doctest::Approx(-9.0f));
+}

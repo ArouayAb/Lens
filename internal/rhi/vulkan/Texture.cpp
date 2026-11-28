@@ -74,6 +74,54 @@ namespace Lens::Rhi::Vulkan {
         sampler_ = createSampler(device);
     }
 
+    Texture::Texture(const Allocator& allocator, const Device& device, std::span<const uint8_t> data, VkFormat format, VkExtent2D extent,
+                     const std::vector<uint64_t>& levelSizes, const Rhi::SamplerDesc& sampler) :
+        device_(device.handle()),
+        mipLevels_(static_cast<uint32_t>(levelSizes.size())),
+        requested_(sampler)
+    {
+        image_ = std::make_unique<Image>(allocator, device, ImageInfo{extent, format, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, VK_IMAGE_ASPECT_COLOR_BIT, mipLevels_});
+
+        Buffer staging(allocator, data.size(), VK_BUFFER_USAGE_TRANSFER_SRC_BIT, BufferMemory::HostWritable);
+        staging.write(data.data(), data.size());
+
+        device.immediateSubmit([&](VkCommandBuffer commandBuffer) {
+            transitionImage(commandBuffer, {
+                image_->handle(), VK_IMAGE_ASPECT_COLOR_BIT,
+                VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                VK_PIPELINE_STAGE_2_NONE, VK_ACCESS_2_NONE,
+                VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT,
+                0, mipLevels_});
+
+            // One copy for every level, from where it starts in the staging buffer.
+            std::vector<VkBufferImageCopy> regions;
+            regions.reserve(levelSizes.size());
+            uint64_t offset = 0;
+            uint32_t width = extent.width;
+            uint32_t height = extent.height;
+            for (uint32_t level = 0; level < mipLevels_; ++level) {
+                VkBufferImageCopy region{};
+                region.bufferOffset = offset;
+                region.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, level, 0, 1};
+                region.imageExtent = {width, height, 1};
+                regions.push_back(region);
+                offset += levelSizes[level];
+                width = std::max(width / 2, 1u);
+                height = std::max(height / 2, 1u);
+            }
+            vkCmdCopyBufferToImage(commandBuffer, staging.handle(), image_->handle(), VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, static_cast<uint32_t>(regions.size()), regions.data());
+
+            transitionImage(commandBuffer, {
+                image_->handle(), VK_IMAGE_ASPECT_COLOR_BIT,
+                VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT,
+                VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,
+                0, mipLevels_});
+        });
+
+        sampler_ = createSampler(device);
+    }
+
     VkSampler Texture::createSampler(const Device& device) const
     {
         const Rhi::SamplerDesc& sampler = requested_;

@@ -34,18 +34,23 @@ namespace Lens::Internal {
 
     // A point light that may be one of the nearest, with what it takes to choose between lights.
     struct LightCandidate {
+        float importance;      // how much of the picture the light can matter to: brighter, bigger and nearer is more (see gatherLights)
         float distanceSquared;
         uint32_t entity;
         GpuPointLight light;
     };
 
     // Collects the lights of a scene: the first directional light (or the default one if there is none), the ambient light,
-    // and the point lights closest to `cameraPosition`, at most maxPointLights of them. Lights with no brightness or no reach are
+    // and, of the point and spot lights, the maxPointLights that matter most to the picture (a light's brightness times the area it reaches over its distance to the camera, so a big lamp a little farther beats a dim candle at the door), listed nearest first. Lights with no brightness or no reach are
     // left out (they would not change the picture). Ties in distance are broken by entity, so the choice is always the same. Only the nearest are put in order, so a scene with a thousand
     // lights costs a pass over them and not a sort of them.
     //
     // The version with a `scratch` list works in it, and the list keeps its room from one call to the next: a frame that gathers its lights every time allocates only the first time. The
     // other makes its own.
+    // How much a light can matter to the picture: its brightness (in luminance) times the square of its reach, over the square of its distance to the camera (and one, so that a light at the camera is
+    // not infinite). Equal lights rank by distance.
+    [[nodiscard]] float lightImportance(const Vec3& colour, float radius, float distanceSquared);
+
     [[nodiscard]] FrameLights gatherLights(const SceneImpl& scene, const Vec3& cameraPosition, std::vector<LightCandidate>& scratch);
     [[nodiscard]] FrameLights gatherLights(const SceneImpl& scene, const Vec3& cameraPosition);
 

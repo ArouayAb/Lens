@@ -56,6 +56,36 @@ namespace {
         CHECK_NOTHROW(device.setAnisotropyCeiling(device.maxAnisotropy()));
         CHECK_THROWS(device.setAnisotropyCeiling(0.0f));
 
+        // Compressed textures: the plain formats are always supported, and a device that supports ASTC makes a texture of it from levels given in blocks.
+        CHECK(device.supportsFormat(Format::Rgba8Srgb));
+        if (device.supportsFormat(Format::Astc4x4Srgb)) {
+            CompressedTextureDesc desc;
+            desc.width = 16;
+            desc.height = 8;
+            desc.format = Format::Astc4x4Srgb;
+            std::vector<uint8_t> data;
+            for (uint32_t w = 16, h = 8; w >= 1 && h >= 1; w /= 2, h /= 2) {
+                desc.levels.push_back(levelBytes(desc.format, w, h));
+                data.resize(data.size() + desc.levels.back(), 0x5A);
+            }
+            const auto compressed = device.createCompressedTexture(desc, data.data());
+            REQUIRE(compressed != nullptr);
+            CHECK(compressed->extent() == Extent{16, 8});
+            CHECK(compressed->mipLevels() == desc.levels.size());
+            CHECK(compressed->format() == Format::Astc4x4Srgb);
+
+            CompressedTextureDesc wrongSize = desc;
+            wrongSize.levels[0] += 16;
+            CHECK_THROWS(static_cast<void>(device.createCompressedTexture(wrongSize, data.data())));
+            CompressedTextureDesc notCompressed = desc;
+            notCompressed.format = Format::Rgba8Srgb;
+            CHECK_THROWS(static_cast<void>(device.createCompressedTexture(notCompressed, data.data())));
+            CompressedTextureDesc noLevels = desc;
+            noLevels.levels.clear();
+            CHECK_THROWS(static_cast<void>(device.createCompressedTexture(noLevels, data.data())));
+            CHECK_THROWS(static_cast<void>(device.createCompressedTexture(desc, nullptr)));
+        }
+
         CHECK_NOTHROW(device.waitIdle());
     }
 

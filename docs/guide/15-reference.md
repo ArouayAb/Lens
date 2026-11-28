@@ -83,7 +83,7 @@ Built-in names: mesh `cube`; materials `white`, `checker`.
 
 ```
 graphics:   vsync (off | on | low-latency), windowMode (windowed | borderless | fullscreen), windowSize [w, h], anisotropy, msaa, exposure,
-            toneMapper (aces | reinhard | neutral | linear), hdr, shadows (off | low | medium | high), contrast, saturation, warmth, vignette, vignetteRadius, ssgi, ssgiRadius, ssgiIntensity, motionBlur, motionBlurStrength, taa, taaHistory, dof, dofFocusDistance, dofAperture, dofMaxBlur, ssr, ssrDistance, ssrIntensity, ssao, ssaoRadius, ssaoIntensity, bloom, bloomIntensity, shadowCascades, shadowDistance, shadowSoftness, environment, culling, instancing, lightCulling
+            toneMapper (aces | reinhard | neutral | linear), hdr, shadows (off | low | medium | high), contrast, saturation, warmth, vignette, vignetteRadius, ssgi, ssgiRadius, ssgiIntensity, motionBlur, motionBlurStrength, taa, taaHistory, dof, dofFocusDistance, dofAperture, dofMaxBlur, ssr, ssrDistance, ssrIntensity, ssao, ssaoRadius, ssaoIntensity, bloom, bloomIntensity, shadowCascades, textureMipSkip, lodPixelError, shadowDistance, shadowSoftness, environment, culling, instancing, lightCulling
 input:      mouseSensitivity, invertY, gamepadDeadZone, bindings { action: ["key:J", "pad:B", "padaxis:LeftX+"] }
 physics:    stepsPerSecond, timeScale, maxBodies
 audio:      master, music, effects, muted

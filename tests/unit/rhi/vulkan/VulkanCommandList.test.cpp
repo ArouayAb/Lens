@@ -89,8 +89,8 @@ TEST_CASE("the real mesh pipeline draws a triangle, with an instance buffer and 
         desc.colorFormat = target->colorFormat();
         desc.depthFormat = target->depthFormat();
         desc.bindGroupLayouts = {frameLayout.get(), materialLayout.get()};
-        desc.instanceLayout.stride = 64; // the model matrix, as four columns at the inputs 4 to 7
-        for (uint32_t column = 0; column < 4; ++column) desc.instanceLayout.attributes.push_back({4 + column, VertexFormat::Float4, column * 16});
+        desc.instanceLayout.stride = 80; // the model matrix, as four columns at the inputs 4 to 7, and the fade at 8
+        for (uint32_t column = 0; column < 5; ++column) desc.instanceLayout.attributes.push_back({4 + column, VertexFormat::Float4, column * 16});
         desc.cull = CullMode::None; // whichever way the triangle is wound, it is drawn
         const auto pipeline = device->createPipeline(desc);
 
@@ -157,7 +157,7 @@ TEST_CASE("the real mesh pipeline draws a triangle, with an instance buffer and 
         commands->setPipeline(*pipeline);
         commands->setBindGroup(0, *frameGroup);
         commands->setBindGroup(1, *materialGroup);
-        const float identity[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+        const float identity[20] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, /* the fade: every pixel */ 1, 0, 0, 0};
         const auto instanceBuffer = device->createBuffer({sizeof(identity), BufferUsage::Vertex, MemoryKind::CpuWritable}, identity);
         commands->setVertexBuffer(*vertexBuffer);
         commands->setInstanceBuffer(*instanceBuffer);

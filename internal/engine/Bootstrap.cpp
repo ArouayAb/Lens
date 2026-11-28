@@ -80,6 +80,7 @@ namespace Lens::Internal {
             parts.renderer->setProfiler(parts.profiler.get());
             parts.settings->setRenderer(parts.renderer.get());
         }
+        parts.settings->setAssets(parts.assets.get());
         parts.settings->setInput(parts.input.get(), parts.actions.get());
         parts.settings->putIntoEffect();
 

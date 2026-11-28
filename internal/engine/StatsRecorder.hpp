@@ -2,6 +2,7 @@
 
 #include <chrono>
 #include <cstdint>
+#include "engine/MemoryBudgetWatch.hpp"
 #include "engine/Renderer.hpp"
 #include "engine/StatsCollector.hpp"
 #include "rhi/Device.hpp"
@@ -53,6 +54,7 @@ namespace Lens::Internal {
         StageTimes stages_;
         PhysicsStats physics_;
         AllocationStats allocations_;
+        MemoryBudgetWatch budgetWatch_;
         MemoryStats memory_; // the slow part (operating system, driver) is refreshed about once a second
         std::chrono::steady_clock::time_point lastSlowSample_{};
         double lastCpuSeconds_{0.0};

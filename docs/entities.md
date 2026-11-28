@@ -99,7 +99,7 @@ A scene file lists entities. An entity has a name and any of these parts:
 * **Lights.** `"light"` is the sun: it shines in one direction everywhere (`direction`), with a `color` and an `intensity`. `"pointLight"` shines in
   all directions from the entity's position, fades to nothing at `radius`, and has a `color` and an `intensity`. `"ambient"` at the top is the light
   that reaches everything. Colours are `[red, green, blue]` in linear light (1 is full brightness; more is allowed), not sRGB. What is left out keeps
-  its default. At most 128 point lights are drawn at a time (the ones closest to the camera). The defaults (sun 0.75, ambient 0.25) give a surface
+  its default. At most 128 point lights are drawn at a time (the ones that matter most to the picture: brightness times reach over distance to the camera, so a big lamp a little farther beats a dim candle at the door). The defaults (sun 0.75, ambient 0.25) give a surface
   facing the sun full brightness.
 * **Physics.** `"collider": { "shape": "box" | "sphere" | "capsule", "size": 0.5 or [x, y, z], "offset": [x, y, z], "trigger": false, "layer": 1, "mask": 4294967295 }` gives an entity a shape things can touch,
   and `"rigidBody": { "type": "static" | "dynamic" | "kinematic", "mass": 1, "friction": 0.5, "restitution": 0, "linearDamping": 0.05, "angularDamping": 0.05, "gravityScale": 1, "lockRotation": false,

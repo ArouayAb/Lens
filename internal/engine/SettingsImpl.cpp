@@ -126,6 +126,8 @@ namespace Lens::Internal {
             Field{"bloom", &GraphicsSettings::bloom},
             Field{"bloomIntensity", &GraphicsSettings::bloomIntensity},
             Field{"shadowCascades", &GraphicsSettings::shadowCascades},
+            Field{"textureMipSkip", &GraphicsSettings::textureMipSkip},
+            Field{"lodPixelError", &GraphicsSettings::lodPixelError},
             Field{"shadowDistance", &GraphicsSettings::shadowDistance},
             Field{"shadowSoftness", &GraphicsSettings::shadowSoftness},
             Field{"culling", &GraphicsSettings::culling},
@@ -224,6 +226,8 @@ namespace Lens::Internal {
         if (!isKnown(graphics.toneMapper)) fix(graphics.toneMapper, EnumNames<ToneMapper>::fallback);
         if (!isKnown(graphics.shadows)) fix(graphics.shadows, EnumNames<ShadowQuality>::fallback);
         fix(graphics.shadowCascades, std::clamp(graphics.shadowCascades, 1, maximumShadowCascades));
+        fix(graphics.textureMipSkip, std::clamp(graphics.textureMipSkip, 0, maximumTextureMipSkip));
+        limit(graphics.lodPixelError, 0.0f, maximumLodPixelError, 1.0f);
         limit(graphics.shadowDistance, minimumShadowDistance, maximumShadowDistance, 100.0f);
         limit(graphics.shadowSoftness, 0.0f, maximumShadowSoftness, 1.0f);
         limit(graphics.bloomIntensity, 0.0f, maximumBloomIntensity, 0.2f);
