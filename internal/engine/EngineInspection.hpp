@@ -3,7 +3,7 @@
 #include "engine/FrameLoop.hpp"
 #include "engine/RigidBodyWorld.hpp"
 #include "engine/SceneImpl.hpp"
-#include "inspect/SessionHost.hpp"
+#include "inspect/session/SessionHost.hpp"
 #include "platform/GlfwWindow.hpp"
 
 namespace Lens::Internal {

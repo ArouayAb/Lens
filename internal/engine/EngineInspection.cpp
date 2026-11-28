@@ -2,7 +2,7 @@
 
 #include <algorithm>
 #include <vector>
-#include "inspect/Hash.hpp"
+#include "inspect/session/Hash.hpp"
 
 namespace Lens::Internal {
 

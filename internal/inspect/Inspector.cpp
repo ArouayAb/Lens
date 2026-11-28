@@ -1,7 +1,7 @@
 #include "inspect/Inspector.hpp"
 
-#include "inspect/Protocol.hpp"
-#include "inspect/SessionMethods.hpp"
+#include "inspect/protocol/Protocol.hpp"
+#include "inspect/session/SessionMethods.hpp"
 
 namespace Lens::Internal::Inspect {
 

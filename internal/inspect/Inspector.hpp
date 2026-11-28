@@ -3,10 +3,10 @@
 #include <chrono>
 #include <memory>
 #include <string>
-#include "inspect/MethodTable.hpp"
-#include "inspect/Server.hpp"
-#include "inspect/Session.hpp"
-#include "inspect/SessionHost.hpp"
+#include "inspect/methods/MethodTable.hpp"
+#include "inspect/transport/Server.hpp"
+#include "inspect/session/Session.hpp"
+#include "inspect/session/SessionHost.hpp"
 
 namespace Lens::Internal::Inspect {
 
