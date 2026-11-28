@@ -27,7 +27,8 @@ namespace Lens::Internal {
     // Every part of a running engine. The members are in the order they are created, so they are destroyed in the opposite order
     // (also when creating one of them fails halfway): a part never outlives what it needs.
     struct Subsystems {
-        std::unique_ptr<ProfilerImpl> profiler; // first: the parts that time themselves hold a pointer to it
+        std::unique_ptr<Telemetry> telemetry;   // first: the profiler and what is inspected hold a reference to it
+        std::unique_ptr<ProfilerImpl> profiler; // second: the parts that time themselves hold a pointer to it
         std::unique_ptr<InputImpl> input;
         std::unique_ptr<ActionsImpl> actions;
         std::unique_ptr<GlfwWindow> window; // null in a headless engine

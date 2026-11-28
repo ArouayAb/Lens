@@ -18,7 +18,7 @@ Topic& lightsKept = telemetry.topics().add({"lights.kept", SignalKind::Record, "
 for (const Light& light : kept) LENS_RECORD(lightsKept, [&] { return RecordFields{light.id, {light.distance, 0, 0, 0}}; });
 ```
 
-Names are letters, digits, `.`, `_`, `-` (at most 64); a duplicate, a bad name, no owner or the level Off throws with the reason.
+Names are printable ASCII, at most 64, with no space at either end (a profiler scope is "Canvas screen"); a duplicate, a bad name, no owner or the level Off throws with the reason. A topic can be made already pinned (`TopicSpec::pinned`), and a span can carry one number with it (`endSpan(token, detail)`).
 
 ## Modes
 
@@ -34,6 +34,10 @@ The store is one ring of fixed-size signals (48 bytes), sized once from `Telemet
 
 A **sink** (`Sink::frameEnded(frame)`) is given each finished frame on the engine's thread; the view is valid during the call, so copy what you keep. `addSink` starts at the next frame, `removeSink` is immediate (a sink may remove itself inside its call). At most 8 sinks.
 
+## The profiler
+
+The profiler (`Engine::profiler()`, `LENS_PROFILE(profiler, "name")`) is a view over the core (#175): a scope is a span on a topic named after it (owner `profiler`, level Armed), registered the first time the name is seen. The topics are pinned to the `developer.profiler` setting, so the inspection mode does not turn the profiler on or off, and a profiler that is off makes no topic and stores nothing. The profiler drives the core's frames (`startFrame` begins one, `finishFrame` ends it) and reads each finished frame back as a sink to make `scopes()`, the history with its hitches and the recording of a run. Names the core refuses (not printable ASCII) and names beyond the 256 topics are not recorded, are counted in `droppedScopes()`, and are said once in the log.
+
 ## What is not here yet
 
-The profiler (#175), the statistics (#176), the overlay (#177) and the protocol methods and first record topics (#8) are not on the core yet, and the engine registers no topic: Zoom lists Watch and Deep only once there is one.
+The statistics (#176), the overlay (#177) and the protocol methods and first record topics (#8) are not on the core yet, and the engine registers no topic: Zoom lists Watch and Deep only once there is a topic whose level is above Armed.

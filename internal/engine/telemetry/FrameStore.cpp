@@ -98,12 +98,13 @@ namespace Lens::Internal {
         return {nextSequence_ - 1, frameNumber_};
     }
 
-    void FrameStore::endSpan(const SpanToken& token)
+    void FrameStore::endSpan(const SpanToken& token, uint64_t detail)
     {
         const bool stillThere = inFrame_ && token.sequence != noSequence && token.frame == frameNumber_ && token.sequence >= frameBeginSequence_;
         if (!stillThere) return;
         Signal& signal = slot(token.sequence);
         signal.second = millisecondsNow() - signal.first;
+        signal.record.subject = detail;
         if (openSpans_ > 0) --openSpans_;
     }
 

@@ -49,7 +49,7 @@ namespace Lens::Internal {
     {
         if (config.socket == nullptr || config.socket[0] == '\0') return;
 #if LENS_INSPECT
-        inspectionHost_ = std::make_unique<ZoomAdapter>(*this, *frame_, *scene_, *bodies_, window_.get(), telemetry_);
+        inspectionHost_ = std::make_unique<ZoomAdapter>(*this, *frame_, *scene_, *bodies_, window_.get(), *telemetry_);
         Zoom::InspectorConfig inspector;
         inspector.socketPath = config.socket;
         inspector.waitAtStart = config.waitAtStart;
@@ -71,6 +71,7 @@ namespace Lens::Internal {
         backend_(parts.backend),
         gpuName_(parts.device->name()),
         settingsFile_(std::move(parts.settingsFile)),
+        telemetry_(std::move(parts.telemetry)),
         profiler_(std::move(parts.profiler)),
         input_(std::move(parts.input)),
         actions_(std::move(parts.actions)),
@@ -168,7 +169,6 @@ namespace Lens::Internal {
 #if LENS_INSPECT
         if (inspector_) inspector_->atFrameStart(); // the inspection point: requests run here, between two frames, and the engine may be held here
 #endif
-        telemetry_.beginFrame(frame_->frameCount());
         profiler_->configure(static_cast<size_t>(settings_->current().developer.historyFrames), settings_->current().developer.hitchMs);
         profiler_->startFrame(settings_->current().developer.profiler);
         allocationsAtStart_ = allocationTotals();
@@ -314,7 +314,6 @@ namespace Lens::Internal {
             stats_->frameFinished(developer.collectStats, figures);
         }
         profiler_->finishFrame(stats_->stats());
-        telemetry_.endFrame();
     }
 
     bool EngineImpl::registerEntity(const char* name, EntityFactory factory, void* userData)

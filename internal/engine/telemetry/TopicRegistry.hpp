@@ -17,8 +17,8 @@ namespace Lens::Internal {
 
         explicit TopicRegistry(FrameStore& store);
 
-        // Adds a topic and returns it; the reference stays valid for the life of the registry. Throws std::invalid_argument, with the reason, for a name that is empty, too long, has a character other than
-        // letters, digits, '.', '_' and '-', or is taken, for an empty owner, for a level of Off, and when maxTopics are there already.
+        // Adds a topic and returns it; the reference stays valid for the life of the registry. Throws std::invalid_argument, with the reason, for a name that is empty, too long, has a character that is not
+        // printable ASCII or a space at either end, or is taken, for an empty owner, for a level of Off, and when maxTopics are there already.
         Topic& add(const TopicSpec& spec);
 
         [[nodiscard]] Topic* find(std::string_view name);

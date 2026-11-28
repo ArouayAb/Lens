@@ -42,11 +42,13 @@ namespace {
 
 } // namespace
 
-TEST_CASE("the host lists only Armed until a topic exists, then Watch and Deep too, and a chosen mode reaches the telemetry core")
+TEST_CASE("the host lists only Armed until a topic that needs Watch exists, then Watch and Deep too, and a chosen mode reaches the telemetry core")
 {
     Fixture f;
     CHECK(f.telemetry.mode() == TelemetryMode::Armed); // a tool is connected
     CHECK(f.host.supportedModes() == std::vector<Zoom::InspectMode>{Zoom::InspectMode::Armed});
+    f.telemetry.topics().add({"profile.scope", SignalKind::Span, "test", TelemetryMode::Armed, false});
+    CHECK(f.host.supportedModes() == std::vector<Zoom::InspectMode>{Zoom::InspectMode::Armed}); // a topic that runs in Armed changes nothing in Watch
     f.telemetry.topics().add({"frame.cost", SignalKind::Metric, "test", TelemetryMode::Watch, false});
     CHECK(f.host.supportedModes() == std::vector<Zoom::InspectMode>{Zoom::InspectMode::Armed, Zoom::InspectMode::Watch, Zoom::InspectMode::Deep});
     f.host.modeChanged(Zoom::InspectMode::Deep);

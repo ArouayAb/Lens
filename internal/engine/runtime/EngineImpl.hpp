@@ -84,7 +84,7 @@ namespace Lens::Internal {
         std::string gpuName_;
         std::string settingsFile_;
 
-        Telemetry telemetry_; // first: what emits signals points to it
+        std::unique_ptr<Telemetry> telemetry_;   // first: what emits signals points to it
         std::unique_ptr<ProfilerImpl> profiler_; // what times itself points to it
         std::unique_ptr<InputImpl> input_;
         std::unique_ptr<ActionsImpl> actions_;

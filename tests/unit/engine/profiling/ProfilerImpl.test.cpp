@@ -7,6 +7,8 @@
 #include <thread>
 #include <vector>
 #include "engine/profiling/ProfilerImpl.hpp"
+#include "engine/telemetry/Telemetry.hpp"
+#include "util/diagnostics/AllocationCounter.hpp"
 #include "util/diagnostics/Errors.hpp"
 #include "data/TestResources.hpp"
 
@@ -392,4 +394,232 @@ TEST_CASE("frames go into the history with what they allocated")
     REQUIRE(profiler.historyCount() == 1);
     CHECK(profiler.historyAt(0).allocations == 250);
     CHECK(profiler.historyAt(0).allocatedBytes == 8192);
+}
+
+// --- Over the telemetry core ---
+
+namespace {
+
+    // A sink that keeps what the core gave it, to show that the profiler's spans are in the one stream everything reads.
+    class SpanCounter final : public Sink {
+    public:
+        size_t frames = 0;
+        size_t spans = 0;
+        void frameEnded(const FrameStore::FrameView& frame) override
+        {
+            ++frames;
+            for (size_t i = 0; i < frame.size(); ++i) spans += frame[i].kind == SignalKind::Span ? 1 : 0;
+        }
+    };
+
+} // namespace
+
+TEST_CASE("a scope is a span on a topic named after it, made the first time the name is seen")
+{
+    Telemetry core;
+    ProfilerImpl profiler(core);
+    CHECK(core.topics().size() == 0);
+    profiler.startFrame(true);
+    profiler.begin("Physics step");
+    profiler.end();
+    profiler.begin("Physics step");
+    profiler.end();
+    profiler.begin("Render");
+    profiler.end();
+    profiler.finishFrame();
+    REQUIRE(core.topics().size() == 2);
+    const Topic* topic = core.topics().find("Physics step");
+    REQUIRE(topic != nullptr);
+    CHECK(topic->kind() == SignalKind::Span);
+    CHECK(topic->owner() == "profiler");
+    CHECK(profiler.scopeCount() == 3);
+}
+
+TEST_CASE("the same text at two addresses is one topic")
+{
+    Telemetry core;
+    ProfilerImpl profiler(core);
+    const std::string first = "Same text";
+    const std::string second = "Same text";
+    profiler.startFrame(true);
+    profiler.begin(first.c_str());
+    profiler.end();
+    profiler.begin(second.c_str());
+    profiler.end();
+    profiler.finishFrame();
+    CHECK(core.topics().size() == 1);
+    CHECK(profiler.scopeCount() == 2);
+}
+
+TEST_CASE("the spans of the profiler are in the core's stream: another sink sees them")
+{
+    Telemetry core;
+    ProfilerImpl profiler(core);
+    SpanCounter other;
+    core.addSink(other);
+    for (int frame = 0; frame < 3; ++frame) {
+        profiler.startFrame(true);
+        LENS_PROFILE(profiler, "A");
+        LENS_PROFILE(profiler, "B");
+        profiler.finishFrame();
+    }
+    CHECK(other.frames == 3);
+    CHECK(other.spans == 6);
+    core.removeSink(other);
+}
+
+TEST_CASE("the profiler's setting decides its topics, not the engine's mode, and a scope seen in the middle of a frame is recorded at once")
+{
+    Telemetry core;
+    ProfilerImpl profiler(core);
+    core.setMode(TelemetryMode::Deep);
+    profiler.startFrame(false);
+    profiler.begin("Late");
+    profiler.end();
+    profiler.finishFrame();
+    CHECK(profiler.scopeCount() == 0);
+
+    profiler.startFrame(true);
+    profiler.begin("Late");
+    profiler.end();
+    profiler.finishFrame();
+    CHECK(profiler.scopeCount() == 1);
+
+    core.setMode(TelemetryMode::Off);
+    profiler.startFrame(true);
+    profiler.begin("Late");
+    profiler.end();
+    profiler.finishFrame();
+    CHECK(profiler.scopeCount() == 1); // the engine's mode does not turn the profiler off
+
+    profiler.startFrame(false);
+    profiler.begin("Late");
+    profiler.end();
+    profiler.finishFrame();
+    CHECK(profiler.scopeCount() == 0);
+    CHECK_FALSE(core.topics().find("Late")->on()); // pinned off with the setting
+}
+
+TEST_CASE("a profiler that is off makes no topic, stores nothing and allocates nothing")
+{
+    Telemetry core;
+    ProfilerImpl profiler(core);
+    profiler.startFrame(false);
+    profiler.finishFrame();
+#if LENS_COUNT_ALLOCATIONS
+    const AllocationTotals before = allocationTotals();
+#endif
+    for (uint64_t frame = 0; frame < 200; ++frame) {
+        profiler.startFrame(false);
+        for (int i = 0; i < 50; ++i) {
+            LENS_PROFILE(profiler, "Never");
+        }
+        profiler.finishFrame();
+    }
+#if LENS_COUNT_ALLOCATIONS
+    CHECK(allocationTotals().allocations == before.allocations);
+#endif
+    CHECK(core.topics().size() == 0);
+    CHECK(core.store().frameAt(core.store().frameCount() - 1).size() == 0);
+}
+
+TEST_CASE("a steady frame with the profiler on allocates nothing once its scopes have been seen")
+{
+    Telemetry core;
+    ProfilerImpl profiler(core);
+    const auto frame = [&profiler] {
+        profiler.startFrame(true);
+        {
+            LENS_PROFILE(profiler, "Outer");
+            LENS_PROFILE(profiler, "Inner");
+        }
+        profiler.finishFrame();
+    };
+    for (size_t i = 0; i < Profiler::contextFrames + 3; ++i) frame(); // the history keeps a few frames, each makes its room the first time it is used
+#if LENS_COUNT_ALLOCATIONS
+    const AllocationTotals before = allocationTotals();
+    for (int i = 0; i < 100; ++i) frame();
+    CHECK(allocationTotals().allocations == before.allocations);
+#endif
+}
+
+TEST_CASE("a name the core refuses is not recorded, its end is matched, and the scopes inside it are")
+{
+    Telemetry core;
+    ProfilerImpl profiler(core);
+    profiler.startFrame(true);
+    profiler.begin("caf\xC3\xA9"); // not printable ASCII
+    profiler.begin("Inside");
+    profiler.end();
+    profiler.end();                  // the refused scope's end
+    profiler.begin("After");
+    profiler.end();
+    profiler.finishFrame();
+    REQUIRE(profiler.scopeCount() == 2);
+    CHECK(std::string(profiler.scopes()[0].name) == "Inside");
+    CHECK(std::string(profiler.scopes()[1].name) == "After");
+    CHECK(profiler.scopes()[1].depth == 0);
+    CHECK(profiler.droppedScopes() == 1);
+}
+
+TEST_CASE("more different scope names than the core has topics are counted as dropped, and the others still work")
+{
+    Telemetry core;
+    ProfilerImpl profiler(core);
+    std::vector<std::string> names;
+    for (size_t i = 0; i < TopicRegistry::maxTopics + 5; ++i) names.push_back("Scope " + std::to_string(i));
+    profiler.startFrame(true);
+    for (const std::string& name : names) {
+        profiler.begin(name.c_str());
+        profiler.end();
+    }
+    profiler.begin("Scope 0");
+    profiler.end();
+    profiler.finishFrame();
+    CHECK(core.topics().size() == TopicRegistry::maxTopics);
+    CHECK(profiler.droppedScopes() == 5);
+    CHECK(profiler.scopeCount() == TopicRegistry::maxTopics + 1);
+}
+
+TEST_CASE("a profiler goes away without leaving a sink behind")
+{
+    Telemetry core;
+    {
+        ProfilerImpl profiler(core);
+        CHECK(core.sinkCount() == 1);
+    }
+    CHECK(core.sinkCount() == 0);
+    core.beginFrame(0);
+    core.endFrame(); // nothing is called
+}
+
+TEST_CASE("finishing a frame that was never started leaves a reader nothing")
+{
+    ProfilerImpl profiler;
+    profiler.startFrame(true);
+    profiler.begin("Once");
+    profiler.end();
+    profiler.finishFrame();
+    REQUIRE(profiler.scopeCount() == 1);
+    profiler.finishFrame(); // no frame is running
+    CHECK(profiler.scopeCount() == 0);
+}
+
+TEST_CASE("a scope named like the topic of unnamed scopes is not mistaken for it, in either order")
+{
+    for (const bool unnamedFirst : {true, false}) {
+        Telemetry core;
+        ProfilerImpl profiler(core);
+        profiler.startFrame(true);
+        if (unnamedFirst) profiler.begin(nullptr);
+        else profiler.begin("(unnamed scope)");
+        profiler.end();
+        if (unnamedFirst) profiler.begin("(unnamed scope)");
+        else profiler.begin(nullptr);
+        profiler.end();
+        profiler.finishFrame();
+        REQUIRE(profiler.scopeCount() == 1); // the second is refused: the name is taken
+        CHECK(std::string(profiler.scopes()[0].name) == (unnamedFirst ? "" : "(unnamed scope)"));
+        CHECK(profiler.droppedScopes() == 1);
+    }
 }

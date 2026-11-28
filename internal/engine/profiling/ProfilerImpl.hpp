@@ -3,22 +3,29 @@
 #include <chrono>
 #include <functional>
 #include <lens/profiling/Profiler.hpp>
+#include <memory>
 #include <vector>
 #include "engine/profiling/FrameHistory.hpp"
 #include "engine/profiling/ProfileExport.hpp"
 #include "engine/profiling/RunRecorder.hpp"
+#include "engine/telemetry/Telemetry.hpp"
 #include "util/threading/ThreadGuard.hpp"
 
 namespace Lens::Internal {
 
-    // The scoped timers behind Engine::profiler(), and the history of the frames with its hitches (FrameHistory). A frame is recorded into one list, and when the frame finishes that list becomes the one that can be read
-    // and the other is emptied for the next frame, so a reader never sees a frame that is half done. Both lists are reserved once (Profiler::maxScopes), so a
-    // steady frame allocates nothing. When it is off, begin() and end() return at once.
+    // The scoped timers behind Engine::profiler(), over the telemetry core (docs/telemetry.md): a scope is a span on a topic named after it (registered the first time the name is seen, and kept), the spans of a
+    // frame are kept by the core's store, and this class reads them back when the frame ends, as a sink, to make the list a reader sees (scopes()), the history with its hitches (FrameHistory) and the recording of
+    // a run (RunRecorder). Nothing else keeps scopes: the list a reader sees is rebuilt from the store each frame, and the other two keep what they were made to keep.
     //
-    // Switching it on or off takes effect when the next frame starts, so a frame never holds half of a pair of begin and end.
-    class ProfilerImpl final : public Profiler {
+    // The profiler turns the topics it made on or off with its setting (they are pinned, so the engine's inspection mode does not move them), and it drives the core's frames: startFrame begins one, finishFrame ends it.
+    // Used alone (the unit tests) it has a core of its own. When it is off, begin() and end() return at once. Switching it on or off takes effect when the next frame starts, so a frame never holds half of a pair of begin and end.
+    class ProfilerImpl final : public Profiler, private Sink {
     public:
         ProfilerImpl();
+        explicit ProfilerImpl(Telemetry& core);
+        ~ProfilerImpl() override;
+        ProfilerImpl(const ProfilerImpl&) = delete;
+        ProfilerImpl& operator=(const ProfilerImpl&) = delete;
 
         // What a saved run says about where it comes from (the engine's version, the GPU, the settings in force). Asked when saving.
         void setInfoProvider(std::function<ProfileRunInfo()> provider) { infoProvider_ = std::move(provider); }
@@ -51,16 +58,52 @@ namespace Lens::Internal {
 
     private:
         using Clock = std::chrono::steady_clock;
-        [[nodiscard]] double millisecondsNow() const;
 
+        // A scope that has begun and not ended. `topic` is null for a scope that was not recorded (it did not fit, or its name was refused), so that its end is matched.
+        struct OpenScope {
+            Topic* topic{nullptr};
+            FrameStore::SpanToken token{};
+            uint64_t allocationsAtBegin{0};
+            uint64_t bookkeepingAtBegin{0};
+        };
+        // The topic of a scope name. The cache is keyed by the address of the text (a string literal has one), so a scope costs a probe and not a string comparison; a refused name is cached as null, so it is said once in the log (while the cache has room: 768 different addresses).
+        struct CacheEntry {
+            const char* key{nullptr};
+            Topic* topic{nullptr};
+        };
+        static constexpr size_t cacheSize = 1024; // a power of two
+        static constexpr size_t cacheFill = cacheSize * 3 / 4;
+
+        [[nodiscard]] double millisecondsNow() const;
+        [[nodiscard]] Topic* topicFor(const char* name);
+        [[nodiscard]] Topic* registerScope(const char* name);
+        void reserveAndJoin();
+        [[nodiscard]] Topic& makeTopic(const char* name);
+        void pinTopics(bool enabled);
+        [[nodiscard]] uint64_t allocationsInside(const OpenScope& scope, uint64_t allocationsNow) const;
+        void endOpenScopes();
+        // The sink: the core's frame has ended; make what readers see from it.
+        void frameEnded(const FrameStore::FrameView& frame) override;
+        void clearView();
+
+        std::unique_ptr<Telemetry> ownedCore_; // first: made before core_ refers to it
+        Telemetry& core_;
+        Topic* unnamed_{nullptr};              // the topic of a null name, shown with an empty one
+        std::vector<Topic*> topics_;           // the topics made here, to pin them together
+        std::vector<CacheEntry> cache_;
+        size_t cached_{0};
         bool enabled_{false};
+        bool started_{false};
+        uint64_t frameNumber_{0};
         Clock::time_point frameStart_{};
-        std::vector<ProfileScopeRecord> recording_; // the frame that is running
-        std::vector<ProfileScopeRecord> finished_;  // the last frame that finished
-        std::vector<size_t> open_;                  // the indexes in recording_ of the scopes that have begun and not ended, innermost last
-        std::vector<uint64_t> allocationsAtBegin_;  // for each of them, the allocation count when it began
-        uint32_t droppedInside_{0};                 // scopes that did not fit and are still open, so that their ends are matched
-        uint32_t dropped_{0};                       // scopes of this frame that did not fit
+        double frameMs_{0.0};                  // what the frame took, for the sample the sink makes
+        EngineStats stats_;                    // what the engine measured, for the same
+        std::vector<OpenScope> open_;
+        uint64_t bookkeeping_{0};              // allocations made by the profiler itself (making a topic), which no scope is charged with
+        uint32_t scopesThisFrame_{0};
+        uint32_t droppedInside_{0};            // scopes that did not fit and are still open, so that their ends are matched
+        uint32_t dropped_{0};                  // scopes of this frame that did not fit
+        std::vector<ProfileScopeRecord> finished_; // what a reader sees: the scopes of the last frame that finished, made from the store
         uint32_t finishedDropped_{0};
         FrameHistory history_;
         RunRecorder run_;

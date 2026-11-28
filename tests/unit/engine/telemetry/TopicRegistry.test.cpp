@@ -50,12 +50,16 @@ TEST_CASE("a topic with a bad name, no owner or the level Off is refused with th
     CHECK_THROWS_WITH_AS(f.registry.add(spec("")), doctest::Contains("needs a name"), std::invalid_argument);
     CHECK_THROWS_WITH_AS(f.registry.add(spec(std::string(TopicRegistry::maxNameLength + 1, 'a').c_str())), doctest::Contains("longer than"), std::invalid_argument);
     CHECK_NOTHROW(f.registry.add(spec(std::string(TopicRegistry::maxNameLength, 'a').c_str())));
-    CHECK_THROWS_WITH_AS(f.registry.add(spec("has space")), doctest::Contains("character"), std::invalid_argument);
-    CHECK_THROWS_WITH_AS(f.registry.add(spec("quote\"")), doctest::Contains("character"), std::invalid_argument);
-    CHECK_THROWS_WITH_AS(f.registry.add(spec("new\nline")), doctest::Contains("character"), std::invalid_argument);
+    CHECK_NOTHROW(f.registry.add(spec("Canvas screen"))); // a profiler scope has a space and capitals
+    CHECK_NOTHROW(f.registry.add(spec("Climber: find a handhold")));
+    CHECK_THROWS_WITH_AS(f.registry.add(spec(" leading")), doctest::Contains("space"), std::invalid_argument);
+    CHECK_THROWS_WITH_AS(f.registry.add(spec("trailing ")), doctest::Contains("space"), std::invalid_argument);
+    CHECK_THROWS_WITH_AS(f.registry.add(spec("tab\tinside")), doctest::Contains("printable"), std::invalid_argument);
+    CHECK_THROWS_WITH_AS(f.registry.add(spec("caf\xC3\xA9")), doctest::Contains("printable"), std::invalid_argument);
+    CHECK_THROWS_WITH_AS(f.registry.add(spec("new\nline")), doctest::Contains("printable"), std::invalid_argument);
     CHECK_THROWS_WITH_AS(f.registry.add({"x", SignalKind::Metric, "", TelemetryMode::Watch, false}), doctest::Contains("owner"), std::invalid_argument);
     CHECK_THROWS_WITH_AS(f.registry.add(spec("x", TelemetryMode::Off)), doctest::Contains("Off"), std::invalid_argument);
-    CHECK(f.registry.size() == 1);
+    CHECK(f.registry.size() == 3); // the long name and the two scope names are the ones that were accepted
 }
 
 TEST_CASE("the registry holds maxTopics and refuses the next one, and the topics already made stay where they are")
@@ -104,6 +108,18 @@ TEST_CASE("a pinned topic keeps its mode whatever the engine does, until it is l
     CHECK(f.registry.unpin("a.one"));
     f.registry.applyModes(TelemetryMode::Deep, false);
     CHECK(topic.deep());
+}
+
+TEST_CASE("a topic made pinned has its mode from the start, and the engine's mode does not move it")
+{
+    Fixture f;
+    Topic& on = f.registry.add({"p.on", SignalKind::Span, "test", TelemetryMode::Watch, false, TelemetryMode::Armed});
+    Topic& off = f.registry.add({"p.off", SignalKind::Span, "test", TelemetryMode::Armed, false, TelemetryMode::Off});
+    CHECK(on.mode() == TelemetryMode::Armed);
+    CHECK_FALSE(off.on());
+    f.registry.applyModes(TelemetryMode::Deep, false);
+    CHECK(on.mode() == TelemetryMode::Armed);
+    CHECK_FALSE(off.on());
 }
 
 TEST_CASE("pinning or letting go of a topic that does not exist says so")

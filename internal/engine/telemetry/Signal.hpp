@@ -33,7 +33,7 @@ namespace Lens::Internal {
     };
 
     // One signal as the store keeps it: the same fixed size for every kind, no pointer, no string (the topic is a number; its name is in the registry).
-    //   Span:   `first` is the start in milliseconds from the start of the frame, `second` the duration (a scope still open when the frame ends is closed there), `depth` how many scopes were open around it.
+    //   Span:   `first` is the start in milliseconds from the start of the frame, `second` the duration (a scope still open when the frame ends is closed there), `depth` how many scopes were open around it, and `record.subject` a number the code that ended it chose (the profiler puts the allocations made inside it).
     //   Metric: `first` is the value.
     //   Record: `change` and `record`.
     struct Signal {

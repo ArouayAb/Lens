@@ -65,8 +65,12 @@ namespace Lens::Internal {
 
     std::vector<Zoom::InspectMode> ZoomAdapter::supportedModes() const
     {
-        if (telemetry_.topics().size() == 0) return {Zoom::InspectMode::Armed}; // nothing runs in Watch or Deep without a topic
-        return Zoom::allInspectModes();
+        // Watch and Deep only change what a topic whose level is above Armed does: without one they would be modes in name only.
+        const TopicRegistry& topics = telemetry_.topics();
+        for (size_t i = 0; i < topics.size(); ++i) {
+            if (topics.at(i).level() > TelemetryMode::Armed) return Zoom::allInspectModes();
+        }
+        return {Zoom::InspectMode::Armed};
     }
 
     void ZoomAdapter::modeChanged(Zoom::InspectMode mode)

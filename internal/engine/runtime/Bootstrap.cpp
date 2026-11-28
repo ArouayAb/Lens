@@ -17,7 +17,8 @@ namespace Lens::Internal {
         const std::string title = config.window.title != nullptr ? config.window.title : "Lens";
 
         // The input comes first: the player's bindings in the settings file go to the actions, which wait for the game to define them.
-        parts.profiler = std::make_unique<ProfilerImpl>();
+        parts.telemetry = std::make_unique<Telemetry>();
+        parts.profiler = std::make_unique<ProfilerImpl>(*parts.telemetry);
         parts.input = std::make_unique<InputImpl>();
         parts.actions = std::make_unique<ActionsImpl>(*parts.input);
 

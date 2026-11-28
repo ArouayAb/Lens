@@ -7,9 +7,13 @@ namespace Lens::Internal {
 
     namespace {
 
+        // Printable ASCII, so a name is safe in a log line, a file and a protocol message as it is.
+        constexpr char firstPrintable = ' ';
+        constexpr char lastPrintable = '~';
+
         bool allowedInName(char c)
         {
-            return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '.' || c == '_' || c == '-';
+            return c >= firstPrintable && c <= lastPrintable;
         }
 
     } // namespace
@@ -25,8 +29,9 @@ namespace Lens::Internal {
         if (spec.name.empty()) throw std::invalid_argument("A topic needs a name");
         if (spec.name.size() > TopicRegistry::maxNameLength) throw std::invalid_argument("The topic name '" + name + "' is longer than " + std::to_string(TopicRegistry::maxNameLength) + " characters");
         for (const char c : spec.name) {
-            if (!allowedInName(c)) throw std::invalid_argument("The topic name '" + name + "' has a character that is not a letter, a digit, '.', '_' or '-'");
+            if (!allowedInName(c)) throw std::invalid_argument("The topic name '" + name + "' has a character that is not printable ASCII");
         }
+        if (spec.name.front() == ' ' || spec.name.back() == ' ') throw std::invalid_argument("The topic name '" + name + "' starts or ends with a space");
         if (spec.owner.empty()) throw std::invalid_argument("The topic '" + name + "' needs an owner (the part of the engine that emits it)");
         if (spec.level == TelemetryMode::Off) throw std::invalid_argument("The topic '" + name + "' cannot have the level Off: give it the cheapest mode in which it runs (Armed, Watch or Deep)");
     }

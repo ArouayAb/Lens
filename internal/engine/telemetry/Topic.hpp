@@ -13,13 +13,15 @@ namespace Lens::Internal {
 
     // What code says to register a topic (see TopicRegistry::add).
     struct TopicSpec {
-        std::string_view name;  // "lights.kept": letters, digits, '.', '_' and '-'; the same name is used by the inspection protocol
+        std::string_view name;  // "lights.kept": printable ASCII (a profiler scope is "Canvas screen"); the same name is used by the inspection protocol
         SignalKind kind{SignalKind::Metric};
         std::string_view owner; // the part of the engine that emits it ("lighting")
         // The cheapest engine mode in which the topic runs (its cost class): Armed for a number that is free, Watch for what is cheap and does not grow with the scene, Deep for what costs what was asked for.
         TelemetryMode level{TelemetryMode::Watch};
         // Whether trouble (a hitch) turns this topic on at Deep for a while, so that the frames around it are explained.
         bool escalates{false};
+        // A topic that is made already pinned has that mode from its first frame (a scope first seen in the middle of a frame is not lost).
+        std::optional<TelemetryMode> pinned{};
     };
 
     // One named stream of signals. Made by the registry (which owns it and never moves it), used through a reference by the code that emits. The mode changes only between frames, so a frame never has half a
@@ -56,7 +58,7 @@ namespace Lens::Internal {
             assert(kind_ == SignalKind::Span);
             return store_->beginSpan(id_);
         }
-        void endSpan(const FrameStore::SpanToken& token) { store_->endSpan(token); }
+        void endSpan(const FrameStore::SpanToken& token, uint64_t detail = 0) { store_->endSpan(token, detail); }
 
     private:
         friend class TopicRegistry;
@@ -68,7 +70,7 @@ namespace Lens::Internal {
         SignalKind kind_;
         TelemetryMode level_;
         bool escalates_;
-        TelemetryMode mode_{TelemetryMode::Off};
+        TelemetryMode mode_;
         std::optional<TelemetryMode> pin_; // set by hand (the protocol, a setting): the engine's mode no longer decides this topic
         FrameStore* store_;
         std::unique_ptr<RecordTracker> tracker_; // record topics only

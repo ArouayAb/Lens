@@ -54,7 +54,8 @@ namespace Lens::Internal {
         void addMetric(uint32_t topic, double value);
         void addRecord(uint32_t topic, RecordChange change, const RecordFields& fields);
         [[nodiscard]] SpanToken beginSpan(uint32_t topic);
-        void endSpan(const SpanToken& token);
+        // `detail` is kept with the span (Signal::record.subject).
+        void endSpan(const SpanToken& token, uint64_t detail = 0);
 
         // --- Reading: the finished frames, oldest first ---
         [[nodiscard]] size_t frameCount() const { return tableCount_; }

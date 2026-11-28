@@ -154,6 +154,17 @@ TEST_CASE("spans nest: depth counts the open ones, durations are measured, and a
     CHECK(frame[1].first >= frame[0].first);
 }
 
+TEST_CASE("a span keeps the detail it was ended with, and none means zero")
+{
+    FrameStore store(smallRing, 4);
+    store.beginFrame(1);
+    store.endSpan(store.beginSpan(1), 42);
+    store.endSpan(store.beginSpan(2));
+    store.endFrame();
+    CHECK(store.frameAt(0)[0].record.subject == 42);
+    CHECK(store.frameAt(0)[1].record.subject == 0);
+}
+
 TEST_CASE("a span still open when the frame ends is closed there, and ending it later changes nothing")
 {
     FrameStore store(smallRing, 4);

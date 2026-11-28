@@ -38,7 +38,7 @@ namespace Lens::Internal {
             if (window_ != nullptr) window_->pollEvents();
         }
         [[nodiscard]] uint64_t hash(Zoom::HashScope scope) const override;
-        // Armed always; Watch and Deep once the engine has a topic that can use them.
+        // Armed always; Watch and Deep once the engine has a topic whose level is above Armed.
         [[nodiscard]] std::vector<Zoom::InspectMode> supportedModes() const override;
         void modeChanged(Zoom::InspectMode mode) override;
 
