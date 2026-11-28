@@ -4,6 +4,7 @@
 #include "engine/physics/RigidBodyWorld.hpp"
 #include "engine/scene/SceneImpl.hpp"
 #include <lens/app/Engine.hpp>
+#include "engine/telemetry/Telemetry.hpp"
 #include "zoom/server/capture/FrameHost.hpp"
 #include "zoom/server/session/SessionHost.hpp"
 #include "platform/window/GlfwWindow.hpp"
@@ -20,7 +21,11 @@ namespace Lens::Internal {
     // Not covered: the GPU, the sound, particles, anything a game keeps in its own objects. A game that wants its own state in the picture adds an `ext.<game>.hash`.
     class ZoomAdapter final : public Zoom::SessionHost, public Zoom::FrameHost {
     public:
-        ZoomAdapter(Engine& engine, FrameLoop& frame, const SceneImpl& scene, const RigidBodyWorld& bodies, GlfwWindow* window) : engine_(engine), frame_(frame), scene_(scene), bodies_(bodies), window_(window) {}
+        ZoomAdapter(Engine& engine, FrameLoop& frame, const SceneImpl& scene, const RigidBodyWorld& bodies, GlfwWindow* window, Telemetry& telemetry) :
+        engine_(engine), frame_(frame), scene_(scene), bodies_(bodies), window_(window), telemetry_(telemetry)
+    {
+        telemetry_.setMode(TelemetryMode::Armed); // a tool is connected: the topics that run in Armed start
+    }
 
         [[nodiscard]] uint64_t frame() const override { return frame_.frameCount(); }
         [[nodiscard]] double time() const override { return frame_.time(); }
@@ -33,6 +38,9 @@ namespace Lens::Internal {
             if (window_ != nullptr) window_->pollEvents();
         }
         [[nodiscard]] uint64_t hash(Zoom::HashScope scope) const override;
+        // Armed always; Watch and Deep once the engine has a topic that can use them.
+        [[nodiscard]] std::vector<Zoom::InspectMode> supportedModes() const override;
+        void modeChanged(Zoom::InspectMode mode) override;
 
         // What the capture and measure methods use: the scene drawn into a picture by the engine's own `renderToImage` (the way a screenshot is made, with a window or without), the numbers of `stats()`, and PNG encoding.
         [[nodiscard]] std::string unsupportedReason() const override;
@@ -47,6 +55,7 @@ namespace Lens::Internal {
         const SceneImpl& scene_;
         const RigidBodyWorld& bodies_;
         GlfwWindow* window_;
+        Telemetry& telemetry_;
     };
 
 } // Lens::Internal

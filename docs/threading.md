@@ -35,6 +35,8 @@ What the workers are today:
   stays inside `beginFrame`, running requests and polling the window's events; a `session.step` runs its frames and the answer comes when the last one is done, with nothing else run in between. A client that goes away
   never stops the engine. The picture methods (`capture.frame`, `measure.*`) draw on the engine's thread too, at that same point, with the engine's own `renderToImage` (an offscreen target on the same device): they only read, and a capture in the middle of a run leaves the state and the later pictures unchanged (there is a test).
 
+* **Telemetry** (`telemetry.md`): no thread of its own. Signals are emitted, the store is written and the sinks are called on the engine's thread, between `beginFrame` and `endFrame`; the server only changes the mode, through the request pump, at the inspection point.
+
 More will come (culling, recording the drawing), under the same rules, and be listed here.
 
 ## Checks

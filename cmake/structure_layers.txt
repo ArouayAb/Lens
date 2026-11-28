@@ -2,7 +2,7 @@
 # separated by spaces) and of lower layers, not of a higher layer. The files directly in the module's folder are outside the layers: they may include any layer, and a layer may include them. Checked by cmake/CheckLayerOrder.cmake.
 zoom/server: protocol < methods < session transport capture
 include/lens: core < input profiling assets audio canvas < scene < app
-internal/engine: common geometry materials environment fonts input stats screenspace < assets overlay < scene canvas < lighting audio physics < frame < settings passes post < app profiling render < tools < runtime
+internal/engine: common geometry materials environment fonts input stats telemetry screenspace < assets overlay < scene canvas < lighting audio physics < frame < settings passes post < app profiling render < tools < runtime
 internal/rhi/vulkan: core < commands swapchain < memory < pipeline < backend
 internal/platform: files input system window
 internal/util: diagnostics files < threading

@@ -63,6 +63,21 @@ namespace Lens::Internal {
 
     } // namespace
 
+    std::vector<Zoom::InspectMode> ZoomAdapter::supportedModes() const
+    {
+        if (telemetry_.topics().size() == 0) return {Zoom::InspectMode::Armed}; // nothing runs in Watch or Deep without a topic
+        return Zoom::allInspectModes();
+    }
+
+    void ZoomAdapter::modeChanged(Zoom::InspectMode mode)
+    {
+        switch (mode) {
+        case Zoom::InspectMode::Armed: telemetry_.setMode(TelemetryMode::Armed); break;
+        case Zoom::InspectMode::Watch: telemetry_.setMode(TelemetryMode::Watch); break;
+        case Zoom::InspectMode::Deep: telemetry_.setMode(TelemetryMode::Deep); break;
+        }
+    }
+
     uint64_t ZoomAdapter::hash(Zoom::HashScope scope) const
     {
         const std::vector<EntityId> entities = entitiesInOrder(scene_);

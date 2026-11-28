@@ -1,0 +1,133 @@
+// Tests of TopicRegistry: adding topics (and every way that is refused), finding them, and how the engine's mode, a pin and an escalation decide each topic's mode.
+#include <doctest/doctest.h>
+
+#include <string>
+#include "engine/telemetry/TopicRegistry.hpp"
+
+using namespace Lens::Internal;
+
+namespace {
+
+    struct Fixture {
+        FrameStore store{64 * sizeof(Signal), 8};
+        TopicRegistry registry{store};
+    };
+
+    TopicSpec spec(const char* name, TelemetryMode level = TelemetryMode::Watch, bool escalates = false)
+    {
+        return {name, SignalKind::Metric, "test", level, escalates};
+    }
+
+} // namespace
+
+TEST_CASE("topics are found by name, in the order they were added, and an unknown name finds nothing")
+{
+    Fixture f;
+    Topic& a = f.registry.add(spec("a.one"));
+    Topic& b = f.registry.add(spec("b.two"));
+    CHECK(f.registry.size() == 2);
+    CHECK(f.registry.find("a.one") == &a);
+    CHECK(f.registry.find("b.two") == &b);
+    CHECK(f.registry.find("c.three") == nullptr);
+    CHECK(f.registry.find("") == nullptr);
+    CHECK(&f.registry.at(1) == &b);
+    CHECK(a.id() == 0);
+    CHECK(b.id() == 1);
+}
+
+TEST_CASE("a name that is taken is refused, and the topic that was there is left alone")
+{
+    Fixture f;
+    Topic& first = f.registry.add(spec("a.one"));
+    CHECK_THROWS_WITH_AS(f.registry.add(spec("a.one")), doctest::Contains("already registered"), std::invalid_argument);
+    CHECK(f.registry.size() == 1);
+    CHECK(f.registry.find("a.one") == &first);
+}
+
+TEST_CASE("a topic with a bad name, no owner or the level Off is refused with the reason")
+{
+    Fixture f;
+    CHECK_THROWS_WITH_AS(f.registry.add(spec("")), doctest::Contains("needs a name"), std::invalid_argument);
+    CHECK_THROWS_WITH_AS(f.registry.add(spec(std::string(TopicRegistry::maxNameLength + 1, 'a').c_str())), doctest::Contains("longer than"), std::invalid_argument);
+    CHECK_NOTHROW(f.registry.add(spec(std::string(TopicRegistry::maxNameLength, 'a').c_str())));
+    CHECK_THROWS_WITH_AS(f.registry.add(spec("has space")), doctest::Contains("character"), std::invalid_argument);
+    CHECK_THROWS_WITH_AS(f.registry.add(spec("quote\"")), doctest::Contains("character"), std::invalid_argument);
+    CHECK_THROWS_WITH_AS(f.registry.add(spec("new\nline")), doctest::Contains("character"), std::invalid_argument);
+    CHECK_THROWS_WITH_AS(f.registry.add({"x", SignalKind::Metric, "", TelemetryMode::Watch, false}), doctest::Contains("owner"), std::invalid_argument);
+    CHECK_THROWS_WITH_AS(f.registry.add(spec("x", TelemetryMode::Off)), doctest::Contains("Off"), std::invalid_argument);
+    CHECK(f.registry.size() == 1);
+}
+
+TEST_CASE("the registry holds maxTopics and refuses the next one, and the topics already made stay where they are")
+{
+    Fixture f;
+    const Topic* first = &f.registry.add(spec("t.0"));
+    for (size_t i = 1; i < TopicRegistry::maxTopics; ++i) f.registry.add(spec(("t." + std::to_string(i)).c_str()));
+    CHECK_THROWS_WITH_AS(f.registry.add(spec("one.more")), doctest::Contains("already"), std::invalid_argument);
+    CHECK(f.registry.find("t.0") == first);
+    CHECK(f.registry.size() == TopicRegistry::maxTopics);
+}
+
+TEST_CASE("a topic runs at the engine's mode when its level is reached, and is Off when it is not")
+{
+    Fixture f;
+    Topic& armed = f.registry.add(spec("level.armed", TelemetryMode::Armed));
+    Topic& watch = f.registry.add(spec("level.watch", TelemetryMode::Watch));
+    Topic& deep = f.registry.add(spec("level.deep", TelemetryMode::Deep));
+    f.registry.applyModes(TelemetryMode::Off, false);
+    CHECK_FALSE(armed.on());
+    f.registry.applyModes(TelemetryMode::Armed, false);
+    CHECK(armed.mode() == TelemetryMode::Armed);
+    CHECK_FALSE(watch.on());
+    f.registry.applyModes(TelemetryMode::Watch, false);
+    CHECK(armed.mode() == TelemetryMode::Watch);
+    CHECK(watch.mode() == TelemetryMode::Watch);
+    CHECK_FALSE(deep.on());
+    f.registry.applyModes(TelemetryMode::Deep, false);
+    CHECK(deep.deep());
+    f.registry.applyModes(TelemetryMode::Armed, false);
+    CHECK_FALSE(deep.on());
+}
+
+TEST_CASE("a pinned topic keeps its mode whatever the engine does, until it is let go")
+{
+    Fixture f;
+    Topic& topic = f.registry.add(spec("a.one", TelemetryMode::Deep));
+    CHECK(f.registry.pin("a.one", TelemetryMode::Armed));
+    f.registry.applyModes(TelemetryMode::Watch, false);
+    CHECK(topic.mode() == TelemetryMode::Armed);
+    f.registry.applyModes(TelemetryMode::Off, false);
+    CHECK(topic.mode() == TelemetryMode::Armed);
+    CHECK(f.registry.pin("a.one", TelemetryMode::Off));
+    f.registry.applyModes(TelemetryMode::Deep, false);
+    CHECK_FALSE(topic.on());
+    CHECK(f.registry.unpin("a.one"));
+    f.registry.applyModes(TelemetryMode::Deep, false);
+    CHECK(topic.deep());
+}
+
+TEST_CASE("pinning or letting go of a topic that does not exist says so")
+{
+    Fixture f;
+    CHECK_FALSE(f.registry.pin("nope", TelemetryMode::Deep));
+    CHECK_FALSE(f.registry.unpin("nope"));
+}
+
+TEST_CASE("an escalation puts the topics that escalate at Deep, and only those, unless the engine is Off or the topic is pinned")
+{
+    Fixture f;
+    Topic& escalating = f.registry.add(spec("e.deep", TelemetryMode::Deep, true));
+    Topic& plain = f.registry.add(spec("p.deep", TelemetryMode::Deep, false));
+    Topic& cheap = f.registry.add(spec("c.watch", TelemetryMode::Watch, false));
+    Topic& pinned = f.registry.add(spec("n.deep", TelemetryMode::Deep, true));
+    f.registry.pin("n.deep", TelemetryMode::Off);
+    f.registry.applyModes(TelemetryMode::Watch, true);
+    CHECK(escalating.deep());
+    CHECK_FALSE(plain.on());
+    CHECK(cheap.mode() == TelemetryMode::Watch);
+    CHECK_FALSE(pinned.on());
+    f.registry.applyModes(TelemetryMode::Off, true);
+    CHECK_FALSE(escalating.on());
+    f.registry.applyModes(TelemetryMode::Watch, false);
+    CHECK_FALSE(escalating.on());
+}

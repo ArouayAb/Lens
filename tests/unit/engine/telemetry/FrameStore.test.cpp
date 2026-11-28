@@ -1,0 +1,202 @@
+// Tests of FrameStore: the signals of a frame, the byte cap that is never passed, the oldest frame being the one that goes, and what a span does at the edges of a frame.
+#include <doctest/doctest.h>
+
+#include <chrono>
+#include <thread>
+#include "engine/telemetry/FrameStore.hpp"
+#include "util/diagnostics/AllocationCounter.hpp"
+
+using namespace Lens::Internal;
+
+namespace {
+
+    constexpr size_t smallRing = 32 * sizeof(Signal);
+
+    void addFrame(FrameStore& store, uint64_t frame, int metrics)
+    {
+        store.beginFrame(frame);
+        for (int i = 0; i < metrics; ++i) store.addMetric(1, static_cast<double>(i));
+        store.endFrame();
+    }
+
+} // namespace
+
+TEST_CASE("a cap that holds too few signals, or no frames at all, is refused with a reason")
+{
+    CHECK_THROWS_AS(FrameStore(sizeof(Signal) * (FrameStore::minimumSignals - 1), 4), std::invalid_argument);
+    CHECK_THROWS_AS(FrameStore(smallRing, 0), std::invalid_argument);
+    CHECK_NOTHROW(FrameStore(sizeof(Signal) * FrameStore::minimumSignals, 1));
+}
+
+TEST_CASE("a finished frame returns its signals in the order they were made")
+{
+    FrameStore store(smallRing, 4);
+    store.beginFrame(7);
+    store.addMetric(3, 1.5);
+    store.addRecord(4, RecordChange::Entered, {42, {1, 2, 3, 4}});
+    store.addMetric(3, 2.5);
+    store.endFrame();
+    REQUIRE(store.frameCount() == 1);
+    const FrameStore::FrameView frame = store.frameAt(0);
+    CHECK(frame.frame() == 7);
+    REQUIRE(frame.size() == 3);
+    CHECK(frame[0].kind == SignalKind::Metric);
+    CHECK(frame[0].first == 1.5);
+    CHECK(frame[1].kind == SignalKind::Record);
+    CHECK(frame[1].record.subject == 42);
+    CHECK(frame[1].change == RecordChange::Entered);
+    CHECK(frame[2].first == 2.5);
+}
+
+TEST_CASE("an empty frame is stored as an empty frame")
+{
+    FrameStore store(smallRing, 4);
+    addFrame(store, 1, 0);
+    REQUIRE(store.frameCount() == 1);
+    CHECK(store.frameAt(0).size() == 0);
+}
+
+TEST_CASE("the table keeps the last frames and drops the oldest when it is full")
+{
+    FrameStore store(smallRing, 3);
+    for (uint64_t frame = 1; frame <= 5; ++frame) addFrame(store, frame, 2);
+    REQUIRE(store.frameCount() == 3);
+    CHECK(store.frameAt(0).frame() == 3);
+    CHECK(store.frameAt(2).frame() == 5);
+}
+
+TEST_CASE("when the ring is full the oldest frame is the one overwritten, and no frame has a hole at its start")
+{
+    FrameStore store(smallRing, 100); // room for 32 signals, frames of 10: three whole frames fit
+    for (uint64_t frame = 1; frame <= 10; ++frame) {
+        store.beginFrame(frame);
+        for (int i = 0; i < 10; ++i) store.addMetric(1, static_cast<double>(frame * 100 + static_cast<uint64_t>(i)));
+        store.endFrame();
+        for (size_t at = 0; at < store.frameCount(); ++at) {
+            const FrameStore::FrameView view = store.frameAt(at);
+            REQUIRE(view.size() == 10);
+            for (size_t i = 0; i < view.size(); ++i) CHECK(view[i].first == doctest::Approx(static_cast<double>(view.frame() * 100 + i))); // the content is that frame's own
+        }
+        CHECK(store.frameAt(store.frameCount() - 1).frame() == frame); // the newest is always there
+    }
+    CHECK(store.frameCount() == 3);
+    CHECK(store.frameAt(0).frame() == 8);
+}
+
+TEST_CASE("a long run never uses more than the cap: the ring stays the size it was made")
+{
+    FrameStore store(smallRing, 50);
+    const size_t cap = store.byteCapacity();
+    CHECK(cap <= smallRing);
+    for (uint64_t frame = 1; frame <= 20000; ++frame) {
+        addFrame(store, frame, static_cast<int>(frame % 7));
+        CHECK(store.byteCapacity() == cap);
+        CHECK(store.frameCount() <= 50);
+    }
+    CHECK(store.frameAt(store.frameCount() - 1).frame() == 20000);
+}
+
+TEST_CASE("a frame with more signals than the ring holds keeps the first ones and counts the rest as dropped")
+{
+    FrameStore store(smallRing, 4);
+    addFrame(store, 1, 100);
+    REQUIRE(store.frameCount() == 1);
+    CHECK(store.frameAt(0).size() == store.signalCapacity());
+    CHECK(store.droppedSignals() == 100 - store.signalCapacity());
+}
+
+TEST_CASE("a signal outside a frame is dropped and counted")
+{
+    FrameStore store(smallRing, 4);
+    store.addMetric(1, 1.0);
+    CHECK(store.droppedSignals() == 1);
+    CHECK(store.frameCount() == 0);
+    store.beginFrame(1);
+    store.endFrame();
+    store.addMetric(1, 1.0);
+    CHECK(store.droppedSignals() == 2);
+}
+
+TEST_CASE("beginning a frame while one is open closes the open one first, whole")
+{
+    FrameStore store(smallRing, 4);
+    store.beginFrame(1);
+    store.addMetric(1, 1.0);
+    store.beginFrame(2);
+    store.endFrame();
+    REQUIRE(store.frameCount() == 2);
+    CHECK(store.frameAt(0).frame() == 1);
+    CHECK(store.frameAt(0).size() == 1);
+    CHECK(store.frameAt(1).size() == 0);
+}
+
+TEST_CASE("spans nest: depth counts the open ones, durations are measured, and a parent comes before its children")
+{
+    FrameStore store(smallRing, 4);
+    store.beginFrame(1);
+    const auto outer = store.beginSpan(1);
+    const auto inner = store.beginSpan(2);
+    std::this_thread::sleep_for(std::chrono::milliseconds(3));
+    store.endSpan(inner);
+    store.endSpan(outer);
+    const auto after = store.beginSpan(3);
+    store.endSpan(after);
+    store.endFrame();
+    const FrameStore::FrameView frame = store.frameAt(0);
+    REQUIRE(frame.size() == 3);
+    CHECK(frame[0].topic == 1);
+    CHECK(frame[0].depth == 0);
+    CHECK(frame[1].topic == 2);
+    CHECK(frame[1].depth == 1);
+    CHECK(frame[2].depth == 0);
+    CHECK(frame[1].second >= 2.0);
+    CHECK(frame[0].second >= frame[1].second);
+    CHECK(frame[1].first >= frame[0].first);
+}
+
+TEST_CASE("a span still open when the frame ends is closed there, and ending it later changes nothing")
+{
+    FrameStore store(smallRing, 4);
+    store.beginFrame(1);
+    const auto open = store.beginSpan(1);
+    store.endFrame();
+    REQUIRE(store.frameCount() == 1);
+    const double closedAt = store.frameAt(0)[0].second;
+    CHECK(closedAt >= 0.0);
+    store.beginFrame(2);
+    store.endSpan(open); // from the frame before: ignored
+    store.addMetric(1, 1.0);
+    store.endFrame();
+    CHECK(store.frameAt(0)[0].second == closedAt);
+    CHECK(store.frameAt(1).size() == 1);
+}
+
+TEST_CASE("a span that did not fit has a token that ends nothing and leaves the depth as it was")
+{
+    FrameStore store(smallRing, 4);
+    store.beginFrame(1);
+    for (size_t i = 0; i < store.signalCapacity(); ++i) store.addMetric(1, 0.0);
+    const auto dropped = store.beginSpan(2);
+    CHECK(dropped.sequence == FrameStore::noSequence);
+    store.endSpan(dropped);
+    store.endFrame();
+    CHECK(store.frameAt(0).size() == store.signalCapacity());
+}
+
+TEST_CASE("writing signals allocates nothing")
+{
+    FrameStore store(smallRing, 8);
+    store.beginFrame(1); // the first frame has run: everything is reserved
+    store.endFrame();
+    if (!allocationsAreCounted()) return; // only the profile build counts
+    const AllocationTotals before = allocationTotals();
+    for (uint64_t frame = 2; frame < 500; ++frame) {
+        store.beginFrame(frame);
+        const auto span = store.beginSpan(1);
+        store.addMetric(2, 1.0);
+        store.addRecord(3, RecordChange::Changed, {1, {}});
+        store.endSpan(span);
+        store.endFrame();
+    }
+    CHECK(allocationTotals().allocations == before.allocations);
+}

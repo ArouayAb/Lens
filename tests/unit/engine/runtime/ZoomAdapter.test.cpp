@@ -29,7 +29,8 @@ namespace {
         FrameLoop loop{false, 0.0};
         RigidBodyWorld bodies{world.scene};
         EngineImpl engine{nullEngineConfig()}; // the engine the adapter draws and reads statistics through
-        ZoomAdapter host{engine, loop, world.scene, bodies, nullptr};
+        Telemetry telemetry;
+        ZoomAdapter host{engine, loop, world.scene, bodies, nullptr, telemetry};
 
         EntityId add(const char* name, const Vec3& at)
         {
@@ -40,6 +41,21 @@ namespace {
     };
 
 } // namespace
+
+TEST_CASE("the host lists only Armed until a topic exists, then Watch and Deep too, and a chosen mode reaches the telemetry core")
+{
+    Fixture f;
+    CHECK(f.telemetry.mode() == TelemetryMode::Armed); // a tool is connected
+    CHECK(f.host.supportedModes() == std::vector<Zoom::InspectMode>{Zoom::InspectMode::Armed});
+    f.telemetry.topics().add({"frame.cost", SignalKind::Metric, "test", TelemetryMode::Watch, false});
+    CHECK(f.host.supportedModes() == std::vector<Zoom::InspectMode>{Zoom::InspectMode::Armed, Zoom::InspectMode::Watch, Zoom::InspectMode::Deep});
+    f.host.modeChanged(Zoom::InspectMode::Deep);
+    CHECK(f.telemetry.mode() == TelemetryMode::Deep);
+    f.host.modeChanged(Zoom::InspectMode::Watch);
+    CHECK(f.telemetry.mode() == TelemetryMode::Watch);
+    f.host.modeChanged(Zoom::InspectMode::Armed);
+    CHECK(f.telemetry.mode() == TelemetryMode::Armed);
+}
 
 TEST_CASE("the host reports the frame counter and the clock of the frame loop, and passes the manual delta and the quit on")
 {
