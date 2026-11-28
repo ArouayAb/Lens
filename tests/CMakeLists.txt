@@ -38,7 +38,9 @@ set_tests_properties(inspect_symbols_match_option PROPERTIES LABELS checks)
 # Folders are layers (decision #179): no folder over the limit unless it is on the allow-list of folders still to be split, which only shrinks. And a test of that check itself.
 add_test(NAME folders_are_layers COMMAND ${CMAKE_COMMAND} -DSOURCE_DIR=${CMAKE_SOURCE_DIR} -P ${CMAKE_SOURCE_DIR}/cmake/CheckFolderSizes.cmake)
 add_test(NAME folder_check_works COMMAND ${CMAKE_COMMAND} -DSOURCE_DIR=${CMAKE_SOURCE_DIR} -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/folder_check_work -P ${CMAKE_SOURCE_DIR}/cmake/TestFolderSizeCheck.cmake)
-set_tests_properties(folders_are_layers folder_check_works PROPERTIES LABELS checks)
+add_test(NAME layers_are_one_way COMMAND ${CMAKE_COMMAND} -DSOURCE_DIR=${CMAKE_SOURCE_DIR} -P ${CMAKE_SOURCE_DIR}/cmake/CheckLayerOrder.cmake)
+add_test(NAME layer_check_works COMMAND ${CMAKE_COMMAND} -DSOURCE_DIR=${CMAKE_SOURCE_DIR} -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/layer_check_work -P ${CMAKE_SOURCE_DIR}/cmake/TestLayerOrderCheck.cmake)
+set_tests_properties(folders_are_layers folder_check_works layers_are_one_way layer_check_works PROPERTIES LABELS checks)
 
 # The programs that are built, run as a user would run them (see e2e/CMakeLists.txt).
 add_subdirectory(e2e)

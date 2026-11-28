@@ -102,9 +102,13 @@ use real Unix sockets with a short folder name (`tests/support/InspectClient.hpp
 
 ## The structure check
 
-`folders_are_layers` (label `checks`, `cmake/CheckFolderSizes.cmake`) fails when a folder under `internal/`, `include/lens/` or `tests/` holds more than 15 source files (`.cpp .hpp .mm .h`, the files of the folder itself, not of its sub-folders) and is not on
-`cmake/structure_allowlist.txt`, the list of folders that are still flat, with their counts. The list only shrinks: a folder that grows fails, and a folder that shrank, fell under the limit or is gone fails until its line is lowered or
-removed. `folder_check_works` tests the check itself on small trees. The limit is one constant in the script. To write the list from the code as it is (after a move): `cmake -DSOURCE_DIR=. -DWRITE_ALLOWLIST=ON -P cmake/CheckFolderSizes.cmake`.
+`folders_are_layers` (label `checks`, `cmake/CheckFolderSizes.cmake`) fails when a folder under `internal/`, `include/lens/` or `tests/` holds more than 15 source files (`.cpp .hpp .mm .h`, the files of the folder itself, not of its sub-folders) and is neither split nor on
+`cmake/structure_exceptions.txt`, where each exception is one line, `<folder> | <the reason>` (today: the folders still to be split, each with its ticket). A line without a reason fails; a line for a folder that is small or gone does no harm. The limit is one constant in the script.
+`folder_check_works` tests the check on small trees.
+
+`layers_are_one_way` (`cmake/CheckLayerOrder.cmake`) checks the includes of the modules that have been layered: `cmake/structure_layers.txt` lists each module's layers from the lowest (`inspect: protocol < methods < session transport`), and a file may
+include its own layer, its siblings (the layers on one rank) and lower ones, not a higher one (the files directly in the module's folder are above all of them). `layer_check_works` tests that check on small trees. A module is added
+to the list when it is layered.
 
 ## Acceptance criteria
 

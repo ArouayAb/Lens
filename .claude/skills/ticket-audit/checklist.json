@@ -39,18 +39,18 @@
       "questions": [
         {
           "id": "st.layers",
-          "ask": "Does every new file sit in the folder of its layer, so that a folder name says what its files are for (not one flat folder per module)?",
-          "how": "list the folders the ticket touched and name the layer of each file; a file whose layer has no folder is a finding"
+          "ask": "Does every new file sit in the folder of its responsibility, so that a folder name says what its files are for (not one flat folder per module)? This holds for public headers and tests too.",
+          "how": "name the responsibility of each new file and its folder; a file in a folder that does not fit is a finding"
         },
         {
           "id": "st.size",
-          "ask": "Does any folder the ticket added files to hold more than about 15 files, or files of more than one responsibility?",
-          "how": "count the files of each touched folder (ls | wc -l); over about 15, or mixed, is a finding (a ticket to split it, or the split itself if small)"
+          "ask": "Does any folder the ticket added files to hold more than about 15 files, or files of more than one responsibility, without a reason in structure_exceptions.txt?",
+          "how": "count the files of each touched folder (ls | wc -l); over about 15 is a finding (the split itself if small, else a ticket); do not propose folders of two or three files"
         },
         {
           "id": "st.direction",
-          "ask": "Do the includes between folders go one way (a lower layer never includes a higher one), and is there no cycle between folders?",
-          "how": "grep the includes of the new and changed files by folder and compare with the layer order of the module"
+          "ask": "Does every include stay in its own layer, go to a sibling or go to a lower layer, never to a higher one? (Siblings using each other is fine.)",
+          "how": "grep the includes of the new and changed files by folder and compare with the layer order in cmake/structure_layers.txt"
         },
         {
           "id": "st.mirror",

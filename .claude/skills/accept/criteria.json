@@ -136,14 +136,14 @@
       "appliesTo": [
         "always"
       ],
-      "why": "Folders are layers (decision #179, structure): new code is never added to a flat folder.",
+      "why": "Folders are layers (decision #179): new code is not dropped into a flat folder that mixes responsibilities, and no include goes to a higher layer.",
       "how": {
         "run": [
-          "ctest --preset debug -R \"structure\""
+          "ctest --preset debug -R \"folders_are_layers|layers_are_one_way\""
         ],
-        "read": "every new file is in the folder of its layer; no folder the ticket touched is over about 15 files (unless it is on the allow-list with a ticket); includes between folders go one way"
+        "read": "each new file is in the folder of its responsibility; no touched folder is over about 15 files unless it is listed in cmake/structure_exceptions.txt with a reason that holds"
       },
-      "evidence": "the check's result and, for each folder the ticket touched, its file count"
+      "evidence": "the checks' result and, for each folder the ticket touched over 15 files, the split or its reason"
     },
     {
       "id": "bugfix.regression-test",

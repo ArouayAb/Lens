@@ -106,4 +106,7 @@ in Debug builds only; see `docs/logging.md`. It does not trace every call: for t
 
 ## Folders are layers
 
-(Decision #179.) A module's files are grouped into sub-folders by what they are for, so that the folder tree shows the layers and the direction of the dependencies: a lower layer never includes a higher one. No folder holds more than about 15 files or files of more than one responsibility. The tests mirror the source folders (`tests/unit/<module>/<layer>/Foo.test.cpp`). A name should not need a prefix or suffix to say its layer when its folder already does. The existing flat modules are being moved (epic #180); a check fails when a folder goes over the limit and is not on the allow-list of known offenders, which only shrinks.
+(Decision #179, clarified on 2026-11-28.) A module's files go in sub-folders by what they are for, so that the folder tree shows the layers. **The dependency rule is light:** a component (a folder) may include its own files, those of its **siblings** (the folders on the same rank), and
+those of lower layers; it may not include a higher layer. Siblings may use each other, so nothing has to be contorted to avoid a sibling include. The test files mirror the source folders. About 15 files is the most a folder holds: a folder over that is split by responsibility,
+or listed with its reason in `cmake/structure_exceptions.txt`. This holds for the public headers and the tests too; when a path changes, every user of it is updated in the same step (the games, the examples, the tests), with no forwarding headers while the engine is 0.x.
+Do not split into folders of two or three files: a layer should be something you can name.

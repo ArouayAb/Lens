@@ -28,7 +28,7 @@ function(expect description allowlist expect_pass expected_text)
     set(root ${WORK_DIR}/case${n})
     # the tree was made by the caller in ${root}; the allow-list is written here
     file(WRITE ${root}/list.txt "${allowlist}")
-    execute_process(COMMAND ${CMAKE_COMMAND} -DSOURCE_DIR=${root} -DALLOWLIST=${root}/list.txt -P ${SOURCE_DIR}/cmake/CheckFolderSizes.cmake
+    execute_process(COMMAND ${CMAKE_COMMAND} -DSOURCE_DIR=${root} -DEXCEPTIONS=${root}/list.txt -P ${SOURCE_DIR}/cmake/CheckFolderSizes.cmake
         RESULT_VARIABLE result ERROR_VARIABLE message OUTPUT_VARIABLE message_out)
     set(message "${message}${message_out}")
     set(ok TRUE)
@@ -51,26 +51,23 @@ file(MAKE_DIRECTORY ${WORK_DIR})
 add_files(${WORK_DIR}/case1 internal/a 15)
 expect("15 files pass" "" TRUE "")
 add_files(${WORK_DIR}/case2 internal/a 16)
-expect("16 files, not listed, fail" "" FALSE "internal/a has 16 files, over the limit of 15.*split it into layers")
+expect("16 files, not listed, fail" "" FALSE "internal/a has 16 files, over 15.*split it into layers")
 
-# 2. the list: an exact line passes
+# 2. a folder over the limit is fine when it is on the list with a reason, and it may grow: the reason is what matters
 add_files(${WORK_DIR}/case3 internal/a 16)
-expect("a listed folder with its count passes" "# a note\n\ninternal/a 16\n" TRUE "")
-# 3. it grew
-add_files(${WORK_DIR}/case4 internal/a 17)
-expect("a listed folder that grew fails" "internal/a 16\n" FALSE "internal/a has 17 files, more than the 16 on the allow-list: it grew")
-# 4. it shrank but is still over: the line must be lowered
+expect("a listed folder with a reason passes" "# a note\n\ninternal/a | the public headers: their paths are the API\n" TRUE "")
+add_files(${WORK_DIR}/case4 internal/a 40)
+expect("a listed folder is not held to its count" "internal/a | one responsibility, easier flat\n" TRUE "")
+# 3. a line with no reason, or one that cannot be read, fails
 add_files(${WORK_DIR}/case5 internal/a 16)
-expect("a listed folder that shrank must be lowered" "internal/a 20\n" FALSE "lower the line .* to 16")
-# 5. it is within the limit: the line is stale
-add_files(${WORK_DIR}/case6 internal/a 15)
-expect("a listed folder within the limit is a stale line" "internal/a 16\n" FALSE "within the limit of 15: remove its line")
-# 6. it is gone
-add_files(${WORK_DIR}/case7 internal/b 3)
-expect("a listed folder that is gone is a stale line" "internal/a 16\n" FALSE "not there any more")
-# 7. a line that cannot be read
-add_files(${WORK_DIR}/case8 internal/a 3)
-expect("a line that cannot be read fails" "internal/a sixteen\n" FALSE "cannot read the line")
+expect("a line with no reason fails and says what to write" "internal/a\n" FALSE "the line for internal/a has no reason")
+add_files(${WORK_DIR}/case6 internal/a 16)
+expect("a line with an empty reason fails" "internal/a |   \n" FALSE "has no reason|cannot read")
+add_files(${WORK_DIR}/case7 internal/a 3)
+expect("a line that cannot be read fails" "||| nothing\n" FALSE "cannot read the line")
+# 4. a line for a folder that is under the limit or gone does no harm
+add_files(${WORK_DIR}/case8 internal/b 3)
+expect("a line for a folder that is gone or small is harmless" "internal/a | was big\ninternal/b | small now\n" TRUE "")
 
 # 8. what is counted: only source files, only the files in the folder itself, and all three roots
 add_files(${WORK_DIR}/case9 internal/a 15)
@@ -86,19 +83,6 @@ add_files(${WORK_DIR}/case12 include/lens 16 .hpp)
 expect("the public headers are counted" "" FALSE "include/lens has 16 files")
 add_files(${WORK_DIR}/case13 other/thing 40)
 expect("folders outside the roots are not counted" "" TRUE "")
-
-# 9. writing the list from the code makes a list that the check accepts
-add_files(${WORK_DIR}/case14 internal/a 18)
-add_files(${WORK_DIR}/case14 tests/unit/y 17 .hpp)
-execute_process(COMMAND ${CMAKE_COMMAND} -DSOURCE_DIR=${WORK_DIR}/case14 -DALLOWLIST=${WORK_DIR}/case14/list.txt -DWRITE_ALLOWLIST=ON -P ${SOURCE_DIR}/cmake/CheckFolderSizes.cmake RESULT_VARIABLE written OUTPUT_QUIET ERROR_QUIET)
-file(READ ${WORK_DIR}/case14/list.txt written_text)
-if(NOT written EQUAL 0 OR NOT written_text MATCHES "internal/a 18\n" OR NOT written_text MATCHES "tests/unit/y 17\n")
-    set(failures "${failures}\n  writing the list did not give the lines expected:\n${written_text}")
-endif()
-execute_process(COMMAND ${CMAKE_COMMAND} -DSOURCE_DIR=${WORK_DIR}/case14 -DALLOWLIST=${WORK_DIR}/case14/list.txt -P ${SOURCE_DIR}/cmake/CheckFolderSizes.cmake RESULT_VARIABLE accepted OUTPUT_QUIET ERROR_QUIET)
-if(NOT accepted EQUAL 0)
-    set(failures "${failures}\n  the list that was written is not accepted by the check")
-endif()
 
 file(REMOVE_RECURSE ${WORK_DIR})
 if(failures)

@@ -1,0 +1,3 @@
+# The layers of each module, lowest first (decision #179). A file may include files of its own layer, of its siblings (layers on one rank, separated by spaces) and of lower layers, not of a higher layer. The files that sit
+# directly in the module's folder are above every layer. Checked by cmake/CheckLayerOrder.cmake. A module is listed here when it has been layered.
+inspect: protocol < methods < session transport
