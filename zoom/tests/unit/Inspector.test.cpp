@@ -35,6 +35,9 @@ namespace {
         bool quitRequested() const override { return quit; }
         void keepAlive() override { ++keptAlive; }
         uint64_t hash(HashScope scope) const override { return (frames.load() + 1) * 1000 + static_cast<uint64_t>(scope); }
+        std::vector<InspectMode> supportedModes() const override { return {InspectMode::Armed, InspectMode::Watch}; }
+        void modeChanged(InspectMode mode) override { lastMode = mode; }
+        std::atomic<InspectMode> lastMode{InspectMode::Armed};
 
         // One frame of the fake engine: the clock advances (exactly when a manual delta is set), then the frame is complete.
         void runFrame()
@@ -337,4 +340,28 @@ TEST_CASE("the picture and measure methods exist only when the engine can draw: 
     const auto some = methodsOf(with);
     for (const char* name : {"capture.frame", "measure.pixel", "measure.region", "measure.frame"}) CHECK(std::find(some.begin(), some.end(), name) != some.end());
     CHECK(some.size() == none.size() + 4);
+}
+
+TEST_CASE("hello says the modes the engine has, and a client can change the mode over the socket and read it back")
+{
+    Rig rig;
+    auto client = rig.connect();
+    const Json hello = client->call(R"({"id":1,"method":"hello","params":{"protocols":["1.0"],"role":"controller"}})");
+    CHECK(hello["result"]["capabilities"]["modes"] == Json::array({"Armed", "Watch"}));
+    CHECK(client->call(R"({"id":2,"method":"session.setInspectMode","params":{"mode":"Watch"}})")["result"]["mode"] == "Watch");
+    CHECK(rig.host.lastMode == InspectMode::Watch);
+    CHECK(client->call(R"({"id":3,"method":"session.state"})")["result"]["mode"] == "Watch");
+    CHECK(client->call(R"({"id":4,"method":"session.setInspectMode","params":{"mode":"Deep"}})")["error"]["name"] == "unsupported");
+    CHECK(client->call(R"({"id":5,"method":"session.setInspectMode","params":{"mode":"Off"}})")["error"]["name"] == "bad_params"); // not a mode: the schema refuses it
+    CHECK(client->call(R"({"id":6,"method":"session.state"})")["result"]["mode"] == "Watch"); // unchanged by the refusals
+    client->call(R"({"id":9,"method":"session.quit"})");
+}
+
+TEST_CASE("an observer may read the mode but not change it")
+{
+    Rig rig;
+    auto observer = rig.connect();
+    observer->call(R"({"id":1,"method":"hello","params":{"protocols":["1.0"],"role":"observer"}})");
+    CHECK(observer->call(R"({"id":2,"method":"session.state"})")["result"]["mode"] == "Armed");
+    CHECK(observer->call(R"({"id":3,"method":"session.setInspectMode","params":{"mode":"Watch"}})")["error"]["name"] == "forbidden");
 }

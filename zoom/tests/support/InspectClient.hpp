@@ -78,7 +78,7 @@ namespace LensTest {
                     buffered_.erase(0, newline + 1);
                     return Json::parse(line);
                 }
-                const auto left = std::chrono::duration_cast<Milliseconds>(end - std::chrono::steady_clock::now());
+                const auto left = std::chrono::ceil<Milliseconds>(end - std::chrono::steady_clock::now()); // rounded up: a wait of 1 ms still looks once
                 if (left.count() <= 0) return std::nullopt;
                 pollfd wait{fd_, POLLIN, 0};
                 if (::poll(&wait, 1, static_cast<int>(left.count())) <= 0) return std::nullopt;

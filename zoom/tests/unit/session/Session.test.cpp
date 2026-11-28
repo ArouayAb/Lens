@@ -124,3 +124,16 @@ TEST_CASE("every mode has a name")
     CHECK(std::string(runModeName(RunMode::Paused)) == "paused");
     CHECK(std::string(runModeName(RunMode::Stepping)) == "stepping");
 }
+
+TEST_CASE("a session is Armed until a client chooses another mode, and keeps the mode whatever the run state")
+{
+    Session session;
+    CHECK(session.inspectMode() == InspectMode::Armed);
+    session.setInspectMode(InspectMode::Watch);
+    session.pause();
+    CHECK(session.inspectMode() == InspectMode::Watch);
+    session.run();
+    CHECK(session.inspectMode() == InspectMode::Watch);
+    session.setInspectMode(InspectMode::Deep);
+    CHECK(session.inspectMode() == InspectMode::Deep);
+}

@@ -131,7 +131,7 @@ namespace Zoom {
                     if (!writeClient(*client)) break;
                     if (client->out.empty()) break;
                     pollfd wait{client->fd, POLLOUT, 0};
-                    poll(&wait, 1, 20);
+                    poll(&wait, 1, flushPollMilliseconds);
                 }
                 close(client->fd);
             }
@@ -199,23 +199,31 @@ namespace Zoom {
 
     size_t Server::pump()
     {
+        // Nothing is waiting, or a step is open (nothing else runs until it is answered): two atomic reads, no lock and no allocation. This is what keeps the Armed mode free of work.
+        if (deferredOpen_.load(std::memory_order_acquire) || !pending_.exchange(false, std::memory_order_acq_rel)) return 0;
         size_t ran = 0;
-        const auto clients = snapshot();
-        for (const auto& client : clients) {
-            if (client->connection->hasDeferred()) return 0; // a step is open: nothing else runs until it is answered
-        }
-        for (const auto& client : clients) {
+        for (const auto& client : snapshot()) {
             if (client->dead) continue;
             const auto answers = client->connection->runPending();
             ran += answers.size();
             for (const std::string& text : answers) queueOutput(*client, text);
-            if (client->connection->hasDeferred()) break; // it began a step: the other connections wait for it
+            if (client->connection->hasDeferred()) {
+                deferredOpen_.store(true, std::memory_order_release); // it began a step: the other connections wait for it
+                break;
+            }
         }
         return ran;
     }
 
+    void Server::deferredAnswered()
+    {
+        deferredOpen_.store(false, std::memory_order_release);
+        pending_.store(true, std::memory_order_release); // what was held back behind it can run now
+    }
+
     void Server::finishDeferred(uint64_t connection, const HandlerResult& result)
     {
+        deferredAnswered(); // also when the client is gone: the step is over either way
         if (const auto client = find(connection)) {
             std::string text = client->connection->finishDeferred(result);
             if (!text.empty()) queueOutput(*client, std::move(text));
@@ -224,6 +232,7 @@ namespace Zoom {
 
     void Server::failDeferred(uint64_t connection, const Error& error)
     {
+        deferredAnswered();
         if (const auto client = find(connection)) {
             std::string text = client->connection->failDeferred(error);
             if (!text.empty()) queueOutput(*client, std::move(text));
@@ -267,12 +276,15 @@ namespace Zoom {
 
     bool Server::readClient(Client& client)
     {
-        uint8_t buffer[64 * 1024];
+        uint8_t buffer[readChunkBytes];
         for (;;) {
             const ssize_t count = read(client.fd, buffer, sizeof(buffer));
             if (count > 0) {
                 for (std::string& text : client.connection->receive({buffer, static_cast<size_t>(count)})) queueOutput(client, std::move(text));
-                if (client.connection->pendingCount() > 0) signalWork();
+                if (client.connection->pendingCount() > 0) {
+                    pending_.store(true, std::memory_order_release);
+                    signalWork();
+                }
                 if (static_cast<size_t>(count) < sizeof(buffer)) return true;
             } else if (count == 0) {
                 return false; // the client closed
@@ -296,56 +308,73 @@ namespace Zoom {
         return true;
     }
 
+    void Server::buildPollSet()
+    {
+        {
+            std::lock_guard lock(clientsMutex_);
+            roundClients_ = clients_; // assigned into what is already there: no allocation unless a client came
+        }
+        pollSet_.clear();
+        pollSet_.push_back({wakeRead_, POLLIN, 0});
+        pollSet_.push_back({listenFd_, POLLIN, 0});
+        for (const auto& client : roundClients_) {
+            short events = POLLIN;
+            {
+                std::lock_guard lock(client->outMutex);
+                if (!client->out.empty()) events |= POLLOUT;
+            }
+            pollSet_.push_back({client->fd, events, 0});
+        }
+    }
+
+    // Reads what came and writes what is waiting, for each client of this round. Returns whether any client went away.
+    bool Server::serviceClients()
+    {
+        bool anyGone = false;
+        for (size_t i = 0; i < roundClients_.size(); ++i) {
+            Client& client = *roundClients_[i];
+            const short revents = pollSet_[i + 2].revents;
+            bool alive = !client.dead;
+            if (alive && (revents & (POLLIN | POLLHUP | POLLERR))) alive = readClient(client);
+            if (alive && !writeClient(client)) alive = false;
+            if (!alive) {
+                client.dead = true;
+                anyGone = true;
+            }
+        }
+        return anyGone;
+    }
+
+    void Server::removeDeadClients()
+    {
+        std::vector<std::shared_ptr<Client>> gone;
+        {
+            std::lock_guard lock(clientsMutex_);
+            for (auto it = clients_.begin(); it != clients_.end();) {
+                if ((*it)->dead) {
+                    gone.push_back(*it);
+                    it = clients_.erase(it);
+                } else {
+                    ++it;
+                }
+            }
+        }
+        for (const auto& client : gone) close(client->fd);
+        signalWork(); // a seat may be free, and the engine may be waiting
+    }
+
     void Server::ioLoop()
     {
         while (!stopping_) {
-            const auto clients = snapshot();
-            std::vector<pollfd> fds;
-            fds.push_back({wakeRead_, POLLIN, 0});
-            fds.push_back({listenFd_, POLLIN, 0});
-            for (const auto& client : clients) {
-                short events = POLLIN;
-                {
-                    std::lock_guard lock(client->outMutex);
-                    if (!client->out.empty()) events |= POLLOUT;
-                }
-                fds.push_back({client->fd, events, 0});
-            }
-            if (poll(fds.data(), static_cast<nfds_t>(fds.size()), pollMilliseconds) < 0 && errno != EINTR) continue;
+            buildPollSet();
+            if (poll(pollSet_.data(), static_cast<nfds_t>(pollSet_.size()), pollMilliseconds) < 0 && errno != EINTR) continue;
             if (stopping_) break;
-            if (fds[0].revents & POLLIN) {
-                char drain[64];
+            if (pollSet_[0].revents & POLLIN) {
+                char drain[wakeDrainBytes];
                 while (read(wakeRead_, drain, sizeof(drain)) > 0) {}
             }
-            if (fds[1].revents & POLLIN) acceptClients();
-            bool anyGone = false;
-            for (size_t i = 0; i < clients.size(); ++i) {
-                Client& client = *clients[i];
-                const short revents = fds[i + 2].revents;
-                bool alive = !client.dead;
-                if (alive && (revents & (POLLIN | POLLHUP | POLLERR))) alive = readClient(client);
-                if (alive && !writeClient(client)) alive = false;
-                if (!alive) {
-                    client.dead = true;
-                    anyGone = true;
-                }
-            }
-            if (anyGone) {
-                std::vector<std::shared_ptr<Client>> gone;
-                {
-                    std::lock_guard lock(clientsMutex_);
-                    for (auto it = clients_.begin(); it != clients_.end();) {
-                        if ((*it)->dead) {
-                            gone.push_back(*it);
-                            it = clients_.erase(it);
-                        } else {
-                            ++it;
-                        }
-                    }
-                }
-                for (const auto& client : gone) close(client->fd);
-                signalWork(); // a seat may be free, and the engine may be waiting
-            }
+            if (pollSet_[1].revents & POLLIN) acceptClients();
+            if (serviceClients()) removeDeadClients();
         }
     }
 

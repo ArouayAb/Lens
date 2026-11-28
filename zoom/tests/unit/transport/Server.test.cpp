@@ -4,10 +4,12 @@
 
 #include <sys/socket.h>
 #include <sys/stat.h>
+#include <algorithm>
 #include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <optional>
+#include <set>
 #include <thread>
 #include "zoom/server/methods/MethodTable.hpp"
 #include "InspectClient.hpp"
@@ -371,4 +373,42 @@ TEST_CASE("the answers queued just before the server ends are still delivered, s
     const auto answer = client->read(2000ms);
     REQUIRE(answer.has_value());
     CHECK((*answer)["result"]["echo"]["n"] == 9);
+}
+
+TEST_CASE("many clients sending at once are all answered, each request exactly once: the pump never misses a request that was queued while it ran")
+{
+    Fixture f;
+    constexpr int clients = 4;
+    constexpr int requestsEach = 60; // more than a connection may have waiting: the extra ones are refused with busy, at once, which is an answer too
+    std::vector<std::unique_ptr<TestClient>> tools;
+    for (int i = 0; i < clients; ++i) {
+        tools.push_back(f.connect());
+        f.hello(*tools.back());
+    }
+    std::vector<std::thread> senders;
+    for (int i = 0; i < clients; ++i) {
+        senders.emplace_back([&tools, i] {
+            for (int n = 0; n < requestsEach; ++n) tools[static_cast<size_t>(i)]->send(R"({"id":)" + std::to_string(100 + n) + R"(,"method":"test.echo","params":{"n":)" + std::to_string(n) + "}}");
+        });
+    }
+    std::vector<std::set<int>> answeredIds(clients);
+    int results = 0;
+    int refusals = 0;
+    const bool all = f.pumpUntil(
+        [&] {
+            for (int i = 0; i < clients; ++i) {
+                while (const auto answer = tools[static_cast<size_t>(i)]->read(1ms)) {
+                    CHECK(answeredIds[static_cast<size_t>(i)].insert((*answer)["id"].get<int>()).second); // never twice
+                    if (answer->contains("result")) ++results;
+                    else if ((*answer)["error"]["name"] == "busy") ++refusals;
+                    else FAIL("an answer that is neither a result nor busy: " << answer->dump());
+                }
+            }
+            return results + refusals == clients * requestsEach;
+        },
+        10000ms);
+    for (std::thread& sender : senders) sender.join();
+    CHECK(all); // every request was answered
+    for (const auto& ids : answeredIds) CHECK(ids.size() == requestsEach);
+    CHECK(f.ran == results); // and each result is a handler that ran: none ran twice, none answered without running
 }

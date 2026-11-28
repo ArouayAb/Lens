@@ -2,11 +2,12 @@
 // number of frames, gives the same hash when the same scene is stepped the same way (with physics), changes the hash when the scene differs, and quits when told to.
 #include <doctest/doctest.h>
 
-#include <atomic>
+
 #include <thread>
 #include "InspectClient.hpp"
 #include "data/TestResources.hpp"
 #include "engine/runtime/EngineImpl.hpp"
+#include "util/diagnostics/AllocationCounter.hpp"
 
 using namespace Lens;
 using namespace Lens::Internal;
@@ -186,4 +187,89 @@ TEST_CASE("on the null backend the picture methods answer unsupported and say wh
         CHECK(tool.call(R"({"id":4,"method":"measure.frame"})")["result"]["stats"].contains("fps"));
         tool.call(R"({"id":9,"method":"session.quit"})");
     });
+}
+
+TEST_CASE("the real engine has the Armed mode only for now: hello says so, Armed can be chosen, and Watch and Deep are refused with the list")
+{
+    withEngine(2.0f, [&](LensTest::InspectClient& tool, EngineImpl&) {
+        const Json hello = tool.call(R"({"id":1,"method":"hello","params":{"protocols":["1.0"],"role":"controller"}})");
+        CHECK(hello["result"]["capabilities"]["modes"] == Json::array({"Armed"}));
+        CHECK(tool.call(R"({"id":2,"method":"session.state"})")["result"]["mode"] == "Armed");
+        CHECK(tool.call(R"({"id":3,"method":"session.setInspectMode","params":{"mode":"Armed"}})")["result"]["supported"] == Json::array({"Armed"}));
+        for (const char* mode : {"Watch", "Deep"}) {
+            const Json refused = tool.call(std::string(R"({"id":4,"method":"session.setInspectMode","params":{"mode":")") + mode + R"("}})");
+            CHECK(refused["error"]["name"] == "unsupported");
+            CHECK(refused["error"]["data"]["supported"] == Json::array({"Armed"}));
+        }
+        tool.call(R"({"id":9,"method":"session.quit"})");
+    });
+}
+
+namespace {
+
+    // What is allocated over a stretch of time, counted for every thread, with or without the server and an idle client connected: `frames` frames of about a millisecond, or (with no frames) a pause that is long
+    // enough for the server's thread to wake for its timeout several times.
+    uint64_t allocationsOver(bool withServer, int frames, std::chrono::milliseconds pause = std::chrono::milliseconds(0))
+    {
+        constexpr int warmFrames = 60;
+        LensTest::SocketFolder folder;
+        const std::string path = folder.socket();
+        EngineConfig config;
+        config.headless = true;
+        config.device.backend = Backend::Null;
+        config.settings.developer.collectStats = false; // the statistics sample the machine once a second and allocate when they do
+        if (withServer) config.inspect.socket = path.c_str();
+        EngineImpl engine(config);
+        buildScene(engine.scene(), 2.0f);
+        const auto frame = [&engine] {
+            REQUIRE(engine.beginFrame());
+            engine.endFrame();
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        };
+        std::atomic<bool> connected{false};
+        std::atomic<bool> done{false};
+        std::thread client;
+        if (withServer) {
+            client = std::thread([&] {
+                LensTest::InspectClient tool(path);
+                const Json hello = tool.call(R"({"id":1,"method":"hello","params":{"protocols":["1.0"],"role":"observer"}})");
+                connected = hello.contains("result");
+                while (!done) std::this_thread::sleep_for(std::chrono::milliseconds(5)); // idle: connected, asking nothing
+            });
+            while (!connected) frame(); // frames go on while the client says hello
+        }
+        for (int i = 0; i < warmFrames; ++i) frame();
+        std::this_thread::sleep_for(std::chrono::milliseconds(50)); // let the answer to hello settle
+        const AllocationTotals before = allocationTotals();
+        for (int i = 0; i < frames; ++i) frame();
+        std::this_thread::sleep_for(pause);
+        const AllocationTotals after = allocationTotals();
+        done = true;
+        if (client.joinable()) client.join();
+        return after.allocations - before.allocations;
+    }
+
+} // namespace
+
+TEST_CASE("in Armed mode the inspector allocates nothing in a frame: with an idle client connected the frames allocate what they do without a server, give or take the engine's own timing noise")
+{
+    if (!allocationsAreCounted()) {
+        MESSAGE("This build does not count allocations (the profile preset does): test skipped");
+        return;
+    }
+    // The engine's own frames allocate a few times in a way that depends on timing (about 60 in 400 frames, more or less 6). An allocation in every frame would add 400: that is what this tells apart.
+    constexpr uint64_t timingNoise = 16;
+    const uint64_t without = allocationsOver(false, 400);
+    const uint64_t with = allocationsOver(true, 400);
+    CHECK(with <= without + timingNoise);
+}
+
+TEST_CASE("the server's own thread allocates nothing while it waits: over more than a second with a client connected and no frame running, nothing is allocated")
+{
+    if (!allocationsAreCounted()) {
+        MESSAGE("This build does not count allocations (the profile preset does): test skipped");
+        return;
+    }
+    CHECK(allocationsOver(false, 0, std::chrono::milliseconds(1200)) == 0); // nothing runs: the counter must read nothing
+    CHECK(allocationsOver(true, 0, std::chrono::milliseconds(1200)) == 0);  // the server's thread woke up about six times, and allocated nothing
 }

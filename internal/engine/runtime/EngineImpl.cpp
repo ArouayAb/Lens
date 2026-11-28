@@ -59,7 +59,7 @@ namespace Lens::Internal {
 #else
                                        "debug",
 #endif
-                                       {"Armed"}};
+                                       {}}; // the modes: the inspector asks the adapter and fills them in
         inspector_ = std::make_unique<Zoom::Inspector>(std::move(inspector), *inspectionHost_, inspectionHost_.get());
         LENS_LOG(info, "Inspection server listening on {}{}", config.socket, config.waitAtStart ? ", waiting at frame 0" : "");
 #else

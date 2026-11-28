@@ -31,7 +31,7 @@ What the workers are today:
 
 * **The inspection server** (`--inspect PATH`, built with `LENS_INSPECT`, which the release preset leaves out): one thread reads and writes a Unix socket and does nothing else. It cuts messages out of the bytes, answers
   at once what needs no engine (`hello`, `describe`, `cancel`, and every refusal) and **queues the rest; it touches no part of the engine**. The queued requests run **on the engine's thread, at the start of `beginFrame`**
-  (the inspection point), one at a time, so a request never sees a half-built frame, and no handler of the server runs on a thread of its own. While the engine is held (`session.pause`, or `--inspect-wait`) it
+  (the inspection point), one at a time, so a request never sees a half-built frame (when nothing is waiting, the pump is two atomic reads: no lock and no allocation, which is what the Armed mode promises, and a test counts it), and no handler of the server runs on a thread of its own. While the engine is held (`session.pause`, or `--inspect-wait`) it
   stays inside `beginFrame`, running requests and polling the window's events; a `session.step` runs its frames and the answer comes when the last one is done, with nothing else run in between. A client that goes away
   never stops the engine. The picture methods (`capture.frame`, `measure.*`) draw on the engine's thread too, at that same point, with the engine's own `renderToImage` (an offscreen target on the same device): they only read, and a capture in the middle of a run leaves the state and the later pictures unchanged (there is a test).
 

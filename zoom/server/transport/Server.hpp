@@ -7,6 +7,7 @@
 #include <memory>
 #include <mutex>
 #include <string>
+#include <poll.h>
 #include <thread>
 #include <vector>
 #include "zoom/server/transport/Connection.hpp"
@@ -31,7 +32,7 @@ namespace Zoom {
         Server(const Server&) = delete;
         Server& operator=(const Server&) = delete;
 
-        // On the engine's thread, between frames: runs the requests that are waiting, and writes their answers. Another connection's requests wait while a deferred request (a step) is open, so nothing
+        // On the engine's thread, between frames: runs the requests that are waiting, and writes their answers. When none is waiting it is two atomic reads: no lock is taken and nothing is allocated. Another connection's requests wait while a deferred request (a step) is open, so nothing
         // runs in the middle of it. Returns how many requests were run.
         size_t pump();
 
@@ -55,17 +56,26 @@ namespace Zoom {
         static constexpr int pollMilliseconds = 200;
         // How long the end of the server waits for answers that are not yet written to be taken by their clients.
         static constexpr int shutdownFlushMilliseconds = 500;
+        // How long the end of the server sleeps between two tries to write to a client that is slow to read, how much it reads from a socket at once, and how much of the wake-up pipe it empties at once.
+        static constexpr int flushPollMilliseconds = 20;
+        static constexpr size_t readChunkBytes = 64 * 1024;
+        static constexpr size_t wakeDrainBytes = 64;
 
     private:
         struct Client;
 
         void ioLoop();
+        // The three jobs of one round of the server's thread: say which sockets to wait for, read and write the ones that are ready, and forget the clients that went away.
+        void buildPollSet();
+        bool serviceClients();
+        void removeDeadClients();
         void acceptClients();
         bool readClient(Client& client);
         bool writeClient(Client& client);
         void queueOutput(Client& client, std::string text);
         void wakeIo();
         void signalWork();
+        void deferredAnswered();
         [[nodiscard]] std::vector<std::shared_ptr<Client>> snapshot() const;
         [[nodiscard]] std::shared_ptr<Client> find(uint64_t connection) const;
 
@@ -76,7 +86,14 @@ namespace Zoom {
         int wakeRead_{-1};
         int wakeWrite_{-1};
         std::atomic<bool> stopping_{false};
+        // What makes pump() free when there is nothing to do: set by the server's thread when a request has been queued, and by the engine's thread while a request is deferred (a step), which holds the others back.
+        std::atomic<bool> pending_{false};
+        std::atomic<bool> deferredOpen_{false};
         std::thread io_;
+
+        // Kept between rounds of the server's thread, so that an idle round allocates nothing (the Armed mode does no work, and that includes the thread that waits for the sockets). Only the server's thread touches them.
+        std::vector<pollfd> pollSet_;
+        std::vector<std::shared_ptr<Client>> roundClients_;
 
         mutable std::mutex clientsMutex_;
         std::vector<std::shared_ptr<Client>> clients_;

@@ -2,6 +2,8 @@
 
 #include <cstdint>
 #include <optional>
+#include <vector>
+#include "zoom/server/session/InspectMode.hpp"
 
 namespace Zoom {
 
@@ -24,6 +26,10 @@ namespace Zoom {
         virtual void keepAlive() = 0;
         // A hash of the state: the same state always gives the same value (see Hash.hpp). The scope says which part.
         [[nodiscard]] virtual uint64_t hash(HashScope scope) const = 0;
+        // The modes this engine can be in (see InspectMode): the ones whose work it has. Armed always; an engine that has no topics and no thumbnail yet lists only Armed.
+        [[nodiscard]] virtual std::vector<InspectMode> supportedModes() const { return {InspectMode::Armed}; }
+        // The client chose another mode (always one of the supported ones): turn on what it needs, turn off what it does not.
+        virtual void modeChanged(InspectMode) {}
     };
 
 } // Zoom

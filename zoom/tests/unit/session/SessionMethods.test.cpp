@@ -21,6 +21,10 @@ namespace {
         bool quitRequested() const override { return quit; }
         void keepAlive() override {}
         uint64_t hash(HashScope scope) const override { return 0xabcdef0000000000ull + static_cast<uint64_t>(scope); }
+        std::vector<InspectMode> modes{InspectMode::Armed, InspectMode::Watch};
+        std::vector<InspectMode> changes; // what modeChanged was told
+        std::vector<InspectMode> supportedModes() const override { return modes; }
+        void modeChanged(InspectMode mode) override { changes.push_back(mode); }
     };
 
     struct Fixture {
@@ -57,12 +61,12 @@ namespace {
 
 } // namespace
 
-TEST_CASE("all eight session methods are registered, each with a summary, a schema and an example that the handler really satisfies")
+TEST_CASE("all nine session methods are registered, each with a summary, a schema and an example that the handler really satisfies")
 {
     Fixture f;
     const auto all = f.table.list();
-    REQUIRE(all.size() == 8);
-    for (const char* name : {"session.state", "session.pause", "session.run", "session.quit", "session.step", "session.setSeed", "session.setClock", "session.hash"}) CHECK(f.table.find(name) != nullptr);
+    REQUIRE(all.size() == 9);
+    for (const char* name : {"session.state", "session.pause", "session.run", "session.quit", "session.step", "session.setSeed", "session.setClock", "session.setInspectMode", "session.hash"}) CHECK(f.table.find(name) != nullptr);
     // The step answers later, so its example cannot be run here; the others are run against their result schemas.
     const auto failures = checkExamples(f.table, [](const Method& method) { return method.info.name == "session.step"; });
     CHECK(failures == std::vector<std::string>{});
@@ -166,4 +170,46 @@ TEST_CASE("only state and hash may be called by an observer: the rest need the c
         const bool reads = method->info.name == "session.state" || method->info.name == "session.hash";
         CHECK_MESSAGE((method->info.role == Role::Observer) == reads, method->info.name);
     }
+}
+
+TEST_CASE("the inspect mode is chosen with session.setInspectMode, reported by session.state, and the host is told once for each change")
+{
+    Fixture f;
+    CHECK(f.call("session.state").result["mode"] == "Armed");
+    const HandlerResult chosen = f.call("session.setInspectMode", {{"mode", "Watch"}});
+    CHECK(chosen.result["mode"] == "Watch");
+    CHECK(chosen.result["supported"] == Json::array({"Armed", "Watch"}));
+    CHECK(f.call("session.state").result["mode"] == "Watch");
+    CHECK(f.session.inspectMode() == InspectMode::Watch);
+    CHECK(f.host.changes == std::vector<InspectMode>{InspectMode::Watch});
+    static_cast<void>(f.call("session.setInspectMode", {{"mode", "Watch"}})); // the mode it is in: nothing changes, nobody is told
+    CHECK(f.host.changes.size() == 1);
+    static_cast<void>(f.call("session.setInspectMode", {{"mode", "Armed"}}));
+    CHECK(f.host.changes == std::vector<InspectMode>{InspectMode::Watch, InspectMode::Armed});
+}
+
+TEST_CASE("a mode the engine does not have is refused with the ones it has, and nothing changes")
+{
+    Fixture f;
+    const ErrorCode code = f.refusal("session.setInspectMode", {{"mode", "Deep"}});
+    CHECK(code == ErrorCode::Unsupported);
+    try {
+        static_cast<void>(f.call("session.setInspectMode", {{"mode", "Deep"}}));
+    } catch (const MethodError& error) {
+        CHECK(error.error().data["supported"] == Json::array({"Armed", "Watch"}));
+        CHECK(std::string(error.what()).find("does not have the Deep mode") != std::string::npos);
+    }
+    CHECK(f.session.inspectMode() == InspectMode::Armed);
+    CHECK(f.host.changes.empty());
+    f.host.modes = {InspectMode::Armed}; // an engine with only the cheapest
+    CHECK(f.refusal("session.setInspectMode", {{"mode", "Watch"}}) == ErrorCode::Unsupported);
+}
+
+TEST_CASE("the schema of session.setInspectMode lists every mode, and a name that is not one is not in it")
+{
+    Fixture f;
+    const Json& schema = f.table.find("session.setInspectMode")->info.paramsSchema;
+    CHECK(schema["properties"]["mode"]["enum"] == Json::array({"Armed", "Watch", "Deep"}));
+    CHECK(schema["required"] == Json::array({"mode"}));
+    CHECK(f.table.find("session.setInspectMode")->info.role == Role::Controller); // it changes what the engine does
 }

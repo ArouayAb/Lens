@@ -8,7 +8,8 @@ namespace Zoom {
 
     Inspector::Inspector(InspectorConfig config, SessionHost& host, FrameHost* frames) : host_(host), waitAtStart_(config.waitAtStart)
     {
-        registerSessionMethods(methods_, session_, host_);
+        for (const InspectMode mode : host_.supportedModes()) config.connection.engine.modes.push_back(inspectModeName(mode)); // what hello says the engine can do
+    registerSessionMethods(methods_, session_, host_);
     if (frames != nullptr) registerCaptureMethods(methods_, host_, *frames);
         methods_.freeze(); // from here the table is only read, by the server's thread and the engine's
         server_ = std::make_unique<Server>(ServerConfig{std::move(config.socketPath), std::move(config.connection)}, methods_);

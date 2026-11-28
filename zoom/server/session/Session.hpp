@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include "zoom/server/session/InspectMode.hpp"
 
 namespace Zoom {
 
@@ -18,6 +19,10 @@ namespace Zoom {
         [[nodiscard]] RunMode mode() const noexcept { return mode_; }
         [[nodiscard]] uint64_t seed() const noexcept { return seed_; }
         void setSeed(uint64_t seed) noexcept { seed_ = seed; }
+
+        // How much the inspector does (Armed until a client chooses another).
+        [[nodiscard]] InspectMode inspectMode() const noexcept { return inspectMode_; }
+        void setInspectMode(InspectMode mode) noexcept { inspectMode_ = mode; }
 
         // The clock a client asked for: a delta in seconds for every frame (exact repeatability), or none for the machine's real clock.
         [[nodiscard]] std::optional<double> fixedDelta() const noexcept { return fixedDelta_; }
@@ -54,6 +59,7 @@ namespace Zoom {
 
     private:
         RunMode mode_{RunMode::Running};
+        InspectMode inspectMode_{InspectMode::Armed};
         uint64_t seed_{0};
         std::optional<double> fixedDelta_;
         uint64_t stepStart_{0};
