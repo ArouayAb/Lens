@@ -4,7 +4,7 @@ Zoom is the inspection tooling of Lens: a way to look into a **running** program
 
 ```
 zoom/server/   C++, engine-agnostic: protocol/ (messages, framing, schemas), methods/ (the method table), session/ (pause, step, clock, hash), transport/ (connections, roles, the socket server)
-zoom/client/   TypeScript: a command line and the MCP adapter (not written yet)
+zoom/client/   TypeScript (Node 24 or later, `mise run zoom:setup` installs its packages): the command line and the MCP server
 zoom/tests/    the server's own tests, with no engine behind them
 ```
 
@@ -15,3 +15,29 @@ zoom/tests/    the server's own tests, with no engine behind them
 2. Implement `Zoom::SessionHost` (`zoom/server/session/SessionHost.hpp`): the frame counter and the clock, quitting, keeping a window alive while held, and a hash of your state.
 3. Make a `Zoom::Inspector` with your host and a socket path, and call `atFrameStart()` at the top of every frame: that is the inspection point, where the requests that arrived run, on your thread, between two frames.
 4. Add the methods of your game as `ext.<game>.*` in the method table (`Zoom::MethodTable::addExtension`).
+
+## Using it
+
+Start a program held at its first frame, and look into it:
+
+```
+mise run zoom -- launch -- ./build/lens_hello --headless --backend null     # prints the socket, for example /tmp/zoom-1234-1.sock
+export ZOOM_SOCKET=/tmp/zoom-1234-1.sock
+mise run zoom -- methods                                # every method the program has, with its role: made from what it says about itself
+mise run zoom -- describe session.step                  # one method's schema and example
+mise run zoom -- call session.step '{"frames":60}'      # progress events on standard error, the result on standard output
+mise run zoom -- call session.hash
+mise run zoom -- call session.quit
+```
+Pictures that a call returns are saved to the folder given with `--out` and their paths are printed. Exit codes: 0 done, 1 the engine refused (its error, with the advice, is printed), 2 wrong use.
+
+## Using it from Claude (MCP)
+
+```
+claude mcp add zoom -- node /path/to/Lens/zoom/client/src/mcp/main.ts
+```
+The server starts with five tools: `zoom_launch` (start a program held at its first frame and attach), `zoom_attach` (join a program that is running with `--inspect PATH`), `zoom_close`, `zoom_status` and `zoom_call`. Once an engine is attached, **one tool appears for each method the engine describes**
+(`session.step` becomes `session_step`, with the engine's own schema and description), the client is told the list changed, and a long call reports its progress. The engine's events are the resource `zoom://events` (read `zoom://events?since=N` for what came after a cursor).
+`--attach SOCKET` (or `ZOOM_SOCKET`) attaches at the start. A program started by `zoom_launch` ends when the session is closed; one that was attached is left running.
+
+The client names no method: a test fails if its source does. What it offers is what the engine says in `hello` and `describe`, so a new method of the engine is a new tool with no change here.

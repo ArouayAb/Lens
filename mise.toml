@@ -32,3 +32,11 @@ run = "ctest --preset e2e -R 'golden picture'"
 [tasks.clean]
 description = "Delete the build folders"
 run = "rm -rf build build-release build-sanitize"
+
+[tasks."zoom:setup"]
+description = "Install the packages of the Zoom client (the command line and the MCP server, in TypeScript): needs node"
+run = "npm ci --prefix zoom/client"
+
+[tasks.zoom]
+description = "The Zoom command line: mise run zoom -- methods --socket PATH (see zoom help)"
+run = "node zoom/client/src/cli/main.ts"

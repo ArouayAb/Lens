@@ -22,3 +22,6 @@ build-*/
 
 # The benchmark's downloaded assets (tools/fetch_bench_assets.py and tools/fetch_bench_audio.py fetch them; how they reach the repository is decided later)
 games/bench/assets/
+
+# Zoom client dependencies
+zoom/client/node_modules/
