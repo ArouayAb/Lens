@@ -18,13 +18,13 @@ Follow `CLAUDE.md`: the code stays local, commit only when asked, say how far th
 
 ## 2. Review (read the code, do not judge from names)
 
-Open `checklist.json` next to this file. For every axis, and every question in it, answer **for the files of the scope only**. An answer is `ok` (with the one fact that shows it), `finding` (see below) or `not applicable` (with why). Run the commands the questions say (presets, fuzz) and keep their counts. Run the sanitizer first: it finds real bugs before any reading does.
+Open `checklist.json` next to this file. For every axis, and every question in it, answer **for the files of the scope only**. An answer is `ok` (with the one fact that shows it), `finding` (see below) or `not applicable` (with why). Run only the cheap commands the questions say (a grep, a count of files, a single test binary with a filter). **Do not run the presets or the fuzz here: `/accept` runs the full matrix once, at the end, and the counts come from it.** If a question needs a run that is not cheap (a sanitizer finding, a tsan question), say so in the report and leave it to `/accept`.
 
 A finding is: what, where (`file:line`), why it matters, the fix, its size, and its kind (**bug**, **risk** or **tidy-up**).
 
 ## 3. Triage (no finding is dropped)
 
-* **Fix now** when it is small and inside the ticket's files. Add a test with it (a bug gets a test that fails without the fix). Run the presets again.
+* **Fix now** when it is small and inside the ticket's files. Add a test with it (a bug gets a test that fails without the fix). Do not re-run the suite: run only the narrow test of the code you changed, if you need one; `/accept` runs everything once.
 * **Ticket** when it is bigger, or is in code the ticket does not own: create an issue in the right backlog (Engine, Tooling, Game or Examples) with the finding written as a ticket would be, add it to the project board in Backlog, and link it. Do not widen the ticket.
 * **Stop and tell the owner** when something unexpected is bigger than the ticket or changes a decision.
 
@@ -38,7 +38,7 @@ Architecture: ok | N findings          Code quality: ...      SOLID: ...      Si
 Build: ...    Tests: ...    Docs: ...    Safety: ...
 Fixed now: <finding, file:line>.
 Ticketed: <finding> -> #N (description).
-Run: debug N tests, release N, sanitize N, tsan N (as needed), fuzz rounds if run.
+Run: what was run (narrow tests only); the preset counts are in the acceptance check.
 ```
 
 Then say in the answer to the owner: the scope, the count per axis, what was fixed, what was ticketed, and that the ticket can move to In review (or what blocks it). Do not move the ticket to Done: the owner accepts.

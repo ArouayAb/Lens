@@ -27,7 +27,7 @@ For each criterion, do its `how`: run the commands under `run`, or read what `re
 * **fail**: it was done and not met; the evidence is what was found.
 * **not-checkable**: it could not be done, because the tool does not exist yet (the `note` field says so) or the monitor is off. Say what is missing. **Never turn a not-checkable into a pass.**
 
-Run the slow commands once and reuse the output for the criteria that share it. Run the sanitizer and the tests first: they find real defects before reading does.
+**This is the one full run of the tests for the ticket.** Run the slow commands once and reuse the output for the criteria that share it. Run the sanitizer and the tests first: they find real defects before reading does. If a criterion fails, fix it and re-run only what the fix touches, once; do not start the whole matrix again.
 
 ## 4. Report
 
