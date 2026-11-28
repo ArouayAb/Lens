@@ -85,7 +85,7 @@ namespace Lens::Internal {
         parts.settings->setInput(parts.input.get(), parts.actions.get());
         parts.settings->putIntoEffect();
 
-        parts.stats = std::make_unique<StatsRecorder>(*parts.device);
+        parts.stats = std::make_unique<StatsRecorder>(*parts.device, *parts.telemetry);
         OverlayInfo info;
         info.version = version();
         info.gpu = parts.device->name();

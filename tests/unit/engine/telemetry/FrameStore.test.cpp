@@ -48,6 +48,36 @@ TEST_CASE("a finished frame returns its signals in the order they were made")
     CHECK(frame[2].first == 2.5);
 }
 
+TEST_CASE("the frame that is running can be read as far as it has got, and is empty when none runs")
+{
+    FrameStore store(smallRing, 4);
+    CHECK(store.currentFrame().size() == 0);
+    store.beginFrame(5);
+    CHECK(store.currentFrame().size() == 0);
+    store.addMetric(1, 1.5);
+    store.addMetric(2, 2.5);
+    CHECK(store.currentFrame().frame() == 5);
+    REQUIRE(store.currentFrame().size() == 2);
+    CHECK(store.currentFrame()[1].first == 2.5);
+    store.endFrame();
+    CHECK(store.currentFrame().size() == 0);
+    store.beginFrame(6);
+    store.addMetric(3, 9.0);
+    REQUIRE(store.currentFrame().size() == 1); // only this frame's
+    CHECK(store.currentFrame()[0].topic == 3);
+}
+
+TEST_CASE("a running frame that has wrapped the ring is read from its start")
+{
+    FrameStore store(smallRing, 8);
+    for (uint64_t frame = 1; frame <= 5; ++frame) addFrame(store, frame, 10); // the ring has been written over
+    store.beginFrame(6);
+    for (int i = 0; i < 12; ++i) store.addMetric(1, static_cast<double>(i));
+    const FrameStore::FrameView view = store.currentFrame();
+    REQUIRE(view.size() == 12);
+    for (size_t i = 0; i < view.size(); ++i) CHECK(view[i].first == static_cast<double>(i));
+}
+
 TEST_CASE("an empty frame is stored as an empty frame")
 {
     FrameStore store(smallRing, 4);

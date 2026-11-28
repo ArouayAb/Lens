@@ -8,13 +8,17 @@
 #include <functional>
 #include <iomanip>
 #include <iostream>
+#include <map>
+#include <memory>
 #include <sstream>
 #include <string>
 #include <sys/utsname.h>
 #include <vector>
 #include "engine/overhead/OverheadAnalysis.hpp"
 #include "engine/overhead/OverheadResults.hpp"
+#include "backends/DeviceFactory.hpp"
 #include "engine/telemetry/Telemetry.hpp"
+#include "engine/tools/StatsRecorder.hpp"
 
 using namespace Lens::Internal;
 
@@ -61,7 +65,18 @@ namespace {
         return measured;
     }
 
-    // --- The scenario: what the topics of the telemetry core cost while they are Off ---
+    // A comparison of two workloads, and what they share so that it lives as long as they do.
+    struct Comparison {
+        std::string mode;
+        Workload baseline;
+        Workload variant;
+    };
+    struct Scenario {
+        std::vector<Comparison> comparisons;
+        std::shared_ptr<void> state; // what the workloads use
+    };
+
+    // --- telemetry-off: what the topics of the telemetry core cost while they are Off ---
 
     constexpr size_t topicsPerFrame = 100;     // topics tested in a frame
     constexpr size_t workPerFrame = 2000;      // the arithmetic of a frame, so that the branches are a share of something
@@ -96,17 +111,79 @@ namespace {
         }
     };
 
-    struct Comparison {
-        std::string mode;
-        Workload baseline;
-        Workload variant;
-    };
-
     // Off against no topics at all, and a topic set that was Watch for a while and is Off again against one that never was.
-    std::vector<Comparison> telemetryOffScenario(TopicSet& never, TopicSet& restored, TopicSet& bare)
+    Scenario telemetryOffScenario()
     {
-        return {{"off", [&bare](size_t n) { bare.frames(n, false); }, [&never](size_t n) { never.frames(n, true); }},
-                {"restored", [&never](size_t n) { never.frames(n, true); }, [&restored](size_t n) { restored.frames(n, true); }}};
+        struct State {
+            TopicSet bare, never, restored;
+        };
+        auto state = std::make_shared<State>();
+        state->restored.telemetry.setMode(TelemetryMode::Watch);
+        state->restored.frames(framesBeforeSwitchOff, true);
+        state->restored.telemetry.setMode(TelemetryMode::Off);
+        state->restored.frames(1, true);
+        State* s = state.get();
+        return {{{"off", [s](size_t n) { s->bare.frames(n, false); }, [s](size_t n) { s->never.frames(n, true); }},
+                 {"restored", [s](size_t n) { s->never.frames(n, true); }, [s](size_t n) { s->restored.frames(n, true); }}},
+                state};
+    }
+
+    // --- stats-frame: what the statistics cost a frame (#176): a frame that records them against one that only counts it ---
+
+    FrameFigures sampleFigures()
+    {
+        FrameFigures figures;
+        figures.drawn.drawCalls = 400;
+        figures.drawn.triangles = 120000;
+        figures.drawn.acquireMs = 1.0;
+        figures.drawn.recordMs = 0.3;
+        figures.drawn.presentMs = 0.2;
+        constexpr const char* passNames[] = {"Shadows", "Scene", "Tone mapping", "Overlay"};
+        for (const char* name : passNames) {
+            RenderStats::Pass& pass = figures.drawn.passes[figures.drawn.passCount++];
+            pass.name = name; // a string literal: the pass keeps the pointer
+            pass.count = {100, 30000, 120, 100};
+        }
+        figures.entities = 1000;
+        figures.meshes = 40;
+        figures.materials = 12;
+        return figures;
+    }
+
+    Scenario statsFrameScenario()
+    {
+        struct State {
+            std::unique_ptr<Lens::Rhi::Device> device = Lens::Backends::createDevice(Lens::Rhi::BackendKind::Null, {});
+            Telemetry core;
+            StatsRecorder recorder{*device, core};
+            FrameFigures figures = sampleFigures();
+            void frames(size_t count, bool collect)
+            {
+                for (size_t frame = 0; frame < count; ++frame) {
+                    core.beginFrame(frame);
+                    frameWork();
+                    recorder.addFrameTime(16.0);
+                    recorder.frameFinished(collect, figures);
+                    core.endFrame();
+                }
+            }
+        };
+        auto state = std::make_shared<State>();
+        State* s = state.get();
+        return {{{"collect", [s](size_t n) { s->frames(n, false); }, [s](size_t n) { s->frames(n, true); }}}, state};
+    }
+
+    const std::map<std::string, std::function<Scenario()>>& scenarios()
+    {
+        static const std::map<std::string, std::function<Scenario()>> all{{"telemetry-off", telemetryOffScenario}, {"stats-frame", statsFrameScenario}};
+        return all;
+    }
+
+    std::string scenarioNames()
+    {
+        std::string names;
+        for (const auto& entry : scenarios()) names += (names.empty() ? "" : ", ") + entry.first;
+        return names;
     }
 
     std::string today()
@@ -140,7 +217,7 @@ namespace {
             else if (name == "--frames") options.frames = std::stoul(value());
             else if (name == "--results") options.results = value();
             else if (name == "--no-save") options.save = false;
-            else throw std::invalid_argument("unknown option " + name + "\nusage: lens_overhead [--scenario telemetry-off] [--rounds N] [--frames N] [--results FILE] [--no-save]");
+            else throw std::invalid_argument("unknown option " + name + "\nusage: lens_overhead [--scenario " + scenarioNames() + "] [--rounds N] [--frames N] [--results FILE] [--no-save]");
         }
         if (options.rounds < 2 || options.frames < 1) throw std::invalid_argument("--rounds must be at least 2 and --frames at least 1");
         return options;
@@ -148,17 +225,12 @@ namespace {
 
     int run(const Options& options)
     {
-        if (options.scenario != "telemetry-off") throw std::invalid_argument("unknown scenario " + options.scenario + " (there is: telemetry-off)");
-        TopicSet bare;
-        TopicSet never;
-        TopicSet restored;
-        restored.telemetry.setMode(TelemetryMode::Watch);
-        restored.frames(framesBeforeSwitchOff, true);
-        restored.telemetry.setMode(TelemetryMode::Off);
-        restored.frames(1, true);
+        const auto found = scenarios().find(options.scenario);
+        if (found == scenarios().end()) throw std::invalid_argument("unknown scenario " + options.scenario + " (there is: " + scenarioNames() + ")");
+        const Scenario scenario = found->second();
 
-        // The noise: the same workload against itself, in the same session.
-        const Workload same = [&never](size_t n) { never.frames(n, true); };
+        // The noise: the baseline of the first comparison against itself, in the same session.
+        const Workload& same = scenario.comparisons.front().baseline;
         const Rounds aa = interleave(same, same, options.rounds, options.frames);
         const OverheadEstimate noiseRun = estimateOverhead(aa.baseline, aa.variant);
         const double noise = noiseFloor(noiseRun);
@@ -167,7 +239,7 @@ namespace {
         std::vector<OverheadRecord> history = readOverheadResults(options.results);
         std::vector<OverheadRecord> added;
         bool regressed = false;
-        for (const Comparison& comparison : telemetryOffScenario(never, restored, bare)) {
+        for (const Comparison& comparison : scenario.comparisons) {
             const Rounds measured = interleave(comparison.baseline, comparison.variant, options.rounds, options.frames);
             const OverheadEstimate estimate = estimateOverhead(measured.baseline, measured.variant);
             const OverheadRecord record{options.scenario, comparison.mode, today(), machine(), estimate.mean, estimate.interval.low, estimate.interval.high, noise, estimate.pairs};

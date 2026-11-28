@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 #include "engine/stats/StatsCollector.hpp"
+#include "engine/telemetry/Telemetry.hpp"
 #include "util/diagnostics/AllocationCounter.hpp"
 
 using namespace Lens;
@@ -51,82 +52,106 @@ TEST_CASE("the one percent low is the slowest frames, not the average")
     CHECK(collector.stats().frameTime.onePercentLow == doctest::Approx(100.0));
 }
 
+namespace {
+
+    // A frame of the telemetry core with the statistics' topics: what the engine emits goes in, and the collector assembles it.
+    struct Fixture {
+        Telemetry core;
+        StatTopics topics{core};
+        StatsCollector collector;
+
+        template <class Body>
+        void frame(Body&& body)
+        {
+            core.beginFrame(collector.stats().frame);
+            body();
+            collector.assemble(topics, core.store().currentFrame(), 0);
+            core.endFrame();
+            collector.frameFinished();
+        }
+    };
+
+} // namespace
+
 TEST_CASE("the statistics keep the GPU times, cut to fit")
 {
-    StatsCollector collector;
-    std::vector<Rhi::GpuTiming> timings;
-    for (int i = 0; i < 12; ++i) timings.push_back({"Pass number " + std::to_string(i), 0.5 * i});
-    timings[3].name = "A name that is much longer than the room that is kept for it";
-    collector.setGpuPasses(timings);
+    Fixture f;
+    f.frame([&] {
+        f.collector.beginGpuPasses();
+        for (int i = 0; i < 12; ++i) {
+            const std::string name = i == 3 ? "A name that is much longer than the room that is kept for it" : "Pass number " + std::to_string(i);
+            f.topics.gpuPass(name.c_str(), 0.5 * i);
+        }
+    });
 
-    const EngineStats& stats = collector.stats();
-    CHECK(stats.gpuPassCount == static_cast<uint32_t>(maxGpuPasses)); // 8 of the 12
+    const EngineStats& stats = f.collector.stats();
+    CHECK(stats.gpuPassCount == static_cast<uint32_t>(maxGpuPasses)); // 10 of the 12
     CHECK(std::string(stats.gpuPasses[0].name) == "Pass number 0");
     CHECK(stats.gpuPasses[2].milliseconds == doctest::Approx(1.0));
     CHECK(std::string(stats.gpuPasses[3].name).size() == sizeof(stats.gpuPasses[3].name) - 1); // cut, and still a proper string
     CHECK(std::string(stats.gpuPasses[3].name) == "A name that is much lon"); // 23 letters and the terminator
 
-    collector.setGpuPasses({});
-    CHECK(collector.stats().gpuPassCount == 0);
+    f.frame([&] { f.collector.beginGpuPasses(); });
+    CHECK(f.collector.stats().gpuPassCount == 0);
 }
 
 TEST_CASE("the statistics keep the physics numbers they are given")
 {
-    StatsCollector collector;
-    CHECK(collector.stats().physics.bodies == 0);
-
-    PhysicsStats physics;
-    physics.bodies = 7;
-    physics.awakeBodies = 3;
-    physics.steps = 1;
-    physics.stepMs = 0.25;
-    collector.setPhysics(physics);
-    CHECK(collector.stats().physics.bodies == 7);
-    CHECK(collector.stats().physics.awakeBodies == 3);
-    CHECK(collector.stats().physics.steps == 1);
-    CHECK(collector.stats().physics.stepMs == 0.25);
+    Fixture f;
+    CHECK(f.collector.stats().physics.bodies == 0);
+    f.frame([&] {
+        f.topics.emit(Stat::PhysicsBodies, 7);
+        f.topics.emit(Stat::PhysicsAwake, 3);
+        f.topics.emit(Stat::PhysicsSteps, 1);
+        f.topics.emit(Stat::PhysicsStepMs, 0.25);
+    });
+    CHECK(f.collector.stats().physics.bodies == 7);
+    CHECK(f.collector.stats().physics.awakeBodies == 3);
+    CHECK(f.collector.stats().physics.steps == 1);
+    CHECK(f.collector.stats().physics.stepMs == 0.25);
 }
 
 TEST_CASE("the statistics keep what each pass drew, as many as fit, and none from an earlier frame")
 {
-    StatsCollector collector;
-    PassStats passes[3];
-    std::strcpy(passes[0].name, "Shadows");
-    passes[0].drawCalls = 4;
-    std::strcpy(passes[1].name, "Scene");
-    passes[1].drawCalls = 9;
-    passes[1].triangles = 1000;
-    passes[1].entitiesSeen = 12;
-    passes[1].entitiesDrawn = 9;
-    collector.setPasses(passes, 2);
-    REQUIRE(collector.stats().passCount == 2);
-    CHECK(std::string(collector.stats().passes[1].name) == "Scene");
-    CHECK(collector.stats().passes[1].triangles == 1000);
-    CHECK(collector.stats().passes[1].entitiesSeen == 12);
-    CHECK(collector.stats().passes[1].entitiesDrawn == 9);
+    Fixture f;
+    const auto pass = [&f](const char* name, uint32_t drawCalls, uint64_t triangles, uint32_t seen, uint32_t drawn) { f.topics.pass(name, drawCalls, triangles, seen, drawn); };
+    f.frame([&] {
+        f.collector.beginPasses();
+        pass("Shadows", 4, 0, 0, 0);
+        pass("Scene", 9, 1000, 12, 9);
+    });
+    REQUIRE(f.collector.stats().passCount == 2);
+    CHECK(std::string(f.collector.stats().passes[1].name) == "Scene");
+    CHECK(f.collector.stats().passes[1].triangles == 1000);
+    CHECK(f.collector.stats().passes[1].entitiesSeen == 12);
+    CHECK(f.collector.stats().passes[1].entitiesDrawn == 9);
 
-    collector.setPasses(passes, 1); // the next frame had fewer passes
-    CHECK(collector.stats().passCount == 1);
+    f.frame([&] { // the next frame had fewer passes
+        f.collector.beginPasses();
+        pass("Shadows", 4, 0, 0, 0);
+    });
+    CHECK(f.collector.stats().passCount == 1);
 
-    std::vector<PassStats> many(maxPassStats + 5);
-    collector.setPasses(many.data(), many.size());
-    CHECK(collector.stats().passCount == static_cast<uint32_t>(maxPassStats));
+    f.frame([&] {
+        f.collector.beginPasses();
+        for (int i = 0; i < maxPassStats + 5; ++i) pass(("Pass " + std::to_string(i)).c_str(), 1, 1, 1, 1);
+    });
+    CHECK(f.collector.stats().passCount == static_cast<uint32_t>(maxPassStats));
 }
 
 TEST_CASE("the statistics keep what the frame allocated, and whether this build counts")
 {
-    StatsCollector collector;
-    CHECK_FALSE(collector.stats().allocations.counted);
-    CHECK(collector.stats().allocations.allocations == 0);
-
-    AllocationStats allocations;
-    allocations.counted = true;
-    allocations.allocations = 120;
-    allocations.bytes = 4096;
-    collector.setAllocations(allocations);
-    CHECK(collector.stats().allocations.counted);
-    CHECK(collector.stats().allocations.allocations == 120);
-    CHECK(collector.stats().allocations.bytes == 4096);
+    Fixture f;
+    CHECK_FALSE(f.collector.stats().allocations.counted);
+    CHECK(f.collector.stats().allocations.allocations == 0);
+    f.frame([&] {
+        f.topics.emit(Stat::AllocationsCounted, 1.0);
+        f.topics.emit(Stat::Allocations, 120);
+        f.topics.emit(Stat::AllocatedBytes, 4096);
+    });
+    CHECK(f.collector.stats().allocations.counted);
+    CHECK(f.collector.stats().allocations.allocations == 120);
+    CHECK(f.collector.stats().allocations.bytes == 4096);
 }
 
 #if LENS_COUNT_ALLOCATIONS

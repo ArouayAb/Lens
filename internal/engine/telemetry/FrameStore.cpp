@@ -108,13 +108,23 @@ namespace Lens::Internal {
         if (openSpans_ > 0) --openSpans_;
     }
 
+    FrameStore::FrameView FrameStore::viewOf(uint64_t frame, uint64_t beginSequence, uint64_t endSequence) const
+    {
+        const size_t count = static_cast<size_t>(endSequence - beginSequence);
+        const size_t start = static_cast<size_t>(beginSequence % ring_.size());
+        const size_t firstCount = std::min(count, ring_.size() - start);
+        return {frame, ring_.data() + start, firstCount, ring_.data(), count - firstCount};
+    }
+
     FrameStore::FrameView FrameStore::frameAt(size_t index) const
     {
         const FrameEntry& entry = table_[(tableHead_ + index) % table_.size()];
-        const size_t count = static_cast<size_t>(entry.endSequence - entry.beginSequence);
-        const size_t start = static_cast<size_t>(entry.beginSequence % ring_.size());
-        const size_t firstCount = std::min(count, ring_.size() - start);
-        return {entry.frame, ring_.data() + start, firstCount, ring_.data(), count - firstCount};
+        return viewOf(entry.frame, entry.beginSequence, entry.endSequence);
+    }
+
+    FrameStore::FrameView FrameStore::currentFrame() const
+    {
+        return inFrame_ ? viewOf(frameNumber_, frameBeginSequence_, nextSequence_) : viewOf(frameNumber_, nextSequence_, nextSequence_);
     }
 
 } // Lens::Internal

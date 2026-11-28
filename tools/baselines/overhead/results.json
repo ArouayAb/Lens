@@ -21,6 +21,17 @@
       "noiseMs": 3.904164166666664e-05,
       "pairs": 60,
       "scenario": "telemetry-off"
+    },
+    {
+      "date": "2026-11-28",
+      "highMs": 0.0002128826166666666,
+      "lowMs": 0.00020163246666666658,
+      "machine": "Darwin arm64",
+      "meanMs": 0.00020705263333333328,
+      "mode": "collect",
+      "noiseMs": 1.208491666666667e-05,
+      "pairs": 60,
+      "scenario": "stats-frame"
     }
   ]
 }

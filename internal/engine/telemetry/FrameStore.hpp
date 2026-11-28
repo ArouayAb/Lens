@@ -58,6 +58,8 @@ namespace Lens::Internal {
         void endSpan(const SpanToken& token, uint64_t detail = 0);
 
         // --- Reading: the finished frames, oldest first ---
+        // The frame that is running, as far as it has got (empty when none is). Valid until the next signal is written.
+        [[nodiscard]] FrameView currentFrame() const;
         [[nodiscard]] size_t frameCount() const { return tableCount_; }
         [[nodiscard]] FrameView frameAt(size_t index) const; // index must be less than frameCount()
         [[nodiscard]] size_t signalCapacity() const { return ring_.size(); }
@@ -77,6 +79,7 @@ namespace Lens::Internal {
         void evictOverwrittenFrames();
         [[nodiscard]] Signal& slot(uint64_t sequence) { return ring_[sequence % ring_.size()]; }
         [[nodiscard]] double millisecondsNow() const;
+        [[nodiscard]] FrameView viewOf(uint64_t frame, uint64_t beginSequence, uint64_t endSequence) const;
 
         std::vector<Signal> ring_;
         std::vector<FrameEntry> table_;

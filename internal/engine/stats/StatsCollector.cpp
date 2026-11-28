@@ -2,8 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
-#include <string>
-#include <vector>
+#include <cstring>
 
 namespace Lens::Internal {
 
@@ -32,24 +31,70 @@ namespace Lens::Internal {
         stats_.fps = frameTime.average > 0.0 ? 1000.0 / frameTime.average : 0.0;
     }
 
-    void StatsCollector::setPasses(const PassStats* passes, size_t count)
+    void StatsCollector::beginPasses()
     {
-        const size_t kept = std::min(count, static_cast<size_t>(maxPassStats));
-        stats_.passCount = static_cast<uint32_t>(kept);
-        std::copy_n(passes, kept, stats_.passes);
+        stats_.passCount = 0;
+        passSlot_.fill(unused);
     }
 
-    void StatsCollector::setGpuPasses(const std::vector<Rhi::GpuTiming>& timings)
+    void StatsCollector::beginGpuPasses()
     {
-        const size_t count = std::min(timings.size(), static_cast<size_t>(maxGpuPasses));
-        stats_.gpuPassCount = static_cast<uint32_t>(count);
-        for (size_t i = 0; i < count; ++i) {
-            GpuPassTime& pass = stats_.gpuPasses[i];
-            const std::string& name = timings[i].name;
-            const size_t length = std::min(name.size(), sizeof(pass.name) - 1);
-            std::copy_n(name.begin(), length, pass.name);
-            pass.name[length] = '\0';
-            pass.milliseconds = timings[i].milliseconds;
+        stats_.gpuPassCount = 0;
+        gpuSlot_.fill(unused);
+    }
+
+    // The name of a pass or a GPU part, cut to what the struct keeps (the topics were made from a name that is already cut).
+    template <size_t N>
+    static void copyName(char (&to)[N], const char* from)
+    {
+        const size_t length = std::min(std::strlen(from), N - 1);
+        std::copy_n(from, length, to);
+        to[length] = '\0';
+    }
+
+    void StatsCollector::assemblePass(const StatTopics& topics, const StatRole& role, double value)
+    {
+        int& slot = passSlot_[role.index];
+        if (slot == unused) {
+            if (stats_.passCount >= static_cast<uint32_t>(maxPassStats)) return; // the first maxPassStats are kept
+            slot = static_cast<int>(stats_.passCount++);
+            stats_.passes[slot] = PassStats{};
+            copyName(stats_.passes[slot].name, topics.passName(role.index));
+        }
+        PassStats& pass = stats_.passes[slot];
+        switch (role.kind) {
+        case StatRole::Kind::PassDrawCalls: pass.drawCalls = static_cast<uint32_t>(value); break;
+        case StatRole::Kind::PassTriangles: pass.triangles = static_cast<uint64_t>(value); break;
+        case StatRole::Kind::PassSeen: pass.entitiesSeen = static_cast<uint32_t>(value); break;
+        case StatRole::Kind::PassDrawn: pass.entitiesDrawn = static_cast<uint32_t>(value); break;
+        default: break;
+        }
+    }
+
+    void StatsCollector::assembleGpuPass(const StatTopics& topics, const StatRole& role, double value)
+    {
+        int& slot = gpuSlot_[role.index];
+        if (slot == unused) {
+            if (stats_.gpuPassCount >= static_cast<uint32_t>(maxGpuPasses)) return; // the first maxGpuPasses are kept
+            slot = static_cast<int>(stats_.gpuPassCount++);
+            copyName(stats_.gpuPasses[slot].name, topics.gpuPassName(role.index));
+        }
+        stats_.gpuPasses[slot].milliseconds = value;
+    }
+
+    void StatsCollector::assemble(const StatTopics& topics, const FrameStore::FrameView& frame, size_t first)
+    {
+        for (size_t i = first; i < frame.size(); ++i) {
+            const Signal& signal = frame[i];
+            if (signal.kind != SignalKind::Metric) continue;
+            const StatRole role = topics.roleOf(signal.topic);
+            switch (role.kind) {
+            case StatRole::Kind::None: break;
+            case StatRole::Kind::FrameTime: addFrameTime(signal.first); break;
+            case StatRole::Kind::Scalar: statEntry(static_cast<Stat>(role.index)).apply(stats_, signal.first); break;
+            case StatRole::Kind::GpuPass: assembleGpuPass(topics, role, signal.first); break;
+            default: assemblePass(topics, role, signal.first); break;
+            }
         }
     }
 
