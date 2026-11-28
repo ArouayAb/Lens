@@ -72,6 +72,9 @@ namespace Zoom {
         [[nodiscard]] virtual std::vector<const Method*> list() const = 0;
     };
 
+    // A method made in one call: every field a registration needs, in the order they are written down. The groups of methods (session, capture, ...) use it instead of each filling the struct by hand.
+    [[nodiscard]] Method makeMethod(const char* name, const char* summary, Role role, nlohmann::json params, nlohmann::json result, nlohmann::json examples, std::vector<ErrorCode> errors, Handler handler);
+
     // The description of a method as a client reads it.
     [[nodiscard]] nlohmann::json describeMethod(const MethodInfo& info);
 

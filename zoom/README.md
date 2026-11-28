@@ -27,6 +27,8 @@ mise run zoom -- methods                                # every method the progr
 mise run zoom -- describe session.step                  # one method's schema and example
 mise run zoom -- call session.step '{"frames":60}'      # progress events on standard error, the result on standard output
 mise run zoom -- call session.hash
+mise run zoom -- call capture.frame '{"width":640,"height":360}' --out /tmp/shots     # a picture of the scene as it is now, saved as a PNG (needs a GPU backend: not --backend null)
+mise run zoom -- call measure.region '{"rect":{"x":0,"y":0,"width":640,"height":120},"stat":["mean","p50"]}'   # brightness of a region, as light
 mise run zoom -- call session.quit
 ```
 Pictures that a call returns are saved to the folder given with `--out` and their paths are printed. Exit codes: 0 done, 1 the engine refused (its error, with the advice, is printed), 2 wrong use.

@@ -46,6 +46,15 @@ namespace {
         }
     };
 
+    // An engine that can draw, as far as the registration of the picture methods is concerned.
+    struct FakeFrames final : FrameHost {
+        std::string unsupportedReason() const override { return {}; }
+        Image capture(uint32_t width, uint32_t height) override { return {width, height, std::vector<uint8_t>(static_cast<size_t>(width) * height * 4, 128)}; }
+        Size defaultSize() const override { return {64, 32}; }
+        std::vector<uint8_t> encodePng(const Image&) const override { return {0x89, 'P', 'N', 'G'}; }
+        nlohmann::json frameStats() const override { return {{"drawCalls", 1}}; }
+    };
+
     using TempFolder = LensTest::SocketFolder;
     using Client = LensTest::InspectClient;
 
@@ -57,12 +66,12 @@ namespace {
         std::thread engine;
         std::atomic<bool> finished{false};
 
-        explicit Rig(bool wait = true)
+        explicit Rig(bool wait = true, FrameHost* frames = nullptr)
         {
             InspectorConfig config;
             config.socketPath = folder.socket();
             config.waitAtStart = wait;
-            inspector = std::make_unique<Inspector>(std::move(config), host);
+            inspector = std::make_unique<Inspector>(std::move(config), host, frames);
             engine = std::thread([this] {
                 while (true) {
                     inspector->atFrameStart();
@@ -307,4 +316,25 @@ TEST_CASE("describe shows the schema of every session method, and params that do
     CHECK(bad["error"]["name"] == "bad_params");
     CHECK(bad["error"]["message"].get<std::string>().find("params.frames must be at least 1") != std::string::npos);
     CHECK(client->call(R"({"id":4,"method":"session.state"})")["result"]["frame"] == "0");
+}
+
+TEST_CASE("the picture and measure methods exist only when the engine can draw: they are given a FrameHost or they are not there")
+{
+    auto methodsOf = [](Rig& rig) {
+        auto client = rig.connect();
+        const Json hello = client->call(R"({"id":1,"method":"hello","params":{"protocols":["1.0"],"role":"controller"}})");
+        std::vector<std::string> names;
+        for (const Json& method : hello["result"]["methods"]) names.push_back(method["name"].get<std::string>());
+        client->call(R"({"id":9,"method":"session.quit"})");
+        return names;
+    };
+    Rig without;
+    const auto none = methodsOf(without);
+    CHECK(std::count_if(none.begin(), none.end(), [](const std::string& n) { return n.rfind("capture.", 0) == 0 || n.rfind("measure.", 0) == 0; }) == 0);
+
+    FakeFrames frames;
+    Rig with(true, &frames);
+    const auto some = methodsOf(with);
+    for (const char* name : {"capture.frame", "measure.pixel", "measure.region", "measure.frame"}) CHECK(std::find(some.begin(), some.end(), name) != some.end());
+    CHECK(some.size() == none.size() + 4);
 }

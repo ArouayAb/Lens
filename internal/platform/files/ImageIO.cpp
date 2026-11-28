@@ -97,6 +97,19 @@ namespace Lens {
         }
     }
 
+    std::vector<uint8_t> encodePng(const ImageData& image)
+    {
+        std::vector<uint8_t> bytes;
+        const auto append = [](void* context, void* data, int size) {
+            auto* out = static_cast<std::vector<uint8_t>*>(context);
+            const auto* begin = static_cast<const uint8_t*>(data);
+            out->insert(out->end(), begin, begin + size);
+        };
+        const int ok = stbi_write_png_to_func(append, &bytes, static_cast<int>(image.width), static_cast<int>(image.height), 4, image.pixels.data(), static_cast<int>(image.width) * 4);
+        if (ok == 0) throw std::runtime_error("Failed to encode a PNG");
+        return bytes;
+    }
+
     void saveImage(const std::filesystem::path& path, const ImageData& image)
     {
         if (path.extension() != ".ppm") {

@@ -2,6 +2,7 @@
 #include <doctest/doctest.h>
 
 #include <atomic>
+#include "zoom/server/methods/MethodTable.hpp"
 #include "zoom/server/methods/Methods.hpp"
 
 using namespace Zoom;
@@ -55,4 +56,20 @@ TEST_CASE("the context says whether the request was cancelled, and a context wit
     CHECK_FALSE(context.isCancelled());
     *flag = true;
     CHECK(context.isCancelled());
+}
+
+TEST_CASE("makeMethod fills every field of a registration, and the method it makes can be registered")
+{
+    const Json example = Json::parse(R"([{"params":{},"result":{}}])");
+    Method method = makeMethod("a.b", "Does a thing.", Role::Controller, {{"type", "object"}}, {{"type", "object"}}, example, {ErrorCode::NotPaused}, [](const Request&, CallContext&) { return HandlerResult{}; });
+    CHECK(method.info.name == "a.b");
+    CHECK(method.info.since == "1.0");
+    CHECK(method.info.summary == "Does a thing.");
+    CHECK(method.info.role == Role::Controller);
+    CHECK(method.info.paramsSchema == Json({{"type", "object"}}));
+    CHECK(method.info.examples == example);
+    CHECK(method.info.errors == std::vector<ErrorCode>{ErrorCode::NotPaused});
+    CHECK(static_cast<bool>(method.handler));
+    MethodTable table;
+    CHECK_NOTHROW(table.addCore(std::move(method)));
 }

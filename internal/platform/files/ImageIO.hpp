@@ -30,6 +30,9 @@ namespace Lens {
 
     void savePng(const std::filesystem::path& path, const ImageData& image);
 
+    // The picture as the bytes of a PNG file, in memory. Throws std::runtime_error if it cannot be encoded.
+    [[nodiscard]] std::vector<uint8_t> encodePng(const ImageData& image);
+
     // Chooses the format from the extension: ".ppm" writes a raw RGB image (handy for comparing pixels
     // exactly), anything else writes a PNG.
     void saveImage(const std::filesystem::path& path, const ImageData& image);

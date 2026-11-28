@@ -173,3 +173,17 @@ TEST_CASE("an engine whose socket cannot be made is not made, and the error says
     CHECK(std::string(lastError()).find("cannot listen on") != std::string::npos);
     if (engine != nullptr) engine->release();
 }
+
+TEST_CASE("on the null backend the picture methods answer unsupported and say why, and the engine's numbers are still given")
+{
+    withEngine(2.0f, [&](LensTest::InspectClient& tool, EngineImpl&) {
+        tool.controller();
+        for (const char* request : {R"({"id":2,"method":"capture.frame"})", R"({"id":3,"method":"measure.pixel","params":{"x":0,"y":0}})"}) {
+            const Json answer = tool.call(request);
+            CHECK(answer["error"]["name"] == "unsupported");
+            CHECK(answer["error"]["message"].get<std::string>().find("null backend") != std::string::npos);
+        }
+        CHECK(tool.call(R"({"id":4,"method":"measure.frame"})")["result"]["stats"].contains("fps"));
+        tool.call(R"({"id":9,"method":"session.quit"})");
+    });
+}

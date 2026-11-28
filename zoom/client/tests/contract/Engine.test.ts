@@ -45,6 +45,15 @@ describe("the client against a real engine", options, () => {
     await session.close();
   });
 
+  it("has the picture and measure methods, and on the null backend refuses them as unsupported, saying why", async () => {
+    const session = await launch();
+    for (const name of ["capture.frame", "measure.pixel", "measure.region", "measure.frame"]) assert.ok(session.catalog.methods.has(name), name);
+    await assert.rejects(session.call("capture.frame"), (error: { zoomName?: string; message: string }) => error.zoomName === "unsupported" && /null backend/.test(error.message));
+    const frame = (await session.call("measure.frame")).result as { stats: { fps: number } };
+    assert.ok("fps" in frame.stats); // the engine's numbers need no picture
+    await session.close();
+  });
+
   it("leaves no socket behind when the session ends", async () => {
     const session = await launch();
     const socket = session.socketPath;

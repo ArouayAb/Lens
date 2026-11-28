@@ -1,13 +1,15 @@
 #include "zoom/server/Inspector.hpp"
 
 #include "zoom/server/protocol/Protocol.hpp"
+#include "zoom/server/capture/CaptureMethods.hpp"
 #include "zoom/server/session/SessionMethods.hpp"
 
 namespace Zoom {
 
-    Inspector::Inspector(InspectorConfig config, SessionHost& host) : host_(host), waitAtStart_(config.waitAtStart)
+    Inspector::Inspector(InspectorConfig config, SessionHost& host, FrameHost* frames) : host_(host), waitAtStart_(config.waitAtStart)
     {
         registerSessionMethods(methods_, session_, host_);
+    if (frames != nullptr) registerCaptureMethods(methods_, host_, *frames);
         methods_.freeze(); // from here the table is only read, by the server's thread and the engine's
         server_ = std::make_unique<Server>(ServerConfig{std::move(config.socketPath), std::move(config.connection)}, methods_);
     }

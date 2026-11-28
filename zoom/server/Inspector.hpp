@@ -5,6 +5,7 @@
 #include <string>
 #include "zoom/server/methods/MethodTable.hpp"
 #include "zoom/server/transport/Server.hpp"
+#include "zoom/server/capture/FrameHost.hpp"
 #include "zoom/server/session/Session.hpp"
 #include "zoom/server/session/SessionHost.hpp"
 
@@ -22,7 +23,8 @@ namespace Zoom {
     class Inspector {
     public:
         // Throws std::runtime_error with what to do when the socket cannot be made.
-        Inspector(InspectorConfig config, SessionHost& host);
+        // `frames` is optional: an engine that can draw gives it, and the methods that capture and measure are registered; without it there are none.
+        Inspector(InspectorConfig config, SessionHost& host, FrameHost* frames = nullptr);
 
         // Call at the start of every frame. Returns when the engine should run the frame (or quit: check quitRequested).
         void atFrameStart();

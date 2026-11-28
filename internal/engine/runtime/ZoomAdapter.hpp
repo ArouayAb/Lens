@@ -3,6 +3,8 @@
 #include "engine/common/FrameLoop.hpp"
 #include "engine/physics/RigidBodyWorld.hpp"
 #include "engine/scene/SceneImpl.hpp"
+#include <lens/app/Engine.hpp>
+#include "zoom/server/capture/FrameHost.hpp"
 #include "zoom/server/session/SessionHost.hpp"
 #include "platform/window/GlfwWindow.hpp"
 
@@ -16,9 +18,9 @@ namespace Lens::Internal {
     //   physics: every entity that has a body: its id and velocity; and how many bodies there are and how many are awake. Positions are in the world hash (the Transform) as the engine writes them back.
     //   all:     the two together.
     // Not covered: the GPU, the sound, particles, anything a game keeps in its own objects. A game that wants its own state in the picture adds an `ext.<game>.hash`.
-    class ZoomAdapter final : public Zoom::SessionHost {
+    class ZoomAdapter final : public Zoom::SessionHost, public Zoom::FrameHost {
     public:
-        ZoomAdapter(FrameLoop& frame, const SceneImpl& scene, const RigidBodyWorld& bodies, GlfwWindow* window) : frame_(frame), scene_(scene), bodies_(bodies), window_(window) {}
+        ZoomAdapter(Engine& engine, FrameLoop& frame, const SceneImpl& scene, const RigidBodyWorld& bodies, GlfwWindow* window) : engine_(engine), frame_(frame), scene_(scene), bodies_(bodies), window_(window) {}
 
         [[nodiscard]] uint64_t frame() const override { return frame_.frameCount(); }
         [[nodiscard]] double time() const override { return frame_.time(); }
@@ -32,7 +34,15 @@ namespace Lens::Internal {
         }
         [[nodiscard]] uint64_t hash(Zoom::HashScope scope) const override;
 
+        // What the capture and measure methods use: the scene drawn into a picture by the engine's own `renderToImage` (the way a screenshot is made, with a window or without), the numbers of `stats()`, and PNG encoding.
+        [[nodiscard]] std::string unsupportedReason() const override;
+        [[nodiscard]] Zoom::Image capture(uint32_t width, uint32_t height) override;
+        [[nodiscard]] Zoom::Size defaultSize() const override;
+        [[nodiscard]] std::vector<uint8_t> encodePng(const Zoom::Image& image) const override;
+        [[nodiscard]] nlohmann::json frameStats() const override;
+
     private:
+        Engine& engine_;
         FrameLoop& frame_;
         const SceneImpl& scene_;
         const RigidBodyWorld& bodies_;

@@ -4,7 +4,7 @@
   "changeKinds": {
     "always": "every ticket",
     "bugfix": "the ticket has the label type:bug, or its text says it fixes a defect",
-    "protocol": "files under zoom/server/ changed",
+    "protocol": "files under zoom/ changed (the protocol, the methods, the session, the transport, the capture methods)",
     "loading": "code that reads files or outside data changed (assets, formats, scene files, messages)",
     "window": "windows, the swapchain, input events or what a program prints changed",
     "threads": "threads, locks, queues or atomics were added or changed",
@@ -175,11 +175,11 @@
       "why": "The method table is the one source for hello, describe, the reference and the adapter.",
       "how": {
         "run": [
-          "build/tests/lens_unit_tests -sf=\"*unit/inspect/*\""
+          "build/zoom/zoom_unit_tests"
         ],
-        "read": "checkExamples ran over the real table of the engine (when it exists) and found nothing"
+        "read": "the methods the ticket adds are in a checkExamples test (each handler is run on its examples and its answer checked against its result schema); once an engine's whole table can be reached, checkExamples over it finds nothing"
       },
-      "evidence": "the doctest summary (cases and assertions passed), and the list returned by checkExamples over the engine's real table once it exists"
+      "evidence": "the doctest summary of the zoom suite (cases and assertions passed), and the tests that run checkExamples for the new methods"
     },
     {
       "id": "protocol.fuzz",

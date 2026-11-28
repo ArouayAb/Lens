@@ -82,3 +82,20 @@ TEST_CASE("a picture can be written as a raw ppm, without its alpha channel, and
     CHECK_THROWS_WITH_AS(saveImage("/definitely/not/here/picture.png", image), doctest::Contains("picture.png"), std::runtime_error);
     CHECK_THROWS_WITH_AS(saveImage("/definitely/not/here/picture.ppm", image), doctest::Contains("picture.ppm"), std::runtime_error);
 }
+
+TEST_CASE("a picture encoded to PNG in memory decodes to the same pixels, at any size")
+{
+    for (const uint32_t width : {1u, 3u, 17u}) {
+        ImageData image;
+        image.width = width;
+        image.height = 2;
+        for (uint32_t i = 0; i < width * 2; ++i) image.pixels.insert(image.pixels.end(), {static_cast<uint8_t>(i * 7), static_cast<uint8_t>(255 - i), static_cast<uint8_t>(i), static_cast<uint8_t>(i % 2 ? 255 : 128)});
+        const std::vector<uint8_t> png = encodePng(image);
+        REQUIRE(png.size() > 8);
+        CHECK(std::string(png.begin() + 1, png.begin() + 4) == "PNG");
+        const ImageData back = loadImageFromMemory(png);
+        CHECK(back.width == width);
+        CHECK(back.height == 2);
+        CHECK(back.pixels == image.pixels);
+    }
+}

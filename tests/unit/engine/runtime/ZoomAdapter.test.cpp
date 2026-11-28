@@ -5,7 +5,9 @@
 #if LENS_INSPECT
 
 #include "fixtures/NullWorld.hpp"
+#include "engine/runtime/EngineImpl.hpp"
 #include "engine/runtime/ZoomAdapter.hpp"
+#include "platform/files/ImageIO.hpp"
 
 using namespace Lens;
 using namespace Lens::Internal;
@@ -14,11 +16,20 @@ using Zoom::HashScope;
 
 namespace {
 
+    EngineConfig nullEngineConfig()
+    {
+        EngineConfig config;
+        config.headless = true;
+        config.device.backend = Backend::Null;
+        return config;
+    }
+
     struct Fixture {
         World world;
         FrameLoop loop{false, 0.0};
         RigidBodyWorld bodies{world.scene};
-        ZoomAdapter host{loop, world.scene, bodies, nullptr};
+        EngineImpl engine{nullEngineConfig()}; // the engine the adapter draws and reads statistics through
+        ZoomAdapter host{engine, loop, world.scene, bodies, nullptr};
 
         EntityId add(const char* name, const Vec3& at)
         {
@@ -111,6 +122,44 @@ TEST_CASE("the physics hash covers the bodies: how many, how many are awake, and
     const uint64_t falling = f.host.hash(HashScope::Physics);
     f.bodies.setVelocity(box, {0, 0, 0});
     CHECK(f.host.hash(HashScope::Physics) != falling);
+}
+
+TEST_CASE("on the null backend pictures are refused with the reason, and the default size is a fixed one without a window")
+{
+    Fixture f;
+    CHECK(f.host.unsupportedReason().find("null backend") != std::string::npos);
+    const Zoom::Size size = f.host.defaultSize();
+    CHECK((size.width == 1280 && size.height == 720));
+}
+
+TEST_CASE("a picture is encoded as a PNG that decodes to the same pixels")
+{
+    Fixture f;
+    Zoom::Image image;
+    image.width = 3;
+    image.height = 2;
+    for (uint32_t i = 0; i < 6; ++i) {
+        image.rgba.push_back(static_cast<uint8_t>(i * 40));
+        image.rgba.push_back(static_cast<uint8_t>(255 - i * 40));
+        image.rgba.push_back(static_cast<uint8_t>(i));
+        image.rgba.push_back(255);
+    }
+    const std::vector<uint8_t> png = f.host.encodePng(image);
+    REQUIRE(png.size() > 8);
+    CHECK(std::string(png.begin() + 1, png.begin() + 4) == "PNG");
+    const ImageData decoded = loadImageFromMemory(png);
+    CHECK(decoded.width == 3);
+    CHECK(decoded.height == 2);
+    CHECK(decoded.pixels == image.rgba);
+}
+
+TEST_CASE("the frame statistics say the numbers of the engine's last frame, by name")
+{
+    Fixture f;
+    const nlohmann::json stats = f.host.frameStats();
+    for (const char* key : {"frames", "fps", "frameMs", "stagesMs", "gpuPasses", "drawCalls", "triangles", "passes", "entities", "memory", "physics", "cpuLoad"}) CHECK_MESSAGE(stats.contains(key), key);
+    CHECK(stats["frameMs"].contains("onePercentLow"));
+    CHECK(stats["memory"].contains("gpuUsed"));
 }
 
 #endif // LENS_INSPECT
