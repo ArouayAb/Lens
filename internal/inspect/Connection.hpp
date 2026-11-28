@@ -13,7 +13,7 @@
 #include <vector>
 #include "inspect/Framing.hpp"
 #include "inspect/Message.hpp"
-#include "inspect/Methods.hpp"
+#include "inspect/MethodTable.hpp"
 #include "inspect/Protocol.hpp"
 #include "inspect/RoleArbiter.hpp"
 

@@ -1,4 +1,4 @@
-// Tests of the method types: the simple table (find, list in order, duplicates refused), the description a client reads, the errors a handler can throw, and the cancel flag.
+// Tests of the method types: the description a client reads, the errors a handler can throw, and the cancel flag.
 #include <doctest/doctest.h>
 
 #include <atomic>
@@ -7,47 +7,12 @@
 using namespace Lens::Internal::Inspect;
 using Json = nlohmann::json;
 
-namespace {
-    Method method(const std::string& name, Role role = Role::Observer)
-    {
-        Method m;
-        m.info.name = name;
-        m.info.since = "1.0";
-        m.info.role = role;
-        m.handler = [](const Request&, CallContext&) { return HandlerResult{}; };
-        return m;
-    }
-}
-
-TEST_CASE("methods are found by name and listed in the order of their names")
-{
-    SimpleMethodTable table;
-    table.add(method("world.get"));
-    table.add(method("session.step", Role::Controller));
-    table.add(method("capture.frame"));
-    REQUIRE(table.find("session.step") != nullptr);
-    CHECK(table.find("session.step")->info.role == Role::Controller);
-    CHECK(table.find("nothing.here") == nullptr);
-    const auto all = table.list();
-    REQUIRE(all.size() == 3);
-    CHECK(all[0]->info.name == "capture.frame");
-    CHECK(all[1]->info.name == "session.step");
-    CHECK(all[2]->info.name == "world.get");
-}
-
-TEST_CASE("a method with no name, or a name that is taken, is refused")
-{
-    SimpleMethodTable table;
-    CHECK_THROWS_AS(table.add(method("")), std::invalid_argument);
-    table.add(method("a.b"));
-    CHECK_THROWS_WITH_AS(table.add(method("a.b")), doctest::Contains("a.b"), std::invalid_argument);
-}
-
 TEST_CASE("the description of a method has what a client needs, the role by name, and deprecated only when it is")
 {
     MethodInfo info;
     info.name = "capture.frame";
     info.since = "1.0";
+    info.summary = "Takes a picture of the last frame.";
     info.role = Role::Observer;
     info.paramsSchema = {{"type", "object"}};
     info.resultSchema = {{"type", "object"}};
@@ -56,6 +21,7 @@ TEST_CASE("the description of a method has what a client needs, the role by name
     Json d = describeMethod(info);
     CHECK(d["name"] == "capture.frame");
     CHECK(d["since"] == "1.0");
+    CHECK(d["summary"] == "Takes a picture of the last frame.");
     CHECK(d["role"] == "observer");
     CHECK(d["params"]["type"] == "object");
     CHECK(d["errors"] == Json::array({"unsupported", "too_large"}));

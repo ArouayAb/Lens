@@ -6,6 +6,7 @@
 #include <random>
 #include <thread>
 #include "inspect/Connection.hpp"
+#include "inspect/MethodTable.hpp"
 
 using namespace Lens::Internal::Inspect;
 using Json = nlohmann::json;
@@ -14,7 +15,7 @@ namespace {
 
     // A table with a few methods that cover what the core must handle: an observer's method, a controller's, one that fails, one that attaches a blob, and one that waits for a cancel.
     struct Fixture {
-        SimpleMethodTable table;
+        MethodTable table;
         RoleArbiter arbiter;
         ConnectionConfig config;
         std::atomic<int> ran{0};
@@ -48,11 +49,13 @@ namespace {
             Method method;
             method.info.name = name;
             method.info.since = "1.0";
+            method.info.summary = "A method for the tests.";
             method.info.role = role;
             method.info.paramsSchema = {{"type", "object"}};
             method.info.resultSchema = {{"type", "object"}};
+            method.info.examples = Json::array({{{"params", Json::object()}, {"result", Json::object()}}});
             method.handler = std::move(handler);
-            table.add(std::move(method));
+            table.addCore(std::move(method));
         }
 
         std::unique_ptr<Connection> connect(uint64_t id = 1) { return std::make_unique<Connection>(id, config, table, arbiter, std::make_unique<LineFraming>(config.limits.maxMessageBytes), std::make_unique<Base64BlobEncoder>()); }
@@ -446,4 +449,123 @@ TEST_CASE("damaged input never crashes a connection, and the connection still wo
         for (const Json& message : out) answered = answered || message["id"] == "after";
         CHECK((answered || !connection->greeted())); // before hello it is refused, which is also an answer
     }
+}
+
+TEST_CASE("hello lists each method with its name, since, summary and role, so a client can choose before it describes")
+{
+    Fixture f;
+    auto connection = f.connect();
+    const Json methods = say(*connection, hello())[0]["result"]["methods"];
+    const auto step = std::find_if(methods.begin(), methods.end(), [](const Json& m) { return m["name"] == "test.change"; });
+    REQUIRE(step != methods.end());
+    CHECK((*step)["since"] == "1.0");
+    CHECK((*step)["summary"] == "A method for the tests.");
+    CHECK((*step)["role"] == "controller");
+}
+
+TEST_CASE("params that do not fit the schema in describe are refused before the handler runs, with the path and every fault")
+{
+    Fixture f;
+    Method strict;
+    strict.info.name = "test.strict";
+    strict.info.since = "1.0";
+    strict.info.summary = "Needs a count.";
+    strict.info.paramsSchema = Json::parse(R"({"type":"object","required":["count"],"additionalProperties":false,"properties":{"count":{"type":"integer","minimum":1}}})");
+    strict.info.resultSchema = {{"type", "object"}};
+    strict.info.examples = Json::parse(R"([{"params":{"count":2},"result":{}}])");
+    strict.handler = [&f](const Request&, CallContext&) {
+        ++f.ran;
+        return HandlerResult{};
+    };
+    f.table.addCore(std::move(strict));
+    auto connection = f.connect();
+    say(*connection, hello());
+
+    auto refused = [&](const std::string& params) {
+        const auto out = say(*connection, R"({"id":9,"method":"test.strict","params":)" + params + "}");
+        REQUIRE(out.size() == 1);
+        CHECK(out[0]["error"]["name"] == "bad_params");
+        return out[0]["error"];
+    };
+    const Json missing = refused("{}");
+    CHECK(missing["message"].get<std::string>().find("params.count is required") != std::string::npos);
+    CHECK(missing["message"].get<std::string>().find("describe test.strict") != std::string::npos); // it says where to look
+    CHECK(missing["data"]["issues"][0]["path"] == "params.count");
+    const Json two = refused(R"({"count":0,"extra":1})");
+    CHECK(two["data"]["issues"].size() == 2);
+    refused(R"({"count":"3"})");
+    CHECK(f.ran == 0);
+    CHECK(connection->pendingCount() == 0); // nothing was queued, so the id is free again
+
+    CHECK(say(*connection, R"({"id":9,"method":"test.strict","params":{"count":2}})").empty()); // a good one is queued
+    CHECK(run(*connection).size() == 1);
+    CHECK(f.ran == 1);
+}
+
+TEST_CASE("an observer calling a controller method is told forbidden even when its params are wrong")
+{
+    Fixture f;
+    auto connection = f.connect();
+    say(*connection, hello("observer"));
+    f.table.freeze();
+    const auto out = say(*connection, R"({"id":2,"method":"test.change","params":{}})");
+    REQUIRE(out.size() == 1);
+    CHECK(out[0]["error"]["name"] == "forbidden");
+}
+
+TEST_CASE("a method registered once appears in hello, in describe, in the generated reference and in the contract test")
+{
+    Fixture f;
+    Method m;
+    m.info.name = "session.step";
+    m.info.since = "1.0";
+    m.info.summary = "Advances the engine by whole frames.";
+    m.info.role = Role::Controller;
+    m.info.paramsSchema = Json::parse(R"({"type":"object","required":["frames"],"properties":{"frames":{"type":"integer","minimum":1}}})");
+    m.info.resultSchema = Json::parse(R"({"type":"object","required":["frame"],"properties":{"frame":{"type":"string","format":"uint64"}}})");
+    m.info.examples = Json::parse(R"([{"params":{"frames":2},"result":{"frame":"2"}}])");
+    m.handler = [](const Request&, CallContext&) { return HandlerResult{{{"frame", "2"}}, {}}; };
+    f.table.addCore(std::move(m));
+    f.table.freeze();
+
+    auto connection = f.connect();
+    const auto greeting = say(*connection, hello("controller"));
+    const Json& listed = greeting[0]["result"]["methods"];
+    CHECK(std::any_of(listed.begin(), listed.end(), [](const Json& entry) { return entry["name"] == "session.step"; }));
+    const auto described = say(*connection, R"({"id":2,"method":"describe","params":{"method":"session.step"}})");
+    CHECK(described[0]["result"]["summary"] == "Advances the engine by whole frames.");
+    CHECK(described[0]["result"]["params"]["required"][0] == "frames");
+    CHECK(referenceMarkdown(f.table).find("## `session.step`") != std::string::npos);
+    const auto failures = checkExamples(f.table, [](const Method& method) { return method.info.name != "session.step"; });
+    CHECK(failures.empty());
+    say(*connection, R"({"id":3,"method":"session.step","params":{"frames":2}})");
+    const auto ran = run(*connection);
+    REQUIRE(ran.size() == 1);
+    CHECK(ran[0]["result"]["frame"] == "2");
+}
+
+TEST_CASE("a game registers a method under its own name, and a client discovers it, describes it and calls it like any other")
+{
+    Fixture f;
+    Method m;
+    m.info.name = "ext.bench.nextScene";
+    m.info.since = "1.0";
+    m.info.summary = "Moves the benchmark to the next scene.";
+    m.info.role = Role::Controller;
+    m.info.paramsSchema = {{"type", "object"}};
+    m.info.resultSchema = Json::parse(R"({"type":"object","required":["scene"],"properties":{"scene":{"type":"string"}}})");
+    m.info.examples = Json::parse(R"([{"params":{},"result":{"scene":"avalanche"}}])");
+    m.handler = [](const Request&, CallContext&) { return HandlerResult{{{"scene", "avalanche"}}, {}}; };
+    f.table.addExtension("bench", std::move(m));
+    f.table.freeze();
+
+    auto connection = f.connect();
+    const auto greeting = say(*connection, hello("controller"));
+    const Json& listed = greeting[0]["result"]["methods"];
+    CHECK(std::any_of(listed.begin(), listed.end(), [](const Json& entry) { return entry["name"] == "ext.bench.nextScene"; }));
+    CHECK(say(*connection, R"({"id":2,"method":"describe","params":{"method":"ext.bench.nextScene"}})")[0]["result"]["name"] == "ext.bench.nextScene");
+    say(*connection, R"({"id":3,"method":"ext.bench.nextScene"})");
+    const auto ran = run(*connection);
+    REQUIRE(ran.size() == 1);
+    CHECK(ran[0]["result"]["scene"] == "avalanche");
 }

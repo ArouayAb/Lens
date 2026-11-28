@@ -1,6 +1,7 @@
 #include "inspect/Connection.hpp"
 
 #include <algorithm>
+#include "inspect/Schema.hpp"
 
 namespace Lens::Internal::Inspect {
 
@@ -141,11 +142,21 @@ namespace Lens::Internal::Inspect {
             out.push_back(refuse(request.id, ErrorCode::MethodNotFound, "there is no method " + request.method + ": see the list in the answer to hello, or describe", {{"method", request.method}}));
             return;
         }
-        std::lock_guard lock(mutex_);
-        if (method->info.role == Role::Controller && role_ != Role::Controller) {
-            out.push_back(refuse(request.id, ErrorCode::Forbidden, request.method + " changes the state of the engine, which only the controller may do: this connection is an observer", {{"method", request.method}, {"role", roleName(role_)}}));
+        {
+            std::lock_guard lock(mutex_);
+            if (method->info.role == Role::Controller && role_ != Role::Controller) {
+                out.push_back(refuse(request.id, ErrorCode::Forbidden, request.method + " changes the state of the engine, which only the controller may do: this connection is an observer", {{"method", request.method}, {"role", roleName(role_)}}));
+                return;
+            }
+        }
+        // The params must fit the schema the client was told in describe: a handler may rely on its shape. (Outside the lock: a big message is walked once, and answering others is not held up.)
+        if (const auto issues = checkValue(method->info.paramsSchema, request.params); !issues.empty()) {
+            Json list = Json::array();
+            for (const SchemaIssue& found : issues) list.push_back({{"path", found.path}, {"message", found.message}});
+            out.push_back(refuse(request.id, ErrorCode::BadParams, "the params of " + request.method + " do not fit: " + issues.front().path + " " + issues.front().message + " (describe " + request.method + " shows the schema)", {{"issues", list}}));
             return;
         }
+        std::lock_guard lock(mutex_);
         if (inFlight_.count(request.id.key()) != 0) {
             out.push_back(refuse(request.id, ErrorCode::BadParams, "a request with this id is still waiting or running: use another id"));
             return;
@@ -206,7 +217,7 @@ namespace Lens::Internal::Inspect {
         }
         Json methods = Json::array();
         for (const Method* method : methods_.list()) {
-            Json entry = {{"name", method->info.name}, {"since", method->info.since}};
+            Json entry = {{"name", method->info.name}, {"since", method->info.since}, {"summary", method->info.summary}, {"role", roleName(method->info.role)}};
             if (method->info.deprecated) entry["deprecated"] = true;
             methods.push_back(entry);
         }

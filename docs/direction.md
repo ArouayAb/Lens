@@ -46,3 +46,5 @@ A change is done when: it builds and its tests pass in the debug, release and sa
 - 2026-11-28: inspection protocol binary data (#154): base64 in the JSON for v0, behind a framing and blob abstraction so a binary side channel can be added later without changing handlers.
 - 2026-11-28: inspection protocol roles (#155): one controller, many read-only observers.
 - 2026-11-28: inspection protocol stability (#160): documented and versioned, experimental until 1.0.
+- 2026-11-28: telemetry (#156): one subsystem for spans, metrics and records (profiler, statistics and trace points are views and sinks of it), gated at run time; epic #173.
+- 2026-11-28: MCP adapter language (#159): TypeScript with the MCP SDK; it is the first part of Lens Zoom, the one external tool that is expected to replace the Python scripts in tools/.

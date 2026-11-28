@@ -3,7 +3,6 @@
 #include <atomic>
 #include <exception>
 #include <functional>
-#include <map>
 #include <nlohmann/json.hpp>
 #include <string>
 #include <string_view>
@@ -18,6 +17,7 @@ namespace Lens::Internal::Inspect {
     struct MethodInfo {
         std::string name;                 // `domain.verb`, or `ext.<game>.<verb>`
         std::string since;                // the protocol version it appeared in
+        std::string summary;              // one sentence that says what it does: it becomes the description of the tool an adapter makes from it
         bool deprecated{false};
         Role role{Role::Observer};        // the least role that may call it
         nlohmann::json paramsSchema = nlohmann::json::object();
@@ -58,25 +58,13 @@ namespace Lens::Internal::Inspect {
         Handler handler;
     };
 
-    // Where methods are found. The real table, with its registration rules, the generated reference and the extension namespace, is ticket #171; this is only what the core needs of it.
+    // Where methods are found. The one implementation is MethodTable (MethodTable.hpp); the core only needs this much of it.
     class MethodSource {
     public:
         virtual ~MethodSource() = default;
         [[nodiscard]] virtual const Method* find(std::string_view name) const = 0;
         // Every method, in the order of their names.
         [[nodiscard]] virtual std::vector<const Method*> list() const = 0;
-    };
-
-    // A small table made of what is added to it: enough for the core and its tests. A name added twice is an error.
-    class SimpleMethodTable final : public MethodSource {
-    public:
-        // Throws std::invalid_argument for an empty name or a name that is already there.
-        void add(Method method);
-        [[nodiscard]] const Method* find(std::string_view name) const override;
-        [[nodiscard]] std::vector<const Method*> list() const override;
-
-    private:
-        std::map<std::string, Method, std::less<>> methods_;
     };
 
     // The description of a method as a client reads it.
