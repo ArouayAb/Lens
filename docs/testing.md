@@ -93,3 +93,9 @@ mise run test window         # ctest --preset window
 * Linux and Windows have not run these tests yet (there is no CI; the first build on each will show what is missing). The tests are written for it: GPU
   and display parts skip, paths use the standard library, environment variables go through `tests/support/ScopedEnvironment.hpp`.
 * The installed library does not carry the Vulkan loader with it yet (phase 10 in the roadmap); the install test says where the loader is.
+
+## Acceptance criteria
+
+What "done" means for a ticket is written down as data in `.claude/skills/accept/criteria.json`, and the `accept` skill (`/accept #N`) runs the criteria that apply to the kind of change and prints pass, fail or not-checkable for each with the evidence. A criterion whose tool does not exist yet is **not-checkable**, never a pass. Before it, `/ticket-audit` reviews the files of the ticket (`.claude/skills/ticket-audit/checklist.json`); the whole-engine `audit` stays separate.
+
+To add a criterion, add an entry to `criteria.json`: `id`, `appliesTo` (the kinds of change from `changeKinds`), `why`, `how` (`run`: commands; `read`: what to look at; `note`: when it cannot be checked yet) and `evidence` (what to print). The skill text does not change.

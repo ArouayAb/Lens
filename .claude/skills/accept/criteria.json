@@ -1,0 +1,340 @@
+{
+  "version": 1,
+  "about": "The acceptance criteria of Lens, by kind of change. The accept skill reads this file, picks the criteria that apply to a ticket, runs each `how` and reports pass, fail or not-checkable with the evidence. Lens Zoom will read the same file later. To add a criterion, add an entry: nothing else changes.",
+  "changeKinds": {
+    "always": "every ticket",
+    "bugfix": "the ticket has the label type:bug, or its text says it fixes a defect",
+    "protocol": "files under internal/inspect/ changed",
+    "loading": "code that reads files or outside data changed (assets, formats, scene files, messages)",
+    "window": "windows, the swapchain, input events or what a program prints changed",
+    "threads": "threads, locks, queues or atomics were added or changed",
+    "api": "files under include/lens/ changed",
+    "performance": "the ticket claims a change in speed, memory or per-frame cost",
+    "visual": "what is drawn changed",
+    "dependency": "files under cmake/ or CMakeLists.txt changed, or a third-party library was added"
+  },
+  "status": [
+    "pass",
+    "fail",
+    "not-checkable"
+  ],
+  "criteria": [
+    {
+      "id": "all.presets",
+      "appliesTo": [
+        "always"
+      ],
+      "why": "A change that passes only in debug is not done: release treats warnings as errors and sanitize finds memory bugs.",
+      "how": {
+        "run": [
+          "mise run test",
+          "cmake --workflow --preset release",
+          "cmake --workflow --preset sanitize"
+        ]
+      },
+      "evidence": "the test count of each preset, which must be equal to or higher than before the ticket; any failure by name"
+    },
+    {
+      "id": "all.known-failure",
+      "appliesTo": [
+        "always"
+      ],
+      "why": "The known failure in CLAUDE.md is not a regression; any other failure is.",
+      "how": {
+        "read": "the failures of the runs above; each must be the windowed integration test named in CLAUDE.md or none"
+      },
+      "evidence": "the list of failing tests, or none"
+    },
+    {
+      "id": "all.tests-for-code",
+      "appliesTo": [
+        "always"
+      ],
+      "why": "Code with no test breaks silently.",
+      "how": {
+        "read": "git status and git diff --stat: every new or changed file under internal/ or include/ has a test file changed or added that covers it, or a stated reason"
+      },
+      "evidence": "the list of changed source files with the test file next to each"
+    },
+    {
+      "id": "all.ticket-audit",
+      "appliesTo": [
+        "always"
+      ],
+      "why": "The ticket audit is the review of the ticket's own files (decided with #178).",
+      "how": {
+        "read": "the comments of the ticket: one starts with 'Ticket audit', is dated after the last code change, and no finding is left without a fix or a linked ticket"
+      },
+      "evidence": "the link of the audit comment and the count of findings fixed and ticketed"
+    },
+    {
+      "id": "all.checkboxes",
+      "appliesTo": [
+        "always"
+      ],
+      "why": "'Done' means each promise of the ticket is shown, one by one.",
+      "how": {
+        "read": "each acceptance checkbox of the ticket: map it to a test name or to a command and its output"
+      },
+      "evidence": "a row per checkbox: the test or the command, and its result"
+    },
+    {
+      "id": "all.as-built",
+      "appliesTo": [
+        "always"
+      ],
+      "why": "The ticket is the documentation; it must say what was built and what was decided on the way.",
+      "how": {
+        "read": "the ticket body has an 'As built' section that matches the code (names, behaviour, anything decided without asking marked as such)"
+      },
+      "evidence": "the heading found, and one fact from it checked against the code"
+    },
+    {
+      "id": "all.board",
+      "appliesTo": [
+        "always"
+      ],
+      "why": "The board is how the owner follows the work.",
+      "how": {
+        "run": [
+          "gh project item-list 2 --owner ArouayAb --format json"
+        ],
+        "read": "the ticket is In review while it waits for the owner, and never Done before the owner accepts"
+      },
+      "evidence": "the status found"
+    },
+    {
+      "id": "all.commit-style",
+      "appliesTo": [
+        "always"
+      ],
+      "why": "The history follows the owner's style, and nothing is committed unasked.",
+      "how": {
+        "run": [
+          "git log -1 --format=%B"
+        ],
+        "read": "a lowercase plain sentence with no prefix, then the Co-Authored-By line from CLAUDE.md; the commit was asked for"
+      },
+      "evidence": "the message of the last commit of the ticket"
+    },
+    {
+      "id": "all.clean-tree",
+      "appliesTo": [
+        "always"
+      ],
+      "why": "Nothing from the ticket may be left out of the commit or left behind in a stray file.",
+      "how": {
+        "run": [
+          "git status --short"
+        ],
+        "read": "every changed or new file belongs to the ticket; no scratch files, tokens or machine paths"
+      },
+      "evidence": "the output of git status --short"
+    },
+    {
+      "id": "bugfix.regression-test",
+      "appliesTo": [
+        "bugfix"
+      ],
+      "why": "A bug fixed without a test comes back.",
+      "how": {
+        "read": "the new test; revert only the fix, run the test (it must fail), restore the fix (it must pass)"
+      },
+      "evidence": "the failing output without the fix and the passing output with it"
+    },
+    {
+      "id": "bugfix.cause",
+      "appliesTo": [
+        "bugfix"
+      ],
+      "why": "A fix without a cause is a guess.",
+      "how": {
+        "read": "the ticket states the root cause with the evidence that showed it"
+      },
+      "evidence": "the sentence of the ticket that says the cause"
+    },
+    {
+      "id": "protocol.contract",
+      "appliesTo": [
+        "protocol"
+      ],
+      "why": "The method table is the one source for hello, describe, the reference and the adapter.",
+      "how": {
+        "run": [
+          "build/tests/lens_unit_tests -sf=\"*unit/inspect/*\""
+        ],
+        "read": "checkExamples ran over the real table of the engine (when it exists) and found nothing"
+      },
+      "evidence": "the doctest summary (cases and assertions passed), and the list returned by checkExamples over the engine's real table once it exists"
+    },
+    {
+      "id": "protocol.fuzz",
+      "appliesTo": [
+        "protocol"
+      ],
+      "why": "Messages come from outside: damaged input must never crash a connection.",
+      "how": {
+        "run": [
+          "LENS_FUZZ_ROUNDS=20000 ctest --preset sanitize -R damaged"
+        ]
+      },
+      "evidence": "the pass line of the fuzz test and the number of rounds"
+    },
+    {
+      "id": "protocol.limits",
+      "appliesTo": [
+        "protocol"
+      ],
+      "why": "Every outside value needs a bound before it is trusted.",
+      "how": {
+        "read": "each new input of the protocol has a size, depth or count limit and a test that goes over it"
+      },
+      "evidence": "the limit and the test for each new input"
+    },
+    {
+      "id": "loading.damaged",
+      "appliesTo": [
+        "loading"
+      ],
+      "why": "A damaged file must produce an error, never a crash or a hang.",
+      "how": {
+        "run": [
+          "LENS_FUZZ_ROUNDS=20000 ctest --preset sanitize -R damaged"
+        ]
+      },
+      "evidence": "the pass line and the rounds"
+    },
+    {
+      "id": "loading.warn",
+      "appliesTo": [
+        "loading"
+      ],
+      "why": "A failed load that only sets lastError() went unseen once and made a scene black (#17, warn when an asset call fails).",
+      "how": {
+        "read": "every failure path of the new loading code writes a warning to the log with the reason, with a test"
+      },
+      "evidence": "the failure paths and the test of each"
+    },
+    {
+      "id": "window.ctest",
+      "appliesTo": [
+        "window"
+      ],
+      "why": "The window tests are not in the default run, and one regression was only caught by them.",
+      "how": {
+        "run": [
+          "ctest --preset window"
+        ],
+        "note": "they flash the screen; the monitor must be on"
+      },
+      "evidence": "the pass line, or the known monitor failure of CLAUDE.md"
+    },
+    {
+      "id": "threads.tsan",
+      "appliesTo": [
+        "threads"
+      ],
+      "why": "A data race passes every other test and fails once in a hundred runs.",
+      "how": {
+        "run": [
+          "cmake --workflow --preset tsan"
+        ]
+      },
+      "evidence": "the pass line and the test count"
+    },
+    {
+      "id": "threads.rules",
+      "appliesTo": [
+        "threads"
+      ],
+      "why": "The engine's objects may only be used on the engine thread.",
+      "how": {
+        "read": "docs/threading.md against each new thread, callback or queue: which thread runs it, and what it may touch"
+      },
+      "evidence": "a line per thread or callback: who runs it, what it touches"
+    },
+    {
+      "id": "api.docs",
+      "appliesTo": [
+        "api"
+      ],
+      "why": "The public API is a promise to the users of the engine.",
+      "how": {
+        "read": "every new public name is in a header comment, in the docs page of its area, and used in an api test"
+      },
+      "evidence": "the names with their doc line and their test"
+    },
+    {
+      "id": "api.compat",
+      "appliesTo": [
+        "api"
+      ],
+      "why": "A silent break of the API breaks every game.",
+      "how": {
+        "read": "git diff of include/lens/: each removed or changed signature is named in the ticket as a deliberate break"
+      },
+      "evidence": "the changed signatures and where the ticket says so"
+    },
+    {
+      "id": "performance.method",
+      "appliesTo": [
+        "performance"
+      ],
+      "why": "A performance claim is a measurement, not a number we decided (the method of #167, how overhead is measured).",
+      "how": {
+        "read": "the ticket records a paired A/B run in one session, the A/A noise floor, and what was counted (work counts, gpuMs as the control); judged against the history, never against a fixed number",
+        "note": "not-checkable until the method of #167 exists; say so"
+      },
+      "evidence": "the A/B result, the noise floor and the control"
+    },
+    {
+      "id": "performance.no-regression",
+      "appliesTo": [
+        "performance"
+      ],
+      "why": "A feature that is slower everywhere else is a regression.",
+      "how": {
+        "run": [
+          "build-release/lens_profile_compare <baseline folder under tools/baselines> <folder of the new run>"
+        ],
+        "note": "judged against the measured noise floor"
+      },
+      "evidence": "the compare report: changes beyond the noise floor"
+    },
+    {
+      "id": "visual.capture",
+      "appliesTo": [
+        "visual"
+      ],
+      "why": "'Looks right' has no number: no black frames, stable lights, the camera clear of objects.",
+      "how": {
+        "read": "a capture and a measurement of the changed scene (Lens Zoom: capture and measure)",
+        "note": "not-checkable until Zoom can capture frames; say so and ask the owner to look"
+      },
+      "evidence": "the capture and the measured values"
+    },
+    {
+      "id": "visual.stable",
+      "appliesTo": [
+        "visual"
+      ],
+      "why": "Lights and levels of detail that pop between frames are a defect a single picture cannot show.",
+      "how": {
+        "read": "a trace of the lights and levels over a camera path, with no entity entering or leaving the kept set without a reason",
+        "note": "not-checkable until the telemetry topics of #8 exist"
+      },
+      "evidence": "the trace diff over the path"
+    },
+    {
+      "id": "dependency.pinned",
+      "appliesTo": [
+        "dependency"
+      ],
+      "why": "An unpinned or unneeded dependency is a future breakage.",
+      "how": {
+        "read": "the dependency is pinned to a tag or commit in cmake/Dependencies.cmake, its licence is compatible, and the ticket says why it is needed"
+      },
+      "evidence": "the pin, the licence, the sentence of the ticket"
+    }
+  ]
+}
