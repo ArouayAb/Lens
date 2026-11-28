@@ -7,6 +7,8 @@ A small game engine in C++20 (Vulkan, with a null backend for tests). Public API
 * **Local by default; GitHub for the backlogs.** The code stays local: commit only when asked, and push only when asked. With the user's **personal** Claude account (this one) the GitHub repo `ArouayAb/Lens` (private) is used for **issues and the Project board** (the backlogs: engine, game, tooling, examples; see `docs/direction.md`), through `gh`. The rule of staying fully local, with no plugins or connectors pushed to or read from, is for the user's **professional** account: if the session is not the personal one, do not use GitHub. Never upload assets, tokens or machine details.
 * **Propose first, apply after the user agrees.** Commit only when asked (or when the user has said to commit at the end of a phase), in the user's style: a
   lowercase plain sentence, no prefix, then the line `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`. Check `git status` before `git add -A`.
+* **Tickets are the documentation for designs and specs** (GitHub issues: an epic for the whole, child tickets in full with acceptance criteria), not markdown files; a ticket is Ready only when its design is validated and its decisions are Accepted (the Decisions view of the Lens project). See `docs/direction.md`.
+* **Keep the board up to date, always:** when starting a ticket, move it to In progress first (and say so in a comment if useful); when the work is done and awaiting the owner, move it to In review; when accepted, Done and closed; when blocked, add `status:blocked` and note why. Update the board in the same step as the work, not after.
 * Say how far the plan is at the end of each step.
 * Explain simply: the user is a professional engineer, new to graphics and Vulkan.
 
