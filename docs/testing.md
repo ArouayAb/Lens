@@ -96,9 +96,9 @@ mise run test window         # ctest --preset window
 
 ## The inspection server in the tests
 
-The server (`internal/inspect/`, the engine's side in `internal/engine/runtime/EngineInspection.*`) is built when `LENS_INSPECT` is on, which is every preset except `release`: nothing of it is in a release binary. The test
+The server (`zoom/server/`, the engine's side in `internal/engine/runtime/ZoomAdapter.*`) is built when `LENS_INSPECT` is on, which is every preset except `release`: nothing of it is in a release binary. The test
 `inspect_symbols_match_option` checks that with a symbol listing of the library, and the unit and integration tests of the server are not built when it is off (so the release run has fewer tests). The tests of the server
-use real Unix sockets with a short folder name (`tests/support/process/InspectClient.hpp`: `SocketFolder` and `InspectClient`); the engine is driven by a thread of the test, as a game's loop would be.
+use real Unix sockets with a short folder name (`zoom/tests/support/InspectClient.hpp`: `SocketFolder` and `InspectClient`); the engine is driven by a thread of the test, as a game's loop would be.
 
 ## The structure check
 

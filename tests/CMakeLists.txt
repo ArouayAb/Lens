@@ -1,12 +1,12 @@
 # The test executables, one per layer (see cmake/LensTesting.cmake for how they are made).
 
-# The tests of the inspection server are built only when the server is (the release preset leaves it out).
-set(LENS_UNIT_EXCLUDE "")
+# The tests that drive an engine through the inspection server are built only when the server is (the release preset leaves it out). The server's own tests are in zoom/tests.
+set(LENS_INSPECT_EXCLUDE "")
 if(NOT LENS_INSPECT)
-    set(LENS_UNIT_EXCLUDE inspect)
+    set(LENS_INSPECT_EXCLUDE inspect)
 endif()
-lens_add_test_suite(lens_unit_tests unit ROOT unit EXCLUDE ${LENS_UNIT_EXCLUDE} LIBS lens_internal glm::glm)
-lens_add_test_suite(lens_integration_tests integration ROOT integration EXCLUDE ${LENS_UNIT_EXCLUDE} LIBS lens_internal)
+lens_add_test_suite(lens_unit_tests unit ROOT unit LIBS lens_internal glm::glm)
+lens_add_test_suite(lens_integration_tests integration ROOT integration EXCLUDE ${LENS_INSPECT_EXCLUDE} LIBS lens_internal INCLUDES ${CMAKE_SOURCE_DIR}/zoom/tests/support)
 lens_add_test_suite(lens_api_tests api ROOT api LIBS Lens::lens)
 
 # Every public header must compile on its own (one that only works after another header was included is a bug).
@@ -30,9 +30,12 @@ lens_enable_warnings(lens_header_checks)
 add_test(NAME test_files_match_sources COMMAND ${CMAKE_COMMAND} -DSOURCE_DIR=${CMAKE_SOURCE_DIR} -P ${CMAKE_SOURCE_DIR}/cmake/CheckTestFiles.cmake)
 set_tests_properties(test_files_match_sources PROPERTIES LABELS checks)
 
-# The inspection server is in the library when LENS_INSPECT is on and nowhere in it when it is off (a symbol check on the library).
-add_test(NAME inspect_symbols_match_option COMMAND ${CMAKE_COMMAND} -DLIBRARY=$<TARGET_FILE:lens_internal> -DEXPECT_INSPECT=${LENS_INSPECT} -P ${CMAKE_SOURCE_DIR}/cmake/CheckInspectSymbols.cmake)
-set_tests_properties(inspect_symbols_match_option PROPERTIES LABELS checks)
+# The inspection server is in the engine's library when LENS_INSPECT is on and nowhere in it when it is off (a check of the shared library: its symbols are hidden, so it looks for the server's own strings).
+add_test(NAME zoom_in_library_matches_option COMMAND ${CMAKE_COMMAND} -DLIBRARY=$<TARGET_FILE:lens> -DEXPECT_ZOOM=${LENS_INSPECT} -P ${CMAKE_SOURCE_DIR}/cmake/CheckZoomInLibrary.cmake)
+# Zoom is engine-agnostic: nothing under zoom/ includes the engine (and a test of that check).
+add_test(NAME zoom_is_independent COMMAND ${CMAKE_COMMAND} -DSOURCE_DIR=${CMAKE_SOURCE_DIR} -P ${CMAKE_SOURCE_DIR}/cmake/CheckZoomIndependence.cmake)
+add_test(NAME zoom_check_works COMMAND ${CMAKE_COMMAND} -DSOURCE_DIR=${CMAKE_SOURCE_DIR} -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/zoom_check_work -P ${CMAKE_SOURCE_DIR}/cmake/TestZoomIndependenceCheck.cmake)
+set_tests_properties(zoom_in_library_matches_option zoom_is_independent zoom_check_works PROPERTIES LABELS checks)
 
 # Folders are layers (decision #179): no folder over the limit unless it is on the allow-list of folders still to be split, which only shrinks. And a test of that check itself.
 add_test(NAME folders_are_layers COMMAND ${CMAKE_COMMAND} -DSOURCE_DIR=${CMAKE_SOURCE_DIR} -P ${CMAKE_SOURCE_DIR}/cmake/CheckFolderSizes.cmake)

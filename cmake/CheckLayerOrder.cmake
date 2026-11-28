@@ -1,7 +1,7 @@
 # Folders are layers (decision #179): the includes between the layers of a module go one way. Run as a CTest test (see tests/CMakeLists.txt):
 #   cmake -DSOURCE_DIR=<repository> [-DLAYERS=<file>] -P cmake/CheckLayerOrder.cmake
-# cmake/structure_layers.txt says, for each layered module (a folder under internal/ or include/), its layers from the lowest: "internal/inspect: protocol < methods < session transport". A file in a layer folder may include a file of its own layer, of a sibling
-# on the same rank (written side by side: "session transport") or of a lower one (`#include "inspect/<layer>/..."` for internal/inspect, `#include <lens/<layer>/...>` for include/lens); only an include of a higher layer is an error, because that is what would turn the layers into a tangle.
+# cmake/structure_layers.txt says, for each layered module (a folder under internal/, include/ or zoom/), its layers from the lowest: "zoom/server: protocol < methods < session transport". A file in a layer folder may include a file of its own layer, of a sibling
+# on the same rank (written side by side: "session transport") or of a lower one (`#include "inspect/<layer>/..."` for zoom/server, `#include <lens/<layer>/...>` for include/lens); only an include of a higher layer is an error, because that is what would turn the layers into a tangle.
 # Siblings may use each other (decision #179, as the owner clarified on 2026-11-28). Files directly in the module's folder are above every layer and may include any of them.
 cmake_minimum_required(VERSION 3.25)
 
@@ -19,7 +19,7 @@ foreach(line ${lines})
     if(line STREQUAL "" OR line MATCHES "^#")
         continue()
     endif()
-    if(NOT line MATCHES "^((internal|include)/[a-zA-Z0-9_/]+): *(.+)$")
+    if(NOT line MATCHES "^((internal|include|zoom)/[a-zA-Z0-9_/]+): *(.+)$")
         message(FATAL_ERROR "${LAYERS}: cannot read the line '${line}' (expected: <module>: <layer> < <layer> ...)")
     endif()
     set(module ${CMAKE_MATCH_1})

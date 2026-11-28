@@ -1,0 +1,46 @@
+#include "zoom/server/Inspector.hpp"
+
+#include "zoom/server/protocol/Protocol.hpp"
+#include "zoom/server/session/SessionMethods.hpp"
+
+namespace Zoom {
+
+    Inspector::Inspector(InspectorConfig config, SessionHost& host) : host_(host), waitAtStart_(config.waitAtStart)
+    {
+        registerSessionMethods(methods_, session_, host_);
+        methods_.freeze(); // from here the table is only read, by the server's thread and the engine's
+        server_ = std::make_unique<Server>(ServerConfig{std::move(config.socketPath), std::move(config.connection)}, methods_);
+    }
+
+    void Inspector::atFrameStart()
+    {
+        if (!started_) {
+            started_ = true;
+            if (waitAtStart_) session_.pause(); // the engine has built its world: it waits at frame 0
+        }
+        using Kind = Session::Tick::Kind;
+        for (;;) {
+            server_->pump();
+            const Session::Tick tick = session_.atFrameStart(host_.frame());
+            switch (tick.kind) {
+                case Kind::Proceed:
+                    if (tick.progress) server_->sendEvent(tick.owner, "progress", {{"framesDone", tick.framesDone}, {"framesTotal", tick.framesTotal}, {"frame", uint64Text(host_.frame())}});
+                    return;
+                case Kind::StepFinished:
+                    host_.setManualDelta(session_.fixedDelta()); // the clock goes back to what the client chose
+                    server_->finishDeferred(tick.owner, HandlerResult{{{"frames", tick.framesDone}, {"frame", uint64Text(host_.frame())}, {"time", host_.time()}}, {}, false});
+                    break; // paused now: the loop holds, and runs whatever came in meanwhile
+                case Kind::StepCancelled:
+                    host_.setManualDelta(session_.fixedDelta());
+                    server_->failDeferred(tick.owner, {ErrorCode::Cancelled, "the step was cancelled after " + std::to_string(tick.framesDone) + " frames", {{"framesDone", tick.framesDone}, {"frame", uint64Text(host_.frame())}}});
+                    break;
+                case Kind::Hold:
+                    if (host_.quitRequested()) return; // asked to quit while held: the engine ends
+                    host_.keepAlive();
+                    server_->waitForWork(heldWait);
+                    break;
+            }
+        }
+    }
+
+} // Zoom

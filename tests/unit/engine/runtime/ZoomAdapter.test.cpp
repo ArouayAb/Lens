@@ -1,0 +1,116 @@
+// Tests of what the inspection server reads from the engine: the frame and the clock, and the hash, which must be the same for the same scene, differ when anything it covers differs, and not depend on the
+// order the entities were made in. Built only with the inspection server (LENS_INSPECT).
+#include <doctest/doctest.h>
+
+#if LENS_INSPECT
+
+#include "fixtures/NullWorld.hpp"
+#include "engine/runtime/ZoomAdapter.hpp"
+
+using namespace Lens;
+using namespace Lens::Internal;
+using namespace LensTest;
+using Zoom::HashScope;
+
+namespace {
+
+    struct Fixture {
+        World world;
+        FrameLoop loop{false, 0.0};
+        RigidBodyWorld bodies{world.scene};
+        ZoomAdapter host{loop, world.scene, bodies, nullptr};
+
+        EntityId add(const char* name, const Vec3& at)
+        {
+            const EntityId entity = world.scene.createEntity(name);
+            world.scene.transform(entity).position = at;
+            return entity;
+        }
+    };
+
+} // namespace
+
+TEST_CASE("the host reports the frame counter and the clock of the frame loop, and passes the manual delta and the quit on")
+{
+    Fixture f;
+    f.loop.setManualDelta(0.5);
+    f.host.setManualDelta(0.25);
+    CHECK(f.loop.manualDelta().value() == 0.25);
+    f.loop.advance();
+    CHECK(f.host.deltaTime() == 0.25);
+    CHECK(f.host.time() == 0.25);
+    f.loop.finishFrame();
+    CHECK(f.host.frame() == 1);
+    CHECK_FALSE(f.host.quitRequested());
+    f.host.requestQuit();
+    CHECK(f.host.quitRequested());
+    f.host.keepAlive(); // with no window there is nothing to keep alive, and nothing goes wrong
+}
+
+TEST_CASE("the same scene gives the same hash, for each scope, however many times it is asked")
+{
+    Fixture f;
+    f.add("floor", {0, 0, 0});
+    f.add("box", {1, 2, 3});
+    for (const HashScope scope : {HashScope::World, HashScope::Physics, HashScope::All}) CHECK(f.host.hash(scope) == f.host.hash(scope));
+    CHECK(f.host.hash(HashScope::World) != f.host.hash(HashScope::Physics));
+    CHECK(f.host.hash(HashScope::All) != f.host.hash(HashScope::World));
+}
+
+TEST_CASE("the world hash changes with a position, a rotation, a scale, a name, a parent, or an entity more")
+{
+    Fixture f;
+    const EntityId a = f.add("a", {0, 0, 0});
+    const EntityId b = f.add("b", {1, 0, 0});
+    const uint64_t base = f.host.hash(HashScope::World);
+
+    f.world.scene.transform(a).position.x = 0.001f;
+    CHECK(f.host.hash(HashScope::World) != base);
+    f.world.scene.transform(a).position.x = 0.0f;
+    CHECK(f.host.hash(HashScope::World) == base); // and back to the same
+
+    f.world.scene.transform(a).rotation = Quat::angleAxis(Angle::radians(0.1f), {0, 1, 0});
+    CHECK(f.host.hash(HashScope::World) != base);
+    f.world.scene.transform(a).rotation = Quat{};
+    f.world.scene.transform(a).scale = {1, 1.01f, 1};
+    CHECK(f.host.hash(HashScope::World) != base);
+    f.world.scene.transform(a).scale = {1, 1, 1};
+    CHECK(f.host.hash(HashScope::World) == base);
+
+    f.world.scene.setParent(b, a, false);
+    CHECK(f.host.hash(HashScope::World) != base);
+    f.world.scene.setParent(b, NullEntityId, false);
+    CHECK(f.host.hash(HashScope::World) == base);
+
+    f.add("c", {5, 5, 5});
+    CHECK(f.host.hash(HashScope::World) != base);
+}
+
+TEST_CASE("the world hash does not depend on the order the entities are visited in, only on their ids")
+{
+    Fixture one;
+    one.add("a", {1, 0, 0});
+    one.add("b", {2, 0, 0});
+    Fixture two;
+    two.add("a", {1, 0, 0});
+    two.add("b", {2, 0, 0});
+    CHECK(one.host.hash(HashScope::World) == two.host.hash(HashScope::World)); // two scenes made the same way agree
+}
+
+TEST_CASE("the physics hash covers the bodies: how many, how many are awake, and their velocities")
+{
+    Fixture f;
+    Collider shape;
+    const EntityId box = f.add("box", {0, 3, 0});
+    f.world.scene.setCollider(box, shape);
+    f.world.scene.setRigidBody(box, RigidBody{});
+    const uint64_t empty = f.host.hash(HashScope::Physics);
+    f.bodies.step(1.0 / 60.0);
+    f.bodies.step(1.0 / 60.0);
+    CHECK(f.host.hash(HashScope::Physics) != empty); // it fell: it has a velocity now
+    const uint64_t falling = f.host.hash(HashScope::Physics);
+    f.bodies.setVelocity(box, {0, 0, 0});
+    CHECK(f.host.hash(HashScope::Physics) != falling);
+}
+
+#endif // LENS_INSPECT

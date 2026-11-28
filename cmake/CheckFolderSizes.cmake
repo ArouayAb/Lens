@@ -1,7 +1,7 @@
 # Folders are layers (decision #179, loosened by the owner on 2026-11-28: only where it makes sense). A folder with more than the limit below has to be looked at: either it is split into layers, or it is on
 # cmake/structure_exceptions.txt with the reason it is better flat. That is all this check asks. It is a run as a CTest test (see tests/CMakeLists.txt):
 #   cmake -DSOURCE_DIR=<repository> [-DEXCEPTIONS=<file>] -P cmake/CheckFolderSizes.cmake
-# It counts the source files (.cpp .hpp .mm .h) directly in each folder under internal/, include/lens/ and tests/.
+# It counts the source files (.cpp .hpp .mm .h) directly in each folder under internal/, include/lens/, tests/ and zoom/.
 # The exceptions file has one line for each folder: "<folder> | <reason>", with # for notes. A line with no reason fails. A line for a folder that is under the limit or gone does no harm.
 cmake_minimum_required(VERSION 3.25)
 
@@ -16,7 +16,7 @@ endif()
 
 # How many files each folder holds.
 set(folders "")
-foreach(root internal include/lens tests)
+foreach(root internal include/lens tests zoom)
     file(GLOB_RECURSE files RELATIVE ${SOURCE_DIR} ${SOURCE_DIR}/${root}/*.cpp ${SOURCE_DIR}/${root}/*.hpp ${SOURCE_DIR}/${root}/*.mm ${SOURCE_DIR}/${root}/*.h)
     foreach(file ${files})
         get_filename_component(folder ${file} DIRECTORY)

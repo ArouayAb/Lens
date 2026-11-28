@@ -49,8 +49,8 @@ namespace Lens::Internal {
     {
         if (config.socket == nullptr || config.socket[0] == '\0') return;
 #if LENS_INSPECT
-        inspectionHost_ = std::make_unique<EngineSessionHost>(*frame_, *scene_, *bodies_, window_.get());
-        Inspect::InspectorConfig inspector;
+        inspectionHost_ = std::make_unique<ZoomAdapter>(*frame_, *scene_, *bodies_, window_.get());
+        Zoom::InspectorConfig inspector;
         inspector.socketPath = config.socket;
         inspector.waitAtStart = config.waitAtStart;
         inspector.connection.engine = {version(), backend_ == Backend::Vulkan ? "vulkan" : "null", gpuName_,
@@ -60,7 +60,7 @@ namespace Lens::Internal {
                                        "debug",
 #endif
                                        {"Armed"}};
-        inspector_ = std::make_unique<Inspect::Inspector>(std::move(inspector), *inspectionHost_);
+        inspector_ = std::make_unique<Zoom::Inspector>(std::move(inspector), *inspectionHost_);
         LENS_LOG(info, "Inspection server listening on {}{}", config.socket, config.waitAtStart ? ", waiting at frame 0" : "");
 #else
         std::clog << "Lens: this build has no inspection server (it was built without LENS_INSPECT): the socket " << config.socket << " is not opened\n";

@@ -4,7 +4,7 @@
 
 #include <atomic>
 #include <thread>
-#include "process/InspectClient.hpp"
+#include "InspectClient.hpp"
 #include "data/TestResources.hpp"
 #include "engine/runtime/EngineImpl.hpp"
 

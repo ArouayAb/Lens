@@ -4,7 +4,7 @@
 #include <chrono>
 #include <filesystem>
 #include <thread>
-#include "process/InspectClient.hpp"
+#include "InspectClient.hpp"
 #include "Programs.hpp"
 
 using namespace LensTest;

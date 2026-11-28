@@ -4,7 +4,7 @@
   "changeKinds": {
     "always": "every ticket",
     "bugfix": "the ticket has the label type:bug, or its text says it fixes a defect",
-    "protocol": "files under internal/inspect/ changed",
+    "protocol": "files under zoom/server/ changed",
     "loading": "code that reads files or outside data changed (assets, formats, scene files, messages)",
     "window": "windows, the swapchain, input events or what a program prints changed",
     "threads": "threads, locks, queues or atomics were added or changed",
