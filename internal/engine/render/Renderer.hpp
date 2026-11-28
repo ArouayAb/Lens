@@ -4,6 +4,7 @@
 #include <lens/core/Immovable.hpp>
 #include <lens/core/Math.hpp>
 #include <memory>
+#include <optional>
 #include <vector>
 #include "engine/assets/AssetsImpl.hpp"
 #include "engine/screenspace/AoPass.hpp"
@@ -25,6 +26,7 @@
 #include "engine/passes/ScenePass.hpp"
 #include "engine/screenspace/SsrPass.hpp"
 #include "engine/lighting/Lights.hpp"
+#include "engine/lighting/LightRecords.hpp"
 #include "engine/overlay/OverlayContent.hpp"
 #include "engine/overlay/OverlayRenderer.hpp"
 #include "engine/scene/ParticleSystem.hpp"
@@ -104,6 +106,9 @@ namespace Lens::Internal {
 
         // Where the parts of a frame time themselves (see Profiler). Optional, and not owned; null for none.
         void setProfiler(Profiler* profiler) noexcept { profiler_ = profiler; }
+
+        // Where the renderer's choices (the lights, the levels of detail, what is in view) are told as records (docs/telemetry.md). Optional; the topics are made in `core`, which must outlive the renderer.
+        void setTelemetry(Telemetry& core);
 
         // Draws and presents one frame. Does nothing (and returns only the waiting time) if the target cannot be drawn to
         // right now.
@@ -194,6 +199,8 @@ namespace Lens::Internal {
         std::vector<const OverlayFont*> fontScratch_; // the fonts of the frame's canvas and overlay, for the same reason
         std::vector<ParticleInstance> particleInstances_; // the particles of the frame, ready to draw: kept from one frame to the next so that collecting them allocates nothing
         std::vector<ParticleSystem::Batch> particleBatches_;
+        std::optional<LightTopics> lightTopics_;   // set with setTelemetry
+        std::optional<SceneTopics> sceneTopics_;
         std::vector<LightCandidate> lightScratch_; // the lights that may be the nearest, kept from one frame to the next so that gathering them allocates nothing
         // The scene's environment: the cubes bound in the frame groups (an empty one without).
         std::unique_ptr<Rhi::RenderTexture> emptyCube_;  // one pixel, black, per face

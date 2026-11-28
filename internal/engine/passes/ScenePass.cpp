@@ -104,6 +104,8 @@ namespace Lens::Internal {
         items_.clear();
         groups_.clear();
         groupIndex_.clear();
+        // Whether anyone reads what the pass chooses (the topics are on): a test of one local for each thing, and nothing more while they are Off.
+        const bool telling = frame.topics != nullptr && (frame.topics->cull->on() || frame.topics->lod->on());
         for (const auto [entity, renderer] : scene.registry().view<const MeshRenderer>().each()) {
             const Mesh* mesh = assets_.tryMesh(renderer.mesh); // null for a mesh that was released: that entity is not drawn
             if (mesh == nullptr) continue;
@@ -121,6 +123,7 @@ namespace Lens::Internal {
                 last = {model, frame.number};
             }
             const LodChoice choice = lodChoiceFor(*mesh, model, frame.lod);
+            if (telling) recordSceneChoice(*frame.topics, static_cast<uint32_t>(entt::to_integral(entity)), choice);
             if (material.alphaMode() == AlphaMode::Blend) { // glass is not dithered: it takes the nearer of the two levels
                 blended_.push_back({model, mesh, &material, length(model[3].xyz() - frame.cameraPosition), choice.weight > 0.5f ? choice.next : choice.level});
                 continue;

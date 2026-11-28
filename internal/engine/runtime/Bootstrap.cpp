@@ -79,6 +79,7 @@ namespace Lens::Internal {
             parts.renderer = std::make_unique<Renderer>(*parts.device, *parts.target, *parts.assets,
                                                         renderSettingsFrom(parts.settings->current().graphics));
             parts.renderer->setProfiler(parts.profiler.get());
+            parts.renderer->setTelemetry(*parts.telemetry);
             parts.settings->setRenderer(parts.renderer.get());
         }
         parts.settings->setAssets(parts.assets.get());

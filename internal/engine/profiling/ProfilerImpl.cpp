@@ -122,7 +122,7 @@ namespace Lens::Internal {
 
     // --- The frame ---
 
-    void ProfilerImpl::startFrame(bool enabled)
+    void ProfilerImpl::startFrame(bool enabled, std::optional<uint64_t> frame)
     {
         if (enabled != enabled_) pinTopics(enabled);
         enabled_ = enabled;
@@ -132,6 +132,7 @@ namespace Lens::Internal {
         dropped_ = 0;
         started_ = true;
         frameStart_ = Clock::now();
+        frameNumber_ = frame.value_or(frameNumber_);
         core_.beginFrame(frameNumber_++);
     }
 

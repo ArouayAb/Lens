@@ -3,14 +3,16 @@
 #include "zoom/server/protocol/Protocol.hpp"
 #include "zoom/server/capture/CaptureMethods.hpp"
 #include "zoom/server/session/SessionMethods.hpp"
+#include "zoom/server/trace/TraceMethods.hpp"
 
 namespace Zoom {
 
-    Inspector::Inspector(InspectorConfig config, SessionHost& host, FrameHost* frames) : host_(host), waitAtStart_(config.waitAtStart)
+    Inspector::Inspector(InspectorConfig config, SessionHost& host, FrameHost* frames, TraceHost* trace) : host_(host), trace_(trace), waitAtStart_(config.waitAtStart)
     {
         for (const InspectMode mode : host_.supportedModes()) config.connection.engine.modes.push_back(inspectModeName(mode)); // what hello says the engine can do
-    registerSessionMethods(methods_, session_, host_);
-    if (frames != nullptr) registerCaptureMethods(methods_, host_, *frames);
+        registerSessionMethods(methods_, session_, host_);
+        if (frames != nullptr) registerCaptureMethods(methods_, host_, *frames);
+        if (trace_ != nullptr) registerTraceMethods(methods_, *trace_, subscriptions_);
         methods_.freeze(); // from here the table is only read, by the server's thread and the engine's
         server_ = std::make_unique<Server>(ServerConfig{std::move(config.socketPath), std::move(config.connection)}, methods_);
     }
@@ -27,6 +29,7 @@ namespace Zoom {
             const Session::Tick tick = session_.atFrameStart(host_.frame());
             switch (tick.kind) {
                 case Kind::Proceed:
+                    if (trace_ != nullptr) subscriptions_.publish(*trace_, [this](uint64_t connection, const std::string& kind, const nlohmann::json& params) { return server_->sendEvent(connection, kind, params); });
                     if (tick.progress) server_->sendEvent(tick.owner, "progress", {{"framesDone", tick.framesDone}, {"framesTotal", tick.framesTotal}, {"frame", uint64Text(host_.frame())}});
                     return;
                 case Kind::StepFinished:

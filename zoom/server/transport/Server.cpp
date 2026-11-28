@@ -239,12 +239,13 @@ namespace Zoom {
         }
     }
 
-    void Server::sendEvent(uint64_t connection, const std::string& kind, const nlohmann::json& params)
+    bool Server::sendEvent(uint64_t connection, const std::string& kind, const nlohmann::json& params)
     {
-        if (const auto client = find(connection)) {
-            std::string text = client->connection->event(++eventSequence_, kind, params);
-            if (!text.empty()) queueOutput(*client, std::move(text));
-        }
+        const auto client = find(connection);
+        if (!client) return false;
+        std::string text = client->connection->event(++eventSequence_, kind, params);
+        if (!text.empty()) queueOutput(*client, std::move(text));
+        return true;
     }
 
     void Server::acceptClients()

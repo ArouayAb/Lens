@@ -32,6 +32,61 @@
       "noiseMs": 1.208491666666667e-05,
       "pairs": 60,
       "scenario": "stats-frame"
+    },
+    {
+      "date": "2026-11-28",
+      "highMs": 0.002848772833333334,
+      "lowMs": 0.0026423836666666666,
+      "machine": "Darwin arm64",
+      "meanMs": 0.0027444035000000005,
+      "mode": "lights=200",
+      "noiseMs": 0.00010187583333333327,
+      "pairs": 60,
+      "scenario": "lights-record"
+    },
+    {
+      "date": "2026-11-28",
+      "highMs": 0.0030910770000000007,
+      "lowMs": 0.002836383333333333,
+      "machine": "Darwin arm64",
+      "meanMs": 0.0029548895000000006,
+      "mode": "lights=1000",
+      "noiseMs": 0.00010187583333333327,
+      "pairs": 60,
+      "scenario": "lights-record"
+    },
+    {
+      "date": "2026-11-28",
+      "highMs": 0.004188694833333334,
+      "lowMs": 0.0027765158333333353,
+      "machine": "Darwin arm64",
+      "meanMs": 0.003468521500000001,
+      "mode": "lights=5000",
+      "noiseMs": 0.00010187583333333327,
+      "pairs": 60,
+      "scenario": "lights-record"
+    },
+    {
+      "date": "2026-11-28",
+      "highMs": 0.004091853166666669,
+      "lowMs": 0.002199763833333334,
+      "machine": "Darwin arm64",
+      "meanMs": 0.003174464999999997,
+      "mode": "lights=20000",
+      "noiseMs": 0.00010187583333333327,
+      "pairs": 60,
+      "scenario": "lights-record"
+    },
+    {
+      "date": "2026-11-28",
+      "highMs": 6.304494362486103e-08,
+      "lowMs": -3.611279367059992e-08,
+      "machine": "Darwin arm64",
+      "meanMs": 1.3731662834571228e-08,
+      "mode": "slope",
+      "noiseMs": 0.0,
+      "pairs": 240,
+      "scenario": "lights-record"
     }
   ]
 }

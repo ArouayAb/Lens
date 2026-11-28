@@ -13,6 +13,7 @@
 #include "util/threading/ThreadGuard.hpp"
 
 #if LENS_INSPECT
+#include "engine/runtime/TraceAdapter.hpp"
 #include "engine/runtime/ZoomAdapter.hpp"
 #include "zoom/server/Inspector.hpp"
 #endif
@@ -110,6 +111,7 @@ namespace Lens::Internal {
 #if LENS_INSPECT
         // Last: they are destroyed first, so the server's thread is gone before what it reads.
         std::unique_ptr<ZoomAdapter> inspectionHost_;
+        std::unique_ptr<TraceAdapter> traceHost_;
         std::unique_ptr<Zoom::Inspector> inspector_;
 #endif
     };

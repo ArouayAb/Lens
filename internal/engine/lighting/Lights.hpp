@@ -51,6 +51,7 @@ namespace Lens::Internal {
     // not infinite). Equal lights rank by distance.
     [[nodiscard]] float lightImportance(const Vec3& colour, float radius, float distanceSquared);
 
+    // After it, `scratch` holds the kept lights first (nearest first) and the lights left out after them, the most important of those at position maxPointLights (LightRecords relies on it).
     [[nodiscard]] FrameLights gatherLights(const SceneImpl& scene, const Vec3& cameraPosition, std::vector<LightCandidate>& scratch);
     [[nodiscard]] FrameLights gatherLights(const SceneImpl& scene, const Vec3& cameraPosition);
 

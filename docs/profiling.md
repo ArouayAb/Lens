@@ -513,4 +513,4 @@ cmake --workflow --preset release          # builds build-release/lens_overhead
 build-release/lens_overhead                # the scenario telemetry-off; exit 1 when the gate fails; --no-save to only look
 ```
 
-Scenarios today: `telemetry-off` (100 topics that are Off against no topics, and topics that were on and are Off again against ones that never were). The scenarios that need a running engine in a mode (Armed, Watch), the inspector's own profile scopes and the per-topic counters are the rest of #167.
+Scenarios today: `telemetry-off` (100 topics that are Off against no topics, and topics that were on and are Off again against ones that never were), `stats-frame` (what recording the statistics costs a frame) and `lights-record` (what telling the choice of lights costs in Watch, at 200, 1000, 5000 and 20000 lights: the gate also fits the overhead against the size of the scene and fails when it grows; use `--rounds 60 --frames 100`, a bigger scene is slow). The scenarios that need a running engine in a mode, the inspector's own profile scopes and the per-topic counters are the rest of #167.

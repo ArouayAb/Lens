@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/passes/SceneRecords.hpp"
 #include "engine/geometry/Frustum.hpp"
 #include "engine/frame/PassCount.hpp"
 #include <array>
@@ -45,6 +46,7 @@ namespace Lens::Internal {
             uint64_t number{0};                               // which frame this is, counting from 1 (the matrices of the last frame are those of number - 1)
             bool motion{false};                               // keep the matrices of this frame, and write the instance data that has the last frame's too (recordDepthNormals with the motion): for the passes that follow motion
             LodView lod{};                                    // how far each mesh is drawn with fewer triangles (maxPixelError 0: never)
+            const SceneTopics* topics{nullptr};               // where the choices of the pass are told (see SceneRecords.hpp), or null
         };
 
         // `frameLayout` is the layout of set 0, the one the frame's group has. Everything given must outlive the pass.

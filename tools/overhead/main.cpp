@@ -3,6 +3,7 @@
 //
 //   lens_overhead [--scenario NAME] [--rounds N] [--frames N] [--results FILE] [--no-save]
 #include <chrono>
+#include <cmath>
 #include <ctime>
 #include <exception>
 #include <functional>
@@ -17,6 +18,10 @@
 #include "engine/overhead/OverheadAnalysis.hpp"
 #include "engine/overhead/OverheadResults.hpp"
 #include "backends/DeviceFactory.hpp"
+#include "engine/assets/AssetsImpl.hpp"
+#include "engine/lighting/LightRecords.hpp"
+#include "engine/scene/EntitySystem.hpp"
+#include "rhi/null/NullDevice.hpp"
 #include "engine/telemetry/Telemetry.hpp"
 #include "engine/tools/StatsRecorder.hpp"
 
@@ -72,8 +77,13 @@ namespace {
         Workload variant;
     };
     struct Scenario {
+        Scenario() = default;
+        Scenario(std::vector<Comparison> comparisons, std::shared_ptr<void> state) : comparisons(std::move(comparisons)), state(std::move(state)) {}
         std::vector<Comparison> comparisons;
         std::shared_ptr<void> state; // what the workloads use
+        // A scenario that is run at several sizes of scene says them, one for each comparison, and the cost class the overhead has to keep to: the gate also fits the overhead against the size.
+        std::vector<double> sizes;
+        CostClass costClass{CostClass::Flat};
     };
 
     // --- telemetry-off: what the topics of the telemetry core cost while they are Off ---
@@ -173,9 +183,67 @@ namespace {
         return {{{"collect", [s](size_t n) { s->frames(n, false); }, [s](size_t n) { s->frames(n, true); }}}, state};
     }
 
+    // --- lights-record: what telling the choice of lights costs in Watch, against the number of lights in the scene (it must not grow: Watch is flat) ---
+
+    constexpr size_t lightsGrid = 100;                 // lamps per row of the grid they stand in
+    constexpr float lightsSpacing = 2.0f;              // metres between lamps
+    constexpr float cameraStep = 0.37f;                // how far the camera moves each frame, so that lights come and go
+    constexpr double cameraRange = 150.0;              // and back, over this many metres
+    constexpr size_t lightSceneSizes[] = {200, 1000, 5000, 20000};
+
+    struct LightWorld {
+        Lens::Rhi::Null::NullDevice device;
+        AssetsImpl assets{device};
+        EntityTypeRegistry registry;
+        SceneImpl scene{assets, registry};
+        Telemetry core;
+        LightTopics topics = registerLightTopics(core);
+        std::vector<LightCandidate> scratch;
+        uint64_t frame{0};
+
+        explicit LightWorld(size_t lights)
+        {
+            for (size_t i = 0; i < lights; ++i) {
+                const Lens::EntityId lamp = scene.createEntity("Lamp");
+                scene.transform(lamp).position = {static_cast<float>(i % lightsGrid) * lightsSpacing, 3.0f, static_cast<float>(i / lightsGrid) * lightsSpacing};
+                scene.setPointLight(lamp, Lens::PointLight{Lens::Color{1.0f, 1.0f, 1.0f}, 2.0f, 6.0f});
+            }
+        }
+        void frames(size_t count, bool record)
+        {
+            for (size_t i = 0; i < count; ++i, ++frame) {
+                const double along = std::fmod(static_cast<double>(frame) * cameraStep, 2.0 * cameraRange);
+                const float x = static_cast<float>(along < cameraRange ? along : 2.0 * cameraRange - along);
+                core.beginFrame(frame);
+                const FrameLights lights = gatherLights(scene, Lens::Vec3{x, 1.0f, 0.0f}, scratch);
+                if (record) recordLightSelection(topics, scratch, lights.pointLightCount);
+                core.endFrame();
+            }
+        }
+    };
+
+    Scenario lightsRecordScenario()
+    {
+        struct State {
+            std::vector<std::unique_ptr<LightWorld>> worlds;
+        };
+        auto state = std::make_shared<State>();
+        Scenario scenario;
+        for (const size_t lights : lightSceneSizes) {
+            state->worlds.push_back(std::make_unique<LightWorld>(lights));
+            LightWorld* world = state->worlds.back().get();
+            world->core.setMode(TelemetryMode::Watch);
+            world->frames(1, true); // the modes take effect, and the rooms are made
+            scenario.comparisons.push_back({"lights=" + std::to_string(lights), [world](size_t n) { world->frames(n, false); }, [world](size_t n) { world->frames(n, true); }});
+            scenario.sizes.push_back(static_cast<double>(lights));
+        }
+        scenario.state = state;
+        return scenario;
+    }
+
     const std::map<std::string, std::function<Scenario()>>& scenarios()
     {
-        static const std::map<std::string, std::function<Scenario()>> all{{"telemetry-off", telemetryOffScenario}, {"stats-frame", statsFrameScenario}};
+        static const std::map<std::string, std::function<Scenario()>> all{{"telemetry-off", telemetryOffScenario}, {"stats-frame", statsFrameScenario}, {"lights-record", lightsRecordScenario}};
         return all;
     }
 
@@ -239,6 +307,9 @@ namespace {
         std::vector<OverheadRecord> history = readOverheadResults(options.results);
         std::vector<OverheadRecord> added;
         bool regressed = false;
+        std::vector<double> sizes;     // for the fit: the size of the scene of each round's difference
+        std::vector<double> overheads; // and that difference
+        size_t at = 0;
         for (const Comparison& comparison : scenario.comparisons) {
             const Rounds measured = interleave(comparison.baseline, comparison.variant, options.rounds, options.frames);
             const OverheadEstimate estimate = estimateOverhead(measured.baseline, measured.variant);
@@ -248,6 +319,21 @@ namespace {
             std::cout << "  gate: " << gate.text << '\n';
             regressed = regressed || gate.regressed;
             added.push_back(record);
+            if (at < scenario.sizes.size()) {
+                for (size_t i = 0; i < measured.baseline.size(); ++i) {
+                    sizes.push_back(scenario.sizes[at]);
+                    overheads.push_back(measured.variant[i] - measured.baseline[i]);
+                }
+            }
+            ++at;
+        }
+        if (!scenario.sizes.empty() && scenario.sizes.size() == scenario.comparisons.size()) {
+            const ScalingFit fit = fitScaling(sizes, overheads);
+            const bool fits = scalingMatches(fit, scenario.costClass);
+            std::cout << "scaling: " << fit.slope << " ms per unit of size, interval [" << fit.slopeInterval.low << ", " << fit.slopeInterval.high << "]: " << (fits ? "flat enough for its class" : "GROWS with the scene, which its class does not allow") << '\n';
+            const OverheadRecord record{options.scenario, "slope", today(), machine(), fit.slope, fit.slopeInterval.low, fit.slopeInterval.high, 0.0, overheads.size()};
+            added.push_back(record);
+            regressed = regressed || !fits;
         }
         if (options.save) {
             history.insert(history.end(), added.begin(), added.end());

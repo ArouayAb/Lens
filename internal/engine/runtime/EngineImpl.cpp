@@ -60,7 +60,8 @@ namespace Lens::Internal {
                                        "debug",
 #endif
                                        {}}; // the modes: the inspector asks the adapter and fills them in
-        inspector_ = std::make_unique<Zoom::Inspector>(std::move(inspector), *inspectionHost_, inspectionHost_.get());
+        traceHost_ = std::make_unique<TraceAdapter>(*telemetry_);
+        inspector_ = std::make_unique<Zoom::Inspector>(std::move(inspector), *inspectionHost_, inspectionHost_.get(), traceHost_.get());
         LENS_LOG(info, "Inspection server listening on {}{}", config.socket, config.waitAtStart ? ", waiting at frame 0" : "");
 #else
         std::clog << "Lens: this build has no inspection server (it was built without LENS_INSPECT): the socket " << config.socket << " is not opened\n";
@@ -170,7 +171,7 @@ namespace Lens::Internal {
         if (inspector_) inspector_->atFrameStart(); // the inspection point: requests run here, between two frames, and the engine may be held here
 #endif
         profiler_->configure(static_cast<size_t>(settings_->current().developer.historyFrames), settings_->current().developer.hitchMs);
-        profiler_->startFrame(settings_->current().developer.profiler);
+        profiler_->startFrame(settings_->current().developer.profiler, frame_->frameCount());
         allocationsAtStart_ = allocationTotals();
         {
             LENS_PROFILE(*profiler_, "Canvas screen");

@@ -8,6 +8,7 @@
 #include "zoom/server/capture/FrameHost.hpp"
 #include "zoom/server/session/Session.hpp"
 #include "zoom/server/session/SessionHost.hpp"
+#include "zoom/server/trace/TraceSubscriptions.hpp"
 
 namespace Zoom {
 
@@ -24,7 +25,8 @@ namespace Zoom {
     public:
         // Throws std::runtime_error with what to do when the socket cannot be made.
         // `frames` is optional: an engine that can draw gives it, and the methods that capture and measure are registered; without it there are none.
-        Inspector(InspectorConfig config, SessionHost& host, FrameHost* frames = nullptr);
+        // `trace` is optional too: an engine that tells of its decisions as records gives it, and the trace methods are registered; without it there are none.
+        Inspector(InspectorConfig config, SessionHost& host, FrameHost* frames = nullptr, TraceHost* trace = nullptr);
 
         // Call at the start of every frame. Returns when the engine should run the frame (or quit: check quitRequested).
         void atFrameStart();
@@ -37,6 +39,8 @@ namespace Zoom {
 
     private:
         SessionHost& host_;
+        TraceHost* trace_;
+        TraceSubscriptions subscriptions_;
         bool waitAtStart_;
         bool started_{false};
         Session session_;

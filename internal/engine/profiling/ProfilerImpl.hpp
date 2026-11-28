@@ -4,6 +4,7 @@
 #include <functional>
 #include <lens/profiling/Profiler.hpp>
 #include <memory>
+#include <optional>
 #include <vector>
 #include "engine/profiling/FrameHistory.hpp"
 #include "engine/profiling/ProfileExport.hpp"
@@ -34,7 +35,8 @@ namespace Lens::Internal {
         void configure(size_t historyFrames, double hitchMs);
 
         // A frame starts: `enabled` is whether it is recorded. Whatever the last frame left open is dropped.
-        void startFrame(bool enabled);
+        // `frame` is the number the core gives the frame (the engine's frame counter, so that what the topics say is by the frame numbers a client knows); without one, the profiler counts its own.
+        void startFrame(bool enabled, std::optional<uint64_t> frame = std::nullopt);
         // The frame is complete: its scopes are what scopes() returns now. Scopes still open end here. The frame goes into the history with its time (from
         // startFrame to now) and the figures of `stats`, which are what the engine measured for this frame.
         void finishFrame(const EngineStats& stats = {});

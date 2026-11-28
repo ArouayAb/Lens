@@ -42,7 +42,8 @@ namespace Zoom {
         // On the engine's thread: answer the deferred request of a connection (see HandlerResult::deferred), or send it an event. Nothing happens when the connection is gone.
         void finishDeferred(uint64_t connection, const HandlerResult& result);
         void failDeferred(uint64_t connection, const Error& error);
-        void sendEvent(uint64_t connection, const std::string& kind, const nlohmann::json& params);
+        // Returns false when the connection is gone (so that whoever keeps a list of listeners can drop it).
+        bool sendEvent(uint64_t connection, const std::string& kind, const nlohmann::json& params);
 
         [[nodiscard]] size_t connectionCount() const;
         [[nodiscard]] const std::string& path() const noexcept { return config_.path; }

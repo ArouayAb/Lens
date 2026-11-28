@@ -46,6 +46,24 @@ The profiler (`Engine::profiler()`, `LENS_PROFILE(profiler, "name")`) is a view 
 
 The overlay's topics page (the fifth, `developer.overlayPageKey`) is the registry made visible: `OverlaySink` is a sink that keeps the latest figure of every topic (a metric's last value, the time of a topic's spans in the frame, the number of changes a record stored), and the page lists each topic that has been seen by its **label** with its value and **unit** (`TopicSpec::unit` and `label`: `"ms"`, `"B"` or none; the label is the name when empty). A topic that any code registers appears there with no overlay code. `DeveloperTools` adds the sink to the core only while that page is shown, so a hidden overlay, or another page, costs the core nothing (no sink, no call). The other pages are hand-made, because their layout matters (bars against the frame, the tree of scopes, the graph with the hitch marks); they read the profiler and the statistics, which are on the core.
 
+## The record topics and the trace methods
+
+The engine tells of its decisions as records (#8). Where it decides, it calls `LENS_RECORD`; a topic that is Off costs one branch and the lambda does not run. The first topics:
+
+| Topic | Kind, level | What it says |
+|---|---|---|
+| `lights.kept` | record, Watch | the lights in the 128 that are drawn: the subject is the entity, `values` are `{rank, is a spot light, 0, 0}`; stores a light entering, leaving, or moving in the nearest-first order |
+| `lights.candidates`, `lights.keptCount`, `lights.keptImportanceMin`, `lights.droppedImportanceMax` | metric, Watch | how many lights there were and were kept, and how close to the cutoff the choice was (none grows with the scene) |
+| `lights.dropped` | record, Deep | every light left out, with `{importance, distance in metres}` (the first 1024) |
+| `cull.drawn` | record, Deep | the things in view (entering and leaving) |
+| `lod.level` | record, Deep | the level of detail chosen for each thing, `{level, next level, how much of the next one shows}` |
+
+(`log` is the stream of the log lines, ticket #169, not a record: a line is text.)
+
+The inspection server reads them through four methods, which know no topic by name (a new topic needs no change to the protocol): `trace.topics` (the topics, their kind, owner, label, unit, level and mode), `trace.enable {topics, mode?}` (Armed, Watch, Deep, Off, or Auto to let the engine's mode decide again; takes effect at the next frame), `trace.query {topics?, from?, to?, filter?, limit?}` (the records of frames already gone by, with no subscription: the store holds the last frames up to its byte cap, `TelemetryLimits`) and `trace.subscribe {topics, filter?}` (a `trace` event with the records of each new frame, at most 500). A record is told as `{frame, topic, data}`; `data` of a record is `{change, subject, values}`. The frame numbers are those of `session.state`. Reading is for observers; turning topics on and subscribing are for the controller. `TraceAdapter` (internal/engine/runtime) is the engine's side; `zoom/server/trace` is the server's.
+
+Debugging the lights popping (#16) goes like this: `session.setInspectMode Watch`, `trace.enable lights.kept`, step, `trace.query {topics:["lights.kept"], filter:{changes:["entered","left"]}}`; the metrics say how close the cutoff was.
+
 ## What is not here yet
 
-The protocol methods and first record topics (#8) are not on the core yet. The topics the engine has (the profiler's scopes and the statistics) are all level Armed, so Zoom lists Watch and Deep only once a topic whose level is above Armed is registered (the first records, #8).
+The `physics`, `assets` and `log` topics of the ticket, the thumbnail of Watch and the events of the log are not built (#168 and #169). The renderer's topics exist only in an engine that has a renderer (a window): a headless engine tells of its profiler and its statistics only.
