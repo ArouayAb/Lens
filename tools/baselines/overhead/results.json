@@ -1,0 +1,26 @@
+{
+  "results": [
+    {
+      "date": "2026-11-28",
+      "highMs": 5.5006974999999995e-05,
+      "lowMs": 4.7159433333333375e-05,
+      "machine": "Darwin arm64",
+      "meanMs": 5.130139166666667e-05,
+      "mode": "off",
+      "noiseMs": 3.904164166666664e-05,
+      "pairs": 60,
+      "scenario": "telemetry-off"
+    },
+    {
+      "date": "2026-11-28",
+      "highMs": -2.830070000000002e-05,
+      "lowMs": -3.344650833333331e-05,
+      "machine": "Darwin arm64",
+      "meanMs": -3.0742724999999995e-05,
+      "mode": "restored",
+      "noiseMs": 3.904164166666664e-05,
+      "pairs": 60,
+      "scenario": "telemetry-off"
+    }
+  ]
+}

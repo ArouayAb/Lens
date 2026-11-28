@@ -497,3 +497,20 @@ About half a millisecond per thousand cubes once there are many (the small scene
 These are the numbers phase 17 moved: see "Culling" and "Instancing" above for what they are now (the 100,000 cubes of this table draw in 8 calls).
 
 A baseline is only good for the machine it was made on, in the state it was made in (the tool says so when the GPU differs, and when the GPU's time moved for the same drawing). When you work on another machine, record your own first, on the commit before the change.
+
+## Overhead: what a piece of the engine costs
+
+A wall-clock difference of a few microseconds is mostly noise, so overhead is not measured as one subtraction (decision #162, ticket #167 (overhead method)). `lens_overhead` (`tools/overhead/`) does this:
+
+1. **Rounds, interleaved.** The baseline and the variant take turns in each round, and which goes first alternates, so a slow drift of the machine moves both.
+2. **Paired differences with an interval.** The overhead is the mean of `variant - baseline` over the rounds, with a 95% interval (resampling with a fixed seed: the same numbers give the same interval).
+3. **An A/A run measures the noise.** The same workload against itself, in the same session. Its interval's reach from zero is the **noise floor**. An overhead is *measurable* only when its interval leaves zero **and** its mean is larger than the noise floor; otherwise the answer is "not measurable above the noise".
+4. **Scaling is the gate** (`fitScaling`, `scalingMatches`): overhead against the size of the scene, fitted by least squares with an interval on the slope. Armed and Watch must be **flat** (the slope's interval reaches zero); a cost that grows with the scene fails even when every value looks small. Deep may be linear.
+5. **The history.** Each run adds its results (scenario, mode, mean, interval, noise floor, date, machine) to `tools/baselines/overhead/results.json`, and the gate compares with the latest earlier result of the same scenario and mode: it fails on a rise beyond the larger noise floor, and never on less than 1 microsecond a frame. Compare in one machine state (see above), and read the machine on each result.
+
+```sh
+cmake --workflow --preset release          # builds build-release/lens_overhead
+build-release/lens_overhead                # the scenario telemetry-off; exit 1 when the gate fails; --no-save to only look
+```
+
+Scenarios today: `telemetry-off` (100 topics that are Off against no topics, and topics that were on and are Off again against ones that never were). The scenarios that need a running engine in a mode (Armed, Watch), the inspector's own profile scopes and the per-topic counters are the rest of #167.

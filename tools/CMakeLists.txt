@@ -7,6 +7,11 @@ add_executable(lens_profile_compare profile_compare/main.cpp)
 target_link_libraries(lens_profile_compare PRIVATE lens_internal)
 lens_enable_warnings(lens_profile_compare)
 
+# lens_overhead: what a piece of the engine costs, by the method of #167 (paired rounds, an A/A noise floor, a gate against earlier results), see overhead/main.cpp and docs/profiling.md.
+add_executable(lens_overhead overhead/main.cpp)
+target_link_libraries(lens_overhead PRIVATE lens_internal)
+lens_enable_warnings(lens_overhead)
+
 # lens_texcompress: pictures into compressed textures (ASTC blocks in KTX2 files), see texcompress/main.cpp. It uses ARM's astcenc, which only this tool needs, so it is fetched here and not
 # with the engine's own dependencies. LENS_BUILD_TEXTURE_TOOL=OFF skips it (and the download).
 option(LENS_BUILD_TEXTURE_TOOL "Build lens_texcompress" ON)
