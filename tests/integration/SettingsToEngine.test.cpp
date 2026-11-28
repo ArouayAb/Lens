@@ -3,8 +3,8 @@
 
 #include <filesystem>
 #include <lens/app/Settings.hpp>
-#include "engine/EngineImpl.hpp"
-#include "TestResources.hpp"
+#include "engine/runtime/EngineImpl.hpp"
+#include "data/TestResources.hpp"
 
 using namespace Lens;
 using namespace Lens::Internal;

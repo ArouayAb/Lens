@@ -1,7 +1,7 @@
 #include <lens/Api.hpp>
 
 #include <string>
-#include "util/Errors.hpp"
+#include "util/diagnostics/Errors.hpp"
 
 namespace Lens {
 

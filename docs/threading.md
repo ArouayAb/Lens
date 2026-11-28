@@ -41,7 +41,7 @@ More will come (culling, recording the drawing), under the same rules, and be li
 
 The `tsan` preset builds everything with ThreadSanitizer and runs the tests (`cmake --workflow --preset tsan`): a thread that reads what another writes, without ordering, fails the test.
 
-In **Debug builds** the entry points that change something check the calling thread (`internal/util/ThreadGuard.hpp`): creating, destroying, parenting and attaching
+In **Debug builds** the entry points that change something check the calling thread (`internal/util/threading/ThreadGuard.hpp`): creating, destroying, parenting and attaching
 entities, loading and creating assets, the frame calls (`beginFrame`, `endFrame`, `run`), settings, and rendering to an image. A call from another thread
 prints which call it was and ends the program, instead of corrupting the scene a frame later. Getters are not checked, and release builds check nothing.
 

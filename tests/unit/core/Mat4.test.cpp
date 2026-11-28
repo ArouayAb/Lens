@@ -1,7 +1,7 @@
 // Tests of the Mat4 type of lens/core (header only).
 #include <doctest/doctest.h>
 
-#include "MathSupport.hpp"
+#include "data/MathSupport.hpp"
 #include <lens/core/Mat4.hpp>
 
 using namespace Lens;

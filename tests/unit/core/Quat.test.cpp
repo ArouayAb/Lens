@@ -1,7 +1,7 @@
 // Tests of the Quat type of lens/core (header only).
 #include <doctest/doctest.h>
 
-#include "MathSupport.hpp"
+#include "data/MathSupport.hpp"
 #include <lens/core/Quat.hpp>
 
 using namespace Lens;

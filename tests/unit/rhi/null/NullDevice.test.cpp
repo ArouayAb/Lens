@@ -1,7 +1,7 @@
 // Tests of NullDevice: a backend that does no GPU work.
 #include <doctest/doctest.h>
 
-#include "NullWorld.hpp"
+#include "fixtures/NullWorld.hpp"
 #include "rhi/null/NullDevice.hpp"
 
 using namespace Lens;

@@ -243,9 +243,9 @@ include/lens/app/Game.hpp         Game, GameInfo, LENS_GAME, registerGameType
 include/lens/app/Application.hpp  runApplication: what the generated main() calls
 include/lens/scene/Scene.hpp      the scene interface (Scene::loadFile reads scene files; spawn, attach, get)
 cmake/LensGame.cmake              lens_add_game
-internal/engine/EntitySystem.*    private: the registry of entity types, the built-in types, the per-frame update
-internal/engine/Application.*     private: the whole life of a game (options, project, engine, loop)
-internal/engine/CommandLine.*     private: the options of the engine
-internal/engine/ProjectConfig.*   private: lens.json
-internal/engine/SceneLoader.*    private: the scene file loader
+internal/engine/scene/EntitySystem.*    private: the registry of entity types, the built-in types, the per-frame update
+internal/engine/app/Application.*     private: the whole life of a game (options, project, engine, loop)
+internal/engine/app/CommandLine.*     private: the options of the engine
+internal/engine/app/ProjectConfig.*   private: lens.json
+internal/engine/scene/SceneLoader.*    private: the scene file loader
 ```

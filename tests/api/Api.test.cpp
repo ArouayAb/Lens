@@ -3,7 +3,7 @@
 
 #include <string>
 #include <lens/lens.hpp>
-#include "ApiHelpers.hpp"
+#include "fixtures/ApiHelpers.hpp"
 
 using namespace Lens;
 using namespace LensTest;

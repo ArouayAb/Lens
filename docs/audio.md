@@ -108,10 +108,10 @@ from the audio thread into a game. Everything you call still comes from the thre
 
 ## Tests
 
-`tests/unit/engine/AudioImpl.test.cpp` mixes without a device and reads what comes out (`AudioImpl::render`): levels, volumes, buses, pitch and resampling, panning, distance, the listener, loops,
+`tests/unit/engine/audio/AudioImpl.test.cpp` mixes without a device and reads what comes out (`AudioImpl::render`): levels, volumes, buses, pitch and resampling, panning, distance, the listener, loops,
 fades, the voice limit, stale handles, streams, and the sources of entities. `SoundFile.test.cpp` reads WAV files written by the test and the Ogg Vorbis file in `resources/sounds`, and damages
 that one (cut short, bytes changed). stb_vorbis is not written to take hostile files: a file damaged by accident is found out, one made to attack it is not promised to be, so treat sound files as
-part of the game and not as input from strangers. The API tests in `tests/api/Audio.test.cpp` use the public interface only.
+part of the game and not as input from strangers. The API tests in `tests/api/audio/Audio.test.cpp` use the public interface only.
 
 ## Not done, on purpose
 

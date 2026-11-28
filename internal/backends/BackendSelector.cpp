@@ -1,5 +1,5 @@
 #include "backends/BackendSelector.hpp"
-#include "util/Log.hpp"
+#include "util/diagnostics/Log.hpp"
 
 #include <exception>
 #include <iostream>

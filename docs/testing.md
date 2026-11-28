@@ -5,10 +5,10 @@ its own CTest test, and every test carries the label of its layer.
 
 | Layer | Folder | What it checks | Needs |
 |---|---|---|---|
-| **unit** | `tests/unit/` | One class at a time. The folders mirror `internal/` (and `include/lens/core/` for the math types): `internal/engine/SceneImpl.cpp` is tested in `tests/unit/engine/SceneImpl.test.cpp` | nothing; the Vulkan classes use a real GPU and skip without one |
+| **unit** | `tests/unit/` | One class at a time. The folders mirror `internal/` (and `include/lens/core/` for the math types): `internal/engine/scene/SceneImpl.cpp` is tested in `tests/unit/engine/scene/SceneImpl.test.cpp` | nothing; the Vulkan classes use a real GPU and skip without one |
 | **integration** | `tests/integration/` | Several real classes together: scene, assets, entities, settings and renderer on the null backend, on a GPU without a window, and in a hidden window | nothing; GPU parts skip without one |
 | **api** | `tests/api/` | What a user of Lens can do, written as a user would write it: only `include/lens/` and the shared library. One file per part of the API (`Engine`, `Scene`, `Assets`, `Components`, `Entity`, `Application`, `Hdr`, `Shadows`, `Environment`, `Hierarchy`, `Canvas`, `Actions`, `Physics`, `Input`, `Settings`, `Stats`, `DebugDraw`, `Api`) | nothing; picture tests skip without a GPU |
-| **e2e** | `tests/e2e/` | The built programs, run as a user runs them and started by `tests/support/Process.hpp`: the hello program and Collector (run by the engine, with `--help`, `--frames`, `--screenshot`), `lens_inspect`, `lens_offscreen`, `lens_stress` and `lens_profile_compare` (the profiling tools, see `docs/profiling.md`), a golden picture of the demo scene, an installed Lens used by another project, both with its own `main` and as a game built with `lens_add_game`; also the library's exports (a CMake check) | nothing else (no shell, no Python); the golden picture needs a GPU |
+| **e2e** | `tests/e2e/` | The built programs, run as a user runs them and started by `tests/support/process/Process.hpp`: the hello program and Collector (run by the engine, with `--help`, `--frames`, `--screenshot`), `lens_inspect`, `lens_offscreen`, `lens_stress` and `lens_profile_compare` (the profiling tools, see `docs/profiling.md`), a golden picture of the demo scene, an installed Lens used by another project, both with its own `main` and as a game built with `lens_add_game`; also the library's exports (a CMake check) | nothing else (no shell, no Python); the golden picture needs a GPU |
 
 Collector, the sample game, follows the same rule: `games/collector/tests/unit/{logic,game}/Foo.test.cpp` tests `games/collector/{logic,game}/Foo.*`.
 
@@ -52,7 +52,7 @@ doctest lists the cases of each executable after it is built, and CMake makes on
 A test that does not run exactly once and pass is a failure, so a name that cannot be found is never a silent pass. Consequences:
 
 * **Case names must be unique** across an executable. (Two Collector cases once had the same name; the registration refused it.)
-* **Tests run in parallel, one process each.** A test that writes a file uses `writeTempFile` or `uniqueName` (from `tests/support/TestResources.hpp`),
+* **Tests run in parallel, one process each.** A test that writes a file uses `writeTempFile` or `uniqueName` (from `tests/support/data/TestResources.hpp`),
   which add a number to the name, so no two tests share a file.
 * A case that needs something the machine may not have (a GPU, a display) **skips itself** with a message and returns; the macros
   `REQUIRE_GPU`, `REQUIRE_VULKAN_DEVICE`, `REQUIRE_WINDOW_GPU` (in `tests/support/`) do it in one line. Skipping is never a failure.
@@ -70,7 +70,7 @@ A test that does not run exactly once and pass is a failure, so a name that cann
 
 ## The golden picture
 
-`tests/e2e/golden/demo_320x180.png` is the demo scene at time 1.0, drawn on the GPU. The test compares with a tolerance (`tests/support/ImageDiff.hpp`:
+`tests/e2e/golden/demo_320x180.png` is the demo scene at time 1.0, drawn on the GPU. The test compares with a tolerance (`tests/support/compare/ImageDiff.hpp`:
 mean difference per channel and the share of pixels that differ a lot), because GPUs and drivers round differently. When a change to the look is
 intended, let the test rewrite the picture and commit it with the change (the diff of the commit shows the new look):
 
@@ -91,14 +91,14 @@ mise run test window         # ctest --preset window
 
 * The windowing code is checked with a window that is never shown. How full screen *feels*, and a real display going away, are only checked by hand.
 * Linux and Windows have not run these tests yet (there is no CI; the first build on each will show what is missing). The tests are written for it: GPU
-  and display parts skip, paths use the standard library, environment variables go through `tests/support/ScopedEnvironment.hpp`.
+  and display parts skip, paths use the standard library, environment variables go through `tests/support/process/ScopedEnvironment.hpp`.
 * The installed library does not carry the Vulkan loader with it yet (phase 10 in the roadmap); the install test says where the loader is.
 
 ## The inspection server in the tests
 
-The server (`internal/inspect/`, the engine's side in `internal/engine/EngineInspection.*`) is built when `LENS_INSPECT` is on, which is every preset except `release`: nothing of it is in a release binary. The test
+The server (`internal/inspect/`, the engine's side in `internal/engine/runtime/EngineInspection.*`) is built when `LENS_INSPECT` is on, which is every preset except `release`: nothing of it is in a release binary. The test
 `inspect_symbols_match_option` checks that with a symbol listing of the library, and the unit and integration tests of the server are not built when it is off (so the release run has fewer tests). The tests of the server
-use real Unix sockets with a short folder name (`tests/support/InspectClient.hpp`: `SocketFolder` and `InspectClient`); the engine is driven by a thread of the test, as a game's loop would be.
+use real Unix sockets with a short folder name (`tests/support/process/InspectClient.hpp`: `SocketFolder` and `InspectClient`); the engine is driven by a thread of the test, as a game's loop would be.
 
 ## The structure check
 

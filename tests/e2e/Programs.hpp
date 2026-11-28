@@ -5,7 +5,7 @@
 #include <filesystem>
 #include <string>
 #include <vector>
-#include "Process.hpp"
+#include "process/Process.hpp"
 
 namespace LensTest::Programs {
 

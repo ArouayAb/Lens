@@ -1,7 +1,7 @@
 // Integration: materials, the scene and the renderer on the null backend: which pipelines are used, and in which order objects are drawn.
 #include <doctest/doctest.h>
 
-#include "NullWorld.hpp"
+#include "fixtures/NullWorld.hpp"
 
 using namespace Lens;
 using namespace Lens::Internal;

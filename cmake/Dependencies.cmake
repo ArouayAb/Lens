@@ -32,11 +32,11 @@ lens_fetch(cgltf https://github.com/jkuhlmann/cgltf.git v1.15 HEADER_ONLY)
 lens_fetch(spirv_reflect https://github.com/KhronosGroup/SPIRV-Reflect.git vulkan-sdk-1.4.363.0 HEADER_ONLY)
 
 # miniaudio plays sound: it opens the sound device, decodes WAV, MP3 and FLAC, and mixes and positions the voices. One header file, used only inside
-# internal/engine/SoundFile.cpp (its code) and AudioImpl.cpp. stb_vorbis (in the stb files above) reads Ogg Vorbis, which miniaudio does not.
+# internal/engine/assets/SoundFile.cpp (its code) and AudioImpl.cpp. stb_vorbis (in the stb files above) reads Ogg Vorbis, which miniaudio does not.
 lens_fetch(miniaudio https://github.com/mackron/miniaudio.git 0.11.22 HEADER_ONLY)
 
 # Jolt Physics simulates rigid bodies (gravity, collisions, stacking, friction). Its CMake project is in a sub-folder, and is built as a static library; it is used
-# only inside internal/engine/RigidBodyWorld.cpp.
+# only inside internal/engine/physics/RigidBodyWorld.cpp.
 FetchContent_Declare(jolt GIT_REPOSITORY https://github.com/jrouwe/JoltPhysics.git GIT_TAG v5.3.0 GIT_SHALLOW TRUE SOURCE_SUBDIR Build SYSTEM)
 
 set(GLFW_BUILD_DOCS OFF CACHE BOOL "" FORCE)
@@ -73,7 +73,7 @@ if(NOT LENS_TSAN)
 endif()
 
 if(LENS_LOGGING)
-    # spdlog formats and writes the log (to a rotating file, and warnings to the console). Used only inside internal/util/Log.cpp.
+    # spdlog formats and writes the log (to a rotating file, and warnings to the console). Used only inside internal/util/diagnostics/Log.cpp.
     lens_fetch(spdlog https://github.com/gabime/spdlog.git v1.15.3)
     set(SPDLOG_BUILD_EXAMPLE OFF CACHE BOOL "" FORCE)
     set(SPDLOG_BUILD_TESTS OFF CACHE BOOL "" FORCE)

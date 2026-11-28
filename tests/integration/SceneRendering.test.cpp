@@ -2,9 +2,9 @@
 #include <doctest/doctest.h>
 
 #include <vector>
-#include "engine/EngineImpl.hpp"
-#include "Pixels.hpp"
-#include "TestResources.hpp"
+#include "engine/runtime/EngineImpl.hpp"
+#include "compare/Pixels.hpp"
+#include "data/TestResources.hpp"
 
 using namespace Lens;
 using namespace Lens::Internal;

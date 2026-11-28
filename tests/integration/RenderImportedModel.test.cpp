@@ -1,7 +1,7 @@
 // Integration: the glTF importer, the scene and the renderer on the null backend.
 #include <doctest/doctest.h>
 
-#include "NullWorld.hpp"
+#include "fixtures/NullWorld.hpp"
 
 using namespace Lens;
 using namespace Lens::Internal;

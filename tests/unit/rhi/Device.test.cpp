@@ -6,7 +6,7 @@
 #include <vector>
 #include "rhi/Device.hpp"
 #include "rhi/null/NullDevice.hpp"
-#include "VulkanDeviceFixture.hpp"
+#include "fixtures/VulkanDeviceFixture.hpp"
 
 using namespace Lens;
 using namespace Lens::Rhi;

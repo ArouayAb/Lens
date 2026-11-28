@@ -7,7 +7,7 @@
 #include <chrono>
 #include <optional>
 #include <thread>
-#include "InspectClient.hpp"
+#include "process/InspectClient.hpp"
 #include "inspect/Inspector.hpp"
 
 using namespace Lens::Internal::Inspect;

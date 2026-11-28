@@ -4,7 +4,7 @@
 #include <nlohmann/json.hpp>
 #include <string>
 #include <vector>
-#include "engine/ProfileCompare.hpp"
+#include "engine/profiling/ProfileCompare.hpp"
 
 int main(int argc, char** argv)
 {

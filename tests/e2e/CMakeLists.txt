@@ -1,6 +1,6 @@
 # End-to-end tests: the programs that are built, run the way a user would run them, and judged by what they print, write and return.
 # Like the other layers they are doctest cases (one executable, `lens_e2e_tests`, every case a CTest test with the label `e2e`); the programs
-# are started by tests/support/Process.hpp, so nothing here needs a shell or Python. The programs they start are defined after this folder is
+# are started by tests/support/process/Process.hpp, so nothing here needs a shell or Python. The programs they start are defined after this folder is
 # read (that is fine: the targets are only looked up when the build files are written).
 
 # The programs the tests run, and the files the tests need. Each program is told to the tests as LENS_<NAME>_EXE ("lens_hello" -> LENS_HELLO_EXE).

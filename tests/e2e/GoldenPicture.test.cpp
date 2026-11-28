@@ -6,8 +6,8 @@
 
 #include <cstdlib>
 #include <filesystem>
-#include "platform/ImageIO.hpp"
-#include "ImageDiff.hpp"
+#include "platform/files/ImageIO.hpp"
+#include "compare/ImageDiff.hpp"
 #include "Programs.hpp"
 
 using namespace LensTest;

@@ -4,7 +4,7 @@
 #include <string>
 #include <thread>
 #include <lens/Api.hpp>
-#include "util/Errors.hpp"
+#include "util/diagnostics/Errors.hpp"
 
 using namespace Lens;
 using namespace Lens::Internal;

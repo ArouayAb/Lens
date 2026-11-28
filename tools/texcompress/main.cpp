@@ -23,8 +23,8 @@
 #include <string>
 #include <thread>
 #include <vector>
-#include "platform/ImageIO.hpp"
-#include "platform/Ktx2.hpp"
+#include "platform/files/ImageIO.hpp"
+#include "platform/files/Ktx2.hpp"
 
 namespace fs = std::filesystem;
 using namespace Lens;

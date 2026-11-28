@@ -4,7 +4,7 @@
 #include <stdexcept>
 #include <string>
 #include "rhi/null/NullDevice.hpp"
-#include "rhi/vulkan/VulkanDevice.hpp"
+#include "rhi/vulkan/backend/VulkanDevice.hpp"
 
 namespace Lens::Backends {
 

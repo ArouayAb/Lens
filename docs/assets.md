@@ -25,7 +25,7 @@ compressed copy next to every picture (`wall_diff_2k.jpg` gets `wall_diff_2k.ktx
 light (normals as vectors). Whenever `loadTexture` (or a glTF model, or `loadTextureAsync`) is asked for a picture that has a `.ktx2` beside it, **the copy is loaded instead**: it is read from the file as it is, with
 no decoding, and takes a quarter to an eighth of the memory (a benchmark world: 7.4 GB of textures became under 2 GB). The same blocks are read as colour or as data by what the material asks for, so the file does
 not say which. A device that cannot sample the format (ASTC is on Apple GPUs and most phones; desktop GPUs have BC) decodes the picture instead, with a warning. A copy that is damaged is skipped with a warning.
-Compress with a release build (the encoder is slow in a debug one); `--quality thorough` is slower and a little sharper. `Rhi::Format` has the formats, `internal/platform/Ktx2.*` the file, and
+Compress with a release build (the encoder is slow in a debug one); `--quality thorough` is slower and a little sharper. `Rhi::Format` has the formats, `internal/platform/files/Ktx2.*` the file, and
 `engine/TextureSource.*` is where the choice between a copy and a picture is made.
 
 **Levels of detail.** A mesh can have coarser versions of itself (`MeshData::lods`: other lists of triangles over the *same vertices*, so a level costs only its indices, each with an `error`, a share of the mesh's
@@ -42,5 +42,5 @@ holds the one reference of what it made until it is taken; releasing a request t
 last holder of it (the request and the worker's job share it). A file that is loaded already is Ready at once with one more reference, and two requests for one new file make one asset (the second finds the
 first's by its key when its turn comes). The rules for the workers are in `threading.md`.
 
-Where this lives in the code: `internal/engine/AssetPool.hpp` (slots, generations, counts, names, keys), `AssetsImpl` (the five pools, the deferred
+Where this lives in the code: `internal/engine/assets/AssetPool.hpp` (slots, generations, counts, names, keys), `AssetsImpl` (the five pools, the deferred
 destruction, the rules above) and `ModelData` (what a model made, so it can give it back).

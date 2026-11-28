@@ -4,7 +4,7 @@
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
-#include "platform/ImageIO.hpp"
+#include "platform/files/ImageIO.hpp"
 #include "Programs.hpp"
 
 using namespace LensTest;

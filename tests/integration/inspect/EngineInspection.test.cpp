@@ -4,9 +4,9 @@
 
 #include <atomic>
 #include <thread>
-#include "InspectClient.hpp"
-#include "TestResources.hpp"
-#include "engine/EngineImpl.hpp"
+#include "process/InspectClient.hpp"
+#include "data/TestResources.hpp"
+#include "engine/runtime/EngineImpl.hpp"
 
 using namespace Lens;
 using namespace Lens::Internal;

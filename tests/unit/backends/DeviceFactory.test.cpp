@@ -4,7 +4,7 @@
 #include <stdexcept>
 #include <string>
 #include "backends/DeviceFactory.hpp"
-#include "ScopedEnvironment.hpp"
+#include "process/ScopedEnvironment.hpp"
 
 using namespace Lens;
 using namespace Lens::Backends;

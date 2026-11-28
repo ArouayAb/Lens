@@ -38,7 +38,7 @@ if(LENS_TSAN)
     add_link_options(${LENS_TSAN_FLAGS})
 endif()
 
-# Logging of every function (see internal/util/Log.hpp and docs/logging.md). On in Debug builds, off in every other build type, where the
+# Logging of every function (see internal/util/diagnostics/Log.hpp and docs/logging.md). On in Debug builds, off in every other build type, where the
 # macros expand to nothing and the logging library is not even fetched. A release build can still ask for it: -DLENS_LOGGING=ON.
 if(CMAKE_BUILD_TYPE STREQUAL "Debug" OR NOT CMAKE_BUILD_TYPE)
     set(LENS_LOGGING_DEFAULT ON)
@@ -80,13 +80,13 @@ target_compile_options(lens_stb_vorbis PRIVATE -w)
 
 file(GLOB_RECURSE LENS_SOURCES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/internal/*.cpp")
 if(NOT LENS_INSPECT)
-    list(FILTER LENS_SOURCES EXCLUDE REGEX "^${CMAKE_SOURCE_DIR}/internal/(inspect/|engine/EngineInspection\\.)")
+    list(FILTER LENS_SOURCES EXCLUDE REGEX "^${CMAKE_SOURCE_DIR}/internal/(inspect/|engine/runtime/EngineInspection\\.)")
 endif()
 if(APPLE)
-    # The one piece of Objective-C++: macOS' native full screen (internal/platform/MacFullscreen.mm).
+    # The one piece of Objective-C++: macOS' native full screen (internal/platform/window/MacFullscreen.mm).
     # It is compiled as C++ with the compiler told to read Objective-C++, so no extra language has to be enabled (GLFW brings its own).
-    list(APPEND LENS_SOURCES ${CMAKE_SOURCE_DIR}/internal/platform/MacFullscreen.mm)
-    set_source_files_properties(${CMAKE_SOURCE_DIR}/internal/platform/MacFullscreen.mm PROPERTIES
+    list(APPEND LENS_SOURCES ${CMAKE_SOURCE_DIR}/internal/platform/window/MacFullscreen.mm)
+    set_source_files_properties(${CMAKE_SOURCE_DIR}/internal/platform/window/MacFullscreen.mm PROPERTIES
         LANGUAGE CXX COMPILE_OPTIONS "-x;objective-c++;-fobjc-arc")
 endif()
 add_library(lens_objects OBJECT ${LENS_SOURCES} ${LENS_EMBEDDED_SHADERS_CPP} ${LENS_EMBEDDED_FONT_CPP})

@@ -2,7 +2,7 @@
 #include <doctest/doctest.h>
 
 #include <filesystem>
-#include "ImageDiff.hpp"
+#include "compare/ImageDiff.hpp"
 #include "Programs.hpp"
 
 using namespace LensTest;

@@ -10,7 +10,7 @@
 #include <optional>
 #include <thread>
 #include "inspect/methods/MethodTable.hpp"
-#include "InspectClient.hpp"
+#include "process/InspectClient.hpp"
 #include "inspect/transport/Server.hpp"
 
 using namespace Lens::Internal::Inspect;

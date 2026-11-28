@@ -16,16 +16,16 @@
 #include <string>
 #include <vector>
 #include <nlohmann/json.hpp>
-#include "NullWorld.hpp"
-#include "engine/ActionsImpl.hpp"
-#include "engine/CommandLine.hpp"
-#include "engine/FontFace.hpp"
-#include "engine/OverlayFont.hpp"
-#include "engine/GltfImporter.hpp"
-#include "engine/ProjectConfig.hpp"
-#include "engine/SceneLoader.hpp"
-#include "engine/SettingsImpl.hpp"
-#include "platform/ImageIO.hpp"
+#include "fixtures/NullWorld.hpp"
+#include "engine/input/ActionsImpl.hpp"
+#include "engine/app/CommandLine.hpp"
+#include "engine/fonts/FontFace.hpp"
+#include "engine/fonts/OverlayFont.hpp"
+#include "engine/assets/GltfImporter.hpp"
+#include "engine/app/ProjectConfig.hpp"
+#include "engine/scene/SceneLoader.hpp"
+#include "engine/settings/SettingsImpl.hpp"
+#include "platform/files/ImageIO.hpp"
 
 using namespace Lens;
 using namespace Lens::Internal;

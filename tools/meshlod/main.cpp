@@ -21,8 +21,8 @@
 #include <string>
 #include <thread>
 #include <vector>
-#include "engine/GltfImporter.hpp"
-#include "engine/MeshLodFile.hpp"
+#include "engine/assets/GltfImporter.hpp"
+#include "engine/geometry/MeshLodFile.hpp"
 
 namespace fs = std::filesystem;
 using namespace Lens;

@@ -1,8 +1,8 @@
 // Integration: the frame loop with entities, the scene and the null renderer, driven by exact times.
 #include <doctest/doctest.h>
 
-#include "engine/EngineImpl.hpp"
-#include "TestResources.hpp"
+#include "engine/runtime/EngineImpl.hpp"
+#include "data/TestResources.hpp"
 
 using namespace Lens;
 using namespace Lens::Internal;

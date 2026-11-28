@@ -559,7 +559,7 @@ rewrites only the *material* part of the downloaded `.glb` files (the originals 
 
 Exclusive fullscreen through GLFW switches the display to a lower, non-Retina mode, which is why Fullscreen had been removed on macOS (see "Fix 2" above). The player pointed out that the
 window's own full screen (green button) renders normally: it is a different mechanism that keeps the display mode. So Fullscreen is offered on macOS again, **implemented as that native
-full screen**: `internal/platform/MacFullscreen.{hpp,mm}` (the one Objective-C++ file, compiled by CMake as C++ with `-x objective-c++ -fobjc-arc`, only on Apple) calls `toggleFullScreen:` on the window
+full screen**: `internal/platform/window/MacFullscreen.{hpp,mm}` (the one Objective-C++ file, compiled by CMake as C++ with `-x objective-c++ -fobjc-arc`, only on Apple) calls `toggleFullScreen:` on the window
 and listens to the system's enter and exit notifications.
 
 - **It is asynchronous:** macOS animates the change (about half a second). `GlfwWindow` keeps `mode_` as the mode that is *wanted*, a `transitioning_` flag for a change we started, and settles
@@ -631,9 +631,9 @@ Decisions and what they cost:
 The end-to-end tests were `add_test` lines judged by regular expressions, helped by Python scripts (`image_diff.py`, `render_and_compare.py`), a bash script for the demo
 (`selftest.sh`, with two environment-variable hooks in the demo) and a CMake script for the install check. They are now doctest cases like every other layer:
 
-- **`lens_e2e_tests`** (`tests/e2e/*.test.cpp`, label `e2e`) starts the built programs with `tests/support/Process.hpp` (posix_spawn, or CreateProcess on Windows: written, not yet run
+- **`lens_e2e_tests`** (`tests/e2e/*.test.cpp`, label `e2e`) starts the built programs with `tests/support/process/Process.hpp` (posix_spawn, or CreateProcess on Windows: written, not yet run
   there), which brings back the exit code and everything written to stdout and stderr. Assertions are on the output and the files, not regular expressions in CMake. The golden picture is
-  compared in C++ (`tests/support/ImageDiff.hpp`, same tolerance as before) and is rewritten with `LENS_UPDATE_GOLDEN=1` (`mise run golden:update`). The install-and-use check is a test case
+  compared in C++ (`tests/support/compare/ImageDiff.hpp`, same tolerance as before) and is rewritten with `LENS_UPDATE_GOLDEN=1` (`mise run golden:update`). The install-and-use check is a test case
   that runs `cmake`. The helpers have tests of their own (`TestSupport.test.cpp`). The exports check stays a CMake script: it looks at a file, not at a program run.
 - **The window tests** are `tests/e2e/window/`, a second executable built only with `-DLENS_E2E_WINDOWS=ON`, label `window`. The demo got a `--selftest` option like Collector and the
   testbed, replacing the two environment hooks. They check for validation messages in the output, and that the swapchain was recreated.
@@ -1012,7 +1012,7 @@ Debug, release and sanitizer builds passed before it (1103 tests) and after (111
 - **The scopes are names that are string literals, kept by pointer.** Nothing is allocated for a scope, and a steady frame allocates nothing (the lists are reserved once). The price is that a name must outlive the
   engine, which is said in the header.
 - **The statistics' totals stay the Scene pass's.** `drawCalls` and `triangles` were what the camera sees; summing every pass would have changed what a number already meant. Each pass has its own row in `passes`.
-- **The tool that compares profiles is C++, not Python.** The project's rule is that a tool a test needs is not Python (`tools/README.md`). Its logic is in `internal/engine/ProfileCompare`, with unit tests.
+- **The tool that compares profiles is C++, not Python.** The project's rule is that a tool a test needs is not Python (`tools/README.md`). Its logic is in `internal/engine/profiling/ProfileCompare`, with unit tests.
 - **The comparison fails on the average and the median frame time, by more than 10%, and the numbers that justified it were wrong twice.** First measurement: identical runs differ by 19% (600 frames) and
   about 7% (1500), limit 15%. That noise was the engine's, not the machine's: the rigid-body bugs below made every run do different physics work. Second: after the fixes, 2% and 5%, limit 10%, gate on the
   average and the 1% low. Third, and current: those runs were made in a slow state of the machine (on battery, said the player); recorded again in a fast state, the same scene took a third less (2.6 ms a

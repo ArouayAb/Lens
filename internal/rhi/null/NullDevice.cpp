@@ -4,7 +4,7 @@
 #include <cstring>
 #include <string>
 #include <stdexcept>
-#include "util/Pixels.hpp"
+#include "util/files/Pixels.hpp"
 
 namespace Lens::Rhi::Null {
 

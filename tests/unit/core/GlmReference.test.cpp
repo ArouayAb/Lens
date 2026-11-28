@@ -1,7 +1,7 @@
 // Tests of the GlmReference type of lens/core (header only).
 #include <doctest/doctest.h>
 
-#include "MathSupport.hpp"
+#include "data/MathSupport.hpp"
 
 using namespace Lens;
 using namespace LensTest;
