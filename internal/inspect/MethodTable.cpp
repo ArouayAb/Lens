@@ -36,17 +36,15 @@ namespace Lens::Internal::Inspect {
             return parts.size() >= 2 && std::all_of(parts.begin(), parts.end(), [](const std::string& part) { return isPart(part, true); });
         }
 
+        // A version this engine knows: well formed and not newer than the newest it speaks (the list is newest first).
         bool knownVersion(const std::string& since)
         {
             int major = 0;
             int minor = 0;
-            if (!parseVersion(since, major, minor)) return false;
-            for (const std::string& supported : supportedProtocols()) {
-                int supportedMajor = 0;
-                int supportedMinor = 0;
-                if (parseVersion(supported, supportedMajor, supportedMinor) && (major < supportedMajor || (major == supportedMajor && minor <= supportedMinor))) return true;
-            }
-            return false;
+            int newestMajor = 0;
+            int newestMinor = 0;
+            if (!parseVersion(since, major, minor) || !parseVersion(supportedProtocols().front(), newestMajor, newestMinor)) return false;
+            return major < newestMajor || (major == newestMajor && minor <= newestMinor);
         }
 
         void addSchemaProblems(const char* which, const Json& schema, std::vector<std::string>& problems)
@@ -54,6 +52,16 @@ namespace Lens::Internal::Inspect {
             const auto issues = checkSchema(schema);
             for (const SchemaIssue& found : issues) problems.push_back(std::string("the ") + which + " schema: " + found.path + ": " + found.message);
             if (issues.empty() && !(schema.contains("type") && schema["type"] == "object")) problems.push_back(std::string("the ") + which + " schema must have type: object at the top");
+        }
+
+        // The link a markdown viewer makes from a heading: `session.step` becomes `sessionstep`.
+        std::string anchorOf(const std::string& name)
+        {
+            std::string anchor;
+            for (const char c : name) {
+                if (c != '.') anchor += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+            }
+            return anchor;
         }
 
         std::string codeBlock(const Json& value) { return "```json\n" + value.dump(2) + "\n```\n"; }
@@ -89,7 +97,7 @@ namespace Lens::Internal::Inspect {
 
     void MethodTable::add(Method method)
     {
-        if (frozen_) throw std::invalid_argument("the method table is frozen (connections may be served): register methods before that");
+        if (frozen_.load()) throw std::invalid_argument("the method table is frozen (connections may be served): register methods before that");
         std::vector<std::string> problems = checkMethod(method);
         if (methods_.count(method.info.name) != 0) problems.push_back("the name is already taken");
         if (!problems.empty()) {
@@ -151,6 +159,8 @@ namespace Lens::Internal::Inspect {
                     failures.push_back(where + ": the handler refused its own example: " + error.error().message);
                 } catch (const std::exception& error) {
                     failures.push_back(where + ": the handler threw: " + error.what());
+                } catch (...) {
+                    failures.push_back(where + ": the handler threw something that is not an exception");
                 }
             }
         }
@@ -161,7 +171,7 @@ namespace Lens::Internal::Inspect {
     {
         std::string text = "# Inspection protocol: methods\n\nGenerated from the method table. Do not edit by hand.\n\n";
         const auto methods = source.list();
-        for (const Method* method : methods) text += "- [`" + method->info.name + "`](#" + [&] { std::string anchor; for (char c : method->info.name) if (c != '.') anchor += static_cast<char>(std::tolower(static_cast<unsigned char>(c))); return anchor; }() + ") " + method->info.summary + "\n";
+        for (const Method* method : methods) text += "- [`" + method->info.name + "`](#" + anchorOf(method->info.name) + ") " + method->info.summary + "\n";
         for (const Method* method : methods) {
             const MethodInfo& info = method->info;
             text += "\n## `" + info.name + "`\n\n" + info.summary + "\n\n";

@@ -1,0 +1,84 @@
+{
+  "version": 1,
+  "about": "The questions of the ticket audit, by axis. The skill asks each one of the files of the ticket and reports the answers. Add a question by adding an entry; nothing else changes.",
+  "axes": [
+    {
+      "id": "architecture",
+      "title": "Architecture",
+      "questions": [
+        {"id": "arch.layers", "ask": "Does public code (include/lens/) depend only on public code, and does internal/ code stay out of the public headers?", "how": "grep the includes of the changed files"},
+        {"id": "arch.direction", "ask": "Does every new dependency point the same way as the existing ones (higher level on lower level, no cycles)?", "how": "read the includes; compare with a neighbouring module"},
+        {"id": "arch.threads", "ask": "Does the code follow docs/threading.md: engine objects touched only on the engine thread, shared state behind a lock or atomic, no lock held while calling out?", "how": "read every place a second thread, a callback or a queue appears"},
+        {"id": "arch.ownership", "ask": "Is the owner of every resource clear, and can a pointer or reference outlive what it points to?", "how": "read constructors, destructors and stored references"},
+        {"id": "arch.global", "ask": "Is there new global or static mutable state?", "how": "grep for static and namespace-level variables in the changed files"}
+      ]
+    },
+    {
+      "id": "quality",
+      "title": "Code quality",
+      "questions": [
+        {"id": "q.duplication", "ask": "Is any table, switch, constant or block of code written twice (in the change, or against code that already exists)?", "how": "search for the names and shapes the change introduces"},
+        {"id": "q.magic", "ask": "Is any number or text a magic value that should have a name or come from a single place?", "how": "read the literals"},
+        {"id": "q.length", "ask": "Is any function long enough that it does several things?", "how": "list functions over about 50 lines"},
+        {"id": "q.dead", "ask": "Is anything unused: a parameter, a function, an include, an option, a branch that cannot happen?", "how": "grep the uses of each new name"},
+        {"id": "q.errors", "ask": "Does every failure path say what went wrong and what to do (for an engine call: a log warning too), and never get swallowed?", "how": "read each catch, each early return and each error code"},
+        {"id": "q.comments", "ask": "Do the comments say why, in plain words, and none describes the past or a ticket number that will be stale?", "how": "read the comments of the change"},
+        {"id": "q.conventions", "ask": "Does the code follow docs/conventions.md (naming, math types, code practices)?", "how": "read the conventions page, then the change"}
+      ]
+    },
+    {
+      "id": "solid",
+      "title": "SOLID and patterns",
+      "questions": [
+        {"id": "s.reasons", "ask": "Does each new class have one reason to change?", "how": "describe each class in one sentence; an 'and' is a finding"},
+        {"id": "s.seams", "ask": "Is a concrete dependency used where an interface would make it testable?", "how": "look at what the tests had to build to test the class"},
+        {"id": "s.state", "ask": "Is any state machine or ordering rule left without a test of its transitions?", "how": "list the states and check each has a test"}
+      ]
+    },
+    {
+      "id": "simplicity",
+      "title": "Simplicity",
+      "questions": [
+        {"id": "simple.pays", "ask": "Does every new abstraction, option and layer pay for itself today (not for a future that has no ticket)?", "how": "for each, name the second user; none is a finding"},
+        {"id": "simple.delete", "ask": "What could be deleted without losing any behaviour the ticket asks for?", "how": "read the change as the reviewer who wants it smaller"}
+      ]
+    },
+    {
+      "id": "build",
+      "title": "Build and tooling",
+      "questions": [
+        {"id": "b.dependency", "ask": "Is there a new third-party dependency? If so, is it pinned, needed, and in docs?", "how": "git diff of cmake/ and CMakeLists.txt"},
+        {"id": "b.presets", "ask": "Does the change build and pass in debug, release (warnings are errors) and sanitize, and in tsan when threads are involved?", "how": "run the presets; give the counts"},
+        {"id": "b.release", "ask": "Does anything that must not be in a release build (tools, servers, extra checks) stay out of it?", "how": "read the build options the change adds"}
+      ]
+    },
+    {
+      "id": "tests",
+      "title": "Tests",
+      "questions": [
+        {"id": "t.new", "ask": "Does every new behaviour have a test, and does each test name say what is checked?", "how": "list behaviours, then the tests that cover them"},
+        {"id": "t.edges", "ask": "Are the edges tested: empty, too big, wrong type, repeated, concurrent, a failure in the middle?", "how": "for each input of the change, name its edges and find the test"},
+        {"id": "t.bugfix", "ask": "For a bug fix: does the new test fail without the fix?", "how": "revert the fix only, run the test, restore"},
+        {"id": "t.flaky", "ask": "Could any test depend on timing, a shared folder, the display or the order of tests?", "how": "read the setup of each new test"}
+      ]
+    },
+    {
+      "id": "docs",
+      "title": "Documentation",
+      "questions": [
+        {"id": "d.ticket", "ask": "Does the ticket have an 'As built' section that is true, and its checkboxes match what is done?", "how": "read the ticket against the code"},
+        {"id": "d.pages", "ask": "Does any docs/*.md page, README or CLAUDE.md now say something false because of the change?", "how": "grep the docs for the names the change renames or removes"}
+      ]
+    },
+    {
+      "id": "safety",
+      "title": "Safety",
+      "questions": [
+        {"id": "sf.sanitize", "ask": "Is the sanitizer run clean on the tests of the change?", "how": "cmake --workflow --preset sanitize"},
+        {"id": "sf.fuzz", "ask": "If the change reads or parses outside data (files, messages, sockets), was it fuzzed under the sanitizer?", "how": "LENS_FUZZ_ROUNDS=20000 ctest --preset sanitize -R damaged"},
+        {"id": "sf.limits", "ask": "Does outside data have a size or depth limit before it is trusted?", "how": "read where outside data first enters"},
+        {"id": "sf.secrets", "ask": "Could the change write a token, a path of the machine or personal data into a file, a log or a ticket?", "how": "read what is written out"}
+      ]
+    }
+  ]
+}

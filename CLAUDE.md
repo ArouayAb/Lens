@@ -9,6 +9,8 @@ A small game engine in C++20 (Vulkan, with a null backend for tests). Public API
   lowercase plain sentence, no prefix, then the line `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`. Check `git status` before `git add -A`.
 * **Tickets are the documentation for designs and specs** (GitHub issues: an epic for the whole, child tickets in full with acceptance criteria), not markdown files; a ticket is Ready only when its design is validated and its decisions are Accepted (the Decisions view of the Lens project). See `docs/direction.md`.
 * **Keep the board up to date, always:** when starting a ticket, move it to In progress first (and say so in a comment if useful); when the work is done and awaiting the owner, move it to In review; when accepted, Done and closed; when blocked, add `status:blocked` and note why. Update the board in the same step as the work, not after.
+* **Run `/ticket-audit` before a ticket moves to In review:** it reviews only the files the ticket changed (the `audit` skill stays the project-wide review), fixes what is small, makes a ticket for the rest, and posts the result as a comment on the ticket.
+* Write every ticket or decision number with a short description next to it (`#171 (method table)`).
 * Say how far the plan is at the end of each step.
 * Explain simply: the user is a professional engineer, new to graphics and Vulkan.
 

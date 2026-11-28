@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <functional>
 #include <map>
 #include <string>
@@ -28,8 +29,8 @@ namespace Lens::Internal::Inspect {
         void addExtension(const std::string& game, Method method);
 
         // After this, adding is refused. Call it once the engine has registered everything and before connections are accepted.
-        void freeze() noexcept { frozen_ = true; }
-        [[nodiscard]] bool frozen() const noexcept { return frozen_; }
+        void freeze() noexcept { frozen_.store(true); }
+        [[nodiscard]] bool frozen() const noexcept { return frozen_.load(); }
 
         [[nodiscard]] const Method* find(std::string_view name) const override;
         [[nodiscard]] std::vector<const Method*> list() const override;
@@ -38,7 +39,7 @@ namespace Lens::Internal::Inspect {
         void add(Method method);
 
         std::map<std::string, Method, std::less<>> methods_;
-        bool frozen_{false};
+        std::atomic<bool> frozen_{false};
     };
 
     // Everything wrong with a method as a table would see it (the list is empty when it would be accepted). Public so that a test can check a method without a table.

@@ -21,7 +21,7 @@ namespace Lens::Internal::Inspect {
     // What is wrong with a schema itself (an unknown keyword, a type that does not exist, `required` that is not a list of names...). Empty when it is fine.
     [[nodiscard]] std::vector<SchemaIssue> checkSchema(const nlohmann::json& schema);
 
-    // What is wrong with a value against a schema, at most `limit` issues (the first ones). Empty when it fits. `name` is the first part of every path.
+    // What is wrong with a value against a schema, at most `limit` issues (the first ones). Empty when it fits. `name` is the first part of every path. The schema must have passed checkSchema (the method table makes sure of it): this function trusts its shape.
     [[nodiscard]] std::vector<SchemaIssue> checkValue(const nlohmann::json& schema, const nlohmann::json& value, const std::string& name = "params", size_t limit = 8);
 
 } // Lens::Internal::Inspect

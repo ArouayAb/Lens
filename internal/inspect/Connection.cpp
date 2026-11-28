@@ -31,6 +31,18 @@ namespace Lens::Internal::Inspect {
             return best;
         }
 
+        // What hello tells about each method: enough to choose from before describing it.
+        Json methodList(const MethodSource& methods)
+        {
+            Json list = Json::array();
+            for (const Method* method : methods.list()) {
+                Json entry = {{"name", method->info.name}, {"since", method->info.since}, {"summary", method->info.summary}, {"role", roleName(method->info.role)}};
+                if (method->info.deprecated) entry["deprecated"] = true;
+                list.push_back(entry);
+            }
+            return list;
+        }
+
     } // namespace
 
     Connection::Connection(uint64_t id, const ConnectionConfig& config, const MethodSource& methods, RoleArbiter& arbiter, std::unique_ptr<Framing> framing, std::unique_ptr<BlobEncoder> blobs) :
@@ -215,18 +227,12 @@ namespace Lens::Internal::Inspect {
             greeted_ = true;
             role_ = grant.role;
         }
-        Json methods = Json::array();
-        for (const Method* method : methods_.list()) {
-            Json entry = {{"name", method->info.name}, {"since", method->info.since}, {"summary", method->info.summary}, {"role", roleName(method->info.role)}};
-            if (method->info.deprecated) entry["deprecated"] = true;
-            methods.push_back(entry);
-        }
         const Json result = {{"protocol", protocol},
                              {"connection", uint64Text(id_)},
                              {"engine", {{"version", config_.engine.version}, {"backend", config_.engine.backend}, {"gpu", config_.engine.gpu}, {"build", config_.engine.build}}},
                              {"role", roleName(grant.role)},
                              {"capabilities", {{"blobs", Json::array({blobs_->name()})}, {"modes", config_.engine.modes}}},
-                             {"methods", methods},
+                             {"methods", methodList(methods_)},
                              {"limits", {{"maxMessageBytes", config_.limits.maxMessageBytes}, {"maxPending", config_.limits.maxPending}, {"maxBlobBytes", config_.limits.maxBlobBytes}}}};
         out.push_back(answer(request.id, result));
     }

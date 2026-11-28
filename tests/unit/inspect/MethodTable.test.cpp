@@ -62,6 +62,21 @@ TEST_CASE("a name that is taken is refused, and the table keeps the first")
     CHECK(table.find("a.b")->info.summary == "Does a thing.");
 }
 
+TEST_CASE("a method may not claim a protocol version newer than the engine speaks")
+{
+    MethodTable table;
+    Method newer = method("a.b");
+    newer.info.since = "1.1";
+    CHECK(whyRefused([&] { table.addCore(newer); }).find("since must be a protocol version") != std::string::npos);
+    newer.info.since = "0.9";
+    CHECK_NOTHROW(table.addCore(newer));
+    for (const char* bad : {"", "1", "1.", ".1", "a.b", "-1.0", "1.0.0"}) {
+        Method m = method(std::string("c.") + "d" + std::to_string(table.list().size()));
+        m.info.since = bad;
+        CHECK_MESSAGE(!whyRefused([&] { table.addCore(m); }).empty(), "since should be refused: ", bad);
+    }
+}
+
 TEST_CASE("names are domain.verb: lowercase start, letters and digits, at least two parts")
 {
     MethodTable table;
@@ -157,11 +172,16 @@ TEST_CASE("the contract test runs every example against its handler and checks t
     crashes.handler = [](const Request&, CallContext&) -> HandlerResult { throw std::runtime_error("boom"); };
     table.addCore(crashes);
 
+    Method strange = method("a.strange");
+    strange.handler = [](const Request&, CallContext&) -> HandlerResult { throw 7; };
+    table.addCore(strange);
+
     const auto failures = checkExamples(table);
-    REQUIRE(failures.size() == 3);
+    REQUIRE(failures.size() == 4);
     CHECK(failures[0].find("a.crashes example 0: the handler threw: boom") == 0);
     CHECK(failures[1].find("a.refuses example 0: the handler refused its own example: pause first") == 0);
     CHECK(failures[2].find("a.shape example 0: result.frame: expected string") == 0);
+    CHECK(failures[3].find("a.strange example 0: the handler threw something that is not an exception") == 0);
     CHECK(checkExamples(table, [](const Method& m) { return m.info.name != "a.good"; }).empty()); // methods that cannot run here are skipped
 }
 
