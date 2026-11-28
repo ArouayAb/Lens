@@ -24,6 +24,7 @@ namespace Bench {
 
         const int rank = static_cast<int>(options.preset); // 0 low .. 3 ultra
         g.msaa = rank == 3 ? 8 : rank == 2 ? 4 : rank == 1 ? 2 : 1; // limited to what the GPU does when the settings are applied
+        g.textureMipSkip = rank >= 2 ? 0 : rank == 1 ? 1 : 2; // the lower presets load the textures smaller: they fit smaller machines
         g.shadows = rank == 3 ? Lens::ShadowQuality::High : rank == 2 ? Lens::ShadowQuality::Medium : rank == 1 ? Lens::ShadowQuality::Low : Lens::ShadowQuality::Off;
         g.shadowCascades = rank >= 2 ? Lens::maximumShadowCascades : 2;
         g.shadowSoftness = rank == 3 ? 2.0f : 1.0f;
@@ -34,13 +35,15 @@ namespace Bench {
         g.ssgi = rank >= 3;
         g.taa = rank >= 2;
         g.motionBlur = rank >= 3;
-        g.dof = rank >= 3;
+        g.dof = false; // off: it blurred most of every picture (the focus is one distance; a street runs through many). Kept as a setting for a shot that wants it
+        g.dofAperture = 3.0f; // a hint of it: the focus is where the camera looks, and things near it stay sharp
+        g.dofMaxBlur = 4.0f;
         g.contrast = 1.08f;
         g.saturation = 1.1f;
         g.vignette = 0.25f;
 
-        // The physics: as steady as it will go on ultra, and every thread the machine has.
-        settings.physics.stepsPerSecond = rank == 3 ? 240 : rank == 2 ? 120 : 60;
+        // The physics: 120 steps a second on high and ultra (240 with 40,000 bodies awake took 38 ms a step: the scene would not keep up with real time), and every thread the machine has.
+        settings.physics.stepsPerSecond = rank >= 2 ? 120 : 60;
         settings.physics.maxBodies = Lens::maximumBodyLimit;
         settings.performance.threads = 0;
 

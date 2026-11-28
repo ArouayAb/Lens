@@ -51,12 +51,13 @@ namespace Bench {
         for (size_t i = 0; i < scenes.size(); ++i) {
             const SceneResult& s = scenes[i];
             out += i == 0 ? "\n" : ",\n";
-            out += "    {\"name\": " + quote(s.name) + ", \"metric\": " + quote(s.metric) + ", \"measured\": " + number(s.measured) + ", \"reference\": " + number(s.reference) +
-                   ", \"score\": " + (run.quick || s.reference <= 0.0 ? std::string("null") : number(s.score, 0)) + ", \"weight\": " + number(s.weight, 2) + ",\n";
+            out += "    {\"name\": " + quote(s.name) + ", \"loadScale\": " + number(static_cast<double>(s.loadScale), 2) + ", \"metric\": " + quote(s.metric) + ", \"measured\": " + number(s.measured) + ", \"reference\": " + number(s.reference) +
+                   ", \"score\": " + (run.quick || s.reference <= 0.0 || s.loadScale != 1.0f ? std::string("null") : number(s.score, 0)) + ", \"weight\": " + number(s.weight, 2) + ",\n";
             out += "     \"frames\": " + std::to_string(s.frames) + ", \"seconds\": " + number(s.seconds, 2) + ", \"averageFrameMs\": " + number(s.averageFrameMs) +
                    ", \"onePercentLowFps\": " + number(s.onePercentLowFps, 1) + ", \"averageGpuMs\": " + number(s.averageGpuMs) + ", \"averagePhysicsStepMs\": " + number(s.averagePhysicsStepMs) + ",\n";
             out += "     \"peakBodies\": " + std::to_string(s.peakBodies) + ", \"drawCalls\": " + std::to_string(s.drawCalls) + ", \"triangles\": " + std::to_string(s.triangles) +
-                   ", \"peakMemoryBytes\": " + std::to_string(s.peakMemoryBytes) + "}";
+                   ", \"peakMemoryBytes\": " + std::to_string(s.peakMemoryBytes) + ",\n     \"peakGpuBytes\": " + std::to_string(s.peakGpuBytes) + ", \"peakTextureBytes\": " + std::to_string(s.peakTextureBytes) +
+                   ", \"peakMeshBytes\": " + std::to_string(s.peakMeshBytes) + ", \"buildSeconds\": " + number(s.buildSeconds, 2) + "}";
         }
         out += scenes.empty() ? "]\n}\n" : "\n  ]\n}\n";
         return out;
@@ -74,8 +75,11 @@ namespace Bench {
         out += line;
         for (const SceneResult& s : scenes) {
             char score[32] = "-";
-            if (!run.quick && s.reference > 0.0) std::snprintf(score, sizeof(score), "%.0f", s.score);
-            std::snprintf(line, sizeof(line), "%-14s %7u %9.2f %9.2f %9.3f %7.0f/s %8.3f %10s\n", s.name.c_str(), s.frames, s.averageFrameMs, s.averageGpuMs, s.averagePhysicsStepMs, s.onePercentLowFps, s.measured, score);
+            if (!run.quick && s.reference > 0.0 && s.loadScale == 1.0f) std::snprintf(score, sizeof(score), "%.0f", s.score);
+            char name[48];
+            if (s.loadScale == 1.0f) std::snprintf(name, sizeof(name), "%s", s.name.c_str());
+            else std::snprintf(name, sizeof(name), "%s x%.1f", s.name.c_str(), static_cast<double>(s.loadScale));
+            std::snprintf(line, sizeof(line), "%-14s %7u %9.2f %9.2f %9.3f %7.0f/s %8.3f %10s\n", name, s.frames, s.averageFrameMs, s.averageGpuMs, s.averagePhysicsStepMs, s.onePercentLowFps, s.measured, score);
             out += line;
         }
         out += "------------------------------------------------------------------------------------------------\n";

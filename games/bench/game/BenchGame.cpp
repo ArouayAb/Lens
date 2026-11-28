@@ -1,13 +1,17 @@
 #include "BenchGame.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include "CameraCheck.hpp"
 #include "Presets.hpp"
+#include "References.hpp"
 #include "Scoring.hpp"
+#include "StressRamp.hpp"
 
 namespace Bench {
 
@@ -59,6 +63,12 @@ namespace Bench {
             }
         }
 
+        // The stress ramp runs the scenes that can be given more load, each at a rising scale (see StressRamp.hpp).
+        if (options_.stress) {
+            scenes_.erase(std::remove_if(scenes_.begin(), scenes_.end(), [](const auto& scene) { return !scene->scalable(); }), scenes_.end());
+            options_.loadScale = rampScales().front();
+        }
+
         // The window is made in screen units, which are not pixels on a Retina screen (2 pixels each): ask for the size that gives the pixels that were chosen, as far as the screen is big enough.
         if (engine.window() != nullptr && options_.window == WindowChoice::Windowed) {
             const float scale = std::max(engine.window()->contentScale(), 0.5f);
@@ -87,15 +97,96 @@ namespace Bench {
     {
         context_->clear(); // the scene before stays until now: the last picture of a run (--screenshot) is the last scene's
         BenchScene& scene = *scenes_[sceneIndex_];
-        std::cout << "  scene " << (sceneIndex_ + 1) << "/" << scenes_.size() << ": " << scene.name() << " ..." << std::endl;
-        scene.build(*context_);
+        std::cout << "  scene " << (sceneIndex_ + 1) << "/" << scenes_.size() << ": " << scene.name();
+        if (options_.loadScale != 1.0f) std::cout << " at " << options_.loadScale << "x the load";
+        std::cout << " ..." << std::endl;
+        plan_.clear();
+        buildStart_ = std::chrono::steady_clock::now();
+        scene.build(*context_, plan_);
         sceneSeconds_ = options_.seconds > 0.0 ? options_.seconds : (options_.quick ? std::min(quickSeconds, scene.seconds()) : scene.seconds());
-        sceneFirstFrame_ = engine_->frameCount();
         sceneFrames_ = 0;
-        sceneStartTime_ = engine_->time();
         statistics_ = FrameStatistics{};
-        engine_->profiler().startRecording(static_cast<uint32_t>(warmupFrames));
-        state_ = State::Running;
+        state_ = State::Loading;
+    }
+
+    void BenchGame::drawLoading(const std::string& label, float fraction)
+    {
+        LoadingInfo info;
+        info.scene = scenes_[sceneIndex_]->name();
+        info.label = label;
+        info.fraction = fraction;
+        info.footer = run_.gpu + "   " + run_.resolution + " " + run_.windowMode + "   preset " + run_.preset;
+        drawLoadingScreen(engine_->canvas(), info);
+    }
+
+    // One step of the making of the world, and a frame that shows how far it is: the screen is never frozen for longer than the longest step.
+    void BenchGame::loadStep()
+    {
+        drawLoading(plan_.nextLabel(), static_cast<float>(plan_.fraction()));
+        plan_.runNext();
+        if (plan_.done()) {
+            buildSeconds_ = std::chrono::duration<double>(std::chrono::steady_clock::now() - buildStart_).count();
+            std::cout << "    built in " << buildSeconds_ << " s" << std::endl;
+            if (options_.checkCamera) {
+                checkSceneCamera();
+                ++sceneIndex_;
+                state_ = State::Between;
+                return;
+            }
+            sceneFirstFrame_ = engine_->frameCount();
+            sceneStartTime_ = engine_->time();
+            engine_->profiler().startRecording(static_cast<uint32_t>(warmupFrames));
+            state_ = State::Running;
+        }
+    }
+
+    // The solid things of the world as boxes (what has a mesh, as it is placed), and the camera's path walked through them.
+    void BenchGame::checkSceneCamera()
+    {
+        BenchScene& scene = *scenes_[sceneIndex_];
+        const CameraPath* path = context_->cameraPath();
+        if (path == nullptr) {
+            std::cout << "    no camera path\n";
+            return;
+        }
+        Lens::Scene& world = engine_->scene();
+        std::vector<SolidBox> solids;
+        world.forEach([&](Lens::EntityId entity) {
+            if (!world.hasMesh(entity)) return;
+            const std::string name = world.name(entity);
+            // What is not in the way of a camera: the sea (it moves, and is flat to look at), and what moves by itself.
+            if (name.find("ea") != std::string::npos && (name.find("Sea") != std::string::npos || name.find("sea") != std::string::npos)) return;
+            if (name == "Worker" || name == "Guard" || name == "Drone" || name == "Dust" || name == "Rain" || name == "Wrecking block") return;
+            Lens::Vec3 low, high;
+            if (!engine_->assets().meshBounds(world.meshRenderer(entity).mesh, &low, &high)) return;
+            const Lens::Mat4 matrix = world.worldMatrix(entity);
+            Lens::Vec3 boxMin{1e30f, 1e30f, 1e30f}, boxMax{-1e30f, -1e30f, -1e30f};
+            for (int corner = 0; corner < 8; ++corner) {
+                const Lens::Vec3 point = matrix.transformPoint({(corner & 1) != 0 ? high.x : low.x, (corner & 2) != 0 ? high.y : low.y, (corner & 4) != 0 ? high.z : low.z});
+                boxMin = {std::min(boxMin.x, point.x), std::min(boxMin.y, point.y), std::min(boxMin.z, point.z)};
+                boxMax = {std::max(boxMax.x, point.x), std::max(boxMax.y, point.y), std::max(boxMax.z, point.z)};
+            }
+            solids.push_back({boxMin, boxMax, name});
+        });
+        const std::vector<CameraClash> clashes = checkCamera(*path, static_cast<float>(scene.seconds()), solids);
+        cameraClashes_ += clashes.size();
+        if (clashes.empty()) {
+            std::cout << "    camera: clear of " << solids.size() << " solid things" << std::endl;
+            return;
+        }
+        // One line for each stretch of the path that goes wrong, not for every sample.
+        std::string lastName;
+        float lastTime = -1.0f;
+        for (const CameraClash& c : clashes) {
+            if (c.name == lastName && c.time - lastTime < 0.35f) {
+                lastTime = c.time;
+                continue;
+            }
+            lastName = c.name;
+            lastTime = c.time;
+            std::cout << "    camera at " << c.time << " s (" << c.position.x << ", " << c.position.y << ", " << c.position.z << ") "
+                      << (c.kind == CameraClash::Kind::Inside ? "is inside or touching " : "looks at a surface too close: ") << c.name << " [box " << c.boxMin.x << " " << c.boxMin.y << " " << c.boxMin.z << " to " << c.boxMax.x << " " << c.boxMax.y << " " << c.boxMax.z << "]" << std::endl;
+        }
     }
 
     void BenchGame::applyCamera(double time)
@@ -130,13 +221,19 @@ namespace Bench {
             }
             startScene();
         }
+        if (state_ == State::Loading) {
+            loadStep();
+            return;
+        }
         BenchScene& scene = *scenes_[sceneIndex_];
         const bool frameClock = scene.timeBase() == TimeBase::Frames;
         const double time = frameClock ? static_cast<double>(sceneFrames_) * frameSeconds : engine_->time() - sceneStartTime_;
         applyCamera(time);
         scene.update(*context_, time);
 
-        // What the last finished frame cost (the frame before this one: this one is not drawn yet). The first frames of the scene are warm-up.
+        // The first frames of the scene are warm-up (the GPU makes what it needs the first time it is asked): the loading screen stays over them, full.
+        if (sceneFrames_ < warmupFrames) drawLoading("Getting ready", 1.0f);
+        // What the last finished frame cost (the frame before this one: this one is not drawn yet).
         if (sceneFrames_ >= warmupFrames) {
             const Lens::EngineStats& stats = engine_->stats();
             FrameStatistics::Frame frame;
@@ -148,6 +245,9 @@ namespace Bench {
             frame.drawCalls = stats.drawCalls;
             frame.triangles = stats.triangles;
             frame.memoryBytes = stats.memory.process;
+            frame.gpuBytes = stats.memory.gpuUsed;
+            frame.textureBytes = stats.memory.textureBytes;
+            frame.meshBytes = stats.memory.meshBytes;
             statistics_.add(frame);
         }
         ++sceneFrames_;
@@ -176,19 +276,46 @@ namespace Bench {
         result.drawCalls = statistics_.averageDrawCalls();
         result.triangles = statistics_.averageTriangles();
         result.peakMemoryBytes = statistics_.peakMemoryBytes();
+        result.peakGpuBytes = statistics_.peakGpuBytes();
+        result.peakTextureBytes = statistics_.peakTextureBytes();
+        result.peakMeshBytes = statistics_.peakMeshBytes();
+        result.buildSeconds = buildSeconds_;
         result.measured = scene.measure(result.averageFrameMs, result.averagePhysicsStepMs);
-        result.reference = 0.0; // calibrated in step 20.6
+        result.reference = referenceFor(result.name);
+        result.loadScale = options_.loadScale;
         result.score = sceneScore(result.measured, result.reference);
         results_.push_back(result);
-        ++sceneIndex_;
+        if (options_.stress) {
+            // Another turn of the same scene with more load, until it breaks or the scales end.
+            const std::optional<size_t> next = nextRampIndex(rampIndex_, result.measured, result.reference);
+            RampResult& ramp = ramps_.empty() || ramps_.back().scene != result.name ? ramps_.emplace_back() : ramps_.back();
+            ramp.scene = result.name;
+            ramp.limit = limitedBy(result.averageFrameMs, result.averageGpuMs);
+            const bool broke = result.reference > 0.0 && result.measured > result.reference * breakFactor;
+            if (!broke) ramp.lastGoodScale = options_.loadScale;
+            ramp.broke = broke;
+            if (next) {
+                rampIndex_ = *next;
+            } else {
+                rampIndex_ = 0;
+                ++sceneIndex_;
+            }
+            options_.loadScale = rampScales()[rampIndex_];
+        } else {
+            ++sceneIndex_;
+        }
         state_ = State::Between;
     }
 
     void BenchGame::finishRun()
     {
+        if (options_.checkCamera) {
+            std::cout << (cameraClashes_ == 0 ? "\nEvery camera path is clear.\n" : "\nSome camera paths go through or too near things.\n") << std::flush;
+            std::exit(cameraClashes_ == 0 ? 0 : 1);
+        }
         std::vector<WeightedScore> scores;
         for (const SceneResult& r : results_) {
-            if (r.reference > 0.0) scores.push_back({r.score, r.weight});
+            if (r.reference > 0.0 && r.loadScale == 1.0f) scores.push_back({r.score, r.weight});
         }
         run_.overall = weightedGeometricMean(scores);
         // What the run really was, known now: the threads the physics used, and the pixels of the picture.
@@ -202,7 +329,9 @@ namespace Bench {
             std::cout << "\nNote: the picture was " << run_.pixelsWide << "x" << run_.pixelsHigh << " pixels, not " << options_.resolution.width << "x" << options_.resolution.height
                       << ": this screen, or the window mode, does not give that size (borderless or fullscreen use the whole display). Scores are only comparable between runs of the same size.\n";
         }
-        std::cout << "\n" << toTable(run_, results_) << std::flush;
+        std::cout << "\n" << toTable(run_, results_);
+        if (!ramps_.empty()) std::cout << "\n" << rampReport(ramps_);
+        std::cout << std::flush;
         if (!options_.resultsFile.empty()) {
             std::ofstream file(options_.resultsFile);
             file << toJson(run_, results_);

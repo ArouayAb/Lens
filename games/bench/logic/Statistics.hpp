@@ -16,7 +16,10 @@ namespace Bench {
             uint32_t bodies{0};
             uint32_t drawCalls{0};
             uint64_t triangles{0};
-            uint64_t memoryBytes{0};
+            uint64_t memoryBytes{0};     // the program's, as the system counts it
+            uint64_t gpuBytes{0};        // the engine's buffers and textures
+            uint64_t textureBytes{0};    // of those
+            uint64_t meshBytes{0};
         };
 
         void add(const Frame& frame);
@@ -34,6 +37,9 @@ namespace Bench {
         [[nodiscard]] uint64_t averageDrawCalls() const;
         [[nodiscard]] uint64_t averageTriangles() const;
         [[nodiscard]] uint64_t peakMemoryBytes() const { return peakMemory_; }
+        [[nodiscard]] uint64_t peakGpuBytes() const { return peakGpu_; }
+        [[nodiscard]] uint64_t peakTextureBytes() const { return peakTextures_; }
+        [[nodiscard]] uint64_t peakMeshBytes() const { return peakMeshes_; }
 
     private:
         std::vector<double> frameMs_;
@@ -46,6 +52,9 @@ namespace Bench {
         uint64_t triangleTotal_{0};
         uint32_t peakBodies_{0};
         uint64_t peakMemory_{0};
+        uint64_t peakGpu_{0};
+        uint64_t peakTextures_{0};
+        uint64_t peakMeshes_{0};
     };
 
 } // Bench

@@ -19,6 +19,9 @@ namespace Bench {
         triangleTotal_ += frame.triangles;
         peakBodies_ = std::max(peakBodies_, frame.bodies);
         peakMemory_ = std::max(peakMemory_, frame.memoryBytes);
+        peakGpu_ = std::max(peakGpu_, frame.gpuBytes);
+        peakTextures_ = std::max(peakTextures_, frame.textureBytes);
+        peakMeshes_ = std::max(peakMeshes_, frame.meshBytes);
     }
 
     double FrameStatistics::averageFrameMs() const

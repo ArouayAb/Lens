@@ -10,6 +10,7 @@ namespace Bench {
     struct SceneResult {
         std::string name;
         std::string metric;         // what the score is made from: "frame ms", "physics step ms", ...
+        float loadScale{1.0f};      // the load it was run at (1: the reference; the score only means something then)
         double measured{0.0};       // the number of that metric, the smaller the better
         double reference{0.0};      // what the reference run measured (0: this is not calibrated yet, no score)
         double score{0.0};
@@ -24,6 +25,10 @@ namespace Bench {
         uint64_t drawCalls{0};      // of an average frame
         uint64_t triangles{0};
         uint64_t peakMemoryBytes{0};
+        uint64_t peakGpuBytes{0};
+        uint64_t peakTextureBytes{0};
+        uint64_t peakMeshBytes{0};
+        double buildSeconds{0.0};   // the time the world took to make: loading the files, making the entities
     };
 
     // What the run was: the machine and the choices, so that a result can be told from another.

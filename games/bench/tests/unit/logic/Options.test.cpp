@@ -125,3 +125,29 @@ TEST_CASE("the names of the choices are what the command line takes, and --help 
         CHECK(usage.find(option) != std::string::npos);
     }
 }
+
+TEST_CASE("--check-camera takes one word")
+{
+    Options options;
+    std::string error;
+    CHECK_FALSE(options.checkCamera);
+    CHECK(read(options, {"--check-camera"}, &error) == 1);
+    CHECK(options.checkCamera);
+}
+
+TEST_CASE("--stress takes one word, and --load takes a number in range")
+{
+    Options options;
+    std::string error;
+    CHECK_FALSE(options.stress);
+    CHECK(options.loadScale == 1.0f);
+    CHECK(read(options, {"--stress"}, &error) == 1);
+    CHECK(options.stress);
+    CHECK(read(options, {"--load", "2.5"}, &error) == 2);
+    CHECK(options.loadScale == doctest::Approx(2.5f));
+    CHECK(read(options, {"--load", "0"}, &error) == 0);
+    CHECK_FALSE(error.empty());
+    CHECK(read(options, {"--load", "99"}, &error) == 0);
+    CHECK(read(options, {"--load", "x"}, &error) == 0);
+    CHECK(options.loadScale == doctest::Approx(2.5f)); // a bad value changes nothing
+}

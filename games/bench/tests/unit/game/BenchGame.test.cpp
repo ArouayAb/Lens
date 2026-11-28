@@ -56,13 +56,13 @@ TEST_CASE("configuring sets the window, the preset and no settings file")
     CHECK(config.settings.graphics.vsync == Lens::VsyncMode::Off);
 }
 
-TEST_CASE("a quick run of the preview goes through its frames, measures them, writes the results and quits")
+TEST_CASE("a quick run of the docks goes through its frames, measures them, writes the results and quits")
 {
     const std::filesystem::path results = std::filesystem::temp_directory_path() / "lens_bench_test_results.json";
     std::filesystem::remove(results);
     const std::string resultsPath = results.string();
     BenchGame game;
-    give(game, {"--quick", "--scene", "preview", "--seconds", "1", "--results", resultsPath.c_str(), "--assets", "/nowhere"});
+    give(game, {"--quick", "--scene", "docks", "--seconds", "1", "--results", resultsPath.c_str(), "--assets", "/nowhere"});
     Lens::EngineConfig config;
     config.headless = true;
     config.device.backend = Lens::Backend::Null;
@@ -80,7 +80,7 @@ TEST_CASE("a quick run of the preview goes through its frames, measures them, wr
     CHECK(frames < 400); // the run asked the engine to quit
     REQUIRE(std::filesystem::exists(results));
     const std::string json = readFile(results);
-    CHECK(json.find("\"name\": \"preview\"") != std::string::npos);
+    CHECK(json.find("\"name\": \"docks\"") != std::string::npos);
     CHECK(json.find("\"quick\": true") != std::string::npos);
     CHECK(json.find("\"preset\": \"ultra\"") != std::string::npos);
     CHECK(json.find("\"score\": null") != std::string::npos);

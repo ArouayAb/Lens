@@ -78,3 +78,25 @@ TEST_CASE("the peaks are the largest of the frames, and the draws are an average
     CHECK(stats.averageDrawCalls() == 2000);
     CHECK(stats.averageTriangles() == 6000);
 }
+
+TEST_CASE("the memory peaks are the largest of the frames, for the program, the GPU, the textures and the meshes")
+{
+    FrameStatistics stats;
+    FrameStatistics::Frame a{10.0};
+    a.memoryBytes = 100;
+    a.gpuBytes = 1000;
+    a.textureBytes = 800;
+    a.meshBytes = 200;
+    FrameStatistics::Frame b{10.0};
+    b.memoryBytes = 90;
+    b.gpuBytes = 1500;
+    b.textureBytes = 900;
+    b.meshBytes = 150;
+    stats.add(a);
+    stats.add(b);
+    CHECK(stats.peakMemoryBytes() == 100);
+    CHECK(stats.peakGpuBytes() == 1500);
+    CHECK(stats.peakTextureBytes() == 900);
+    CHECK(stats.peakMeshBytes() == 200);
+}
+

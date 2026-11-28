@@ -1,6 +1,6 @@
 {
   "_comment": "What the benchmark (games/bench) downloads: Poly Haven assets, all CC0 (public domain). tools/fetch_bench_assets.py reads this, downloads into games/bench/assets/ and writes games/bench/assets/LICENSES.md. Resolutions: 1k, 2k, 4k.",
-  "theme": "Smugglers' Cove: a harbour town at night, ships at the pier, lanterns, fog",
+  "theme": "The Drowned Docks: an abandoned industrial waterfront at night, in rain and fog",
   "models": {
     "2k": [
       "dutch_ship_large_01",
@@ -20,7 +20,44 @@
       "coastal_cliff_01",
       "sand_rocks_small_01",
       "grass_bermuda_01",
-      "pachira_aquatica_01"
+      "pachira_aquatica_01",
+      "street_lamp_01",
+      "street_lamp_02",
+      "concrete_road_barrier",
+      "concrete_road_barrier_02",
+      "covered_car",
+      "modular_chainlink_fence",
+      "modular_electricity_poles",
+      "modular_factory_facade",
+      "modular_urban_apartments_facade",
+      "modular_fire_escape",
+      "security_light",
+      "exterior_aircon_unit",
+      "metal_trash_can",
+      "utility_box_01",
+      "utility_box_02",
+      "fire_hydrant",
+      "modular_airduct_circular_01",
+      "modular_industrial_pipes_01",
+      "modular_pipes",
+      "rollershutter_door",
+      "rollershutter_window_01",
+      "rollershutter_window_02",
+      "rollershutter_window_03",
+      "old_tyre",
+      "rusted_wheel_rim_01",
+      "rusted_wheel_rim_02",
+      "barrel_stove",
+      "water_manhole_cover",
+      "modular_metal_gutter",
+      "modular_electric_cables",
+      "modular_street_seating",
+      "industrial_pipe_lamp",
+      "portable_generator",
+      "propane_tank",
+      "metal_jerrycan_green",
+      "hand_truck",
+      "cement_bag"
     ],
     "1k": [
       "wooden_crate_01",
@@ -48,7 +85,29 @@
       "ocean_buoy",
       "lifebuoy",
       "seadogs_compass",
-      "street_rat"
+      "street_rat",
+      "nettle_plant",
+      "weed_plant_02",
+      "dandelion_01",
+      "moss_01",
+      "shrub_02",
+      "shrub_03",
+      "shrub_04",
+      "dead_tree_trunk",
+      "dead_tree_trunk_02",
+      "dry_branches_medium_01",
+      "tree_stump_01",
+      "tree_stump_02",
+      "planter_box_01",
+      "planter_box_02",
+      "planter_box_03",
+      "potted_plant_02",
+      "root_cluster_01",
+      "periwinkle_plant",
+      "stone_01",
+      "boulder_01",
+      "celandine_01",
+      "dead_quiver_branch_01"
     ]
   },
   "hdris": {
@@ -58,7 +117,13 @@
       "golden_bay",
       "blue_lagoon_night",
       "the_sky_is_on_fire",
-      "qwantani_moonrise"
+      "qwantani_moonrise",
+      "cobblestone_street_night",
+      "rooftop_night",
+      "sunset_jhbcentral",
+      "neuer_zollhof",
+      "street_lamp",
+      "kloppenheim_04"
     ]
   },
   "textures": {
@@ -82,7 +147,34 @@
       "castle_brick_02_red",
       "worn_brick_wall",
       "roof_tiles_14",
-      "dark_planks"
+      "dark_planks",
+      "asphalt_floor",
+      "concrete_floor_damaged_01",
+      "damaged_concrete_floor",
+      "cracked_concrete",
+      "painted_worn_brick",
+      "concrete_wall_004",
+      "concrete_wall_007",
+      "concrete_debris",
+      "rust_coarse_01",
+      "metal_plate",
+      "metal_plate_02",
+      "grass_concrete_pavement",
+      "brick_wall_005",
+      "pebble_embedded_concrete",
+      "rusty_painted_metal",
+      "rusty_metal_grid",
+      "metal_grate_rusty",
+      "overgrown_concrete_pavers",
+      "concrete_pavers",
+      "concrete_pavers_02",
+      "herringbone_pavement_03",
+      "pavement_02",
+      "concrete_pavement_02",
+      "patterned_paving",
+      "patterned_paving_02",
+      "concrete_slab_wall_02",
+      "brick_pavement_02"
     ]
   },
   "audio_opengameart": [
@@ -123,5 +215,353 @@
     "ancient-power-of-serpents",
     "beautiful-forest-orchestra",
     "deep-sea"
+  ],
+  "sketchfab": [
+    {
+      "uid": "6fa85b289def499c95afd232173ecc27",
+      "slug": "ruin_polygraphenwerk",
+      "role": "hero building: a photoscanned ruin",
+      "cap": 4096
+    },
+    {
+      "uid": "e510537c72a848879171cbbb1ec2f648",
+      "slug": "abandoned_factory_a",
+      "role": "factory with pipes and tanks",
+      "cap": 2048
+    },
+    {
+      "uid": "c08537c06acd46bba24ad8251bcdf941",
+      "slug": "abandoned_factory_b",
+      "role": "factory building",
+      "cap": 2048
+    },
+    {
+      "uid": "0dafa7aaadfd4666bb4a32776c84b14e",
+      "slug": "old_industrial_building",
+      "role": "industrial building",
+      "cap": 2048
+    },
+    {
+      "uid": "e3b0e2eab89e4967b0163745d52cd479",
+      "slug": "speicher_leipzig",
+      "role": "brick warehouse (Speicher)",
+      "cap": 2048
+    },
+    {
+      "uid": "fe8ebf2e49344750a0f0a28e3efa6e94",
+      "slug": "destroyed_manufactory",
+      "role": "destroyed manufactory",
+      "cap": 2048
+    },
+    {
+      "uid": "772f4be391a245f699c54e6cf157c58d",
+      "slug": "shipping_container_a",
+      "role": "container",
+      "cap": 2048
+    },
+    {
+      "uid": "2b787d1a02174d0bbca9eac34eb3a486",
+      "slug": "shipping_container_rusted",
+      "role": "rusted container",
+      "cap": 2048
+    },
+    {
+      "uid": "d4d582ebd707426f93f1f5a9cdd0ce03",
+      "slug": "harbor_crane",
+      "role": "mobile harbour crane",
+      "cap": 2048
+    },
+    {
+      "uid": "abc4c19929e04beebb81cf987a41bae7",
+      "slug": "hero_harbour_crane",
+      "role": "harbour crane (hero prop)",
+      "cap": 2048
+    },
+    {
+      "uid": "fd75237a03d04df7b3f5ad3a56b5a9c5",
+      "slug": "crane_tower",
+      "role": "crane tower",
+      "cap": 2048
+    },
+    {
+      "uid": "c853eca300e8435d8fe9206bcb524eda",
+      "slug": "abandoned_street_lights",
+      "role": "poles and street lights",
+      "cap": 2048
+    },
+    {
+      "uid": "e08f2486cc0c49a7a2102561fb9b3377",
+      "slug": "car_cadillac_dirty",
+      "role": "abandoned car",
+      "cap": 2048
+    },
+    {
+      "uid": "66ef51a84c9843dda53bf0b4b9020011",
+      "slug": "car_crashed",
+      "role": "abandoned car",
+      "cap": 2048
+    },
+    {
+      "uid": "32498418a32d43a78d0847ce4c55fcb0",
+      "slug": "car_bmw_e30",
+      "role": "abandoned car",
+      "cap": 2048
+    },
+    {
+      "uid": "3a15481d9da9486a8f8e3b5165b66e2d",
+      "slug": "car_hudson_hornet",
+      "role": "abandoned car",
+      "cap": 2048
+    },
+    {
+      "uid": "6a2169dafc254f399387a679305bb1bf",
+      "slug": "car_sedan",
+      "role": "abandoned car",
+      "cap": 2048
+    },
+    {
+      "uid": "7acca98c959a4740b5aa8a42647dfc58",
+      "slug": "abandoned_bus",
+      "role": "abandoned bus",
+      "cap": 2048
+    },
+    {
+      "uid": "cfc37d0aff454f29a27c8ab3325f445b",
+      "slug": "rusted_water_tank",
+      "role": "rusted industrial tank",
+      "cap": 2048
+    },
+    {
+      "uid": "7bbdac355b1d42cea956cfe502290de3",
+      "slug": "fuel_tank",
+      "role": "fuel tank",
+      "cap": 2048
+    },
+    {
+      "uid": "42875c098c33456b84bcfcdc4c7f1c58",
+      "slug": "train_wagon",
+      "role": "train wagon",
+      "cap": 2048
+    },
+    {
+      "uid": "45f37e782e49402688550402b72e02a3",
+      "slug": "water_tower",
+      "role": "water tower",
+      "cap": 2048
+    },
+    {
+      "uid": "04ec66aa997942aa911d2d4508c7dafe",
+      "slug": "chimney_triple",
+      "role": "chimneys",
+      "cap": 2048
+    },
+    {
+      "uid": "84426d6537ac4cdc837d602ccabe7036",
+      "slug": "park_bench_a",
+      "role": "bench",
+      "cap": 1024
+    },
+    {
+      "uid": "82cadef8dfb24c0784eefff7be71610c",
+      "slug": "park_bench_b",
+      "role": "bench",
+      "cap": 1024
+    },
+    {
+      "uid": "989ea7f01b924859b3484ee27103e8d9",
+      "slug": "dumpster",
+      "role": "dumpster",
+      "cap": 1024
+    },
+    {
+      "uid": "825cbc3f3b4c4862820e1e20c7113eba",
+      "slug": "phone_booth",
+      "role": "phone booth",
+      "cap": 1024
+    },
+    {
+      "uid": "f537e142a592428d85ca7a940be221d3",
+      "slug": "vending_machine",
+      "role": "vending machine",
+      "cap": 1024
+    },
+    {
+      "uid": "a1932b57521c4aa1b0148d1e6ad6b7aa",
+      "slug": "parking_meter",
+      "role": "parking meter",
+      "cap": 1024
+    },
+    {
+      "uid": "5846e7b3f8c040a6bedd4f7563228004",
+      "slug": "bicycle_old",
+      "role": "bicycle",
+      "cap": 1024
+    },
+    {
+      "uid": "1795f6e907634afda88fdaf45f67b279",
+      "slug": "bicycle_vintage",
+      "role": "bicycle",
+      "cap": 1024
+    },
+    {
+      "uid": "8347036f1340469f861b8a5e5f9a4eb1",
+      "slug": "broken_utility_pole",
+      "role": "broken utility pole",
+      "cap": 1024
+    },
+    {
+      "uid": "de6d3cb59d0e4ef99103523ae22fbd88",
+      "slug": "scaffolding_wood",
+      "role": "scaffolding",
+      "cap": 1024
+    },
+    {
+      "uid": "d2230c5644234b3781cd7b2a6cec9638",
+      "slug": "scaffold_stairs_steel",
+      "role": "scaffolding",
+      "cap": 1024
+    },
+    {
+      "uid": "5986d1487d9443b883d67b121c2c903c",
+      "slug": "rubble_pile_scan",
+      "role": "rubble",
+      "cap": 1024
+    },
+    {
+      "uid": "d5603cfcc8d0427a912520077dbda3b4",
+      "slug": "construction_rubble",
+      "role": "rubble",
+      "cap": 1024
+    },
+    {
+      "uid": "2d01ca3fd8fb4e96bf591110389a128c",
+      "slug": "cracked_concrete_scan",
+      "role": "rubble",
+      "cap": 1024
+    },
+    {
+      "uid": "0d654a6e33624665ad20c5191f5d9d95",
+      "slug": "concrete_rubble_chunks",
+      "role": "rubble",
+      "cap": 1024
+    },
+    {
+      "uid": "3ee27bba4aa7400aac276fb07d47cb21",
+      "slug": "tyre_pile",
+      "role": "tyres",
+      "cap": 1024
+    },
+    {
+      "uid": "ee1dc525a33d499bbad75c4e110050cd",
+      "slug": "pallet_scan",
+      "role": "pallet",
+      "cap": 1024
+    },
+    {
+      "uid": "72a4804f8a4d4de18e59abb60b81c54f",
+      "slug": "cardboard_boxes",
+      "role": "boxes",
+      "cap": 1024
+    },
+    {
+      "uid": "32b8b82bb1e9489c993799c91967a916",
+      "slug": "pack_city_props",
+      "role": "City Props Collection: shelters, benches, bins, hydrants, dumpsters, manholes",
+      "cap": 1024,
+      "pack": true
+    },
+    {
+      "uid": "f3eb47d02e2e4ab290e66752fa354b48",
+      "slug": "pack_street_assets",
+      "role": "Street Asset Pack: signs, barriers, cones",
+      "cap": 1024,
+      "pack": true
+    },
+    {
+      "uid": "13eeb2da01c046a1a0fc8ce8a7e262ab",
+      "slug": "road_traffic_sign",
+      "role": "road signs",
+      "cap": 1024
+    },
+    {
+      "uid": "c39bf97110494b5db3de84165211f592",
+      "slug": "road_signs",
+      "role": "road signs",
+      "cap": 1024
+    },
+    {
+      "uid": "1cf3690327bd449881ba6857d8fe7caf",
+      "slug": "pack_urban_fence",
+      "role": "Modular Urban Fence Pack with graffiti",
+      "cap": 1024,
+      "pack": true
+    },
+    {
+      "uid": "0edba07309ef4ff98e5bb4d0b858952c",
+      "slug": "pack_industrial",
+      "role": "Industrial Asset Pack",
+      "cap": 1024,
+      "pack": true
+    },
+    {
+      "uid": "8c984e73fa274c49a444f9991444d542",
+      "slug": "bus_station",
+      "role": "bus station",
+      "cap": 1024
+    },
+    {
+      "uid": "3cb4d59eb4844dc4802480e9ee53785e",
+      "slug": "old_tree",
+      "role": "dead tree",
+      "cap": 1024
+    },
+    {
+      "uid": "d2e9948c1d2a4a01a334458ce7b61554",
+      "slug": "roof_water_tank",
+      "role": "roof tank",
+      "cap": 1024
+    },
+    {
+      "uid": "1ffa963a850d412da5c5c7b5c5b52ef3",
+      "slug": "postwar_residential",
+      "role": "residential building",
+      "cap": 2048
+    },
+    {
+      "uid": "ccbdc1432d4b4433a02e42490a473a9e",
+      "slug": "soviet_apartment",
+      "role": "apartment block",
+      "cap": 2048
+    },
+    {
+      "uid": "77fdc30c9288471d8efffe101986dbfa",
+      "slug": "apartment_complex",
+      "role": "apartment block",
+      "cap": 2048
+    },
+    {
+      "uid": "a6a237f6b4ef4b6b95b0403d4ffc6978",
+      "slug": "storefront_shop",
+      "role": "shop front",
+      "cap": 2048
+    },
+    {
+      "uid": "a1ecd9e87c95444dbff19cfb82c4020b",
+      "slug": "storefront_garage",
+      "role": "shop front with garage door",
+      "cap": 2048
+    },
+    {
+      "uid": "6ac088dcd828410c92f11a8710133a4d",
+      "slug": "train_shed",
+      "role": "decayed concrete shed",
+      "cap": 2048
+    },
+    {
+      "uid": "eca6ce077d1e43c9a177f278284d3735",
+      "slug": "wire_fence_door",
+      "role": "fence with door",
+      "cap": 1024
+    }
   ]
 }

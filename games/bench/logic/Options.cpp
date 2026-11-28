@@ -69,7 +69,15 @@ namespace Bench {
             options.quick = true;
             return 1;
         }
-        const bool ours = name == "--resolution" || name == "--window" || name == "--preset" || name == "--scene" || name == "--seconds" || name == "--results" || name == "--profile-dir" || name == "--seed" || name == "--assets";
+        if (name == "--check-camera") {
+            options.checkCamera = true;
+            return 1;
+        }
+        if (name == "--stress") {
+            options.stress = true;
+            return 1;
+        }
+        const bool ours = name == "--load" || name == "--resolution" || name == "--window" || name == "--preset" || name == "--scene" || name == "--seconds" || name == "--results" || name == "--profile-dir" || name == "--seed" || name == "--assets";
         if (!ours) return 0;
         if (count < 2) {
             error = std::string(name) + " needs a value";
@@ -116,6 +124,14 @@ namespace Bench {
                 return 0;
             }
             options.seconds = seconds;
+        } else if (name == "--load") {
+            double load = 0.0;
+            const auto result = std::from_chars(value.data(), value.data() + value.size(), load);
+            if (result.ec != std::errc() || result.ptr != value.data() + value.size() || load < 0.05 || load > 16.0) {
+                error = "--load is a number from 0.05 to 16, not '" + std::string(value) + "'";
+                return 0;
+            }
+            options.loadScale = static_cast<float>(load);
         } else if (name == "--seed") {
             unsigned seed = 0;
             const auto result = std::from_chars(value.data(), value.data() + value.size(), seed);
@@ -142,6 +158,9 @@ namespace Bench {
                "  --scene LIST      the scenes to run, separated by commas, or all (default)\n"
                "  --seconds N       how long each scene runs, in seconds (default: its own length)\n"
                "  --quick           a few seconds of every scene, to try things: not a score\n"
+               "  --load X          the load of the physics, patrol and storm scenes as a multiple of the reference (default 1; no score unless 1)\n"
+               "  --check-camera    build each scene and check that the camera never goes through or too near anything, then stop (the exit code says)\n"
+               "  --stress          run those scenes with more and more load until each is twice as slow as the reference, and say what limited it\n"
                "  --results FILE    write the results as JSON\n"
                "  --profile-dir DIR save the profile (frames.csv, trace.json, summary.json) of each scene under DIR\n"
                "  --seed N          the seed of everything made at random (default 1)\n"

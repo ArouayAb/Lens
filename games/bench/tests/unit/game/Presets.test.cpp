@@ -27,12 +27,15 @@ TEST_CASE("ultra turns on every feature of the engine at its best, and the physi
     const Lens::GraphicsSettings& g = s.graphics;
     CHECK(g.msaa == 8);
     CHECK(g.shadows == Lens::ShadowQuality::High);
+    CHECK(g.textureMipSkip == 0);
     CHECK(g.shadowCascades == Lens::maximumShadowCascades);
     CHECK(g.hdr);
     CHECK(g.environment);
-    for (const bool on : {g.bloom, g.ssao, g.ssr, g.ssgi, g.taa, g.motionBlur, g.dof, g.culling, g.instancing, g.lightCulling}) CHECK(on);
+    for (const bool on : {g.bloom, g.ssao, g.ssr, g.ssgi, g.taa, g.motionBlur, g.culling, g.instancing, g.lightCulling}) CHECK(on);
     CHECK(g.anisotropy == 16.0f);
-    CHECK(s.physics.stepsPerSecond == 240);
+    CHECK_FALSE(g.dof); // it blurred most of every picture
+    CHECK(g.dofAperture == 3.0f);
+    CHECK(s.physics.stepsPerSecond == 120);
     CHECK(s.physics.maxBodies == Lens::maximumBodyLimit);
     CHECK(s.performance.threads == 0); // the machine's own choice: every fast core
 }
@@ -54,6 +57,8 @@ TEST_CASE("each lower preset turns things off, and low turns off the expensive o
     CHECK(medium.bloom);
     CHECK(low.msaa == 1);
     CHECK(low.shadows == Lens::ShadowQuality::Off);
+    CHECK(low.textureMipSkip == 2);
+    CHECK(medium.textureMipSkip == 1);
     CHECK_FALSE(low.bloom);
     CHECK(settingsFor(Preset::Low).physics.stepsPerSecond == 60);
     CHECK(settingsFor(Preset::High).physics.stepsPerSecond == 120);
