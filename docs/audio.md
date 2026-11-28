@@ -2,7 +2,7 @@
 
 Sound in Lens is three things: a **sound** (an asset: samples in memory, or a file to read as it plays), a **voice** (one sound playing now, which you can change or stop), and an
 **`AudioSource`** (a part that makes an entity sound). The library behind it is miniaudio (one header, compiled into Lens; Ogg Vorbis is read by stb_vorbis); none of it shows in the
-public headers (`include/lens/Audio.hpp`).
+public headers (`include/lens/audio/Audio.hpp`).
 
 ```cpp
 Lens::SoundHandle coin = engine->assets().loadSound("coin.ogg");

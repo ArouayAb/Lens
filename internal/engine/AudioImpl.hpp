@@ -1,7 +1,7 @@
 #pragma once
 
-#include <lens/Audio.hpp>
-#include <lens/Settings.hpp>
+#include <lens/audio/Audio.hpp>
+#include <lens/app/Settings.hpp>
 #include <lens/core/Immovable.hpp>
 #include <memory>
 #include "engine/AssetsImpl.hpp"

@@ -1,6 +1,6 @@
 #pragma once
 
-#include <lens/Engine.hpp>
+#include <lens/app/Engine.hpp>
 #include <string>
 #include <vector>
 #include "engine/ControlHints.hpp"

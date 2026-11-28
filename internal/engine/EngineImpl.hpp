@@ -1,7 +1,7 @@
 #pragma once
 
 #include <chrono>
-#include <lens/Engine.hpp>
+#include <lens/app/Engine.hpp>
 #include <lens/core/Immovable.hpp>
 #include <memory>
 #include <string>

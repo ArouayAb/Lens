@@ -2,7 +2,7 @@
 
 #include <chrono>
 #include <functional>
-#include <lens/Profiler.hpp>
+#include <lens/profiling/Profiler.hpp>
 #include <vector>
 #include "engine/FrameHistory.hpp"
 #include "engine/ProfileExport.hpp"

@@ -153,7 +153,7 @@ target_link_libraries(lens_internal PUBLIC lens_objects)
 target_include_directories(lens_internal PUBLIC ${CMAKE_SOURCE_DIR}/internal)
 target_compile_definitions(lens_internal PUBLIC LENS_STATIC)
 
-# The main() of a game that lets the engine run it (see include/lens/Application.hpp): link it next to Lens::lens.
+# The main() of a game that lets the engine run it (see include/lens/app/Application.hpp): link it next to Lens::lens.
 add_library(lens_main STATIC main/lens_main.cpp)
 add_library(Lens::main ALIAS lens_main)
 target_link_libraries(lens_main PUBLIC lens)

@@ -1,7 +1,7 @@
 #pragma once
 
 #include <cstdint>
-#include <lens/Audio.hpp>
+#include <lens/audio/Audio.hpp>
 #include <lens/Handles.hpp>
 #include <lens/core/Color.hpp>
 #include <lens/core/Math.hpp>

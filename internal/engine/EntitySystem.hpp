@@ -1,6 +1,6 @@
 #pragma once
 
-#include <lens/Entity.hpp>
+#include <lens/scene/Entity.hpp>
 #include <map>
 #include <mutex>
 #include <optional>

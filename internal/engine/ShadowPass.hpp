@@ -2,7 +2,7 @@
 
 #include "engine/PassCount.hpp"
 #include <lens/core/Immovable.hpp>
-#include <lens/Settings.hpp>
+#include <lens/app/Settings.hpp>
 #include <array>
 #include <memory>
 #include <optional>

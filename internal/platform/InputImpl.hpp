@@ -1,7 +1,7 @@
 #pragma once
 
 #include <array>
-#include <lens/Input.hpp>
+#include <lens/input/Input.hpp>
 
 namespace Lens::Internal {
 

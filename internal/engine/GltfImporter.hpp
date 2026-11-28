@@ -1,7 +1,7 @@
 #pragma once
 
 #include <filesystem>
-#include <lens/Assets.hpp>
+#include <lens/assets/Assets.hpp>
 #include <string>
 #include <vector>
 #include "engine/ModelData.hpp"

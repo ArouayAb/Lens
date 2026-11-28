@@ -1,7 +1,7 @@
 #pragma once
 
 #include <filesystem>
-#include <lens/Settings.hpp>
+#include <lens/app/Settings.hpp>
 #include <optional>
 #include <string>
 

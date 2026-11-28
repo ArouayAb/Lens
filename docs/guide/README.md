@@ -32,7 +32,7 @@ If you learn best by example: do chapter 1, then chapter 14, and come back to th
 ## Conventions used in this guide
 
 * Everything is in the namespace `Lens`. Examples write `Lens::` in full; in your own code you can put `using namespace Lens;` in a `.cpp` file.
-* `#include <lens/lens.hpp>` gives you the whole public API. Every header also compiles on its own (`<lens/Scene.hpp>`, ...).
+* `#include <lens/lens.hpp>` gives you the whole public API. Every header also compiles on its own (`<lens/scene/Scene.hpp>`, ...).
 * Code in this guide is meant to compile. The chapters point at the header that defines each thing (`include/lens/*.hpp`); the comments in
   those headers are the most detailed reference there is.
 * "The engine thread" means the thread that created the engine. All calls into Lens must come from it (see [Core concepts](02-concepts.md#threads)).

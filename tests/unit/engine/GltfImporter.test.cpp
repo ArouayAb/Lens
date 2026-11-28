@@ -1,10 +1,10 @@
 // Tests of GltfImporter: turning a glTF file into meshes, materials and a model.
 #include <doctest/doctest.h>
-#include <lens/Components.hpp>
+#include <lens/scene/Components.hpp>
 #include "engine/AssetsImpl.hpp"
 #include "engine/SceneImpl.hpp"
 #include "engine/EntitySystem.hpp"
-#include <lens/Assets.hpp>
+#include <lens/assets/Assets.hpp>
 
 #include "platform/ImageIO.hpp"
 #include "rhi/null/NullDevice.hpp"

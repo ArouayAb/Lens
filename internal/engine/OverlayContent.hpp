@@ -1,8 +1,8 @@
 #pragma once
 
 #include <cstdint>
-#include <lens/Profiler.hpp>
-#include <lens/Stats.hpp>
+#include <lens/profiling/Profiler.hpp>
+#include <lens/profiling/Stats.hpp>
 #include <string>
 #include <string_view>
 #include <vector>

@@ -1,7 +1,7 @@
 #pragma once
 
 #include <array>
-#include <lens/Stats.hpp>
+#include <lens/profiling/Stats.hpp>
 #include <vector>
 #include "rhi/RenderTarget.hpp"
 

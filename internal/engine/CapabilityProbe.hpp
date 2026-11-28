@@ -1,6 +1,6 @@
 #pragma once
 
-#include <lens/Settings.hpp>
+#include <lens/app/Settings.hpp>
 #include "rhi/Device.hpp"
 #include "rhi/RenderTarget.hpp"
 

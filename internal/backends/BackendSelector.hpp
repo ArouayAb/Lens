@@ -1,6 +1,6 @@
 #pragma once
 
-#include <lens/Engine.hpp>
+#include <lens/app/Engine.hpp>
 #include <memory>
 #include "rhi/Device.hpp"
 

@@ -1,6 +1,6 @@
 #pragma once
 
-#include <lens/Components.hpp>
+#include <lens/scene/Components.hpp>
 #include <lens/core/Math.hpp>
 
 namespace Lens::Internal {

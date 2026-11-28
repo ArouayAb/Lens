@@ -111,7 +111,7 @@ You usually get matrices from the scene (`scene.worldMatrix(entity)`) rather tha
 
 ### Transform
 
-`Lens::Transform` (`lens/Components.hpp`) is what every entity has:
+`Lens::Transform` (`lens/scene/Components.hpp`) is what every entity has:
 
 ```cpp
 struct Transform { Vec3 position{0,0,0}; Quat rotation{}; Vec3 scale{1,1,1}; };

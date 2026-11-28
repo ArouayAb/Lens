@@ -1,6 +1,6 @@
 #include "engine/CommandLine.hpp"
 
-#include <lens/Profiler.hpp>
+#include <lens/profiling/Profiler.hpp>
 #include <stdexcept>
 #include "engine/EnumNames.hpp"
 

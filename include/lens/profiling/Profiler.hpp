@@ -2,7 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <lens/Stats.hpp>
+#include <lens/profiling/Stats.hpp>
 
 // Scoped timers: they say where the CPU time of a frame went, down to the parts of a stage that Engine::stats() only shows as one number. The engine
 // puts a scope around its own work (the physics step, the entities' hooks, the passes it records), and a game can put its own around its own code; the

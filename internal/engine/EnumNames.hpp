@@ -1,8 +1,8 @@
 #pragma once
 
-#include <lens/Components.hpp>
-#include <lens/Engine.hpp>
-#include <lens/Settings.hpp>
+#include <lens/scene/Components.hpp>
+#include <lens/app/Engine.hpp>
+#include <lens/app/Settings.hpp>
 #include <array>
 #include <optional>
 #include <string>

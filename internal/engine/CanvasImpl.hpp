@@ -1,6 +1,6 @@
 #pragma once
 
-#include <lens/Canvas.hpp>
+#include <lens/canvas/Canvas.hpp>
 #include <lens/core/Immovable.hpp>
 #include <memory>
 #include <string>

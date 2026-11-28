@@ -1,6 +1,6 @@
 #pragma once
 
-#include <lens/Settings.hpp>
+#include <lens/app/Settings.hpp>
 #include <filesystem>
 #include <nlohmann/json_fwd.hpp>
 
@@ -22,7 +22,7 @@ namespace Lens::Internal {
     [[nodiscard]] EngineSettings clampSettings(const EngineSettings& wanted, const Capabilities& capabilities, bool* adjusted);
 
     // Reads and writes the settings file. Throw std::runtime_error with the file name on failure.
-    // loadSettingsFile only changes what the file contains; see loadSettings in lens/Settings.hpp for the rules. With `actions`, the player's bindings of
+    // loadSettingsFile only changes what the file contains; see loadSettings in lens/app/Settings.hpp for the rules. With `actions`, the player's bindings of
     // the file ("input": { "bindings": ... }) are given to the actions, and saving writes the ones that differ from the defaults.
     void loadSettingsFile(const std::filesystem::path& path, EngineSettings& settings, ActionsImpl* actions = nullptr);
     void saveSettingsFile(const std::filesystem::path& path, const EngineSettings& settings, const ActionsImpl* actions = nullptr);

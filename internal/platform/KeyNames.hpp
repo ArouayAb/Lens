@@ -1,6 +1,6 @@
 #pragma once
 
-#include <lens/Input.hpp>
+#include <lens/input/Input.hpp>
 #include <string>
 #include <string_view>
 

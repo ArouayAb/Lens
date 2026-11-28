@@ -1,11 +1,11 @@
 #pragma once
 
-#include <lens/Actions.hpp>
+#include <lens/input/Actions.hpp>
 #include <lens/Api.hpp>
-#include <lens/Components.hpp>
+#include <lens/scene/Components.hpp>
 #include <lens/Handles.hpp>
-#include <lens/Input.hpp>
-#include <lens/Profiler.hpp>
+#include <lens/input/Input.hpp>
+#include <lens/profiling/Profiler.hpp>
 #include <type_traits>
 
 namespace Lens {
@@ -150,4 +150,4 @@ namespace Lens {
 #define LENS_ENTITY(Type) \
     static const ::Lens::detail::EntityRegistrar LENS_ENTITY_NAME_(lensEntityRegistrar_, __COUNTER__){#Type, &::Lens::detail::makeEntity<Type>}
 
-#include <lens/Scene.hpp>
+#include <lens/scene/Scene.hpp>

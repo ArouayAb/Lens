@@ -2,7 +2,7 @@
 #include <doctest/doctest.h>
 
 #include <filesystem>
-#include <lens/Settings.hpp>
+#include <lens/app/Settings.hpp>
 #include "engine/EngineImpl.hpp"
 #include "TestResources.hpp"
 

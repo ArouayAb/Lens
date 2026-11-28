@@ -1,6 +1,6 @@
 #pragma once
 
-#include <lens/Assets.hpp>
+#include <lens/assets/Assets.hpp>
 #include <lens/core/Math.hpp>
 
 namespace Lens::Internal {

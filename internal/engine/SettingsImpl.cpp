@@ -323,7 +323,7 @@ namespace Lens::Internal {
 
 } // Lens::Internal
 
-// The public functions (declared in lens/Settings.hpp). Exceptions stay inside the library.
+// The public functions (declared in lens/app/Settings.hpp). Exceptions stay inside the library.
 namespace Lens {
 
     bool loadSettings(const char* path, EngineSettings* settings)

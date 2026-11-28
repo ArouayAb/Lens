@@ -1,10 +1,10 @@
 #pragma once
 
 #include <cstddef>
-#include <lens/Assets.hpp>
-#include <lens/Components.hpp>
+#include <lens/assets/Assets.hpp>
+#include <lens/scene/Components.hpp>
 #include <lens/Handles.hpp>
-#include <lens/Entity.hpp>
+#include <lens/scene/Entity.hpp>
 #include <string>
 #include <type_traits>
 #include <utility>

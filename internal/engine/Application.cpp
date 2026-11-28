@@ -5,8 +5,8 @@
 #include <exception>
 #include <limits>
 #include <iostream>
-#include <lens/Application.hpp>
-#include <lens/Engine.hpp>
+#include <lens/app/Application.hpp>
+#include <lens/app/Engine.hpp>
 #include "engine/CommandLine.hpp"
 #include "engine/EnumNames.hpp"
 #include "engine/GameRegistry.hpp"

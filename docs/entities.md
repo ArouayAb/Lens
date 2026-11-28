@@ -26,7 +26,7 @@ scene.remove<Lens::PointLight>(lamp);                                   // not f
 ```
 
 `setMesh`, `setCamera`, `setLight`, `setPointLight` (and the matching `has...` and getters) are the same thing under shorter names. The kinds are
-listed in `ComponentKind` (`lens/Components.hpp`): a new kind of part, such as a collider, is one more value there, not new functions on `Scene`. There is no
+listed in `ComponentKind` (`lens/scene/Components.hpp`): a new kind of part, such as a collider, is one more value there, not new functions on `Scene`. There is no
 way to add parts of your own: keep your game's state in your `Entity` classes.
 
 ## Hierarchy
@@ -238,14 +238,14 @@ Prefer your own `main`? That works too: `Lens::Engine::create(config)` and `engi
 ## Where things live
 
 ```
-include/lens/Entity.hpp          Entity, Properties, LENS_ENTITY, registerEntityType
-include/lens/Game.hpp            Game, GameInfo, LENS_GAME, registerGameType
-include/lens/Application.hpp     runApplication: what the generated main() calls
-include/lens/Scene.hpp           the scene interface (Scene::loadFile reads scene files; spawn, attach, get)
-cmake/LensGame.cmake             lens_add_game
-internal/engine/EntitySystem.*   private: the registry of entity types, the built-in types, the per-frame update
-internal/engine/Application.*    private: the whole life of a game (options, project, engine, loop)
-internal/engine/CommandLine.*    private: the options of the engine
-internal/engine/ProjectConfig.*  private: lens.json
+include/lens/scene/Entity.hpp     Entity, Properties, LENS_ENTITY, registerEntityType
+include/lens/app/Game.hpp         Game, GameInfo, LENS_GAME, registerGameType
+include/lens/app/Application.hpp  runApplication: what the generated main() calls
+include/lens/scene/Scene.hpp      the scene interface (Scene::loadFile reads scene files; spawn, attach, get)
+cmake/LensGame.cmake              lens_add_game
+internal/engine/EntitySystem.*    private: the registry of entity types, the built-in types, the per-frame update
+internal/engine/Application.*     private: the whole life of a game (options, project, engine, loop)
+internal/engine/CommandLine.*     private: the options of the engine
+internal/engine/ProjectConfig.*   private: lens.json
 internal/engine/SceneLoader.*    private: the scene file loader
 ```

@@ -4,7 +4,7 @@
 #include <cstdint>
 #include <initializer_list>
 #include <lens/Handles.hpp>
-#include <lens/Input.hpp>
+#include <lens/input/Input.hpp>
 #include <lens/core/Math.hpp>
 
 namespace Lens {

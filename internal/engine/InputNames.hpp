@@ -1,6 +1,6 @@
 #pragma once
 
-#include <lens/Actions.hpp>
+#include <lens/input/Actions.hpp>
 #include <optional>
 #include <string>
 #include <string_view>

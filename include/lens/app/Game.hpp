@@ -2,7 +2,7 @@
 
 #include <cstddef>
 #include <lens/Api.hpp>
-#include <lens/Engine.hpp>
+#include <lens/app/Engine.hpp>
 
 namespace Lens {
 

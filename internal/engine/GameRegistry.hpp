@@ -1,6 +1,6 @@
 #pragma once
 
-#include <lens/Game.hpp>
+#include <lens/app/Game.hpp>
 #include <memory>
 #include <string>
 

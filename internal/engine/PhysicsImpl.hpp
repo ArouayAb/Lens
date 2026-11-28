@@ -1,6 +1,6 @@
 #pragma once
 
-#include <lens/Physics.hpp>
+#include <lens/scene/Physics.hpp>
 #include <lens/core/Immovable.hpp>
 #include <map>
 #include <utility>

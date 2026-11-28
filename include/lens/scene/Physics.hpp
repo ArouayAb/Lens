@@ -2,7 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <lens/Components.hpp>
+#include <lens/scene/Components.hpp>
 #include <lens/Handles.hpp>
 #include <lens/core/Math.hpp>
 

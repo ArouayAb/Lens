@@ -2,7 +2,7 @@
 
 #include "platform/Ktx2.hpp"
 
-#include <lens/Assets.hpp>
+#include <lens/assets/Assets.hpp>
 #include <lens/core/Geometry.hpp>
 #include <lens/core/Immovable.hpp>
 #include "rhi/Device.hpp"

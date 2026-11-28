@@ -1,6 +1,6 @@
 #pragma once
 
-#include <lens/Window.hpp>
+#include <lens/app/Window.hpp>
 
 namespace Lens::Internal {
 

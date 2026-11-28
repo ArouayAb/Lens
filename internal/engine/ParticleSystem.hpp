@@ -1,7 +1,7 @@
 #pragma once
 
 #include <cstdint>
-#include <lens/Components.hpp>
+#include <lens/scene/Components.hpp>
 #include <lens/core/Immovable.hpp>
 #include <lens/core/Math.hpp>
 #include <map>

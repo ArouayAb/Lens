@@ -2,8 +2,8 @@
 
 #include <cstdint>
 #include <lens/Api.hpp>
-#include <lens/Input.hpp>
-#include <lens/Window.hpp>
+#include <lens/input/Input.hpp>
+#include <lens/app/Window.hpp>
 #include <lens/core/Rect.hpp>
 
 // Settings are what a player may change while playing, and that a game wants to show in an options menu, save and

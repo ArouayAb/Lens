@@ -1,6 +1,6 @@
 #pragma once
 
-#include <lens/Assets.hpp>
+#include <lens/assets/Assets.hpp>
 #include <lens/core/Immovable.hpp>
 #include <memory>
 #include <optional>

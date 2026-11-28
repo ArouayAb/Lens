@@ -3,21 +3,21 @@
 #include <cstddef>
 #include <cstdint>
 #include <lens/Api.hpp>
-#include <lens/Assets.hpp>
-#include <lens/Actions.hpp>
-#include <lens/Audio.hpp>
-#include <lens/Canvas.hpp>
-#include <lens/Physics.hpp>
-#include <lens/Profiler.hpp>
-#include <lens/DebugDraw.hpp>
+#include <lens/assets/Assets.hpp>
+#include <lens/input/Actions.hpp>
+#include <lens/audio/Audio.hpp>
+#include <lens/canvas/Canvas.hpp>
+#include <lens/scene/Physics.hpp>
+#include <lens/profiling/Profiler.hpp>
+#include <lens/scene/DebugDraw.hpp>
 #include <lens/Error.hpp>
-#include <lens/Input.hpp>
+#include <lens/input/Input.hpp>
 #include <lens/Ptr.hpp>
-#include <lens/Scene.hpp>
-#include <lens/Entity.hpp>
-#include <lens/Settings.hpp>
-#include <lens/Stats.hpp>
-#include <lens/Window.hpp>
+#include <lens/scene/Scene.hpp>
+#include <lens/scene/Entity.hpp>
+#include <lens/app/Settings.hpp>
+#include <lens/profiling/Stats.hpp>
+#include <lens/app/Window.hpp>
 #include <lens/core/Rect.hpp>
 
 namespace Lens {

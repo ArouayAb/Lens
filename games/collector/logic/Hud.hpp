@@ -1,6 +1,6 @@
 #pragma once
 
-#include <lens/Canvas.hpp>
+#include <lens/canvas/Canvas.hpp>
 #include <string>
 #include <vector>
 #include "Rules.hpp"

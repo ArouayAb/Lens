@@ -2,7 +2,7 @@
 #include <doctest/doctest.h>
 
 #include <cmath>
-#include <lens/Components.hpp>
+#include <lens/scene/Components.hpp>
 #include "engine/ShadowMath.hpp"
 
 using namespace Lens;

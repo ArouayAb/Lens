@@ -336,7 +336,7 @@ The goal was refined again: users should drop **one library file** next to their
   where the file lives and how to show the numbers. The one exception is the overlay key (F3 by default): the engine reads
   that single key for the overlay, and a game that wants the key sets it to `Key::Count`. `lens_textures` plays the game: keys 1 to 5,
   F3, F5, F9 and Tab are all its own code.
-- **Settings** are plain data in `include/lens/Settings.hpp`. `EngineConfig` is only what creating the engine needs and carries an initial
+- **Settings** are plain data in `include/lens/app/Settings.hpp`. `EngineConfig` is only what creating the engine needs and carries an initial
   `EngineSettings` (the old `EngineConfig::windowSize` moved to `settings.graphics.windowSize`). `applySettings` never fails for a value the
   machine cannot do: it limits it and says `adjusted`; `engine->settings()` shows what is in force. Vsync is a mode (off, on, low latency);
   `Capabilities` lists the modes the machine offers (macOS offers off and on, no mailbox mode) and `nextVsyncMode` cycles through them.

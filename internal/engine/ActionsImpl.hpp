@@ -1,6 +1,6 @@
 #pragma once
 
-#include <lens/Actions.hpp>
+#include <lens/input/Actions.hpp>
 #include <lens/core/Immovable.hpp>
 #include <map>
 #include <nlohmann/json_fwd.hpp>

@@ -1,7 +1,7 @@
 #pragma once
 
 #include <entt/entt.hpp>
-#include <lens/Scene.hpp>
+#include <lens/scene/Scene.hpp>
 #include <lens/core/Immovable.hpp>
 #include <memory>
 #include <string>

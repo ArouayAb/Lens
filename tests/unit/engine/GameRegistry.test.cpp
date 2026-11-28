@@ -1,7 +1,7 @@
 // Tests of GameRegistry: the game of the program, made known by LENS_GAME.
 #include <doctest/doctest.h>
 
-#include <lens/Game.hpp>
+#include <lens/app/Game.hpp>
 #include <string>
 #include "engine/GameRegistry.hpp"
 

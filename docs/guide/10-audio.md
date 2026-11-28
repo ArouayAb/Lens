@@ -6,7 +6,7 @@ Sound in Lens is three things:
 * a **voice**: one sound playing now, which you can change or stop;
 * an **`AudioSource`**: a part that makes an entity sound, from where it is.
 
-The audio library (miniaudio, with stb_vorbis for Ogg Vorbis) is compiled into Lens and none of it shows in the public headers (`lens/Audio.hpp`). The API is `engine->audio()`; sounds are loaded
+The audio library (miniaudio, with stb_vorbis for Ogg Vorbis) is compiled into Lens and none of it shows in the public headers (`lens/audio/Audio.hpp`). The API is `engine->audio()`; sounds are loaded
 with `engine->assets()`. An entity has no `audio()` shortcut: play sounds from your `Game`, or give entities the `Audio&` they need (or use an `AudioSource` part, which needs no code).
 
 ```cpp

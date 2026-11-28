@@ -2,7 +2,7 @@
 
 #include <filesystem>
 #include <iosfwd>
-#include <lens/Settings.hpp>
+#include <lens/app/Settings.hpp>
 #include <nlohmann/json_fwd.hpp>
 #include <string>
 #include "engine/RunRecorder.hpp"

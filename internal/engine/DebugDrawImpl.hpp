@@ -1,7 +1,7 @@
 #pragma once
 
 #include <cstdint>
-#include <lens/DebugDraw.hpp>
+#include <lens/scene/DebugDraw.hpp>
 #include <vector>
 
 namespace Lens::Internal {

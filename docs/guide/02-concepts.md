@@ -49,7 +49,7 @@ Like Unity or Unreal, **the engine runs the program**. You do not write the loop
 
 ### Engine
 
-The `Engine` (`lens/Engine.hpp`) is the root object. It owns everything else and gives you access to it:
+The `Engine` (`lens/app/Engine.hpp`) is the root object. It owns everything else and gives you access to it:
 
 ```cpp
 engine->scene()      // the entities of the world
@@ -69,7 +69,7 @@ Inside an entity you have shortcuts for the ones it needs: `scene()`, `assets()`
 
 ### Scene, entity and parts
 
-A **scene** (`lens/Scene.hpp`) holds all the **entities** of the world. An entity is just an id (`EntityId`), a name, and a collection of **parts**:
+A **scene** (`lens/scene/Scene.hpp`) holds all the **entities** of the world. An entity is just an id (`EntityId`), a name, and a collection of **parts**:
 
 | Part | What it does |
 |---|---|
@@ -96,7 +96,7 @@ There is no way to add part types of your own. Behaviour and game state live in 
 
 ### Entity (behaviour)
 
-An `Entity` (`lens/Entity.hpp`) is the C++ class that gives one entity its behaviour. A scene entity may have **at most one** such object (combine behaviours by
+An `Entity` (`lens/scene/Entity.hpp`) is the C++ class that gives one entity its behaviour. A scene entity may have **at most one** such object (combine behaviours by
 holding helper objects inside it). The scene owns it. Chapter 5 covers this in depth.
 
 > The same word is used for two things: the **scene entity** (an id with parts) and your **`Entity` class** (its behaviour). A scene entity can exist without any

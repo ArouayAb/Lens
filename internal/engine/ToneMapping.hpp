@@ -1,7 +1,7 @@
 #pragma once
 
 #include <cstdint>
-#include <lens/Settings.hpp>
+#include <lens/app/Settings.hpp>
 #include <lens/core/Math.hpp>
 
 namespace Lens::Internal {

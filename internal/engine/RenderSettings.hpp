@@ -1,7 +1,7 @@
 #pragma once
 
 #include <cstdint>
-#include <lens/Settings.hpp>
+#include <lens/app/Settings.hpp>
 #include "engine/ToneMapping.hpp"
 
 namespace Lens::Internal {

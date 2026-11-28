@@ -1,8 +1,8 @@
 #pragma once
 
 #include <GLFW/glfw3.h>
-#include <lens/Input.hpp>
-#include <lens/Window.hpp>
+#include <lens/input/Input.hpp>
+#include <lens/app/Window.hpp>
 #include <array>
 #include <memory>
 #if defined(__APPLE__)

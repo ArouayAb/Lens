@@ -1,7 +1,7 @@
 #pragma once
 
-#include <lens/Settings.hpp>
-#include <lens/Window.hpp>
+#include <lens/app/Settings.hpp>
+#include <lens/app/Window.hpp>
 #include "engine/ActionsImpl.hpp"
 #include "engine/RenderSettings.hpp"
 #include "platform/InputImpl.hpp"

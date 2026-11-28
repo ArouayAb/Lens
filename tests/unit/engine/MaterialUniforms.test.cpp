@@ -2,7 +2,7 @@
 #include <doctest/doctest.h>
 
 #include <cstddef>
-#include <lens/Assets.hpp>
+#include <lens/assets/Assets.hpp>
 #include "engine/MaterialUniforms.hpp"
 
 using namespace Lens;
