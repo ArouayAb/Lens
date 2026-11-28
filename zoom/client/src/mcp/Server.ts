@@ -5,6 +5,18 @@ import { ZoomError } from "../protocol/Errors.ts";
 import { Session, type Role } from "../session/Session.ts";
 import { contentOf, progressOf, toolFor, toolNameOf, type Content, type ToolDefinition } from "./Tools.ts";
 
+// What the server tells every client when it connects. It is about how to use Zoom, and names no method of any engine: the engine's own methods are in the tools made from what it describes.
+export const instructions = [
+  "Zoom lets you look into and drive a running program that has an inspection server (a Lens game or engine).",
+  "1. Start with zoom_launch (starts the program held at its first frame; it ends with the session) or zoom_attach (a program already running with --inspect PATH). Then one tool appears for each method the program describes: read their descriptions, they are the program's own. If a tool you expect is missing, the program does not have that method (zoom_status lists them).",
+  "2. Every method has a role: observer methods only read, controller methods change the program. You attach as controller unless you ask for observer.",
+  "3. For results that repeat, fix the program's clock before you step it (if it has a method for that) and step by an exact number of frames: the same steps then give the same state, which a hash method (if it has one) can show.",
+  "4. A program started held at its first frame has drawn nothing yet: it is waiting for you, not stuck. Step it or let it run.",
+  "5. A long call reports progress, and cancelling a call cancels it in the program. A refused call returns an error with a code, a name, a message and data: read the message, it says what to do.",
+  "6. zoom_close ends a program that zoom_launch started, and leaves one that was attached running. The program's events are the resource zoom://events (zoom://events?since=N for what came after a cursor).",
+  "7. Release builds of the program have no inspection server: use a debug, profile or sanitizer build.",
+].join("\n");
+
 const roleSchema = { type: "string", enum: ["controller", "observer"], description: "controller may change the engine; observer only reads (default controller)" };
 
 // The tools that are always there: they open and close the conversation with an engine. The rest of the tools appear when an engine is attached, one for each method it describes.
@@ -45,7 +57,7 @@ export class ZoomMcpServer {
   private session: Session | undefined;
 
   constructor() {
-    this.server = new Server({ name: "lens-zoom", version: "0.1.0" }, { capabilities: { tools: { listChanged: true }, resources: { listChanged: true } } });
+    this.server = new Server({ name: "lens-zoom", version: "0.1.0" }, { capabilities: { tools: { listChanged: true }, resources: { listChanged: true } }, instructions });
     this.server.setRequestHandler(ListToolsRequestSchema, () => ({ tools: this.tools() }));
     this.server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
       const { name, arguments: args = {} } = request.params;

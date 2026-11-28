@@ -41,6 +41,17 @@ describe("the MCP server", () => {
   const names = async (): Promise<string[]> => (await client.listTools()).tools.map((tool) => tool.name);
   const attach = () => client.callTool({ name: "zoom_attach", arguments: { socket: engine.socketPath } });
 
+  it("tells the client how to use it when it connects, without naming a method of any engine", async () => {
+    const text = client.getInstructions() ?? "";
+    assert.match(text, /zoom_launch/);
+    assert.match(text, /zoom_attach/);
+    assert.match(text, /observer/);
+    assert.match(text, /clock/);
+    assert.match(text, /held at its first frame/);
+    assert.match(text, /zoom:\/\/events/);
+    assert.equal(/\b(session|capture|world|trace)\.[A-Za-z]|session_(step|state)/.test(text), false, "the instructions name an engine method");
+  });
+
   it("offers only the tools that open the conversation until an engine is attached", async () => {
     assert.deepEqual((await names()).sort(), ["zoom_attach", "zoom_call", "zoom_close", "zoom_launch", "zoom_status"]);
     assert.deepEqual(JSON.parse(textOf(await client.callTool({ name: "zoom_status", arguments: {} }))), { attached: false });
