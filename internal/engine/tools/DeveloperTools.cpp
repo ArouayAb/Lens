@@ -6,9 +6,23 @@
 namespace Lens::Internal {
 
     DeveloperTools::DeveloperTools(const StatsCollector& stats, DeveloperWindow* window, const Rhi::RenderTarget* target, std::string title,
-                                   OverlayInfo info, const Profiler* profiler) :
-        stats_(stats), window_(window), target_(target), title_(std::move(title)), info_(std::move(info)), profiler_(profiler)
+                                   OverlayInfo info, const Profiler* profiler, Telemetry* telemetry) :
+        stats_(stats), window_(window), target_(target), title_(std::move(title)), info_(std::move(info)), profiler_(profiler), telemetry_(telemetry)
     {
+        if (telemetry_ != nullptr) sink_ = std::make_unique<OverlaySink>(telemetry_->topics());
+    }
+
+    DeveloperTools::~DeveloperTools()
+    {
+        updateTopicsSink(false);
+    }
+
+    void DeveloperTools::updateTopicsSink(bool wanted)
+    {
+        if (telemetry_ == nullptr || wanted == sinkAdded_) return;
+        if (wanted) telemetry_->addSink(*sink_);
+        else telemetry_->removeSink(*sink_);
+        sinkAdded_ = wanted;
     }
 
     void DeveloperTools::setControlHints(const ControlHint* hints, size_t count, const DeveloperSettings& developer)
@@ -76,7 +90,9 @@ namespace Lens::Internal {
 
     const OverlayFrame* DeveloperTools::overlayFrame(const DeveloperSettings& developer)
     {
-        if (!developer.enabled || !developer.overlay) {
+        const bool shown = developer.enabled && developer.overlay;
+        updateTopicsSink(shown && page_ == OverlayPage::Topics);
+        if (!shown) {
             return static_cast<const OverlayFrame*>(nullptr);
         }
         const char* vsync = "ON";
@@ -90,7 +106,7 @@ namespace Lens::Internal {
         info_.vsync = vsync;
         // The text is sized by the screen's pixel density, not by the size of the picture: the same on every screen and in every mode.
         // A picture without a window (renderToImage in a headless engine) has a density of 1.
-        frame_ = {&stats_, &info_, window_ ? window_->contentScale() : 1.0f, developer.overlayScale, {page_, profiler_, true}};
+        frame_ = {&stats_, &info_, window_ ? window_->contentScale() : 1.0f, developer.overlayScale, {page_, profiler_, sink_.get(), true}};
         const OverlayFrame* result = &frame_;
         return result;
     }

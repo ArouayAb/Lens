@@ -14,6 +14,8 @@ namespace Lens::Internal {
     public:
         static constexpr size_t maxTopics = 256;
         static constexpr size_t maxNameLength = 64;
+        static constexpr size_t maxLabelLength = 64;
+        static constexpr size_t maxUnitLength = 8;
 
         explicit TopicRegistry(FrameStore& store);
 

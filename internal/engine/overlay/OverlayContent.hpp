@@ -7,6 +7,7 @@
 #include <string_view>
 #include <vector>
 #include "engine/fonts/OverlayFont.hpp"
+#include "engine/overlay/OverlaySink.hpp"
 #include "engine/stats/StatsCollector.hpp"
 #include "rhi/Types.hpp"
 
@@ -71,8 +72,9 @@ namespace Lens::Internal {
 
     // The overlay has pages, one after the other: the first is the frame (times, counters, memory); then where the CPU time went (the profiler's scopes),
     // the GPU's times and what each pass drew, and the physics. The top of the panel (the version, the frame rate and the frame-time graph) is on every page.
-    enum class OverlayPage : uint8_t { Frame, Scopes, Gpu, Physics };
-    inline constexpr size_t overlayPageCount = 4;
+    // The last page lists every topic of the telemetry core that has been seen, with its latest figure (from the registry, so a new topic needs no code here).
+    enum class OverlayPage : uint8_t { Frame, Scopes, Gpu, Physics, Topics };
+    inline constexpr size_t overlayPageCount = 5;
     [[nodiscard]] const char* overlayPageName(OverlayPage page);
     [[nodiscard]] OverlayPage nextOverlayPage(OverlayPage page);
 
@@ -80,6 +82,7 @@ namespace Lens::Internal {
     struct OverlayView {
         OverlayPage page{OverlayPage::Frame};
         const Profiler* profiler{nullptr}; // the scopes page and the marks on the graph need it; without one they say the profiler is off
+        const OverlaySink* topics{nullptr}; // the topics page needs it; without one it says there is none
         bool pageLine{false};              // show which page this is, under the graph
     };
 

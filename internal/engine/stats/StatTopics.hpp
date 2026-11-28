@@ -60,7 +60,7 @@ namespace Lens::Internal {
             Topic* topic{nullptr};
         };
 
-        Topic* make(const std::string& name, StatRole role);
+        Topic* make(const std::string& name, StatRole role, const char* unit);
         [[nodiscard]] PassSeries* passSeries(const char* name);
         [[nodiscard]] GpuSeries* gpuSeries(const char* name);
 
@@ -75,6 +75,7 @@ namespace Lens::Internal {
     // Where the value of a scalar goes in the struct, and the name of its topic. Declared here so the tests can walk the table.
     struct StatEntry {
         const char* name;
+        const char* unit; // "ms", "B" or "" for a plain number
         void (*apply)(EngineStats&, double);
     };
     [[nodiscard]] const StatEntry& statEntry(Stat stat);

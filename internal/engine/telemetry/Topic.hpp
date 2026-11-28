@@ -11,6 +11,10 @@
 
 namespace Lens::Internal {
 
+    // The units the overlay knows how to show (TopicSpec::unit): times in milliseconds and sizes in bytes. Any other unit is printed after the number as it is.
+    inline constexpr const char* unitMilliseconds = "ms";
+    inline constexpr const char* unitBytes = "B";
+
     // What code says to register a topic (see TopicRegistry::add).
     struct TopicSpec {
         std::string_view name;  // "lights.kept": printable ASCII (a profiler scope is "Canvas screen"); the same name is used by the inspection protocol
@@ -22,6 +26,9 @@ namespace Lens::Internal {
         bool escalates{false};
         // A topic that is made already pinned has that mode from its first frame (a scope first seen in the middle of a frame is not lost).
         std::optional<TelemetryMode> pinned{};
+        // How a value is shown ("ms", "B", "" for a plain number) and what it is called to a person (the name when empty).
+        std::string_view unit{};
+        std::string_view label{};
     };
 
     // One named stream of signals. Made by the registry (which owns it and never moves it), used through a reference by the code that emits. The mode changes only between frames, so a frame never has half a
@@ -41,6 +48,8 @@ namespace Lens::Internal {
         [[nodiscard]] SignalKind kind() const noexcept { return kind_; }
         [[nodiscard]] TelemetryMode level() const noexcept { return level_; }
         [[nodiscard]] bool escalates() const noexcept { return escalates_; }
+        [[nodiscard]] const std::string& unit() const noexcept { return unit_; }
+        [[nodiscard]] const std::string& label() const noexcept { return label_; }
 
         // The emitters. Callers test on() first (the macros do); each is for one kind of topic.
         void metric(double value)
@@ -67,6 +76,8 @@ namespace Lens::Internal {
         uint32_t id_;
         std::string name_;
         std::string owner_;
+        std::string unit_;
+        std::string label_;
         SignalKind kind_;
         TelemetryMode level_;
         bool escalates_;

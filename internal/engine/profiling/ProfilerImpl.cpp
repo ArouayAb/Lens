@@ -72,7 +72,7 @@ namespace Lens::Internal {
 
     Topic& ProfilerImpl::makeTopic(const char* name)
     {
-        Topic& topic = core_.topics().add({name, SignalKind::Span, scopeOwner, TelemetryMode::Armed, false, enabled_ ? TelemetryMode::Armed : TelemetryMode::Off});
+        Topic& topic = core_.topics().add({name, SignalKind::Span, scopeOwner, TelemetryMode::Armed, false, enabled_ ? TelemetryMode::Armed : TelemetryMode::Off, unitMilliseconds});
         topics_.push_back(&topic);
         return topic;
     }

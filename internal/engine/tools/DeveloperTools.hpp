@@ -1,6 +1,7 @@
 #pragma once
 
 #include <lens/app/Engine.hpp>
+#include <memory>
 #include <string>
 #include <vector>
 #include "engine/input/ControlHints.hpp"
@@ -8,6 +9,7 @@
 #include "engine/overlay/OverlayContent.hpp"
 #include "engine/render/Renderer.hpp"
 #include "engine/stats/StatsCollector.hpp"
+#include "engine/telemetry/Telemetry.hpp"
 #include "platform/window/DeveloperWindow.hpp"
 #include "rhi/RenderTarget.hpp"
 
@@ -23,7 +25,8 @@ namespace Lens::Internal {
         // `info` holds the words that never change (version, GPU, backend).
         // `profiler` is what the overlay's scopes page reads (null for none, which that page says).
         DeveloperTools(const StatsCollector& stats, DeveloperWindow* window, const Rhi::RenderTarget* target, std::string title, OverlayInfo info,
-                       const Profiler* profiler = nullptr);
+                       const Profiler* profiler = nullptr, Telemetry* telemetry = nullptr);
+        ~DeveloperTools();
 
         [[nodiscard]] DebugDrawImpl& debug() { return debug_; }
 
@@ -54,12 +57,18 @@ namespace Lens::Internal {
         [[nodiscard]] const OverlayFrame* overlayFrame(const DeveloperSettings& developer);
 
     private:
+        // The topics page needs a sink in the core; it is there only while that page is shown, so a hidden overlay (or another page) costs the core nothing.
+        void updateTopicsSink(bool wanted);
+
         const StatsCollector& stats_;
         DeveloperWindow* window_;
         const Rhi::RenderTarget* target_;
         std::string title_;
         OverlayInfo info_;
         const Profiler* profiler_;
+        Telemetry* telemetry_;                 // the core the topics page reads (null: no such page of content)
+        std::unique_ptr<OverlaySink> sink_;    // made with the core; in the core only while the topics page is shown
+        bool sinkAdded_{false};
         OverlayPage page_{OverlayPage::Frame};
         OverlayFrame frame_;
         std::vector<ControlHintEntry> hints_; // the game's

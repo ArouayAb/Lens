@@ -30,6 +30,7 @@ The overlay has **pages**, and **`F4`** (`developer.overlayPageKey`, `Key::Count
 | 2 scopes | the profiler's scopes of the last frame as a tree (indented by depth, with a bar for each), then the hitches found. Needs `developer.profiler`, and says so when it is off. It lists the first 18 scopes of the frame, down to depth 2 and none under 0.01 ms, and says how many more there were; the saved trace has all of them |
 | 3 gpu and passes | the GPU's time for each pass as a bar, and a table of what each pass drew: draws, triangles, and the entities it drew of those it looked at |
 | 4 physics | rigid bodies, how many are awake and asleep, the fixed steps this frame and their time |
+| 5 topics | every topic of the telemetry core that has been in a frame (`docs/telemetry.md`), by its label, with its latest figure and unit: the profiler's scopes, the statistics, and any topic that code registers, with no overlay code for it. It lists the first 24 and says how many more. The overlay reads the core only while this page is shown |
 
 Frames that the profiler calls hitches get a white mark on the graph.
 

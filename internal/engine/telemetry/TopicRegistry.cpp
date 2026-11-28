@@ -1,5 +1,6 @@
 #include "engine/telemetry/TopicRegistry.hpp"
 
+#include <algorithm>
 #include <stdexcept>
 #include <string>
 
@@ -32,6 +33,8 @@ namespace Lens::Internal {
             if (!allowedInName(c)) throw std::invalid_argument("The topic name '" + name + "' has a character that is not printable ASCII");
         }
         if (spec.name.front() == ' ' || spec.name.back() == ' ') throw std::invalid_argument("The topic name '" + name + "' starts or ends with a space");
+        if (spec.unit.size() > TopicRegistry::maxUnitLength || !std::all_of(spec.unit.begin(), spec.unit.end(), allowedInName)) throw std::invalid_argument("The unit of the topic '" + name + "' is longer than " + std::to_string(TopicRegistry::maxUnitLength) + " characters or not printable ASCII");
+        if (spec.label.size() > TopicRegistry::maxLabelLength || !std::all_of(spec.label.begin(), spec.label.end(), allowedInName)) throw std::invalid_argument("The label of the topic '" + name + "' is longer than " + std::to_string(TopicRegistry::maxLabelLength) + " characters or not printable ASCII");
         if (spec.owner.empty()) throw std::invalid_argument("The topic '" + name + "' needs an owner (the part of the engine that emits it)");
         if (spec.level == TelemetryMode::Off) throw std::invalid_argument("The topic '" + name + "' cannot have the level Off: give it the cheapest mode in which it runs (Armed, Watch or Deep)");
     }

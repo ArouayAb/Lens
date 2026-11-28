@@ -1,6 +1,8 @@
 // Tests of OverlayContent: the text, the numbers and the layout of the developer overlay.
 #include <doctest/doctest.h>
 
+#include <cmath>
+#include <functional>
 #include <chrono>
 #include <cstring>
 #include <initializer_list>
@@ -299,7 +301,7 @@ namespace {
 
 } // namespace
 
-TEST_CASE("the pages go round: frame, scopes, gpu and passes, physics, and the frame again")
+TEST_CASE("the pages go round: frame, scopes, gpu and passes, physics, topics, and the frame again")
 {
     OverlayPage page = OverlayPage::Frame;
     std::vector<std::string> names;
@@ -308,7 +310,7 @@ TEST_CASE("the pages go round: frame, scopes, gpu and passes, physics, and the f
         page = nextOverlayPage(page);
     }
     CHECK(page == OverlayPage::Frame);
-    CHECK(names == std::vector<std::string>{"frame", "scopes", "gpu and passes", "physics"});
+    CHECK(names == std::vector<std::string>{"frame", "scopes", "gpu and passes", "physics", "topics"});
 }
 
 TEST_CASE("the scopes page says that the profiler is off, and how to turn it on")
@@ -527,4 +529,130 @@ TEST_CASE("a scope that allocated says how many times in the scopes page, and on
     OverlayView view;
     view.profiler = &profiler;
     CHECK_FALSE(anyLineHas(overlayPageLines(OverlayPage::Scopes, EngineStats{}, view), "allocs"));
+}
+
+// --- The topics page ---
+
+namespace {
+
+    struct TopicsFixture {
+        Telemetry core;
+        OverlaySink sink{core.topics()};
+        TopicsFixture() { core.addSink(sink); }
+
+        void frame(uint64_t number, const std::function<void()>& emit)
+        {
+            core.beginFrame(number);
+            emit();
+            core.endFrame();
+        }
+        [[nodiscard]] std::vector<OverlayLine> lines()
+        {
+            OverlayView view;
+            view.topics = &sink;
+            return overlayPageLines(OverlayPage::Topics, EngineStats{}, view);
+        }
+    };
+
+} // namespace
+
+TEST_CASE("the topics page without a sink says the topics are not being read")
+{
+    CHECK(anyLineHas(overlayPageLines(OverlayPage::Topics, EngineStats{}, {}), "not being read"));
+}
+
+TEST_CASE("the topics page says there are none seen yet before the first frame")
+{
+    TopicsFixture f;
+    f.core.topics().add({"x.one", SignalKind::Metric, "test", TelemetryMode::Armed, false, TelemetryMode::Armed});
+    CHECK(anyLineHas(f.lines(), "1 topics, none seen yet"));
+}
+
+TEST_CASE("a topic registered by any code is listed with its label, value and unit, with no code of the overlay for it")
+{
+    TopicsFixture f;
+    Topic& fuel = f.core.topics().add({"game.fuel", SignalKind::Metric, "game", TelemetryMode::Armed, false, TelemetryMode::Armed, "L", "Fuel left"});
+    Topic& memory = f.core.topics().add({"game.cache", SignalKind::Metric, "game", TelemetryMode::Armed, false, TelemetryMode::Armed, "B", "Cache"});
+    Topic& time = f.core.topics().add({"game.think", SignalKind::Metric, "game", TelemetryMode::Armed, false, TelemetryMode::Armed, "ms", "Think"});
+    Topic& plain = f.core.topics().add({"game.score", SignalKind::Metric, "game", TelemetryMode::Armed, false, TelemetryMode::Armed});
+    f.core.topics().add({"game.silent", SignalKind::Metric, "game", TelemetryMode::Armed, false, TelemetryMode::Armed});
+    f.frame(1, [] {});
+    f.frame(2, [&] {
+        LENS_METRIC(fuel, 12.5);
+        LENS_METRIC(memory, 3.0 * 1024 * 1024);
+        LENS_METRIC(time, 0.25);
+        LENS_METRIC(plain, 42.0);
+    });
+    const std::vector<OverlayLine> lines = f.lines();
+    CHECK(anyLineHas(lines, "topics seen 4 of 5"));
+    CHECK(anyLineHas(lines, "Fuel left 12.5 L"));
+    CHECK(anyLineHas(lines, "Cache 3.0 MB"));
+    CHECK(anyLineHas(lines, "Think 0.250 ms"));
+    CHECK(anyLineHas(lines, "game.score 42")); // no label: the name
+    CHECK_FALSE(anyLineHas(lines, "game.silent")); // never in a frame: not listed
+}
+
+TEST_CASE("the topics page lists as many as fit and says how many more")
+{
+    TopicsFixture f;
+    std::vector<Topic*> topics;
+    for (int i = 0; i < 40; ++i) topics.push_back(&f.core.topics().add({"many.t" + std::to_string(i), SignalKind::Metric, "test", TelemetryMode::Armed, false, TelemetryMode::Armed}));
+    f.frame(1, [] {});
+    f.frame(2, [&] {
+        for (Topic* topic : topics) LENS_METRIC(*topic, 1.0);
+    });
+    const std::vector<OverlayLine> lines = f.lines();
+    CHECK(lines.size() <= 24 + 2);
+    CHECK(anyLineHas(lines, "... 16 more"));
+}
+
+TEST_CASE("the topics page of the whole overlay fits and is drawn")
+{
+    TopicsFixture f;
+    Topic& topic = f.core.topics().add({"x.one", SignalKind::Metric, "test", TelemetryMode::Armed, false, TelemetryMode::Armed, "ms"});
+    f.frame(1, [] {});
+    f.frame(2, [&] { LENS_METRIC(topic, 1.0); });
+    StatsCollector collector;
+    const OverlayFont font(12);
+    OverlayBuilder builder;
+    OverlayView view;
+    view.page = OverlayPage::Topics;
+    view.topics = &f.sink;
+    buildOverlay(builder, collector, {"0.1.0", "GPU", "NULL", "ON", {}}, font, view);
+    CHECK(builder.quadCount() > 50);
+    CHECK(builder.quadCount() < OverlayRenderer::maxQuads);
+}
+
+TEST_CASE("a full topics page of many topics fits the overlay's room, and bad figures are shown without harm")
+{
+    TopicsFixture f;
+    std::vector<Topic*> topics;
+    for (int i = 0; i < 40; ++i) topics.push_back(&f.core.topics().add({"full.t" + std::to_string(i), SignalKind::Metric, "test", TelemetryMode::Armed, false, TelemetryMode::Armed, i % 2 == 0 ? unitBytes : unitMilliseconds}));
+    f.frame(1, [] {});
+    f.frame(2, [&] {
+        for (Topic* topic : topics) LENS_METRIC(*topic, 123456789.0);
+    });
+    StatsCollector collector;
+    const OverlayFont font(12);
+    OverlayBuilder builder;
+    OverlayView view;
+    view.page = OverlayPage::Topics;
+    view.topics = &f.sink;
+    buildOverlay(builder, collector, {"0.1.0", "GPU", "NULL", "ON", {}}, font, view);
+    CHECK(builder.quadCount() < OverlayRenderer::maxQuads);
+
+    TopicsFixture odd;
+    Topic& bytes = odd.core.topics().add({"odd.bytes", SignalKind::Metric, "test", TelemetryMode::Armed, false, TelemetryMode::Armed, unitBytes, "Bytes"});
+    Topic& nan = odd.core.topics().add({"odd.nan", SignalKind::Metric, "test", TelemetryMode::Armed, false, TelemetryMode::Armed, unitBytes, "Nan"});
+    Topic& huge = odd.core.topics().add({"odd.huge", SignalKind::Metric, "test", TelemetryMode::Armed, false, TelemetryMode::Armed, unitBytes, "Huge"});
+    odd.frame(1, [] {});
+    odd.frame(2, [&] {
+        LENS_METRIC(bytes, -5.0);
+        LENS_METRIC(nan, std::nan(""));
+        LENS_METRIC(huge, 1e300);
+    });
+    const std::vector<OverlayLine> lines = odd.lines();
+    CHECK(anyLineHas(lines, "Bytes 0 B"));
+    CHECK(anyLineHas(lines, "Nan 0 B"));
+    CHECK(anyLineHas(lines, "Huge "));
 }

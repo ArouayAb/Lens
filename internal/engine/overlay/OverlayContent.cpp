@@ -93,6 +93,48 @@ namespace Lens::Internal {
             return lines;
         }
 
+        // How many topics the topics page lists: the rest is counted.
+        constexpr size_t maxTopicLines = 24;
+
+        // A figure with its unit: bytes and times as people read them, anything else as it is.
+        // The largest number that converts to a byte count (a double has no such bound, and NaN is none).
+        constexpr double largestByteCount = 1.8e19;
+
+        std::string topicValueText(double value, const std::string& unit)
+        {
+            if (unit == unitBytes) return formatBytes(static_cast<uint64_t>(std::isnan(value) ? 0.0 : std::clamp(value, 0.0, largestByteCount)));
+            if (unit == unitMilliseconds) return std::format("{:.3f} {}", value, unit);
+            return unit.empty() ? std::format("{:.6g}", value) : std::format("{:.6g} {}", value, unit);
+        }
+
+        std::vector<OverlayLine> topicLines(const OverlaySink* sink)
+        {
+            std::vector<OverlayLine> lines;
+            if (sink == nullptr) {
+                lines.push_back({"the topics are not being read", -1.0f});
+                return lines;
+            }
+            const TopicRegistry& registry = sink->registry();
+            size_t seen = 0;
+            for (size_t i = 0; i < registry.size(); ++i) seen += sink->sampleOf(registry.at(i).id()).seen ? 1 : 0;
+            if (seen == 0) {
+                lines.push_back({std::format("{} topics, none seen yet (the next frame)", registry.size()), -1.0f});
+                return lines;
+            }
+            lines.push_back({std::format("topics seen {} of {}", seen, registry.size()), -1.0f});
+            size_t shown = 0;
+            for (size_t i = 0; i < registry.size(); ++i) {
+                const Topic& topic = registry.at(i);
+                const TopicSample& sample = sink->sampleOf(topic.id());
+                if (!sample.seen) continue;
+                if (shown == maxTopicLines) break;
+                lines.push_back({std::format("{} {}", topic.label(), topicValueText(sample.value, topic.unit())), -1.0f});
+                ++shown;
+            }
+            if (seen > shown) lines.push_back({std::format("... {} more", seen - shown), -1.0f});
+            return lines;
+        }
+
         std::vector<OverlayLine> physicsLines(const EngineStats& stats)
         {
             const PhysicsStats& physics = stats.physics;
@@ -112,6 +154,7 @@ namespace Lens::Internal {
             case OverlayPage::Scopes: return "scopes";
             case OverlayPage::Gpu: return "gpu and passes";
             case OverlayPage::Physics: return "physics";
+            case OverlayPage::Topics: return "topics";
         }
         return "frame";
     }
@@ -128,6 +171,7 @@ namespace Lens::Internal {
             case OverlayPage::Scopes: return scopeLines(view.profiler, stats);
             case OverlayPage::Gpu: return gpuLines(stats);
             case OverlayPage::Physics: return physicsLines(stats);
+            case OverlayPage::Topics: return topicLines(view.topics);
         }
         return {};
     }

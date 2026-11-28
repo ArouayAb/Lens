@@ -147,3 +147,18 @@ TEST_CASE("an escalation puts the topics that escalate at Deep, and only those, 
     f.registry.applyModes(TelemetryMode::Watch, false);
     CHECK_FALSE(escalating.on());
 }
+
+TEST_CASE("a topic has a unit and a label, the label is the name when none is given, and both are limited")
+{
+    Fixture f;
+    Topic& plain = f.registry.add({"p.plain", SignalKind::Metric, "test", TelemetryMode::Watch, false, std::nullopt, "", ""});
+    CHECK(plain.unit().empty());
+    CHECK(plain.label() == "p.plain");
+    Topic& fancy = f.registry.add({"p.fancy", SignalKind::Metric, "test", TelemetryMode::Watch, false, std::nullopt, "ms", "Frame time"});
+    CHECK(fancy.unit() == "ms");
+    CHECK(fancy.label() == "Frame time");
+    CHECK_THROWS_WITH_AS(f.registry.add({"p.long.unit", SignalKind::Metric, "test", TelemetryMode::Watch, false, std::nullopt, "123456789", ""}), doctest::Contains("unit"), std::invalid_argument);
+    CHECK_THROWS_WITH_AS(f.registry.add({"p.bad.unit", SignalKind::Metric, "test", TelemetryMode::Watch, false, std::nullopt, "\xC2\xB5s", ""}), doctest::Contains("unit"), std::invalid_argument);
+    CHECK_THROWS_WITH_AS(f.registry.add({"p.long.label", SignalKind::Metric, "test", TelemetryMode::Watch, false, std::nullopt, "", std::string(TopicRegistry::maxLabelLength + 1, 'x')}), doctest::Contains("label"), std::invalid_argument);
+    CHECK_THROWS_WITH_AS(f.registry.add({"p.bad.label", SignalKind::Metric, "test", TelemetryMode::Watch, false, std::nullopt, "", "new\nline"}), doctest::Contains("label"), std::invalid_argument);
+}

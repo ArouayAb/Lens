@@ -255,7 +255,7 @@ TEST_CASE("the overlay starts on the frame page, the page key shows the next one
 
     tools.showNextOverlayPage();
     CHECK(tools.overlayFrame(on())->view.page == OverlayPage::Scopes);
-    for (int i = 0; i < 3; ++i) tools.showNextOverlayPage();
+    for (size_t i = 1; i < overlayPageCount; ++i) tools.showNextOverlayPage();
     CHECK(tools.overlayPage() == OverlayPage::Frame); // round
 }
 
@@ -293,4 +293,78 @@ TEST_CASE("the page key is in the list of controls, next to the overlay key, unl
     developer.overlayPageKey = Key::Count;
     tools.refresh(developer);
     CHECK(joined(tools.overlayFrame(developer)->info->controls).find("overlay page") == std::string::npos);
+}
+
+// --- The topics page and the core ---
+
+TEST_CASE("the overlay's sink is in the core only while the topics page is shown: hidden or on another page it costs the core nothing")
+{
+    StatsCollector stats;
+    ProfilerImpl profiler;
+    Telemetry core;
+    DeveloperTools tools(stats, nullptr, nullptr, "Game", someInfo(), &profiler, &core);
+    const size_t before = core.sinkCount();
+    CHECK(tools.overlayFrame(on())->view.topics != nullptr); // the view carries the sink, whether or not it is in the core
+    CHECK(core.sinkCount() == before);                      // the frame page: not added
+
+    while (tools.overlayPage() != OverlayPage::Topics) tools.showNextOverlayPage();
+    CHECK(tools.overlayFrame(on()) != nullptr);
+    CHECK(core.sinkCount() == before + 1);
+
+    DeveloperSettings hidden = on();
+    hidden.overlay = false;
+    CHECK(tools.overlayFrame(hidden) == nullptr);
+    CHECK(core.sinkCount() == before);                      // hidden: gone at once
+
+    CHECK(tools.overlayFrame(on()) != nullptr);
+    CHECK(core.sinkCount() == before + 1);
+    tools.showNextOverlayPage();                            // back to the frame page
+    CHECK(tools.overlayFrame(on()) != nullptr);
+    CHECK(core.sinkCount() == before);
+}
+
+TEST_CASE("a hidden overlay is never called by the core, and a shown topics page is, once a frame")
+{
+    StatsCollector stats;
+    Telemetry core;
+    Topic& topic = core.topics().add({"x.one", SignalKind::Metric, "test", TelemetryMode::Armed, false, TelemetryMode::Armed});
+    DeveloperTools tools(stats, nullptr, nullptr, "Game", someInfo(), nullptr, &core);
+    DeveloperSettings hidden = on();
+    hidden.overlay = false;
+    for (uint64_t frame = 0; frame < 5; ++frame) {
+        static_cast<void>(tools.overlayFrame(hidden));
+        core.beginFrame(frame);
+        LENS_METRIC(topic, 1.0);
+        core.endFrame();
+    }
+    CHECK(core.sinkCount() == 0);
+
+    while (tools.overlayPage() != OverlayPage::Topics) tools.showNextOverlayPage();
+    static_cast<void>(tools.overlayFrame(on()));
+    for (uint64_t frame = 5; frame < 8; ++frame) {
+        core.beginFrame(frame);
+        LENS_METRIC(topic, 2.0);
+        core.endFrame();
+    }
+    const OverlayFrame* frame = tools.overlayFrame(on());
+    REQUIRE(frame != nullptr);
+    CHECK(frame->view.topics->framesSeen() == 3);
+    CHECK(frame->view.topics->sampleOf(topic.id()).value == 2.0);
+}
+
+TEST_CASE("the tools may be destroyed while the sink is in the core, and a tool made without a core has no topics page content")
+{
+    StatsCollector stats;
+    Telemetry core;
+    {
+        DeveloperTools tools(stats, nullptr, nullptr, "Game", someInfo(), nullptr, &core);
+        while (tools.overlayPage() != OverlayPage::Topics) tools.showNextOverlayPage();
+        static_cast<void>(tools.overlayFrame(on()));
+        CHECK(core.sinkCount() == 1);
+    }
+    CHECK(core.sinkCount() == 0);
+    DeveloperTools alone(stats, nullptr, nullptr, "Game", someInfo());
+    while (alone.overlayPage() != OverlayPage::Topics) alone.showNextOverlayPage();
+    REQUIRE(alone.overlayFrame(on()) != nullptr);
+    CHECK(alone.overlayFrame(on())->view.topics == nullptr);
 }

@@ -16,30 +16,30 @@ namespace Lens::Internal {
 
         // One line for each Stat, in the order of the enum: its topic and where its value goes.
         constexpr StatEntry statTable[] = {
-            {"stage.events", [](EngineStats& s, double v) { s.stages.events = v; }},
-            {"stage.entities", [](EngineStats& s, double v) { s.stages.entities = v; }},
-            {"stage.acquire", [](EngineStats& s, double v) { s.stages.acquire = v; }},
-            {"stage.record", [](EngineStats& s, double v) { s.stages.record = v; }},
-            {"stage.present", [](EngineStats& s, double v) { s.stages.present = v; }},
-            {"draw.calls", [](EngineStats& s, double v) { s.drawCalls = static_cast<uint32_t>(v); }},
-            {"draw.triangles", [](EngineStats& s, double v) { s.triangles = static_cast<uint64_t>(v); }},
-            {"count.entities", [](EngineStats& s, double v) { s.entities = static_cast<uint32_t>(v); }},
-            {"count.meshes", [](EngineStats& s, double v) { s.meshes = static_cast<uint32_t>(v); }},
-            {"count.materials", [](EngineStats& s, double v) { s.materials = static_cast<uint32_t>(v); }},
-            {"memory.gpuUsed", [](EngineStats& s, double v) { s.memory.gpuUsed = static_cast<uint64_t>(v); }},
-            {"memory.gpuBudget", [](EngineStats& s, double v) { s.memory.gpuBudget = static_cast<uint64_t>(v); }},
-            {"memory.meshBytes", [](EngineStats& s, double v) { s.memory.meshBytes = static_cast<uint64_t>(v); }},
-            {"memory.textureBytes", [](EngineStats& s, double v) { s.memory.textureBytes = static_cast<uint64_t>(v); }},
-            {"memory.process", [](EngineStats& s, double v) { s.memory.process = static_cast<uint64_t>(v); }},
-            {"physics.bodies", [](EngineStats& s, double v) { s.physics.bodies = static_cast<uint32_t>(v); }},
-            {"physics.awakeBodies", [](EngineStats& s, double v) { s.physics.awakeBodies = static_cast<uint32_t>(v); }},
-            {"physics.steps", [](EngineStats& s, double v) { s.physics.steps = static_cast<uint32_t>(v); }},
-            {"physics.stepMs", [](EngineStats& s, double v) { s.physics.stepMs = v; }},
-            {"physics.threads", [](EngineStats& s, double v) { s.physics.threads = static_cast<uint32_t>(v); }},
-            {"alloc.counted", [](EngineStats& s, double v) { s.allocations.counted = v != 0.0; }},
-            {"alloc.allocations", [](EngineStats& s, double v) { s.allocations.allocations = static_cast<uint64_t>(v); }},
-            {"alloc.bytes", [](EngineStats& s, double v) { s.allocations.bytes = static_cast<uint64_t>(v); }},
-            {"cpu.load", [](EngineStats& s, double v) { s.cpuLoad = v; }},
+            {"stage.events", unitMilliseconds, [](EngineStats& s, double v) { s.stages.events = v; }},
+            {"stage.entities", unitMilliseconds, [](EngineStats& s, double v) { s.stages.entities = v; }},
+            {"stage.acquire", unitMilliseconds, [](EngineStats& s, double v) { s.stages.acquire = v; }},
+            {"stage.record", unitMilliseconds, [](EngineStats& s, double v) { s.stages.record = v; }},
+            {"stage.present", unitMilliseconds, [](EngineStats& s, double v) { s.stages.present = v; }},
+            {"draw.calls", "", [](EngineStats& s, double v) { s.drawCalls = static_cast<uint32_t>(v); }},
+            {"draw.triangles", "", [](EngineStats& s, double v) { s.triangles = static_cast<uint64_t>(v); }},
+            {"count.entities", "", [](EngineStats& s, double v) { s.entities = static_cast<uint32_t>(v); }},
+            {"count.meshes", "", [](EngineStats& s, double v) { s.meshes = static_cast<uint32_t>(v); }},
+            {"count.materials", "", [](EngineStats& s, double v) { s.materials = static_cast<uint32_t>(v); }},
+            {"memory.gpuUsed", unitBytes, [](EngineStats& s, double v) { s.memory.gpuUsed = static_cast<uint64_t>(v); }},
+            {"memory.gpuBudget", unitBytes, [](EngineStats& s, double v) { s.memory.gpuBudget = static_cast<uint64_t>(v); }},
+            {"memory.meshBytes", unitBytes, [](EngineStats& s, double v) { s.memory.meshBytes = static_cast<uint64_t>(v); }},
+            {"memory.textureBytes", unitBytes, [](EngineStats& s, double v) { s.memory.textureBytes = static_cast<uint64_t>(v); }},
+            {"memory.process", unitBytes, [](EngineStats& s, double v) { s.memory.process = static_cast<uint64_t>(v); }},
+            {"physics.bodies", "", [](EngineStats& s, double v) { s.physics.bodies = static_cast<uint32_t>(v); }},
+            {"physics.awakeBodies", "", [](EngineStats& s, double v) { s.physics.awakeBodies = static_cast<uint32_t>(v); }},
+            {"physics.steps", "", [](EngineStats& s, double v) { s.physics.steps = static_cast<uint32_t>(v); }},
+            {"physics.stepMs", unitMilliseconds, [](EngineStats& s, double v) { s.physics.stepMs = v; }},
+            {"physics.threads", "", [](EngineStats& s, double v) { s.physics.threads = static_cast<uint32_t>(v); }},
+            {"alloc.counted", "", [](EngineStats& s, double v) { s.allocations.counted = v != 0.0; }},
+            {"alloc.allocations", "", [](EngineStats& s, double v) { s.allocations.allocations = static_cast<uint64_t>(v); }},
+            {"alloc.bytes", unitBytes, [](EngineStats& s, double v) { s.allocations.bytes = static_cast<uint64_t>(v); }},
+            {"cpu.load", "", [](EngineStats& s, double v) { s.cpuLoad = v; }},
         };
         static_assert(std::size(statTable) == static_cast<size_t>(Stat::Count), "every Stat has a line in the table");
 
@@ -64,15 +64,15 @@ namespace Lens::Internal {
     {
         passes_.reserve(maxSeries);
         gpuParts_.reserve(maxSeries);
-        for (size_t i = 0; i < scalars_.size(); ++i) scalars_[i] = make(statTable[i].name, {StatRole::Kind::Scalar, static_cast<uint16_t>(i)});
-        frameTime_ = make(frameTimeName, {StatRole::Kind::FrameTime, 0});
+        for (size_t i = 0; i < scalars_.size(); ++i) scalars_[i] = make(statTable[i].name, {StatRole::Kind::Scalar, static_cast<uint16_t>(i)}, statTable[i].unit);
+        frameTime_ = make(frameTimeName, {StatRole::Kind::FrameTime, 0}, unitMilliseconds);
     }
 
     // Topics are Armed and pinned from the start; a name the core refuses is not recorded (and said).
-    Topic* StatTopics::make(const std::string& name, StatRole role)
+    Topic* StatTopics::make(const std::string& name, StatRole role, const char* unit)
     {
         try {
-            Topic& topic = core_.topics().add({name, SignalKind::Metric, statsOwner, TelemetryMode::Armed, false, TelemetryMode::Armed});
+            Topic& topic = core_.topics().add({name, SignalKind::Metric, statsOwner, TelemetryMode::Armed, false, TelemetryMode::Armed, unit});
             if (roles_.size() <= topic.id()) roles_.resize(topic.id() + 1);
             roles_[topic.id()] = role;
             return &topic;
@@ -102,7 +102,7 @@ namespace Lens::Internal {
         PassSeries series;
         series.name = std::string(cut);
         const uint16_t index = static_cast<uint16_t>(passes_.size());
-        for (size_t i = 0; i < series.topics.size(); ++i) series.topics[i] = make("pass." + series.name + "." + passFields[i], {passKinds[i], index}); // a refused one stays null: it is said once, not every frame
+        for (size_t i = 0; i < series.topics.size(); ++i) series.topics[i] = make("pass." + series.name + "." + passFields[i], {passKinds[i], index}, ""); // a refused one stays null: it is said once, not every frame
         passes_.push_back(std::move(series));
         return &passes_.back();
     }
@@ -116,7 +116,7 @@ namespace Lens::Internal {
         if (gpuParts_.size() >= maxSeries) return nullptr;
         GpuSeries series;
         series.name = std::string(cut);
-        series.topic = make("gpu." + series.name, {StatRole::Kind::GpuPass, static_cast<uint16_t>(gpuParts_.size())});
+        series.topic = make("gpu." + series.name, {StatRole::Kind::GpuPass, static_cast<uint16_t>(gpuParts_.size())}, unitMilliseconds);
         gpuParts_.push_back(std::move(series));
         return &gpuParts_.back();
     }
