@@ -1,0 +1,11 @@
+# Folders over the limit of 15 files that are still flat, and how many files each has. This list only shrinks (see cmake/CheckFolderSizes.cmake): never add a line by hand.
+include/lens 22
+internal/engine 166
+internal/inspect 26
+internal/platform 20
+internal/rhi/vulkan 59
+internal/util 16
+tests/api 38
+tests/support 17
+tests/unit/engine 88
+tests/unit/rhi/vulkan 30

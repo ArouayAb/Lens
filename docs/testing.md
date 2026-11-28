@@ -100,6 +100,12 @@ The server (`internal/inspect/`, the engine's side in `internal/engine/EngineIns
 `inspect_symbols_match_option` checks that with a symbol listing of the library, and the unit and integration tests of the server are not built when it is off (so the release run has fewer tests). The tests of the server
 use real Unix sockets with a short folder name (`tests/support/InspectClient.hpp`: `SocketFolder` and `InspectClient`); the engine is driven by a thread of the test, as a game's loop would be.
 
+## The structure check
+
+`folders_are_layers` (label `checks`, `cmake/CheckFolderSizes.cmake`) fails when a folder under `internal/`, `include/lens/` or `tests/` holds more than 15 source files (`.cpp .hpp .mm .h`, the files of the folder itself, not of its sub-folders) and is not on
+`cmake/structure_allowlist.txt`, the list of folders that are still flat, with their counts. The list only shrinks: a folder that grows fails, and a folder that shrank, fell under the limit or is gone fails until its line is lowered or
+removed. `folder_check_works` tests the check itself on small trees. The limit is one constant in the script. To write the list from the code as it is (after a move): `cmake -DSOURCE_DIR=. -DWRITE_ALLOWLIST=ON -P cmake/CheckFolderSizes.cmake`.
+
 ## Acceptance criteria
 
 What "done" means for a ticket is written down as data in `.claude/skills/accept/criteria.json`, and the `accept` skill (`/accept #N`) runs the criteria that apply to the kind of change and prints pass, fail or not-checkable for each with the evidence. A criterion whose tool does not exist yet is **not-checkable**, never a pass. Before it, `/ticket-audit` reviews the files of the ticket (`.claude/skills/ticket-audit/checklist.json`); the whole-engine `audit` stays separate.
