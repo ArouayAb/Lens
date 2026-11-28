@@ -3,6 +3,7 @@
 #include "util/Log.hpp"
 
 #include <algorithm>
+#include <iostream>
 #include <stdexcept>
 #include "engine/PhysicsDebug.hpp"
 #include "engine/ProbeBaker.hpp"
@@ -41,6 +42,29 @@ namespace Lens::Internal {
 
     EngineImpl::EngineImpl(const EngineConfig& config) : EngineImpl(bootstrap(config))
     {
+        startInspection(config.inspect);
+    }
+
+    void EngineImpl::startInspection(const InspectConfig& config)
+    {
+        if (config.socket == nullptr || config.socket[0] == '\0') return;
+#if LENS_INSPECT
+        inspectionHost_ = std::make_unique<EngineSessionHost>(*frame_, *scene_, *bodies_, window_.get());
+        Inspect::InspectorConfig inspector;
+        inspector.socketPath = config.socket;
+        inspector.waitAtStart = config.waitAtStart;
+        inspector.connection.engine = {version(), backend_ == Backend::Vulkan ? "vulkan" : "null", gpuName_,
+#ifdef NDEBUG
+                                       "release",
+#else
+                                       "debug",
+#endif
+                                       {"Armed"}};
+        inspector_ = std::make_unique<Inspect::Inspector>(std::move(inspector), *inspectionHost_);
+        LENS_LOG(info, "Inspection server listening on {}{}", config.socket, config.waitAtStart ? ", waiting at frame 0" : "");
+#else
+        std::clog << "Lens: this build has no inspection server (it was built without LENS_INSPECT): the socket " << config.socket << " is not opened\n";
+#endif
     }
 
     EngineImpl::EngineImpl(Subsystems&& parts) :
@@ -141,6 +165,9 @@ namespace Lens::Internal {
     bool EngineImpl::beginFrame()
     {
         thread_.check("Engine::beginFrame");
+#if LENS_INSPECT
+        if (inspector_) inspector_->atFrameStart(); // the inspection point: requests run here, between two frames, and the engine may be held here
+#endif
         profiler_->configure(static_cast<size_t>(settings_->current().developer.historyFrames), settings_->current().developer.hitchMs);
         profiler_->startFrame(settings_->current().developer.profiler);
         allocationsAtStart_ = allocationTotals();

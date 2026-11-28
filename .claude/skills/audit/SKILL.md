@@ -17,11 +17,12 @@ Follow the project rules in `CLAUDE.md`: everything stays local, propose before 
 
 ## 2. Review (read-only, no edits)
 
-Review the code along five axes. Read the code; do not judge from file names or line counts alone.
+Review the code along six axes. Read the code; do not judge from file names or line counts alone.
 
 | Axis | Look for |
 |---|---|
 | Architecture | Layering between `include/lens/` and `internal/`, dependency direction, hidden global state, ownership and lifetimes, thread rules (`docs/threading.md`) |
+| Structure | **Folders are layers, not lists.** A module's files are grouped by responsibility in sub-folders, with the dependency running one way between them; no folder holds more than about 15 files or mixes responsibilities; the test tree mirrors the source tree; names do not do the work of a folder. Count the files of every folder first (`ls`), and list each folder over the limit with the layers it contains and a proposed split |
 | Code quality | Duplicated tables, switches and constants; magic numbers; long functions; dead code; error handling; comments that describe the past |
 | SOLID and patterns | Classes with several reasons to change, concrete dependencies that should be an interface (and are hard to test), state machines with no test |
 | Simplicity | Machinery that does not pay for itself (generated code, tracing, per-function logging, unused options); what could be deleted |
@@ -38,7 +39,7 @@ Present the findings to the user, grouped into phases, most valuable and least r
 1. Bugs and safety (sanitizers, memory errors, real defects). Always first.
 2. Tooling and build.
 3. Duplication and one-table-per-fact clean-ups.
-4. Structure (splitting large classes, inverting dependencies, making logic testable).
+4. Structure of the code (folders as layers, splitting large classes, inverting dependencies, making logic testable). A folder move is its own phase, mechanical and alone in its commit, so that the history shows only moves.
 5. Anything larger, as separate items the user can drop.
 
 For each choice with a real alternative, state the alternative and why you would not take it. Also list what you propose to **skip on purpose** and why (a change that adds a class to remove two variables, a behaviour change for little gain). Wait for the user to agree on the list and the order before editing anything.

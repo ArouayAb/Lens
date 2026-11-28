@@ -48,6 +48,12 @@ namespace Lens::Internal::Inspect {
         [[nodiscard]] std::vector<std::string> receive(std::span<const uint8_t> bytes);
         [[nodiscard]] std::vector<std::string> runPending();
 
+        // The request whose handler said `deferred` (see HandlerResult), if there is one. While it is there no other request of this connection runs, which is what makes a step atomic.
+        // The two below answer it, and run on the engine's thread; each returns the framed answer, or nothing when no request is waiting.
+        [[nodiscard]] bool hasDeferred() const;
+        [[nodiscard]] std::string finishDeferred(const HandlerResult& result);
+        [[nodiscard]] std::string failDeferred(const Error& error);
+
         // An event to push to this client (a notification, no id). Empty until the client has said hello.
         [[nodiscard]] std::string event(uint64_t sequence, const std::string& kind, const nlohmann::json& params) const;
 
@@ -63,6 +69,8 @@ namespace Lens::Internal::Inspect {
             std::shared_ptr<std::atomic<bool>> cancelled;
         };
 
+        // Takes the deferred request out, and frees its id (nothing when none is waiting).
+        std::optional<Job> takeDeferred();
         std::string answer(const RequestId& id, const nlohmann::json& result, const std::vector<Blob>& blobs = {}) const;
         std::string refuse(const RequestId& id, ErrorCode code, std::string message, nlohmann::json data = nullptr) const;
         std::string refuse(const RequestId& id, const Error& error) const;
@@ -83,6 +91,7 @@ namespace Lens::Internal::Inspect {
         bool greeted_{false};
         Role role_{Role::Observer};
         std::deque<Job> queue_;
+        std::optional<Job> deferred_; // the request being answered later; its place in inFlight_ stays until it is answered
         std::map<std::string, std::shared_ptr<std::atomic<bool>>> inFlight_; // by id key: queued or running
     };
 

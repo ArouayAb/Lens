@@ -3,6 +3,7 @@
 #include <atomic>
 #include <exception>
 #include <functional>
+#include <memory>
 #include <nlohmann/json.hpp>
 #include <string>
 #include <string_view>
@@ -26,11 +27,12 @@ namespace Lens::Internal::Inspect {
         nlohmann::json examples = nlohmann::json::array(); // [{params, result}]
     };
 
-    // What a handler is given: the role of the caller, and a flag that becomes true when the client cancels the request (a long handler looks at it now and then).
+    // What a handler is given: the role of the caller, and a flag that becomes true when the client cancels the request (a long handler looks at it now and then; work that goes on after the call keeps its own share of it).
     struct CallContext {
         Role role{Role::Observer};
         uint64_t connection{0};
-        const std::atomic<bool>* cancelled{nullptr};
+        // Shared, so that work that outlives the call (a step) may keep it: the connection may end while the work goes on, and the flag must not.
+        std::shared_ptr<const std::atomic<bool>> cancelled;
         [[nodiscard]] bool isCancelled() const noexcept { return cancelled != nullptr && cancelled->load(); }
     };
 
@@ -38,6 +40,9 @@ namespace Lens::Internal::Inspect {
     struct HandlerResult {
         nlohmann::json result = nlohmann::json::object();
         std::vector<Blob> blobs;
+        // A handler whose work takes many frames (a step) cannot answer in this call. It sets `deferred` and the connection answers nothing and runs no other request until whoever holds the work
+        // calls Connection::finishDeferred or failDeferred, on the engine's thread. `result` and `blobs` are ignored. The CallContext's cancel flag stays valid for whoever holds a share of it, even if the connection ends.
+        bool deferred{false};
     };
 
     // A handler says it cannot do what was asked by throwing this; any other exception is answered as `internal`.

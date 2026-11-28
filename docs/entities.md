@@ -233,7 +233,7 @@ Prefer your own `main`? That works too: `Lens::Engine::create(config)` and `engi
 ### The options of every Lens program
 
 `--project FILE`, `--headless` (no window; the game runs without input), `--backend auto|vulkan|null`, `--frames N`, `--settings FILE`, `--msaa N`, `--devtools`,
-`--screenshot FILE` (saved when the program is done), `--profile-out DIR` with `--profile-frames N` and `--profile-warmup N` (record the run with the profiler and save it), `--fixed-time S` (the same picture on every run), `--help`. The program's own options (the Game's `onOption`) are listed after them.
+`--screenshot FILE` (saved when the program is done), `--profile-out DIR` with `--profile-frames N` and `--profile-warmup N` (record the run with the profiler and save it), `--fixed-time S` (the same picture on every run), `--inspect PATH` with `--inspect-wait` (listen for the inspection tool on a Unix socket, and hold the engine at frame 0 until the tool lets it run; not in release builds), `--help`. The program's own options (the Game's `onOption`) are listed after them.
 
 ## Where things live
 

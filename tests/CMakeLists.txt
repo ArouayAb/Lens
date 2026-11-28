@@ -1,7 +1,12 @@
 # The test executables, one per layer (see cmake/LensTesting.cmake for how they are made).
 
-lens_add_test_suite(lens_unit_tests unit ROOT unit LIBS lens_internal glm::glm)
-lens_add_test_suite(lens_integration_tests integration ROOT integration LIBS lens_internal)
+# The tests of the inspection server are built only when the server is (the release preset leaves it out).
+set(LENS_UNIT_EXCLUDE "")
+if(NOT LENS_INSPECT)
+    set(LENS_UNIT_EXCLUDE inspect)
+endif()
+lens_add_test_suite(lens_unit_tests unit ROOT unit EXCLUDE ${LENS_UNIT_EXCLUDE} LIBS lens_internal glm::glm)
+lens_add_test_suite(lens_integration_tests integration ROOT integration EXCLUDE ${LENS_UNIT_EXCLUDE} LIBS lens_internal)
 lens_add_test_suite(lens_api_tests api ROOT api LIBS Lens::lens)
 
 # Every public header must compile on its own (one that only works after another header was included is a bug).
@@ -25,6 +30,10 @@ lens_enable_warnings(lens_header_checks)
 # Every class has a unit test file at the same place as its source, and every unit test file belongs to a source.
 add_test(NAME test_files_match_sources COMMAND ${CMAKE_COMMAND} -DSOURCE_DIR=${CMAKE_SOURCE_DIR} -P ${CMAKE_SOURCE_DIR}/cmake/CheckTestFiles.cmake)
 set_tests_properties(test_files_match_sources PROPERTIES LABELS checks)
+
+# The inspection server is in the library when LENS_INSPECT is on and nowhere in it when it is off (a symbol check on the library).
+add_test(NAME inspect_symbols_match_option COMMAND ${CMAKE_COMMAND} -DLIBRARY=$<TARGET_FILE:lens_internal> -DEXPECT_INSPECT=${LENS_INSPECT} -P ${CMAKE_SOURCE_DIR}/cmake/CheckInspectSymbols.cmake)
+set_tests_properties(inspect_symbols_match_option PROPERTIES LABELS checks)
 
 # The programs that are built, run as a user would run them (see e2e/CMakeLists.txt).
 add_subdirectory(e2e)

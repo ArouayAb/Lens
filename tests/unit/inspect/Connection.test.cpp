@@ -569,3 +569,68 @@ TEST_CASE("a game registers a method under its own name, and a client discovers 
     REQUIRE(ran.size() == 1);
     CHECK(ran[0]["result"]["scene"] == "avalanche");
 }
+
+TEST_CASE("a deferred request holds back the ones behind it until it is answered, then they run in order")
+{
+    Fixture f;
+    std::shared_ptr<const std::atomic<bool>> flag;
+    f.add("test.later", Role::Observer, [&flag](const Request&, CallContext& context) {
+        flag = context.cancelled;
+        HandlerResult result;
+        result.deferred = true;
+        return result;
+    });
+    auto connection = f.connect();
+    say(*connection, hello());
+    say(*connection, R"({"id":10,"method":"test.later"})");
+    say(*connection, R"({"id":11,"method":"test.echo","params":{"n":1}})");
+
+    CHECK(run(*connection).empty()); // the first handler ran and answered nothing; the second waits behind it
+    CHECK(connection->hasDeferred());
+    CHECK(f.ran == 0);
+    CHECK(connection->pendingCount() == 2);
+    CHECK(run(*connection).empty()); // still held back
+    CHECK(f.ran == 0);
+
+    const Json answered = Json::parse(connection->finishDeferred(HandlerResult{{{"frames", 3}}, {}, false}).substr(0));
+    CHECK(answered["id"] == 10);
+    CHECK(answered["result"]["frames"] == 3);
+    CHECK_FALSE(connection->hasDeferred());
+    CHECK(connection->pendingCount() == 1);
+
+    const auto after = run(*connection);
+    REQUIRE(after.size() == 1);
+    CHECK(after[0]["id"] == 11);
+    CHECK(f.ran == 1);
+    CHECK(connection->finishDeferred({}).empty()); // nothing is waiting now
+    CHECK(connection->failDeferred({ErrorCode::Internal, "x", nullptr}).empty());
+}
+
+TEST_CASE("a deferred request can fail, and its cancel flag stays valid while it waits")
+{
+    Fixture f;
+    std::shared_ptr<const std::atomic<bool>> flag;
+    f.add("test.later", Role::Observer, [&flag](const Request&, CallContext& context) {
+        flag = context.cancelled;
+        HandlerResult result;
+        result.deferred = true;
+        return result;
+    });
+    auto connection = f.connect();
+    say(*connection, hello());
+    say(*connection, R"({"id":10,"method":"test.later"})");
+    CHECK(run(*connection).empty());
+    REQUIRE(flag);
+    CHECK_FALSE(flag->load());
+
+    const auto cancel = say(*connection, R"({"id":12,"method":"cancel","params":{"id":10}})"); // answered at once, from the I/O side
+    REQUIRE(cancel.size() == 1);
+    CHECK(cancel[0]["result"]["cancelled"] == true);
+    CHECK(flag->load()); // the handler's owner sees it
+
+    const Json failed = Json::parse(connection->failDeferred({ErrorCode::Cancelled, "stopped at frame 4", {{"frame", 4}}}));
+    CHECK(failed["id"] == 10);
+    CHECK(failed["error"]["name"] == "cancelled");
+    CHECK(failed["error"]["data"]["frame"] == 4);
+    CHECK(connection->pendingCount() == 0); // the id is free again
+}

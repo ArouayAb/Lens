@@ -59,6 +59,15 @@ namespace Lens {
     };
 
     // How to create the engine, one group per concern. Every field has a sensible default, so `Engine::create({})` works.
+    // The inspection server: a socket that a tool can use to look at this engine, pause it, step it by an exact number of frames and read its state. For development and tests; nothing is listening unless
+    // `socket` is set. Release builds are made without it (the library is built with LENS_INSPECT off): there the setting is ignored, with a note on std::clog.
+    struct InspectConfig {
+        // The file of a Unix socket to listen on, for example "/tmp/lens.sock" (null or "" for none). It is private to the user, and removed when the engine ends.
+        const char* socket = nullptr;
+        // The engine builds its world, then waits, held at frame 0, until a client lets it run or steps it (so a tool can start from the first frame).
+        bool waitAtStart = false;
+    };
+
     struct EngineConfig {
         // No window at all: render with renderToImage(). Useful for servers, tests and screenshots.
         bool headless = false;
@@ -75,6 +84,9 @@ namespace Lens {
         // that cannot be read is ignored, with a note on std::clog); Engine::saveSettings() and Engine::loadSettings() use it. The game chooses where
         // it is (usually in the user's settings folder); a game run by Lens::runApplication gets one from its project file.
         const char* settingsFile = nullptr;
+
+        // The inspection server (off by default; see InspectConfig).
+        InspectConfig inspect;
     };
 
     // One line of the list of a game's controls, for the developer tools to show: the keys (any text: "W A S D", "Space", "F5")

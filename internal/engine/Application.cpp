@@ -81,6 +81,10 @@ namespace Lens::Internal {
                 config.clock.fixed = true;
                 config.clock.fixedTime = *options.fixedTime;
             }
+            if (!options.inspect.empty()) {
+                config.inspect.socket = options.inspect.c_str();
+                config.inspect.waitAtStart = options.inspectWait;
+            }
             config.settings = project.settings;
             config.settingsFile = settingsFile.c_str();
             if (game != nullptr) game->onConfigure(config); // the game may change anything, the settings file included

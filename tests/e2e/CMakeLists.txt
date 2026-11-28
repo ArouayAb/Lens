@@ -22,7 +22,7 @@ list(APPEND LENS_E2E_DEFINES
     LENS_VULKAN_LOADER_DIR="${LENS_VULKAN_LOADER_DIR}")
 
 # lens_internal is only used to read and write picture files (platform/ImageIO.hpp); the programs themselves are black boxes.
-lens_add_test_suite(lens_e2e_tests e2e ROOT ${CMAKE_CURRENT_SOURCE_DIR} EXCLUDE window LIBS lens_internal INCLUDES ${CMAKE_CURRENT_SOURCE_DIR} DEFINES ${LENS_E2E_DEFINES})
+lens_add_test_suite(lens_e2e_tests e2e ROOT ${CMAKE_CURRENT_SOURCE_DIR} EXCLUDE window LIBS lens_internal INCLUDES ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_SOURCE_DIR}/tests/support DEFINES ${LENS_E2E_DEFINES})
 add_dependencies(lens_e2e_tests ${LENS_E2E_PROGRAMS} lens)
 
 # The library's exports are a check on the file itself, not on a program run, so it stays a CMake script.

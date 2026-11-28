@@ -91,9 +91,12 @@ namespace Lens::Internal {
                 if (options.profileWarmup < 0) throw std::invalid_argument("--profile-warmup needs a number that is not negative");
             }
             else if (name == "--fixed-time") options.fixedTime = toSeconds(name, value());
+            else if (name == "--inspect") options.inspect = value();
+            else if (name == "--inspect-wait") options.inspectWait = true;
             else if (name == "--help" || name == "-h") options.help = true;
             else parsed.rest.push_back(arguments[i]);
         }
+        if (options.inspectWait && options.inspect.empty()) throw std::invalid_argument("--inspect-wait needs --inspect PATH: the engine waits for a tool to connect there");
         if (options.profileOut.empty() && (options.profileFrames > 0 || options.profileWarmup > 0)) {
             throw std::invalid_argument("--profile-frames and --profile-warmup need --profile-out");
         }
@@ -116,6 +119,8 @@ namespace Lens::Internal {
             "  --profile-frames N  with --profile-out: stop after N recorded frames\n"
             "  --profile-warmup N  with --profile-out: do not record the first N frames\n"
             "  --fixed-time S      make the time constant, so every run draws the same picture\n"
+            "  --inspect PATH      listen on this Unix socket for the inspection tool (not in release builds)\n"
+            "  --inspect-wait      with --inspect: hold the engine at frame 0 until the tool lets it run\n"
             "  --help              this text\n");
     }
 

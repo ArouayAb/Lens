@@ -279,6 +279,33 @@ namespace Lens::Internal::Inspect {
 
     // --- The engine side --------------------------------------------------------------------------------------------
 
+    bool Connection::hasDeferred() const
+    {
+        std::lock_guard lock(mutex_);
+        return deferred_.has_value();
+    }
+
+    std::optional<Connection::Job> Connection::takeDeferred()
+    {
+        std::lock_guard lock(mutex_);
+        std::optional<Job> job = std::move(deferred_);
+        deferred_.reset();
+        if (job) inFlight_.erase(job->request.id.key());
+        return job;
+    }
+
+    std::string Connection::finishDeferred(const HandlerResult& result)
+    {
+        const std::optional<Job> job = takeDeferred();
+        return job ? answer(job->request.id, result.result, result.blobs) : std::string();
+    }
+
+    std::string Connection::failDeferred(const Error& error)
+    {
+        const std::optional<Job> job = takeDeferred();
+        return job ? refuse(job->request.id, error) : std::string();
+    }
+
     std::vector<std::string> Connection::runPending()
     {
         std::vector<std::string> out;
@@ -286,7 +313,7 @@ namespace Lens::Internal::Inspect {
             Job job;
             {
                 std::lock_guard lock(mutex_);
-                if (queue_.empty()) break;
+                if (deferred_.has_value() || queue_.empty()) break; // a request that is being answered later holds back the others
                 job = std::move(queue_.front());
                 queue_.pop_front();
             }
@@ -297,9 +324,14 @@ namespace Lens::Internal::Inspect {
                 CallContext context;
                 context.role = role();
                 context.connection = id_;
-                context.cancelled = job.cancelled.get();
+                context.cancelled = job.cancelled;
                 try {
                     HandlerResult result = job.method->handler(job.request, context);
+                    if (result.deferred) {
+                        std::lock_guard lock(mutex_);
+                        deferred_ = std::move(job);
+                        break;
+                    }
                     response = answer(job.request.id, result.result, result.blobs);
                 } catch (const MethodError& error) {
                     response = refuse(job.request.id, error.error());

@@ -137,3 +137,63 @@ TEST_CASE("how far into the next step the frame is, from 0 to 1, for the picture
     slow.advance();
     CHECK(slow.fixedAlpha() < 0.001f);
 }
+
+TEST_CASE("with a manual delta every frame lasts exactly that long, the first too, and time is the sum")
+{
+    FrameLoop loop(false, 0.0);
+    loop.setManualDelta(0.25);
+    for (int frame = 1; frame <= 4; ++frame) {
+        loop.advance();
+        CHECK(loop.deltaTime() == 0.25);
+        CHECK(loop.time() == 0.25 * frame);
+        loop.finishFrame();
+    }
+    CHECK(loop.manualDelta().value() == 0.25);
+}
+
+TEST_CASE("a manual delta feeds the fixed steps the same way every run")
+{
+    auto steps = [] {
+        FrameLoop loop(false, 0.0, 1.0 / 60.0);
+        loop.setManualDelta(1.0 / 30.0);
+        int total = 0;
+        for (int frame = 0; frame < 10; ++frame) {
+            loop.advance();
+            total += loop.takeFixedSteps();
+            loop.finishFrame();
+        }
+        return total;
+    };
+    CHECK(steps() == 20); // two fixed steps for each frame of 1/30 s
+    CHECK(steps() == steps());
+}
+
+TEST_CASE("going back to the real clock gives a delta that is the real time since the last frame, not the manual one")
+{
+    FrameLoop loop(false, 0.0);
+    loop.setManualDelta(5.0);
+    loop.advance();
+    loop.finishFrame();
+    loop.setManualDelta(std::nullopt);
+    loop.advance();
+    CHECK(loop.deltaTime() < 1.0);
+    CHECK_FALSE(loop.manualDelta().has_value());
+}
+
+TEST_CASE("a manual delta that is zero or negative is the real clock")
+{
+    FrameLoop loop(false, 0.0);
+    loop.setManualDelta(0.0);
+    CHECK_FALSE(loop.manualDelta().has_value());
+    loop.setManualDelta(-1.0);
+    CHECK_FALSE(loop.manualDelta().has_value());
+}
+
+TEST_CASE("with a fixed time and a manual delta, time() stays the fixed time and the delta is the manual one")
+{
+    FrameLoop loop(true, 2.5);
+    loop.setManualDelta(0.1);
+    loop.advance();
+    CHECK(loop.time() == 2.5);
+    CHECK(loop.deltaTime() == 0.1);
+}

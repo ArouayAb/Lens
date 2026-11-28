@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 #include "platform/Clock.hpp"
 
 namespace Lens::Internal {
@@ -26,11 +27,23 @@ namespace Lens::Internal {
             timeScale_ = timeScale > 0.0 ? timeScale : 0.0;
         }
 
+        // A clock that does not follow the machine: every frame lasts exactly `seconds` (the first one too), and time() is the sum of them. This is how a step of the inspection protocol is made
+        // exactly repeatable. Called with nothing, the real clock is used again (time() then jumps back to the clock's own, and the first frame back has a delta of the real time since the last one).
+        void setManualDelta(std::optional<double> seconds) { manualDelta_ = seconds && *seconds > 0.0 ? seconds : std::nullopt; }
+        [[nodiscard]] std::optional<double> manualDelta() const { return manualDelta_; }
+
         // A new frame starts: the clock advances. The first frame has a delta time of 0. The time that passed, by the time scale, is added to what is owed to the fixed steps.
         void advance()
         {
-            deltaTime_ = clock_.tick();
-            time_ = useFixedTime_ ? fixedTime_ : clock_.elapsed();
+            const double real = clock_.tick(); // always read, so that the real clock is up to date when it is used again
+            if (manualDelta_) {
+                deltaTime_ = *manualDelta_;
+                manualTime_ += deltaTime_;
+                time_ = useFixedTime_ ? fixedTime_ : manualTime_;
+            } else {
+                deltaTime_ = real;
+                time_ = useFixedTime_ ? fixedTime_ : clock_.elapsed();
+            }
             owed_ += deltaTime_ * timeScale_;
         }
 
@@ -67,6 +80,8 @@ namespace Lens::Internal {
         double owed_{0.0};  // seconds that have passed and not been given to fixed steps yet
         Clock clock_;
         bool quit_{false};
+        std::optional<double> manualDelta_;
+        double manualTime_{0.0};
         double time_{0.0};
         double deltaTime_{0.0};
         uint64_t frameCount_{0};

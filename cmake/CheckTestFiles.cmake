@@ -13,8 +13,8 @@ endif()
 # Test files that are not about one class on purpose: a reference comparison and the like.
 set(NOT_A_CLASS core/GlmReference)
 
-# Sources that have no test file on purpose (none now).
-set(NO_TEST_NEEDED)
+# Sources that have no test file on purpose: a header that is only an interface, which is tested through the classes that implement it.
+set(NO_TEST_NEEDED inspect/SessionHost)
 
 set(wanted "")
 file(GLOB_RECURSE sources RELATIVE ${SOURCE_DIR}/internal ${SOURCE_DIR}/internal/*.cpp ${SOURCE_DIR}/internal/*.hpp ${SOURCE_DIR}/internal/*.mm)

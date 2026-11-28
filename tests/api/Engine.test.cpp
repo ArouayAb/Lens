@@ -2,6 +2,8 @@
 #include <doctest/doctest.h>
 
 #include <cmath>
+#include <filesystem>
+#include <unistd.h>
 #include <vector>
 #include <lens/lens.hpp>
 #include "ApiHelpers.hpp"
@@ -94,4 +96,26 @@ TEST_CASE("a game can declare its controls, also with nothing to show them in")
     EngineSettings settings = engine->settings();
     settings.developer.enabled = true;
     CHECK(engine->applySettings(settings).applied); // a headless engine has no title bar, and nothing breaks
+}
+
+TEST_CASE("a default engine configuration has no inspection server, and an engine made with a socket runs whether or not the build has the server")
+{
+    const EngineConfig plain;
+    CHECK(plain.inspect.socket == nullptr);
+    CHECK_FALSE(plain.inspect.waitAtStart);
+
+    // In a build with the server the socket is made and removed with the engine; in one without (the release build) the setting is ignored with a note. Either way the engine works.
+    const std::string path = (std::filesystem::path("/tmp") / ("lens-api-" + std::to_string(::getpid()) + ".sock")).string();
+    EngineConfig config;
+    config.headless = true;
+    config.device.backend = Backend::Null;
+    config.inspect.socket = path.c_str();
+    {
+        Ptr<Engine> engine = Engine::create(config);
+        REQUIRE(engine.get() != nullptr);
+        CHECK(engine->beginFrame());
+        engine->endFrame();
+        CHECK(engine->frameCount() == 1);
+    }
+    CHECK_FALSE(std::filesystem::exists(path)); // nothing is left behind
 }

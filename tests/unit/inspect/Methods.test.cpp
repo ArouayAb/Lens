@@ -49,10 +49,10 @@ TEST_CASE("the context says whether the request was cancelled, and a context wit
 {
     CallContext none;
     CHECK_FALSE(none.isCancelled());
-    std::atomic<bool> flag{false};
+    const auto flag = std::make_shared<std::atomic<bool>>(false);
     CallContext context;
-    context.cancelled = &flag;
+    context.cancelled = flag;
     CHECK_FALSE(context.isCancelled());
-    flag = true;
+    *flag = true;
     CHECK(context.isCancelled());
 }

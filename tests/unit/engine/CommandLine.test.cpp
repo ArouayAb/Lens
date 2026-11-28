@@ -56,6 +56,23 @@ TEST_CASE("every option of the engine is read, with its value after a space or a
     CHECK(joined.options.screenshot == "a b.png");
 }
 
+TEST_CASE("--inspect takes the socket to listen on, and --inspect-wait holds the engine at frame 0 for the tool")
+{
+    const ParsedCommandLine plain = parse({"--inspect", "/tmp/lens.sock"});
+    CHECK(plain.options.inspect == "/tmp/lens.sock");
+    CHECK_FALSE(plain.options.inspectWait);
+    const ParsedCommandLine waiting = parse({"--inspect=/tmp/a.sock", "--inspect-wait"});
+    CHECK(waiting.options.inspect == "/tmp/a.sock");
+    CHECK(waiting.options.inspectWait);
+    CHECK(parse({}).options.inspect.empty());
+}
+
+TEST_CASE("--inspect-wait without --inspect is refused, and says what it needs")
+{
+    CHECK_THROWS_WITH_AS(parse({"--inspect-wait"}), doctest::Contains("needs --inspect PATH"), std::invalid_argument);
+    CHECK_THROWS_WITH_AS(parse({"--inspect"}), doctest::Contains("--inspect"), std::invalid_argument); // a path is needed
+}
+
 TEST_CASE("-h is --help")
 {
     CHECK(parse({"-h"}).options.help);

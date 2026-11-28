@@ -29,6 +29,12 @@ What the workers are today:
   ordering, and the engine's thread makes the assets from it (the upload to the GPU) inside its frame, a few milliseconds of it at most, in the order of the requests. With `performance.threads = 1` there is
   no worker: the engine's thread does the decoding too, a job a frame, with the same results. A job that is still running when the engine is destroyed is waited for. Your code never runs on these workers either.
 
+* **The inspection server** (`--inspect PATH`, built with `LENS_INSPECT`, which the release preset leaves out): one thread reads and writes a Unix socket and does nothing else. It cuts messages out of the bytes, answers
+  at once what needs no engine (`hello`, `describe`, `cancel`, and every refusal) and **queues the rest; it touches no part of the engine**. The queued requests run **on the engine's thread, at the start of `beginFrame`**
+  (the inspection point), one at a time, so a request never sees a half-built frame, and no handler of the server runs on a thread of its own. While the engine is held (`session.pause`, or `--inspect-wait`) it
+  stays inside `beginFrame`, running requests and polling the window's events; a `session.step` runs its frames and the answer comes when the last one is done, with nothing else run in between. A client that goes away
+  never stops the engine.
+
 More will come (culling, recording the drawing), under the same rules, and be listed here.
 
 ## Checks

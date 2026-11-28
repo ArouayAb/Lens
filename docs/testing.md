@@ -94,6 +94,12 @@ mise run test window         # ctest --preset window
   and display parts skip, paths use the standard library, environment variables go through `tests/support/ScopedEnvironment.hpp`.
 * The installed library does not carry the Vulkan loader with it yet (phase 10 in the roadmap); the install test says where the loader is.
 
+## The inspection server in the tests
+
+The server (`internal/inspect/`, the engine's side in `internal/engine/EngineInspection.*`) is built when `LENS_INSPECT` is on, which is every preset except `release`: nothing of it is in a release binary. The test
+`inspect_symbols_match_option` checks that with a symbol listing of the library, and the unit and integration tests of the server are not built when it is off (so the release run has fewer tests). The tests of the server
+use real Unix sockets with a short folder name (`tests/support/InspectClient.hpp`: `SocketFolder` and `InspectClient`); the engine is driven by a thread of the test, as a game's loop would be.
+
 ## Acceptance criteria
 
 What "done" means for a ticket is written down as data in `.claude/skills/accept/criteria.json`, and the `accept` skill (`/accept #N`) runs the criteria that apply to the kind of change and prints pass, fail or not-checkable for each with the evidence. A criterion whose tool does not exist yet is **not-checkable**, never a pass. Before it, `/ticket-audit` reviews the files of the ticket (`.claude/skills/ticket-audit/checklist.json`); the whole-engine `audit` stays separate.

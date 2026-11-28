@@ -50,6 +50,7 @@ option(LENS_LOGGING "Log the start and end of every function, with its arguments
 # Speed options (what they gave, measured: the decision log, "Phase 16"). They only matter for optimised builds.
 option(LENS_JOLT_TOOLS "Keep Jolt's own profiler, debug drawing and object stream in optimised builds (Lens uses none of them; they cost speed)" OFF)
 option(LENS_LTO "Link-time optimisation of the engine (optimised builds; the release preset turns it on)" OFF)
+option(LENS_INSPECT "Build the inspection server (internal/inspect/): a socket a tool can use to look into and step a running engine. The release preset turns it off: nothing of it is in a release binary" ON)
 option(LENS_COUNT_ALLOCATIONS "Count what the engine allocates, per frame and per scope (see util/AllocationCounter.hpp; the profile preset turns it on). Costs a little on every allocation" OFF)
 
 # --- Dependencies and generated sources -----------------------------
@@ -78,6 +79,9 @@ set_target_properties(lens_stb_vorbis PROPERTIES POSITION_INDEPENDENT_CODE ON C_
 target_compile_options(lens_stb_vorbis PRIVATE -w)
 
 file(GLOB_RECURSE LENS_SOURCES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/internal/*.cpp")
+if(NOT LENS_INSPECT)
+    list(FILTER LENS_SOURCES EXCLUDE REGEX "^${CMAKE_SOURCE_DIR}/internal/(inspect/|engine/EngineInspection\\.)")
+endif()
 if(APPLE)
     # The one piece of Objective-C++: macOS' native full screen (internal/platform/MacFullscreen.mm).
     # It is compiled as C++ with the compiler told to read Objective-C++, so no extra language has to be enabled (GLFW brings its own).
@@ -91,7 +95,7 @@ target_include_directories(lens_objects
     PRIVATE ${CMAKE_SOURCE_DIR}/internal)
 target_include_directories(lens_objects SYSTEM PRIVATE ${stb_SOURCE_DIR} ${cgltf_SOURCE_DIR} ${miniaudio_SOURCE_DIR})
 target_link_libraries(lens_objects PUBLIC glfw Vulkan::Vulkan EnTT::EnTT nlohmann_json::nlohmann_json GPUOpen::VulkanMemoryAllocator lens_spirv_reflect lens_stb_vorbis Jolt)
-target_compile_definitions(lens_objects PUBLIC MA_NO_RESOURCE_MANAGER MA_NO_ENCODING MA_NO_GENERATION LENS_BUILDING_LIBRARY LENS_LOGGING=$<BOOL:${LENS_LOGGING}> LENS_COUNT_ALLOCATIONS=$<BOOL:${LENS_COUNT_ALLOCATIONS}>)
+target_compile_definitions(lens_objects PUBLIC MA_NO_RESOURCE_MANAGER MA_NO_ENCODING MA_NO_GENERATION LENS_BUILDING_LIBRARY LENS_LOGGING=$<BOOL:${LENS_LOGGING}> LENS_COUNT_ALLOCATIONS=$<BOOL:${LENS_COUNT_ALLOCATIONS}> LENS_INSPECT=$<BOOL:${LENS_INSPECT}>)
 if(LENS_LOGGING)
     target_link_libraries(lens_objects PRIVATE spdlog::spdlog_header_only)
 endif()

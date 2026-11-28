@@ -53,7 +53,8 @@
         "CMAKE_BUILD_TYPE": "Release",
         "LENS_WARNINGS_AS_ERRORS": "ON",
         "LENS_LTO": "ON",
-        "LENS_JOLT_TOOLS": "OFF"
+        "LENS_JOLT_TOOLS": "OFF",
+        "LENS_INSPECT": "OFF"
       }
     },
     {

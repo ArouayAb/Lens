@@ -11,6 +11,11 @@
 #include "util/AllocationCounter.hpp"
 #include "util/ThreadGuard.hpp"
 
+#if LENS_INSPECT
+#include "engine/EngineInspection.hpp"
+#include "inspect/Inspector.hpp"
+#endif
+
 namespace Lens::Internal {
 
     // The object behind the Engine interface: the public face of a running engine. It owns the parts (made by bootstrap), forwards each
@@ -67,6 +72,9 @@ namespace Lens::Internal {
     private:
         explicit EngineImpl(Subsystems&& parts);
 
+        // Starts the inspection server when the configuration asks for it (and says so when this build has none).
+        void startInspection(const InspectConfig& config);
+
         // The canvas is told how big its screen is: the window, or without one the size the settings ask for.
         void updateCanvasScreen();
 
@@ -97,6 +105,11 @@ namespace Lens::Internal {
         std::unique_ptr<FrameLoop> frame_;
         AllocationTotals allocationsAtStart_; // what had been allocated when the frame began
         uint64_t actionsRevision_{0}; // the revision of the actions the list of controls was made from
+#if LENS_INSPECT
+        // Last: they are destroyed first, so the server's thread is gone before what it reads.
+        std::unique_ptr<EngineSessionHost> inspectionHost_;
+        std::unique_ptr<Inspect::Inspector> inspector_;
+#endif
     };
 
 } // Lens::Internal
