@@ -1,7 +1,7 @@
 # Folders are layers (decision #179): the includes between the layers of a module go one way. Run as a CTest test (see tests/CMakeLists.txt):
 #   cmake -DSOURCE_DIR=<repository> [-DLAYERS=<file>] -P cmake/CheckLayerOrder.cmake
-# cmake/structure_layers.txt says, for each layered module, its layers from the lowest: "inspect: protocol < methods < session transport". A file in a layer folder may include a file of its own layer, of a sibling
-# on the same rank (written side by side: "session transport") or of a lower one (`#include "<module>/<layer>/..."`); only an include of a higher layer is an error, because that is what would turn the layers into a tangle.
+# cmake/structure_layers.txt says, for each layered module (a folder under internal/ or include/), its layers from the lowest: "internal/inspect: protocol < methods < session transport". A file in a layer folder may include a file of its own layer, of a sibling
+# on the same rank (written side by side: "session transport") or of a lower one (`#include "inspect/<layer>/..."` for internal/inspect, `#include <lens/<layer>/...>` for include/lens); only an include of a higher layer is an error, because that is what would turn the layers into a tangle.
 # Siblings may use each other (decision #179, as the owner clarified on 2026-11-28). Files directly in the module's folder are above every layer and may include any of them.
 cmake_minimum_required(VERSION 3.25)
 
@@ -19,11 +19,13 @@ foreach(line ${lines})
     if(line STREQUAL "" OR line MATCHES "^#")
         continue()
     endif()
-    if(NOT line MATCHES "^([a-zA-Z0-9_]+): *(.+)$")
+    if(NOT line MATCHES "^((internal|include)/[a-zA-Z0-9_]+): *(.+)$")
         message(FATAL_ERROR "${LAYERS}: cannot read the line '${line}' (expected: <module>: <layer> < <layer> ...)")
     endif()
     set(module ${CMAKE_MATCH_1})
-    string(REPLACE " < " ";" ranks "${CMAKE_MATCH_2}")
+    set(layers_text "${CMAKE_MATCH_3}") # before the next string() call, which resets CMAKE_MATCH_n
+    string(REGEX REPLACE "^(internal|include)/" "" prefix "${module}") # how its includes begin: inspect/<layer>/..., lens/<layer>/...
+    string(REPLACE " < " ";" ranks "${layers_text}")
     # the rank of each layer
     set(rank_index 0)
     set(layer_names "")
@@ -37,28 +39,28 @@ foreach(line ${lines})
     endforeach()
     # every layer folder must exist, and every folder of the module must be a layer
     foreach(name ${layer_names})
-        if(NOT IS_DIRECTORY ${SOURCE_DIR}/internal/${module}/${name})
-            list(APPEND problems "${module}: the layer ${name} is listed but internal/${module}/${name} is not a folder")
+        if(NOT IS_DIRECTORY ${SOURCE_DIR}/${module}/${name})
+            list(APPEND problems "${module}: the layer ${name} is listed but ${module}/${name} is not a folder")
         endif()
     endforeach()
-    file(GLOB entries LIST_DIRECTORIES true RELATIVE ${SOURCE_DIR}/internal/${module} ${SOURCE_DIR}/internal/${module}/*)
+    file(GLOB entries LIST_DIRECTORIES true RELATIVE ${SOURCE_DIR}/${module} ${SOURCE_DIR}/${module}/*)
     foreach(entry ${entries})
-        if(IS_DIRECTORY ${SOURCE_DIR}/internal/${module}/${entry} AND NOT entry IN_LIST layer_names)
+        if(IS_DIRECTORY ${SOURCE_DIR}/${module}/${entry} AND NOT entry IN_LIST layer_names)
             list(APPEND problems "${module}: the folder ${entry} is not in the layer list of cmake/structure_layers.txt")
         endif()
     endforeach()
     # the includes
     foreach(name ${layer_names})
-        file(GLOB_RECURSE files RELATIVE ${SOURCE_DIR} ${SOURCE_DIR}/internal/${module}/${name}/*.cpp ${SOURCE_DIR}/internal/${module}/${name}/*.hpp)
+        file(GLOB_RECURSE files RELATIVE ${SOURCE_DIR} ${SOURCE_DIR}/${module}/${name}/*.cpp ${SOURCE_DIR}/${module}/${name}/*.hpp)
         foreach(file ${files})
-            file(STRINGS ${SOURCE_DIR}/${file} includes REGEX "^[ \t]*#[ \t]*include[ \t]+\"${module}/[a-zA-Z0-9_]+/")
+            file(STRINGS ${SOURCE_DIR}/${file} includes REGEX "^[ \t]*#[ \t]*include[ \t]+[<\"]${prefix}/[a-zA-Z0-9_]+/")
             foreach(include ${includes})
-                if(include MATCHES "\"${module}/([a-zA-Z0-9_]+)/([^\"]+)\"")
+                if(include MATCHES "[<\"]${prefix}/([a-zA-Z0-9_]+)/([^>\"]+)[>\"]")
                     set(target_layer ${CMAKE_MATCH_1})
                     if(NOT DEFINED rank__${module}__${target_layer})
-                        list(APPEND problems "${file} includes ${module}/${target_layer}/..., which is not a layer of ${module}")
+                        list(APPEND problems "${file} includes ${prefix}/${target_layer}/..., which is not a layer of ${module}")
                     elseif(rank__${module}__${target_layer} GREATER ${rank__${module}__${name}})
-                        list(APPEND problems "${file} (layer ${name}) includes ${module}/${target_layer}/${CMAKE_MATCH_2}: a layer may include its own, its siblings and lower layers, not a higher one")
+                        list(APPEND problems "${file} (layer ${name}) includes ${prefix}/${target_layer}/${CMAKE_MATCH_2}: a layer may include its own, its siblings and lower layers, not a higher one")
                     endif()
                 endif()
             endforeach()

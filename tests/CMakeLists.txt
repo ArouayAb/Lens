@@ -12,8 +12,7 @@ lens_add_test_suite(lens_api_tests api ROOT api LIBS Lens::lens)
 # Every public header must compile on its own (one that only works after another header was included is a bug).
 # The core headers must also need nothing but the standard library. Each header is compiled in a file of its own
 # that sees only include/ : a header that pulls in GLM, EnTT, GLFW or a graphics API fails to build here.
-file(GLOB LENS_PUBLIC_HEADERS CONFIGURE_DEPENDS
-    "${CMAKE_SOURCE_DIR}/include/lens/*.hpp" "${CMAKE_SOURCE_DIR}/include/lens/core/*.hpp")
+file(GLOB_RECURSE LENS_PUBLIC_HEADERS CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/include/lens/*.hpp")
 set(LENS_HEADER_CHECKS "")
 foreach(header ${LENS_PUBLIC_HEADERS})
     file(RELATIVE_PATH relative ${CMAKE_SOURCE_DIR}/include ${header})

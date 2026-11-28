@@ -42,7 +42,7 @@ endfunction()
 
 file(REMOVE_RECURSE ${WORK_DIR})
 file(MAKE_DIRECTORY ${WORK_DIR})
-set(LAYERS_TEXT "# a note\n\nm: base < mid < left right\n")
+set(LAYERS_TEXT "# a note\n\ninternal/m: base < mid < left right\n")
 
 # includes that go down or stay in the layer are fine, and so are the files at the top and includes of other modules
 set(c ${WORK_DIR}/case1)
@@ -90,12 +90,20 @@ add_header(${c} base A m/ghost/G.hpp)
 add_header(${c} mid B)
 add_header(${c} left C)
 add_header(${c} right E)
-expect("an include of an unknown layer fails" "${LAYERS_TEXT}" FALSE "m/ghost/..., which is not a layer of m")
+expect("an include of an unknown layer fails" "${LAYERS_TEXT}" FALSE "m/ghost/..., which is not a layer of internal/m")
 
 # a line that cannot be read
 set(c ${WORK_DIR}/case7)
 add_header(${c} base A)
-expect("a line that cannot be read fails" "m base < mid\n" FALSE "cannot read the line")
+expect("a line that cannot be read fails" "internal/m base < mid\n" FALSE "cannot read the line")
+
+# a public module (include/..., includes in angle brackets)
+set(c ${WORK_DIR}/case8)
+file(MAKE_DIRECTORY ${c}/include/pub/low ${c}/include/pub/high)
+file(WRITE ${c}/include/pub/low/A.hpp "#include <pub/high/B.hpp>\n")
+file(WRITE ${c}/include/pub/high/B.hpp "#include <pub/low/A.hpp>\n#include <pub/Base.hpp>\n")
+file(WRITE ${c}/include/pub/Base.hpp "")
+expect("a public module is checked with angle brackets, and an include that goes up fails" "include/pub: low < high\n" FALSE "pub/low/A.hpp.*includes pub/high/B.hpp")
 
 file(REMOVE_RECURSE ${WORK_DIR})
 if(failures)

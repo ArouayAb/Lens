@@ -1,5 +1,4 @@
 # Folders over the limit of 15 files that stay flat for now or on purpose, each with the reason (see cmake/CheckFolderSizes.cmake). Add a line only with a reason that someone else can judge.
-include/lens | not yet layered: the public headers are being layered (#190); the paths change and the games are refactored with them
 tests/api | not yet layered: mirrors the public headers (#191)
 internal/util | 16 small helpers (#189): to be looked at
 tests/support | 17 helpers the tests share (#189): to be looked at

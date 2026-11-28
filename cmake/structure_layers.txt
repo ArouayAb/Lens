@@ -1,3 +1,4 @@
-# The layers of each module, lowest first (decision #179). A file may include files of its own layer, of its siblings (layers on one rank, separated by spaces) and of lower layers, not of a higher layer. The files that sit
-# directly in the module's folder are above every layer. Checked by cmake/CheckLayerOrder.cmake. A module is listed here when it has been layered.
-inspect: protocol < methods < session transport
+# The layers of each module (a folder under internal/ or include/), lowest first (decision #179, clarified by the owner on 2026-11-28). A file may include files of its own layer, of its siblings (layers on one rank,
+# separated by spaces) and of lower layers, not of a higher layer. The files directly in the module's folder are outside the layers: they may include any layer, and a layer may include them. Checked by cmake/CheckLayerOrder.cmake.
+internal/inspect: protocol < methods < session transport
+include/lens: core < input profiling assets audio canvas < scene < app
