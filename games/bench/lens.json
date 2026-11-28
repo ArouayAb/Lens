@@ -1,0 +1,5 @@
+{
+  // The benchmark's project file. The window size, the window mode and every graphics setting come from the command line (--resolution, --window, --preset), not from here: see game/Presets.cpp.
+  "title": "Lens benchmark",
+  "device": { "validation": false }
+}

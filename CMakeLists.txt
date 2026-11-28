@@ -172,5 +172,6 @@ add_subdirectory(tests)
 add_subdirectory(examples)
 add_subdirectory(tools)
 add_subdirectory(games/collector) # a small game built on the public API (also serves as a test of the engine)
+add_subdirectory(games/bench)     # the benchmark: a game that pushes the engine to its limits and scores it
 
 include(cmake/Install.cmake)
