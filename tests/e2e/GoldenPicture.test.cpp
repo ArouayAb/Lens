@@ -6,6 +6,9 @@
 
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
+#include <sstream>
+#include <vector>
 #include "platform/files/ImageIO.hpp"
 #include "compare/ImageDiff.hpp"
 #include "Programs.hpp"
@@ -13,34 +16,93 @@
 using namespace LensTest;
 namespace fs = std::filesystem;
 
-TEST_CASE("the demo scene looks like the golden picture")
-{
-    const fs::path golden = fs::path(LENS_GOLDEN_DIR) / "demo_320x180.png";
-    const fs::path picture = Programs::scratchFile("demo.png");
+namespace {
 
-    const ProcessResult drawn = runProcess(Programs::offscreen, {"--output", picture.string(), "--width", "320", "--height", "180", "--time", "1.0"});
-    REQUIRE(drawn.started);
-    if (drawn.exitCode != 0) {
-        if (Programs::looksLikeNoGpu(drawn.output)) {
-            MESSAGE("No usable GPU, test skipped: ", drawn.output);
-            return;
+    constexpr const char* sunLine = R"("light": { "direction": [-0.5, -1.0, -0.3] })";
+    constexpr const char* movedSunLine = R"("light": { "direction": [0.6, -1.0, 0.4] })";
+
+    struct GoldenScene {
+        const char* tag;     // the name of the golden picture: tests/e2e/golden/<tag>.png
+        const char* time;    // the moment of the scripts (the cubes spin and circle)
+    };
+    const GoldenScene goldenScenes[] = {{"demo_320x180", "1.0"}, {"demo_t2_320x180", "2.5"}};
+
+    // Draws the demo scene (or the scene file given) and returns the picture; empty when there is no GPU (and says so).
+    Lens::ImageData draw(const std::string& name, const std::string& time, const std::string& sceneFile = {})
+    {
+        const fs::path picture = Programs::scratchFile(name + ".png");
+        std::vector<std::string> arguments = {"--output", picture.string(), "--width", "320", "--height", "180", "--time", time};
+        if (!sceneFile.empty()) arguments.insert(arguments.end(), {"--scene", sceneFile});
+        const ProcessResult drawn = runProcess(Programs::offscreen, arguments);
+        REQUIRE(drawn.started);
+        if (drawn.exitCode != 0) {
+            if (Programs::looksLikeNoGpu(drawn.output)) {
+                MESSAGE("No usable GPU, test skipped: ", drawn.output);
+                return {};
+            }
+            FAIL("lens_offscreen failed: " << drawn.output);
         }
-        FAIL("lens_offscreen failed: " << drawn.output);
-    }
-    REQUIRE(fs::exists(picture));
-
-    if (const char* update = std::getenv("LENS_UPDATE_GOLDEN"); update != nullptr && std::string(update) == "1") {
-        fs::copy_file(picture, golden, fs::copy_options::overwrite_existing);
-        MESSAGE("The golden picture was rewritten: ", golden.string());
-        return;
+        REQUIRE(fs::exists(picture));
+        return Lens::loadImage(picture);
     }
 
-    const Lens::ImageData actual = Lens::loadImage(picture);
-    const Lens::ImageData expected = Lens::loadImage(golden);
+    bool updating()
+    {
+        const char* update = std::getenv("LENS_UPDATE_GOLDEN");
+        return update != nullptr && std::string(update) == "1";
+    }
+
+} // namespace
+
+TEST_CASE("each golden scene looks like its golden picture, and a failure leaves a heatmap of where it differs")
+{
+    for (const GoldenScene& scene : goldenScenes) {
+        CAPTURE(scene.tag);
+        const fs::path golden = fs::path(LENS_GOLDEN_DIR) / (std::string(scene.tag) + ".png");
+        const Lens::ImageData actual = draw(scene.tag, scene.time);
+        if (actual.pixels.empty()) return; // no GPU
+        if (updating()) {
+            Lens::saveImage(golden, actual);
+            MESSAGE("The golden picture was rewritten: ", golden.string());
+            continue;
+        }
+        const Lens::ImageData expected = Lens::loadImage(golden);
+        const ImageDifference difference = compareImages(actual, expected);
+        const bool close = isCloseEnough(difference);
+        if (!close) {
+            const fs::path heatmap = Programs::scratchFile(std::string(scene.tag) + "_heatmap.png");
+            Lens::saveImage(heatmap, differenceHeatmap(actual, expected));
+            MESSAGE("Look at where it differs: ", heatmap.string());
+        }
+        INFO("mean difference " << difference.mean << " per channel, " << difference.outlierShare * 100.0 << "% of pixels differ a lot");
+        CHECK(difference.sameSize);
+        CHECK(close);
+    }
+}
+
+TEST_CASE("a light that moved fails the golden compare, and the heatmap shows the picture it changed")
+{
+    const fs::path original = fs::path(LENS_RESOURCE_DIR) / "scenes/demo.json";
+    std::ifstream in(original);
+    std::stringstream text;
+    text << in.rdbuf();
+    std::string scene = text.str();
+    const size_t at = scene.find(sunLine);
+    REQUIRE(at != std::string::npos); // the demo still has the sun this test moves
+    scene.replace(at, std::string(sunLine).size(), movedSunLine);
+    const fs::path moved = Programs::scratchFile("demo_moved_sun.json");
+    std::ofstream(moved) << scene;
+
+    const Lens::ImageData actual = draw("demo_moved_sun", "1.0", moved.string());
+    if (actual.pixels.empty()) return;
+    const Lens::ImageData expected = Lens::loadImage(fs::path(LENS_GOLDEN_DIR) / "demo_320x180.png");
     const ImageDifference difference = compareImages(actual, expected);
-    INFO("mean difference " << difference.mean << " per channel, " << difference.outlierShare * 100.0 << "% of pixels differ a lot; the new picture is " << picture.string());
-    CHECK(difference.sameSize);
-    CHECK(isCloseEnough(difference));
+    CHECK_FALSE(isCloseEnough(difference));
+    const Lens::ImageData heat = differenceHeatmap(actual, expected);
+    REQUIRE(heat.pixels.size() == expected.pixels.size());
+    size_t red = 0;
+    for (size_t i = 0; i < heat.pixels.size(); i += 4) red += heat.pixels[i] >= 64 && heat.pixels[i + 1] == 0 ? 1 : 0;
+    CHECK(red > heat.pixels.size() / 4 / 50); // more than 2% of the picture is marked
 }
 
 TEST_CASE("Collector's picture has its HUD on top: the coins in gold at the top left, and the time at the top right")

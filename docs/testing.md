@@ -82,15 +82,15 @@ A test that does not run exactly once and pass is a failure, so a name that cann
   not "greater than zero".
 * A test of a bug starts by failing. (`Scene::find` returned the newest entity of a name instead of the first, and a unit test found it.)
 
-## The golden picture
+## The golden pictures
 
-`tests/e2e/golden/demo_320x180.png` is the demo scene at time 1.0, drawn on the GPU. The test compares with a tolerance (`tests/support/compare/ImageDiff.hpp`:
-mean difference per channel and the share of pixels that differ a lot), because GPUs and drivers round differently. When a change to the look is
-intended, let the test rewrite the picture and commit it with the change (the diff of the commit shows the new look):
+`tests/e2e/golden/<tag>.png`: scenes drawn on the GPU by `lens_offscreen` (today `demo_320x180`, the demo at time 1.0, and `demo_t2_320x180`, at 2.5; add a scene by adding a line to `goldenScenes` in `GoldenPicture.test.cpp` and updating). The test compares with a tolerance (`tests/support/compare/ImageDiff.hpp`: the mean difference per channel and the share of pixels that differ a lot), because GPUs and drivers round differently. **When it fails it saves a heatmap** (`differenceHeatmap`: red where the pictures are far apart, a dark copy of the picture elsewhere) in the temporary folder and prints its path, so the difference is looked at and not guessed. A test makes a light move (the demo's sun) and checks that the compare fails and the heatmap marks the picture. A golden is rewritten **only** by the explicit command, and the diff of the commit shows the new look:
 
 ```
-mise run golden:update       # the e2e test with LENS_UPDATE_GOLDEN=1
+mise run golden:update       # the e2e golden tests with LENS_UPDATE_GOLDEN=1: rewrites every golden from what is drawn now
 ```
+
+The inspection server has the same idea for a running engine: `assert.record` and `assert.image` (`telemetry.md`), with `compareImages` of `zoom/server/analyze`.
 
 ## Tests that open windows
 

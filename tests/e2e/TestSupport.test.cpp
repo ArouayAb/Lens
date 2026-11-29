@@ -104,3 +104,18 @@ TEST_CASE("the tolerance decides: a small mean passes, a large mean or many outl
     CHECK_FALSE(isCloseEnough(difference));
     CHECK(isCloseEnough(difference, {2.0, 0.6}));
 }
+
+TEST_CASE("the difference heatmap is red where the pictures are far apart, a dark copy where they are close, and empty for different sizes")
+{
+    Lens::ImageData a = solid(4, 4, 100);
+    Lens::ImageData b = solid(4, 4, 100);
+    b.pixels[(1 * 4 + 2) * 4] = 250; // one pixel far apart
+    const Lens::ImageData heat = differenceHeatmap(a, b);
+    REQUIRE(heat.pixels.size() == a.pixels.size());
+    const size_t hot = (1 * 4 + 2) * 4;
+    CHECK(heat.pixels[hot] == 255);
+    CHECK(heat.pixels[hot + 1] == 0);
+    CHECK(heat.pixels[0] == 100 / 4); // close: the dark picture
+    CHECK(heat.pixels[3] == 255);
+    CHECK(differenceHeatmap(solid(4, 4, 1), solid(4, 5, 1)).pixels.empty());
+}

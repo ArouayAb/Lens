@@ -5,7 +5,7 @@
 
 # The programs the tests run, and the files the tests need. Each program is told to the tests as LENS_<NAME>_EXE ("lens_hello" -> LENS_HELLO_EXE).
 set(LENS_E2E_PROGRAMS lens_collector lens_hello lens_inspect lens_offscreen lens_demo lens_textures lens_stress lens_profile_compare)
-set(LENS_E2E_DEFINES LENS_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/golden")
+set(LENS_E2E_DEFINES LENS_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/golden" LENS_RESOURCE_DIR="${CMAKE_SOURCE_DIR}/resources")
 foreach(program ${LENS_E2E_PROGRAMS})
     string(TOUPPER ${program} program_name)
     list(APPEND LENS_E2E_DEFINES ${program_name}_EXE="$<TARGET_FILE:${program}>")

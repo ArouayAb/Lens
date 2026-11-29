@@ -150,7 +150,7 @@ Tests: `tests/unit/core/` (10 files, 32 test cases)
 
 Sources: `tests/e2e/` (9 files)
 
-Tests: `tests/e2e/` (6 files, 33 test cases)
+Tests: `tests/e2e/` (6 files, 35 test cases)
 
 ### environment
 

@@ -42,7 +42,7 @@ depends = ["build"]
 run = "./build/games/collector/lens_collector"
 
 [tasks."golden:update"]
-description = "Rewrite the golden picture of the end-to-end test from what the GPU draws now (look at the diff before committing it)"
+description = "Rewrite the golden pictures of the end-to-end test (every scene of goldenScenes) from what the GPU draws now (look at the diff before committing it)"
 depends = ["build"]
 env = { LENS_UPDATE_GOLDEN = "1" }
 run = "ctest --preset e2e -R 'golden picture'"
