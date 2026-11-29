@@ -110,6 +110,9 @@ namespace Lens::Internal {
         uint64_t actionsRevision_{0}; // the revision of the actions the list of controls was made from
 #if LENS_INSPECT
         // Last: they are destroyed first, so the server's thread is gone before what it reads.
+        void tellHitches();
+        bool hitchTold_{false};
+        uint64_t lastHitchFrame_{0};
         std::unique_ptr<ZoomAdapter> inspectionHost_;
         std::unique_ptr<TraceAdapter> traceHost_;
         std::unique_ptr<Zoom::Inspector> inspector_;

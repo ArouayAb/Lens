@@ -14,6 +14,7 @@ zoom/tests/    the server's own tests, with no engine behind them
 1. Link `zoom_server` (it needs only nlohmann/json and POSIX sockets).
 2. Implement `Zoom::SessionHost` (`zoom/server/session/SessionHost.hpp`): the frame counter and the clock, quitting, keeping a window alive while held, and a hash of your state.
 3. Make a `Zoom::Inspector` with your host and a socket path, and call `atFrameStart()` at the top of every frame: that is the inspection point, where the requests that arrived run, on your thread, between two frames.
+3a. An engine that has a log tells it to the server with `Inspector::eventLog()->logLine(level, text, now)` (from any thread) and `Inspector::emit(kind, data)` for the events it has (`hitch`...): `events.read` and `engine.log` read them and every answer carries the `warnings`.
 3b. To let a client read what your engine decided, implement `Zoom::TraceHost` (`zoom/server/trace/TraceHost.hpp`: the topics, turning them on, the records of the frames you remember) and pass it to the Inspector: `trace.topics`, `trace.enable`, `trace.query` and `trace.subscribe` are then in the table.
 4. Add the methods of your game as `ext.<game>.*` in the method table (`Zoom::MethodTable::addExtension`).
 

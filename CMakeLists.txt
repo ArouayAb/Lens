@@ -38,9 +38,11 @@ if(LENS_TSAN)
     add_link_options(${LENS_TSAN_FLAGS})
 endif()
 
-# Logging of every function (see internal/util/diagnostics/Log.hpp and docs/logging.md). On in Debug builds, off in every other build type, where the
-# macros expand to nothing and the logging library is not even fetched. A release build can still ask for it: -DLENS_LOGGING=ON.
-if(CMAKE_BUILD_TYPE STREQUAL "Debug" OR NOT CMAKE_BUILD_TYPE)
+# The inspection server (read first: it decides the default of the log).
+option(LENS_INSPECT "Build the inspection server (zoom/server/): a socket a tool can use to look into and step a running engine. The release preset turns it off: nothing of it is in a release binary" ON)
+# The log (see internal/util/diagnostics/Log.hpp and docs/logging.md). On in Debug builds and in every build that has the inspection server (an engine that is inspected tells its warnings and errors to the tool),
+# off in the others (the release preset), where the macros expand to nothing and the logging library is not even fetched. A release build can still ask for it: -DLENS_LOGGING=ON.
+if(CMAKE_BUILD_TYPE STREQUAL "Debug" OR NOT CMAKE_BUILD_TYPE OR LENS_INSPECT)
     set(LENS_LOGGING_DEFAULT ON)
 else()
     set(LENS_LOGGING_DEFAULT OFF)
@@ -50,7 +52,6 @@ option(LENS_LOGGING "Log the start and end of every function, with its arguments
 # Speed options (what they gave, measured: the decision log, "Phase 16"). They only matter for optimised builds.
 option(LENS_JOLT_TOOLS "Keep Jolt's own profiler, debug drawing and object stream in optimised builds (Lens uses none of them; they cost speed)" OFF)
 option(LENS_LTO "Link-time optimisation of the engine (optimised builds; the release preset turns it on)" OFF)
-option(LENS_INSPECT "Build the inspection server (zoom/server/): a socket a tool can use to look into and step a running engine. The release preset turns it off: nothing of it is in a release binary" ON)
 option(LENS_COUNT_ALLOCATIONS "Count what the engine allocates, per frame and per scope (see util/AllocationCounter.hpp; the profile preset turns it on). Costs a little on every allocation" OFF)
 
 # --- Dependencies and generated sources -----------------------------

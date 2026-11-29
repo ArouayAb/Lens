@@ -3,6 +3,7 @@
 #include "util/diagnostics/Log.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <iostream>
 #include <stdexcept>
 #include "engine/physics/PhysicsDebug.hpp"
@@ -62,6 +63,16 @@ namespace Lens::Internal {
                                        {}}; // the modes: the inspector asks the adapter and fills them in
         traceHost_ = std::make_unique<TraceAdapter>(*telemetry_);
         inspector_ = std::make_unique<Zoom::Inspector>(std::move(inspector), *inspectionHost_, inspectionHost_.get(), traceHost_.get());
+#if LENS_LOGGING
+        // The warnings and errors of the log are told to the inspector, whatever thread writes them, to be read as events and as the warnings of the answers (the tap keeps the event log alive).
+        const std::shared_ptr<Zoom::EventLog> events = inspector_->eventLog();
+        const auto started = std::chrono::steady_clock::now();
+        Log::setTap(
+            [events, started](Log::Level level, std::string_view text) {
+                events->logLine(level == Log::Level::error ? "error" : "warn", std::string(text), std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count());
+            },
+            Log::Level::warn);
+#endif
         LENS_LOG(info, "Inspection server listening on {}{}", config.socket, config.waitAtStart ? ", waiting at frame 0" : "");
 #else
         std::clog << "Lens: this build has no inspection server (it was built without LENS_INSPECT): the socket " << config.socket << " is not opened\n";
@@ -116,6 +127,9 @@ namespace Lens::Internal {
 
     EngineImpl::~EngineImpl()
     {
+#if LENS_INSPECT && LENS_LOGGING
+        Log::setTap({}, Log::Level::off); // the log no longer tells the inspector: it is about to go
+#endif
         // The GPU may still be working on the last frames; wait before the renderer's resources are destroyed.
         if (device_) device_->waitIdle();
         LENS_LOG(info, "Engine released after {} frames", frame_->frameCount());
@@ -164,11 +178,28 @@ namespace Lens::Internal {
         return result;
     }
 
+#if LENS_INSPECT
+    // A hitch the profiler found since the last look is an event (the profiler finds them while it is on: developer.profiler).
+    void EngineImpl::tellHitches()
+    {
+        const size_t count = profiler_->hitchCount();
+        if (count == 0) return;
+        const HitchCapture& latest = profiler_->hitchAt(count - 1);
+        if (hitchTold_ && latest.frame == lastHitchFrame_) return;
+        hitchTold_ = true;
+        lastHitchFrame_ = latest.frame;
+        inspector_->emit("hitch", {{"frame", Zoom::uint64Text(latest.frame)}, {"frameMs", latest.frameMs}, {"thresholdMs", latest.thresholdMs}});
+    }
+#endif
+
     bool EngineImpl::beginFrame()
     {
         thread_.check("Engine::beginFrame");
 #if LENS_INSPECT
-        if (inspector_) inspector_->atFrameStart(); // the inspection point: requests run here, between two frames, and the engine may be held here
+        if (inspector_) {
+            tellHitches();
+            inspector_->atFrameStart(); // the inspection point: requests run here, between two frames, and the engine may be held here
+        }
 #endif
         profiler_->configure(static_cast<size_t>(settings_->current().developer.historyFrames), settings_->current().developer.hitchMs);
         profiler_->startFrame(settings_->current().developer.profiler, frame_->frameCount());

@@ -634,3 +634,74 @@ TEST_CASE("a deferred request can fail, and its cancel flag stays valid while it
     CHECK(failed["error"]["data"]["frame"] == 4);
     CHECK(connection->pendingCount() == 0); // the id is free again
 }
+
+// --- The warnings of the engine's log, on the answers ---
+
+namespace {
+
+    struct FakeWarnings final : WarningSource {
+        std::map<uint64_t, int> taken;     // how many times each connection asked
+        std::vector<uint64_t> forgotten;
+        Json next = Json::array();         // what the next call gives
+        Json take(uint64_t connection) override
+        {
+            ++taken[connection];
+            Json given = next;
+            next = Json::array();
+            return given;
+        }
+        void forget(uint64_t connection) override { forgotten.push_back(connection); }
+    };
+
+} // namespace
+
+TEST_CASE("an answer carries the warnings of the log when there are some, and none when there are not")
+{
+    Fixture f;
+    FakeWarnings warnings;
+    f.config.warnings = &warnings;
+    auto connection = f.connect();
+    const Json greeted = say(*connection, hello())[0];
+    CHECK_FALSE(greeted["result"].contains("warnings")); // nothing since the client came
+    CHECK(warnings.taken[1] == 1);                        // hello marked the place
+
+    warnings.next = Json::array({{{"line", "3"}, {"level", "error"}, {"text", "Assets::createMesh failed: the name 'x' is already taken"}}});
+    say(*connection, R"({"id":2,"method":"test.echo","params":{}})");
+    const std::vector<Json> out = run(*connection);
+    REQUIRE(out.size() == 1);
+    REQUIRE(out[0]["result"].contains("warnings"));
+    CHECK(out[0]["result"]["warnings"][0]["text"] == "Assets::createMesh failed: the name 'x' is already taken");
+    CHECK(out[0]["result"]["echo"] == Json::object()); // the result is still what the handler gave
+
+    say(*connection, R"({"id":3,"method":"test.echo","params":{}})");
+    CHECK_FALSE(run(*connection)[0]["result"].contains("warnings")); // told once
+}
+
+TEST_CASE("a refusal carries no warnings, and a connection with no warning source answers as before")
+{
+    Fixture f;
+    FakeWarnings warnings;
+    f.config.warnings = &warnings;
+    auto connection = f.connect();
+    say(*connection, hello());
+    warnings.next = Json::array({{{"line", "1"}, {"level", "warn"}, {"text", "x"}}});
+    const Json refused = say(*connection, R"({"id":2,"method":"nope.nothing","params":{}})")[0];
+    CHECK(refused.contains("error"));
+    CHECK_FALSE(refused.contains("result"));
+
+    Fixture plain;
+    auto other = plain.connect();
+    CHECK_FALSE(say(*other, hello())[0]["result"].contains("warnings"));
+}
+
+TEST_CASE("a connection that ends tells the warning source to forget it")
+{
+    Fixture f;
+    FakeWarnings warnings;
+    f.config.warnings = &warnings;
+    {
+        auto connection = f.connect(7);
+        say(*connection, hello());
+    }
+    CHECK(warnings.forgotten == std::vector<uint64_t>{7});
+}

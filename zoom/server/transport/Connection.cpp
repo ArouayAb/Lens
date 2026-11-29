@@ -52,6 +52,7 @@ namespace Zoom {
 
     Connection::~Connection()
     {
+        if (config_.warnings != nullptr) config_.warnings->forget(id_);
         arbiter_.release(id_);
     }
 
@@ -83,7 +84,14 @@ namespace Zoom {
         }
         Json described = Json::array();
         for (size_t i = 0; i < blobs.size(); ++i) described.push_back(blobs_->describe(blobs[i], i));
-        std::string text = resultText(id, result, described);
+        const Json warnings = config_.warnings != nullptr && result.is_object() ? config_.warnings->take(id_) : Json::array();
+        const bool carryWarnings = !warnings.empty();
+        Json withWarnings; // a copy of the result only when there is something to add to it: the answers can be big
+        if (carryWarnings) {
+            withWarnings = result;
+            withWarnings["warnings"] = warnings;
+        }
+        std::string text = resultText(id, carryWarnings ? withWarnings : result, described);
         if (text.size() > config_.limits.maxMessageBytes) {
             return refuse(id, ErrorCode::TooLarge, "the response is " + std::to_string(text.size()) + " bytes, over the limit of " + std::to_string(config_.limits.maxMessageBytes) + ": ask for less (crop, scale or a shorter range)",
                           {{"limit", config_.limits.maxMessageBytes}, {"size", text.size()}});

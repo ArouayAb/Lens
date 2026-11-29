@@ -30,6 +30,10 @@ lens_enable_warnings(lens_header_checks)
 add_test(NAME test_files_match_sources COMMAND ${CMAKE_COMMAND} -DSOURCE_DIR=${CMAKE_SOURCE_DIR} -P ${CMAKE_SOURCE_DIR}/cmake/CheckTestFiles.cmake)
 set_tests_properties(test_files_match_sources PROPERTIES LABELS checks)
 
+# A test name must not hold a semicolon: ctest splits it in two and neither can be run.
+add_test(NAME test_names_have_no_semicolon COMMAND ${CMAKE_COMMAND} -DSOURCE_DIR=${CMAKE_SOURCE_DIR} -P ${CMAKE_SOURCE_DIR}/cmake/CheckTestNames.cmake)
+set_tests_properties(test_names_have_no_semicolon PROPERTIES LABELS checks)
+
 # The inspection server is in the engine's library when LENS_INSPECT is on and nowhere in it when it is off (a check of the shared library: its symbols are hidden, so it looks for the server's own strings).
 add_test(NAME zoom_in_library_matches_option COMMAND ${CMAKE_COMMAND} -DLIBRARY=$<TARGET_FILE:lens> -DEXPECT_ZOOM=${LENS_INSPECT} -P ${CMAKE_SOURCE_DIR}/cmake/CheckZoomInLibrary.cmake)
 # Zoom is engine-agnostic: nothing under zoom/ includes the engine (and a test of that check).

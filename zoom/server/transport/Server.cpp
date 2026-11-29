@@ -243,9 +243,22 @@ namespace Zoom {
     {
         const auto client = find(connection);
         if (!client) return false;
-        std::string text = client->connection->event(++eventSequence_, kind, params);
+        std::string text = client->connection->event(config_.sequence ? config_.sequence() : ++eventSequence_, kind, params);
         if (!text.empty()) queueOutput(*client, std::move(text));
         return true;
+    }
+
+    void Server::broadcastEvent(uint64_t sequence, const std::string& kind, const nlohmann::json& params)
+    {
+        std::vector<std::shared_ptr<Client>> all;
+        {
+            std::lock_guard lock(clientsMutex_);
+            all = clients_;
+        }
+        for (const auto& client : all) {
+            std::string text = client->connection->event(sequence, kind, params);
+            if (!text.empty()) queueOutput(*client, std::move(text));
+        }
     }
 
     void Server::acceptClients()

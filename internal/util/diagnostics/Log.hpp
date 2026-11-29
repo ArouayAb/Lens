@@ -12,6 +12,7 @@
 // format string against its arguments, but nothing is compiled or evaluated, and the program does not contain the logging library.
 
 #include <format>
+#include <functional>
 #include <string_view>
 #include <utility>
 
@@ -26,6 +27,11 @@ namespace Lens::Internal::Log {
 
     // Writes one line. Never throws: a log that fails must not take the program with it.
     void write(Level level, std::string_view text) noexcept;
+
+    // A tap sees every line of at least the level `lowest`, whatever the environment says about the file and the console (the inspection server turns warnings and errors into events a client can read).
+    // There is one tap at most; an empty one ends it. The tap is called on the thread that writes the line (any thread), once for each line, and must not throw or write a log line itself.
+    using Tap = std::function<void(Level level, std::string_view text)>;
+    void setTap(Tap tap, Level lowest);
 
     template<typename... Arguments>
     void message(Level level, std::format_string<Arguments...> format, Arguments&&... arguments) noexcept

@@ -15,7 +15,7 @@ set(NOT_A_CLASS core/GlmReference)
 
 # Sources that have no test file on purpose: a header that is only an interface, which is tested through the classes that implement it.
 set(NO_TEST_NEEDED)
-set(ZOOM_NO_TEST_NEEDED session/SessionHost capture/FrameHost trace/TraceHost) # an interface only, tested through the classes that implement it
+set(ZOOM_NO_TEST_NEEDED session/SessionHost capture/FrameHost trace/TraceHost events/WarningSource) # an interface only, tested through the classes that implement it
 
 set(wanted "")
 file(GLOB_RECURSE sources RELATIVE ${SOURCE_DIR}/internal ${SOURCE_DIR}/internal/*.cpp ${SOURCE_DIR}/internal/*.hpp ${SOURCE_DIR}/internal/*.mm)

@@ -65,6 +65,10 @@ The inspection server reads them through four methods, which know no topic by na
 
 Debugging the lights popping (#16) went like this (it found the cause: the lists of 32 lights a tile of the picture, now masks): `session.setInspectMode Watch`, `trace.enable lights.kept`, step, `trace.query {topics:["lights.kept"], filter:{changes:["entered","left"]}}`; the metrics say how close the cutoff was.
 
+## Events and the log
+
+Beside the records, the inspection server keeps **events** (`events.read {since?, max?}`): a ring with a cap of 256 KB and 2,000 events, every one with a number that is never used twice in the session (a client that reads with the last number it saw gets exactly what is new, also after a reconnect; `lost` says when what it missed was overwritten). The kinds: `state` (running, paused or stepping), `progress` (a long step), `hitch` (a frame much slower than the ones before, found by the profiler while `developer.profiler` is on), and `log` (the warnings and errors of the log, rate-limited, see `logging.md`). They are also pushed to every connected client as they happen. The trace events (`trace.subscribe`) are pushed and not kept: what they say is in the store (`trace.query`). `engine.log {level?, since?, max?}` reads the recent lines of the log from a ring of its own (a flood of lines does not push the events out). The answers carry `warnings`, the warnings and errors since that client's last answer (at most 20 at once; the rest come with the next). Not built yet: the kinds `assert` (#168), `edit` (#9) and `disconnect`, and an event every K frames.
+
 ## What is not here yet
 
 The `physics`, `assets` and `log` topics of the ticket, the thumbnail of Watch and the events of the log are not built (#168 and #169). The renderer's topics exist only in an engine that has a renderer (a window): a headless engine tells of its profiler and its statistics only.

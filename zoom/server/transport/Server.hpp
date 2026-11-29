@@ -4,6 +4,7 @@
 #include <chrono>
 #include <condition_variable>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -15,8 +16,11 @@
 namespace Zoom {
 
     struct ServerConfig {
+        ServerConfig(std::string path, ConnectionConfig connection = {}, std::function<uint64_t()> sequence = {}) : path(std::move(path)), connection(std::move(connection)), sequence(std::move(sequence)) {}
         std::string path;           // the Unix socket to listen on
         ConnectionConfig connection; // what every connection announces in hello, and the limits it keeps
+        // Where the numbers of the events come from, so that the events of the ring and the ones that are only sent (and the progress of a step) share one counter; none: the server counts its own.
+        std::function<uint64_t()> sequence;
     };
 
     // What the Server does about the thread rule of the engine: one thread of its own reads and writes the socket and does nothing else (it cuts messages, answers what needs no engine, and queues the
@@ -44,6 +48,8 @@ namespace Zoom {
         void failDeferred(uint64_t connection, const Error& error);
         // Returns false when the connection is gone (so that whoever keeps a list of listeners can drop it).
         bool sendEvent(uint64_t connection, const std::string& kind, const nlohmann::json& params);
+        // Sends the same event, with the number `sequence`, to every client that has said hello (the events that are kept: they have their number already).
+        void broadcastEvent(uint64_t sequence, const std::string& kind, const nlohmann::json& params);
 
         [[nodiscard]] size_t connectionCount() const;
         [[nodiscard]] const std::string& path() const noexcept { return config_.path; }

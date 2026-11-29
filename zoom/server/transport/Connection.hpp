@@ -10,6 +10,7 @@
 #include <span>
 #include <string>
 #include <vector>
+#include "zoom/server/events/WarningSource.hpp"
 #include "zoom/server/protocol/Framing.hpp"
 #include "zoom/server/protocol/Message.hpp"
 #include "zoom/server/methods/MethodTable.hpp"
@@ -30,6 +31,8 @@ namespace Zoom {
     struct ConnectionConfig {
         Limits limits;
         EngineDescription engine;
+        // Where the answers get their `warnings` (the engine's log since the client's last answer); none: no answer has them. Not owned: it outlives the connections.
+        WarningSource* warnings{nullptr};
     };
 
     // One client's conversation with the engine, as a state machine that touches no socket: bytes in, bytes out. It has two sides, because the engine's rule is that its own thread alone may touch

@@ -104,3 +104,80 @@ TEST_CASE("a subscriber is told of the records of each new frame as events")
         call(tool, 5, "session.quit");
     });
 }
+
+// --- Events and the log ---
+
+#include "util/diagnostics/Log.hpp"
+
+#if LENS_LOGGING
+
+namespace {
+
+    // Like withEngine, with something to do on the engine's thread before the first frame (the failing call).
+    template <typename Prepare, typename Drive>
+    void withEngineAfter(Prepare prepare, Drive drive)
+    {
+        LensTest::SocketFolder folder;
+        const std::string path = folder.socket();
+        EngineConfig config;
+        config.headless = true;
+        config.device.backend = Backend::Null;
+        config.inspect.socket = path.c_str();
+        config.inspect.waitAtStart = true;
+        EngineImpl engine(config);
+        prepare(engine);
+        std::thread client([&] {
+            LensTest::InspectClient tool(path);
+            drive(tool);
+        });
+        while (engine.beginFrame()) engine.endFrame();
+        client.join();
+    }
+
+} // namespace
+
+TEST_CASE("a failing asset call is told to the client three ways: a log event, a line of engine.log, and a warning on its next answer")
+{
+    withEngineAfter(
+        [](EngineImpl& engine) {
+            const TextureHandle missing = engine.assets().loadTexture("/nowhere/there-is-no-such-picture.png", ColorSpace::Srgb, "missing", {});
+            CHECK_FALSE(missing.valid()); // the call fails with an invalid handle (and lastError), as it always did
+        },
+        [](LensTest::InspectClient& tool) {
+            tool.controller();
+            std::vector<Json> events;
+            const Json state = tool.call(R"({"id":2,"method":"session.state"})", &events);
+            // The line came before this client said hello: it is in the ring and in the events, but not a warning of this client's answers (they start when it came).
+            CHECK_FALSE(state["result"].contains("warnings"));
+            const Json read = call(tool, 3, "events.read")["result"];
+            bool event = false;
+            for (const Json& e : read["events"]) {
+                if (e["kind"] == "log" && e["data"]["text"].get<std::string>().find("there-is-no-such-picture.png") != std::string::npos) event = true;
+            }
+            CHECK(event);
+            const Json lines = call(tool, 4, "engine.log", R"({"level":"error"})")["result"];
+            bool line = false;
+            for (const Json& l : lines["lines"]) line = line || l["text"].get<std::string>().find("there-is-no-such-picture.png") != std::string::npos;
+            CHECK(line);
+            call(tool, 5, "session.quit");
+        });
+}
+
+TEST_CASE("a warning written while a client is connected is on its next answer, once, and the success paths write none")
+{
+    withEngineAfter(
+        [](EngineImpl&) {},
+        [](LensTest::InspectClient& tool) {
+            tool.controller();
+            const Json quiet = call(tool, 2, "session.state");
+            CHECK_FALSE(quiet["result"].contains("warnings")); // nothing wrong: nothing said
+            Lens::Internal::Log::message(Lens::Internal::Log::Level::warn, "a warning written on purpose {}", 42); // from this thread, which is not the engine's
+            const Json told = call(tool, 3, "session.state");
+            REQUIRE(told["result"].contains("warnings"));
+            CHECK(told["result"]["warnings"][0]["text"] == "a warning written on purpose 42");
+            CHECK_FALSE(call(tool, 4, "session.state")["result"].contains("warnings")); // told once
+            call(tool, 5, "session.quit");
+        });
+}
+
+#endif // LENS_LOGGING

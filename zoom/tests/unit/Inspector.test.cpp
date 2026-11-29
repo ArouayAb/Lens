@@ -188,18 +188,25 @@ TEST_CASE("a long step sends a progress event every 30 frames, a short one none"
     Rig rig;
     auto client = rig.connect();
     client->controller();
-    std::vector<Json> events;
-    client->call(R"({"id":2,"method":"session.step","params":{"frames":100,"delta":0.01}})", &events);
-    REQUIRE(events.size() == 3);
+    std::vector<Json> all;
+    client->call(R"({"id":2,"method":"session.step","params":{"frames":100,"delta":0.01}})", &all);
+    const auto progressOf = [](const std::vector<Json>& events) {
+        std::vector<Json> progress;
+        for (const Json& event : events) {
+            CHECK(event["method"] == "event");
+            if (event["params"]["kind"] == "progress") progress.push_back(event);
+        }
+        return progress;
+    };
+    const std::vector<Json> events = progressOf(all);
+    REQUIRE(events.size() == 3); // the state changes of the step are events too: only the progress is counted here
     for (size_t i = 0; i < events.size(); ++i) {
-        CHECK(events[i]["method"] == "event");
-        CHECK(events[i]["params"]["kind"] == "progress");
         CHECK(events[i]["params"]["framesDone"] == 30 * (i + 1));
         CHECK(events[i]["params"]["framesTotal"] == 100);
     }
-    events.clear();
-    client->call(R"({"id":3,"method":"session.step","params":{"frames":50,"delta":0.01}})", &events);
-    CHECK(events.empty());
+    all.clear();
+    client->call(R"({"id":3,"method":"session.step","params":{"frames":50,"delta":0.01}})", &all);
+    CHECK(progressOf(all).empty());
 }
 
 TEST_CASE("a step can be cancelled: it stops at a frame start, says how far it got, and the engine is paused")
@@ -364,4 +371,55 @@ TEST_CASE("an observer may read the mode but not change it")
     observer->call(R"({"id":1,"method":"hello","params":{"protocols":["1.0"],"role":"observer"}})");
     CHECK(observer->call(R"({"id":2,"method":"session.state"})")["result"]["mode"] == "Armed");
     CHECK(observer->call(R"({"id":3,"method":"session.setInspectMode","params":{"mode":"Watch"}})")["error"]["name"] == "forbidden");
+}
+
+TEST_CASE("an event made on any thread is pushed to the connected client and can be read later with a cursor, also by a client that came after")
+{
+    Rig rig;
+    auto first = rig.connect();
+    first->controller();
+    std::thread writer([&] { rig.inspector->emit("hitch", {{"frame", "40"}, {"ms", 51.0}}); }); // another thread, as the log's tap does
+    writer.join();
+    // The engine thread is held at frame 0 (waiting), and pushes at its next look.
+    std::optional<Json> pushed;
+    for (int tries = 0; tries < 100 && !pushed; ++tries) {
+        const auto line = first->read();
+        if (line && (*line)["method"] == "event" && (*line)["params"]["kind"] == "hitch") pushed = *line;
+    }
+    REQUIRE(pushed.has_value());
+    CHECK((*pushed)["params"]["ms"] == 51.0);
+    const std::string seq = (*pushed)["params"]["seq"].get<std::string>();
+
+    auto later = rig.connect(); // a client that came after: it catches up by reading
+    REQUIRE(later->call(R"({"id":1,"method":"hello","params":{"protocols":["1.0"],"role":"observer"}})").contains("result"));
+    const Json read = later->call(R"({"id":2,"method":"events.read","params":{}})")["result"];
+    bool found = false;
+    for (const Json& event : read["events"]) found = found || (event["kind"] == "hitch" && event["seq"] == seq);
+    CHECK(found);
+    const Json none = later->call(R"({"id":3,"method":"events.read","params":{"since":")" + read["next"].get<std::string>() + R"("}})")["result"];
+    CHECK(none["events"].empty());
+}
+
+TEST_CASE("a change of the state is an event, and a line of the log becomes a warning on the next answer of a client")
+{
+    Rig rig;
+    auto client = rig.connect();
+    client->controller();
+    CHECK(client->call(R"({"id":2,"method":"session.run"})").contains("result"));
+    std::thread writer([&] { rig.inspector->eventLog()->logLine("error", "Assets::createMesh failed: the name 'ground' is already taken", 1.0); });
+    writer.join();
+    const Json answer = client->call(R"({"id":3,"method":"session.state"})");
+    REQUIRE(answer["result"].contains("warnings"));
+    CHECK(answer["result"]["warnings"][0]["text"] == "Assets::createMesh failed: the name 'ground' is already taken");
+    const Json events = client->call(R"({"id":4,"method":"events.read","params":{}})")["result"];
+    bool state = false, log = false;
+    for (const Json& event : events["events"]) {
+        state = state || (event["kind"] == "state" && event["data"]["state"] == "running");
+        log = log || event["kind"] == "log";
+    }
+    CHECK(state);
+    CHECK(log);
+    const Json lines = client->call(R"({"id":5,"method":"engine.log","params":{"level":"error"}})")["result"];
+    REQUIRE(lines["lines"].size() == 1);
+    CHECK(lines["lines"][0]["level"] == "error");
 }

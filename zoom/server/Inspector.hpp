@@ -3,6 +3,7 @@
 #include <chrono>
 #include <memory>
 #include <string>
+#include "zoom/server/events/EventLog.hpp"
 #include "zoom/server/methods/MethodTable.hpp"
 #include "zoom/server/transport/Server.hpp"
 #include "zoom/server/capture/FrameHost.hpp"
@@ -31,14 +32,27 @@ namespace Zoom {
         // Call at the start of every frame. Returns when the engine should run the frame (or quit: check quitRequested).
         void atFrameStart();
 
+        // What the engine says about itself, for the clients that read it later; shared, so that something that writes to it from another thread (the log's tap) keeps it alive. Safe to write to from any thread.
+        [[nodiscard]] std::shared_ptr<EventLog> eventLog() const { return log_; }
+        // Keeps an event (`state`, `hitch`...) and pushes it to the connected clients at the next inspection point. Safe to call from any thread.
+        void emit(const std::string& kind, nlohmann::json data) { log_->events().append(kind, std::move(data)); }
+
         [[nodiscard]] Session& session() noexcept { return session_; }
         [[nodiscard]] Server& server() noexcept { return *server_; }
 
         // How long the engine sleeps at most between two looks at its requests while it is held.
         static constexpr std::chrono::milliseconds heldWait{10};
+        // How many events are pushed to the clients in one go.
+        static constexpr size_t pushBatch = 100;
 
     private:
+        // Tells the session's state when it changed, and pushes the events that are new to the connected clients.
+        void publish();
+
         SessionHost& host_;
+        std::shared_ptr<EventLog> log_; // before the server: its connections read from it
+        uint64_t pushedThrough_{0};      // the number of the last event pushed
+        RunMode lastMode_{RunMode::Running};
         TraceHost* trace_;
         TraceSubscriptions subscriptions_;
         bool waitAtStart_;

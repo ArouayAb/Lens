@@ -27,6 +27,9 @@ namespace Lens::Internal::Log {
         struct Sinks {
             std::shared_ptr<spdlog::logger> logger;
             std::atomic<int> lowest{static_cast<int>(Level::off)}; // the lowest level any sink wants: below it nothing is formatted
+            std::atomic<int> tapLowest{static_cast<int>(Level::off)}; // the lowest level the tap wants (off: there is none)
+            std::mutex tapMutex;                                      // guards `tap`
+            std::shared_ptr<const Tap> tap;
         };
 
         spdlog::level::level_enum toSpdlog(Level level)
@@ -117,7 +120,21 @@ namespace Lens::Internal::Log {
 
     bool enabled(Level level) noexcept
     {
-        return static_cast<int>(level) >= sinks().lowest.load(std::memory_order_relaxed);
+        const Sinks& log = sinks();
+        return static_cast<int>(level) >= std::min(log.lowest.load(std::memory_order_relaxed), log.tapLowest.load(std::memory_order_relaxed));
+    }
+
+    void setTap(Tap tap, Level lowest)
+    {
+        Sinks& log = sinks();
+        const std::lock_guard<std::mutex> lock(log.tapMutex);
+        if (tap) {
+            log.tap = std::make_shared<const Tap>(std::move(tap));
+            log.tapLowest.store(static_cast<int>(lowest), std::memory_order_relaxed);
+        } else {
+            log.tapLowest.store(static_cast<int>(Level::off), std::memory_order_relaxed);
+            log.tap.reset();
+        }
     }
 
     void write(Level level, std::string_view text) noexcept
@@ -125,6 +142,14 @@ namespace Lens::Internal::Log {
         try {
             Sinks& log = sinks();
             if (log.logger) log.logger->log(toSpdlog(level), "{}", text);
+            if (static_cast<int>(level) >= log.tapLowest.load(std::memory_order_relaxed)) {
+                std::shared_ptr<const Tap> tap;
+                {
+                    const std::lock_guard<std::mutex> lock(log.tapMutex);
+                    tap = log.tap;
+                }
+                if (tap) (*tap)(level, text); // outside the lock, so that a tap may end itself
+            }
         } catch (...) {
         }
     }
