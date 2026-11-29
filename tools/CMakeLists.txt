@@ -8,7 +8,10 @@ target_link_libraries(lens_profile_compare PRIVATE lens_internal)
 lens_enable_warnings(lens_profile_compare)
 
 # lens_overhead: what a piece of the engine costs, by the method of #167 (paired rounds, an A/A noise floor, a gate against earlier results), see overhead/main.cpp and docs/profiling.md.
-add_executable(lens_overhead overhead/main.cpp)
+# The harness is main.cpp; each scenario is a file of its own in overhead/ (see Scenario.hpp).
+file(GLOB LENS_OVERHEAD_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/overhead/*.cpp)
+add_executable(lens_overhead ${LENS_OVERHEAD_SOURCES})
+target_include_directories(lens_overhead PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(lens_overhead PRIVATE lens_internal)
 lens_enable_warnings(lens_overhead)
 
