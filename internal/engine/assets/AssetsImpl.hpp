@@ -91,6 +91,8 @@ namespace Lens::Internal {
         // The same without exceptions, for drawing: null where there is nothing, so that an entity that still names a released mesh is not drawn.
         [[nodiscard]] const Mesh* tryMesh(MeshHandle handle) const noexcept { return meshes_.find(handle); }
         // The material, or the default one for a handle that was not set or finds nothing.
+        // The material of a handle, or null for one that names none (never made, or released).
+        [[nodiscard]] const Material* tryMaterial(MaterialHandle handle) const noexcept { return materials_.find(handle); }
         [[nodiscard]] const Material& materialOrDefault(MaterialHandle handle) const noexcept;
         // The environment, or null for a handle that finds nothing.
         [[nodiscard]] Environment* environment(EnvironmentHandle handle) const noexcept { return environments_.find(handle); }

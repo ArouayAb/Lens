@@ -25,6 +25,10 @@ being made, a file being read, settings changing, a resource made again, a failu
 per frame, per draw or per entity, getters, conversions. (`guarded()` in `util/Errors.hpp` logs every error it catches, as `error`, with the function it
 was caught in.)
 
+## A failure is not silent
+
+A call of the public interfaces that fails is told in the log with the reason, so that nobody has to ask `lastError()` to find out: `guarded()` logs every error it catches (a name that is already taken, a file that is missing, a handle of another set of assets), as `error`, with the function. A mistake that is not an error the call can return gets a `warn` of its own: `Scene::setMesh` with a mesh handle that names no mesh (never made, or released) or a material handle that names no material (the thing would not be drawn, silently: a whole scene was built once with default materials and nobody saw it). A call that works says nothing. The inspection tool gets the warnings and errors with the answers (see below).
+
 ## Levels
 
 | Level | For |

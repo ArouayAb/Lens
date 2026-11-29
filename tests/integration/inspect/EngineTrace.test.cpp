@@ -180,4 +180,27 @@ TEST_CASE("a warning written while a client is connected is on its next answer, 
         });
 }
 
+TEST_CASE("a flood of failing calls is rate-limited as events, and every line is still in engine.log")
+{
+    static constexpr int calls = 300; // static: the two lambdas below use it without capturing
+    withEngineAfter(
+        [](EngineImpl& engine) {
+            const EntityId thing = engine.scene().createEntity("flooded");
+            for (int i = 0; i < calls; ++i) engine.scene().setMesh(thing, MeshHandle{}); // each names no mesh: each warns
+        },
+        [](LensTest::InspectClient& tool) {
+            tool.controller();
+            const Json events = call(tool, 2, "events.read", R"({"max":500})")["result"];
+            int logEvents = 0;
+            for (const Json& e : events["events"]) logEvents += e["kind"] == "log" ? 1 : 0;
+            CHECK(logEvents >= 50);   // the burst went through
+            CHECK(logEvents < 100);   // and the rest was held back: not 300
+            const Json lines = call(tool, 3, "engine.log", R"({"max":500})")["result"];
+            int told = 0;
+            for (const Json& l : lines["lines"]) told += l["text"].get<std::string>().find("names no mesh") != std::string::npos ? 1 : 0;
+            CHECK(told == calls); // no line is lost: they are all in the ring of lines
+            call(tool, 4, "session.quit");
+        });
+}
+
 #endif // LENS_LOGGING

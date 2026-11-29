@@ -119,6 +119,9 @@ namespace Lens::Internal {
         using Scene::setParent;
 
     private:
+        // Says in the log that a mesh or a material handle names nothing (see putComponent).
+        void warnAboutHandles(EntityId entity, const MeshRenderer& part) const;
+
         static EntityId toEntity(entt::entity entity) { return EntityId{static_cast<uint32_t>(entt::to_integral(entity))}; }
         static entt::entity toEntt(EntityId entity) { return static_cast<entt::entity>(entity.id); }
         void require(EntityId entity, const char* what) const;

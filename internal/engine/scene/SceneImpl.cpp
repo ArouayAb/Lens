@@ -231,6 +231,18 @@ namespace Lens::Internal {
     void* SceneImpl::findComponent(EntityId entity, ComponentKind kind) { return findIn<void*>(registry_, entity, kind); }
     const void* SceneImpl::findComponent(EntityId entity, ComponentKind kind) const { return findIn<const void*>(registry_, entity, kind); }
 
+    // A handle that names nothing is not an error the call can return (the renderer skips what it cannot find), so it is said in the log, with the entity: a thing that is silently not drawn is hard to find.
+    // An empty material handle is not one: it means the default material.
+    void SceneImpl::warnAboutHandles(EntityId entity, const MeshRenderer& part) const
+    {
+        if (assets_.tryMesh(part.mesh) == nullptr) {
+            LENS_LOG(warn, "Scene::setMesh: the entity '{}' was given a mesh handle that names no mesh (it was never made or was released): it will not be drawn", name(entity));
+        }
+        if (part.material.valid() && assets_.tryMaterial(part.material) == nullptr) {
+            LENS_LOG(warn, "Scene::setMesh: the entity '{}' was given a material handle that names no material (it was released): the default material is used", name(entity));
+        }
+    }
+
     bool SceneImpl::putComponent(EntityId entity, ComponentKind kind, const void* value)
     {
         thread_.check("Scene::putComponent");
@@ -240,6 +252,7 @@ namespace Lens::Internal {
             const bool known = visitKind<bool>(kind, false, [&](auto type) {
                 using Part = typename decltype(type)::type;
                 registry_.emplace_or_replace<Part>(toEntt(entity), *static_cast<const Part*>(value));
+                if constexpr (std::is_same_v<Part, MeshRenderer>) warnAboutHandles(entity, *static_cast<const Part*>(value));
                 return true;
             });
             if (!known) throw std::invalid_argument("putComponent: unknown kind of part");
