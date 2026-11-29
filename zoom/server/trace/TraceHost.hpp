@@ -9,7 +9,7 @@
 namespace Zoom {
 
     // What the trace methods need from an engine, and nothing more: the topics it can tell about, a way to turn them on, and the records of the frames it still remembers. The engine implements it (for Lens:
-    // internal/engine/runtime/TraceAdapter.hpp, over the telemetry core); the tests implement it with a small fake. Called on the engine's thread, between two frames.
+    // internal/engine/zoom/ZoomTraceAdapter.hpp, over the telemetry core); the tests implement it with a small fake. Called on the engine's thread, between two frames.
 
     // One topic as a client is told about it.
     struct TraceTopic {

@@ -8,7 +8,7 @@ zoom/client/   TypeScript (Node 24 or later, `mise run zoom:setup` installs its 
 zoom/tests/    the server's own tests, with no engine behind them
 ```
 
-**The server includes nothing of the engine** (`cmake/CheckZoomIndependence.cmake` fails the build otherwise): an engine uses it through an **adapter** that implements the server's host interfaces and starts it. For Lens the adapter is `internal/engine/runtime/ZoomAdapter.*`, built and linked only with `LENS_INSPECT` (on in every preset but `release`). The client shares nothing with the server but the protocol: it reads `hello` and `describe` and builds what it offers from them.
+**The server includes nothing of the engine** (`cmake/CheckZoomIndependence.cmake` fails the build otherwise): an engine uses it through **adapters**, one for each host interface the server asks for (`Zoom<Role>Adapter` adapts `<Role>Host`), and starts it. For Lens they are in `internal/engine/zoom/`, built and linked only with `LENS_INSPECT` (on in every preset but `release`): `ZoomSessionAdapter` (`SessionHost`: frame, clock, quit, hash, modes), `ZoomFrameAdapter` (`FrameHost`: capture, PNG, statistics) and `ZoomTraceAdapter` (`TraceHost`: the telemetry core's topics and records). The adapters are passive: the server calls them at the inspection point, on the engine's thread, and they never send or receive anything themselves. The chain is: engine internals, the adapters, the server (`zoom/server/`), the client (`zoom/client/`). The client shares nothing with the server but the protocol: it reads `hello` and `describe` and builds what it offers from them.
 
 ## Writing an adapter for another engine
 1. Link `zoom_server` (it needs only nlohmann/json and POSIX sockets).

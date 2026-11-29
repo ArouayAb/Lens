@@ -9,7 +9,7 @@
 namespace Zoom {
 
     // What the capture and measure methods need from an engine, and nothing more: a picture of the scene as it is now, a way to make it a PNG, the size to use when none is asked for, and the engine's own numbers
-    // about the last frame. The engine implements it (for Lens: internal/engine/runtime/ZoomAdapter.hpp); the tests implement it with a small fake. Called on the engine's thread, between two frames.
+    // about the last frame. The engine implements it (for Lens: internal/engine/zoom/ZoomFrameAdapter.hpp); the tests implement it with a small fake. Called on the engine's thread, between two frames.
     class FrameHost {
     public:
         virtual ~FrameHost() = default;

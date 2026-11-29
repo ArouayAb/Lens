@@ -1,4 +1,4 @@
-#include "engine/runtime/TraceAdapter.hpp"
+#include "engine/zoom/ZoomTraceAdapter.hpp"
 
 #include <algorithm>
 #include <set>
@@ -30,7 +30,7 @@ namespace Lens::Internal {
 
     } // namespace
 
-    std::vector<Zoom::TraceTopic> TraceAdapter::topics() const
+    std::vector<Zoom::TraceTopic> ZoomTraceAdapter::topics() const
     {
         std::vector<Zoom::TraceTopic> list;
         const TopicRegistry& registry = core_.topics();
@@ -41,7 +41,7 @@ namespace Lens::Internal {
         return list;
     }
 
-    std::vector<std::string> TraceAdapter::enable(const std::vector<std::string>& names, const std::string& mode)
+    std::vector<std::string> ZoomTraceAdapter::enable(const std::vector<std::string>& names, const std::string& mode)
     {
         std::vector<std::string> unknown;
         for (const std::string& name : names) {
@@ -60,7 +60,7 @@ namespace Lens::Internal {
         return unknown;
     }
 
-    Zoom::TraceAnswer TraceAdapter::query(const Zoom::TraceQuery& query) const
+    Zoom::TraceAnswer ZoomTraceAdapter::query(const Zoom::TraceQuery& query) const
     {
         Zoom::TraceAnswer answer;
         const FrameStore& store = core_.store();

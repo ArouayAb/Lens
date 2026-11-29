@@ -81,7 +81,7 @@ target_compile_options(lens_stb_vorbis PRIVATE -w)
 
 file(GLOB_RECURSE LENS_SOURCES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/internal/*.cpp")
 if(NOT LENS_INSPECT)
-    list(FILTER LENS_SOURCES EXCLUDE REGEX "^${CMAKE_SOURCE_DIR}/internal/engine/runtime/(Zoom|Trace)Adapter\\.")
+    list(FILTER LENS_SOURCES EXCLUDE REGEX "^${CMAKE_SOURCE_DIR}/internal/engine/zoom/")
 endif()
 if(APPLE)
     # The one piece of Objective-C++: macOS' native full screen (internal/platform/window/MacFullscreen.mm).

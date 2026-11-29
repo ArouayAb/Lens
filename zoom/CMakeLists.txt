@@ -1,6 +1,6 @@
 # Zoom: the inspection tooling, as a module of its own (decision: Zoom as its own module).
 #   server/  the engine-agnostic C++ server: the protocol, the method table, the session and the socket. It includes nothing of the engine (checked by cmake/CheckZoomIndependence.cmake): an
-#            engine uses it through an adapter that implements its host interfaces (for Lens: internal/engine/runtime/ZoomAdapter.*), and links it only when LENS_INSPECT is on.
+#            engine uses it through an adapter that implements its host interfaces (for Lens: internal/engine/zoom/Zoom*Adapter.*), and links it only when LENS_INSPECT is on.
 #   tests/   the server's own tests, with no engine behind them.
 # The client (TypeScript: a command line and the MCP adapter) goes in client/; it shares nothing but the protocol.
 file(GLOB_RECURSE ZOOM_SERVER_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/server/*.cpp)

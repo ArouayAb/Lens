@@ -8,7 +8,7 @@
 namespace Zoom {
 
     // What the parts of the inspection server that run the session need from the engine, and nothing more: the frame counter and the clock, a way to make the clock exact, a way to quit, to keep a window
-    // alive while the engine is held, and a hash of the state. The engine implements it (the adapter of the engine: internal/engine/runtime/ZoomAdapter.hpp); the tests implement it with a small fake. All of it is called on the engine's thread.
+    // alive while the engine is held, and a hash of the state. The engine implements it (for Lens: internal/engine/zoom/ZoomSessionAdapter.hpp); the tests implement it with a small fake. All of it is called on the engine's thread.
     enum class HashScope { World, Physics, All };
 
     class SessionHost {

@@ -14,8 +14,9 @@
 #include "util/threading/ThreadGuard.hpp"
 
 #if LENS_INSPECT
-#include "engine/runtime/TraceAdapter.hpp"
-#include "engine/runtime/ZoomAdapter.hpp"
+#include "engine/zoom/ZoomFrameAdapter.hpp"
+#include "engine/zoom/ZoomSessionAdapter.hpp"
+#include "engine/zoom/ZoomTraceAdapter.hpp"
 #include "zoom/server/Inspector.hpp"
 #endif
 
@@ -115,8 +116,9 @@ namespace Lens::Internal {
         void tellHitches();
         bool hitchTold_{false};
         uint64_t lastHitchFrame_{0};
-        std::unique_ptr<ZoomAdapter> inspectionHost_;
-        std::unique_ptr<TraceAdapter> traceHost_;
+        std::unique_ptr<ZoomSessionAdapter> sessionHost_;
+        std::unique_ptr<ZoomFrameAdapter> frameHost_;
+        std::unique_ptr<ZoomTraceAdapter> traceHost_;
         std::unique_ptr<Zoom::Inspector> inspector_;
 #endif
     };

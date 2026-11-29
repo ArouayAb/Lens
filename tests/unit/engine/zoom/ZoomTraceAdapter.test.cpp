@@ -1,11 +1,11 @@
-// Tests of TraceAdapter: what the trace methods read from the telemetry core: the topics, turning them on, and the records of the frames the store remembers, with every filter, the limit, and the shape of each kind.
+// Tests of ZoomTraceAdapter: what the trace methods read from the telemetry core: the topics, turning them on, and the records of the frames the store remembers, with every filter, the limit, and the shape of each kind.
 #include <doctest/doctest.h>
 
 #if LENS_INSPECT
 
 #include <algorithm>
 #include <set>
-#include "engine/runtime/TraceAdapter.hpp"
+#include "engine/zoom/ZoomTraceAdapter.hpp"
 #include "zoom/server/trace/TraceMethods.hpp"
 
 using namespace Lens::Internal;
@@ -15,7 +15,7 @@ namespace {
 
     struct Fixture {
         Telemetry core{TelemetryLimits{512 * sizeof(Signal), 20, 10}};
-        TraceAdapter adapter{core};
+        ZoomTraceAdapter adapter{core};
         Topic& kept = core.topics().add({"lights.kept", SignalKind::Record, "lighting", TelemetryMode::Watch, false, std::nullopt, "", "Lights kept"});
         Topic& cost = core.topics().add({"frame.cost", SignalKind::Metric, "test", TelemetryMode::Armed, false, std::nullopt, "ms"});
         Topic& step = core.topics().add({"physics.step", SignalKind::Span, "test", TelemetryMode::Armed, false});
