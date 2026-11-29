@@ -3,6 +3,8 @@ import fs from "node:fs";
 import { describe, it } from "node:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { Session } from "../../src/session/Session.ts";
+import { disagreements } from "../support/conformance.ts";
 
 // The whole path a model uses: the MCP server as its own process on standard input and output, launching a real engine, stepping it and reading it back. Skipped without LENS_HELLO_EXE.
 const hello = process.env["LENS_HELLO_EXE"];
@@ -46,6 +48,25 @@ describe("the MCP server as a process, with a real engine", options, () => {
 
       await client.callTool({ name: "zoom_close", arguments: {} });
       assert.equal((await client.listTools()).tools.some((tool) => tool.name === "session_step"), false);
+    } finally {
+      await client.close();
+    }
+  });
+
+  it("makes one tool for each method the engine describes, with the engine's own schema: the adapter and describe cannot disagree", async () => {
+    const transport = new StdioClientTransport({ command: process.execPath, args: [main], stderr: "pipe" });
+    const client = new Client({ name: "test", version: "1" });
+    await client.connect(transport);
+    try {
+      await client.callTool({ name: "zoom_launch", arguments: { command: hello!, args: ["--headless", "--backend", "null"] } });
+      const status = JSON.parse(textOf(await client.callTool({ name: "zoom_status", arguments: {} }))) as { socket: string };
+      const observer = await Session.attach(status.socket, "observer"); // what the engine describes, read by a second client
+      const tools = (await client.listTools()).tools;
+      const methods = [...observer.catalog.methods.values()];
+      assert.ok(methods.length >= 10, `compared only ${methods.length} methods`);
+      assert.deepEqual(disagreements(tools, methods), []);
+      await observer.close();
+      await client.callTool({ name: "zoom_close", arguments: {} });
     } finally {
       await client.close();
     }
