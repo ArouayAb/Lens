@@ -1,0 +1,21 @@
+# Test files that still use a fixed name in the temp folder (two runs at once, in two presets, share it). Fix one by using uniqueName() and delete its line; the lint in test_check.py fails for a file that is not here.
+games/bench/tests/unit/game/BenchGame.test.cpp
+games/bench/tests/unit/game/Kit.test.cpp
+games/collector/tests/unit/game/CollectorGame.test.cpp
+games/collector/tests/unit/game/Preload.test.cpp
+games/collector/tests/unit/game/SettingsKeys.test.cpp
+tests/api/app/Application.test.cpp
+tests/api/app/Settings.test.cpp
+tests/e2e/InstallAndUse.test.cpp
+tests/e2e/Programs.hpp
+tests/support/data/GltfBuilder.hpp
+tests/unit/engine/assets/AssetsImpl.test.cpp
+tests/unit/engine/assets/GltfImporter.test.cpp
+tests/unit/engine/assets/SoundFile.test.cpp
+tests/unit/engine/assets/TextureSource.test.cpp
+tests/unit/engine/geometry/MeshLodFile.test.cpp
+tests/unit/engine/overhead/OverheadResults.test.cpp
+tests/unit/engine/scene/SceneLoader.test.cpp
+tests/unit/engine/settings/SettingsImpl.test.cpp
+tests/unit/platform/files/ImageIO.test.cpp
+tests/unit/platform/files/Ktx2.test.cpp

@@ -1,0 +1,508 @@
+{
+ "about": "The area map of tools/check.py (ticket #10): each area has the path prefixes of its sources and of its tests (a path ending in / is a folder). A changed file in an area runs that area's tests; the areas that include it run too (tier dependents). `full` lists what changes the build or everything at once, `ignore` what has no tests.",
+ "areas": [
+  {
+   "name": "app",
+   "sources": [
+    "internal/engine/app/",
+    "include/lens/app/"
+   ],
+   "tests": [
+    "tests/unit/engine/app/",
+    "tests/api/app/"
+   ]
+  },
+  {
+   "name": "assets",
+   "sources": [
+    "internal/engine/assets/",
+    "include/lens/assets/"
+   ],
+   "tests": [
+    "tests/unit/engine/assets/",
+    "tests/api/assets/"
+   ]
+  },
+  {
+   "name": "audio",
+   "sources": [
+    "internal/engine/audio/",
+    "include/lens/audio/"
+   ],
+   "tests": [
+    "tests/unit/engine/audio/",
+    "tests/api/audio/"
+   ]
+  },
+  {
+   "name": "canvas",
+   "sources": [
+    "internal/engine/canvas/",
+    "include/lens/canvas/"
+   ],
+   "tests": [
+    "tests/unit/engine/canvas/",
+    "tests/api/canvas/"
+   ]
+  },
+  {
+   "name": "common",
+   "sources": [
+    "internal/engine/common/"
+   ],
+   "tests": [
+    "tests/unit/engine/common/"
+   ]
+  },
+  {
+   "name": "environment",
+   "sources": [
+    "internal/engine/environment/"
+   ],
+   "tests": [
+    "tests/unit/engine/environment/"
+   ]
+  },
+  {
+   "name": "fonts",
+   "sources": [
+    "internal/engine/fonts/"
+   ],
+   "tests": [
+    "tests/unit/engine/fonts/"
+   ]
+  },
+  {
+   "name": "frame",
+   "sources": [
+    "internal/engine/frame/"
+   ],
+   "tests": [
+    "tests/unit/engine/frame/"
+   ]
+  },
+  {
+   "name": "geometry",
+   "sources": [
+    "internal/engine/geometry/"
+   ],
+   "tests": [
+    "tests/unit/engine/geometry/"
+   ]
+  },
+  {
+   "name": "input",
+   "sources": [
+    "internal/engine/input/",
+    "include/lens/input/"
+   ],
+   "tests": [
+    "tests/unit/engine/input/",
+    "tests/api/input/"
+   ]
+  },
+  {
+   "name": "lighting",
+   "sources": [
+    "internal/engine/lighting/"
+   ],
+   "tests": [
+    "tests/unit/engine/lighting/",
+    "tests/api/lighting/"
+   ]
+  },
+  {
+   "name": "materials",
+   "sources": [
+    "internal/engine/materials/"
+   ],
+   "tests": [
+    "tests/unit/engine/materials/"
+   ]
+  },
+  {
+   "name": "overhead",
+   "sources": [
+    "internal/engine/overhead/"
+   ],
+   "tests": [
+    "tests/unit/engine/overhead/"
+   ]
+  },
+  {
+   "name": "overlay",
+   "sources": [
+    "internal/engine/overlay/"
+   ],
+   "tests": [
+    "tests/unit/engine/overlay/"
+   ]
+  },
+  {
+   "name": "passes",
+   "sources": [
+    "internal/engine/passes/"
+   ],
+   "tests": [
+    "tests/unit/engine/passes/"
+   ]
+  },
+  {
+   "name": "physics",
+   "sources": [
+    "internal/engine/physics/"
+   ],
+   "tests": [
+    "tests/unit/engine/physics/"
+   ]
+  },
+  {
+   "name": "post",
+   "sources": [
+    "internal/engine/post/"
+   ],
+   "tests": [
+    "tests/unit/engine/post/"
+   ]
+  },
+  {
+   "name": "profiling",
+   "sources": [
+    "internal/engine/profiling/",
+    "include/lens/profiling/"
+   ],
+   "tests": [
+    "tests/unit/engine/profiling/",
+    "tests/api/profiling/"
+   ]
+  },
+  {
+   "name": "render",
+   "sources": [
+    "internal/engine/render/"
+   ],
+   "tests": [
+    "tests/unit/engine/render/",
+    "tests/api/render/"
+   ]
+  },
+  {
+   "name": "runtime",
+   "sources": [
+    "internal/engine/runtime/"
+   ],
+   "tests": [
+    "tests/unit/engine/runtime/",
+    "tests/integration/"
+   ]
+  },
+  {
+   "name": "scene",
+   "sources": [
+    "internal/engine/scene/",
+    "include/lens/scene/"
+   ],
+   "tests": [
+    "tests/unit/engine/scene/",
+    "tests/api/scene/"
+   ]
+  },
+  {
+   "name": "screenspace",
+   "sources": [
+    "internal/engine/screenspace/"
+   ],
+   "tests": [
+    "tests/unit/engine/screenspace/"
+   ]
+  },
+  {
+   "name": "settings",
+   "sources": [
+    "internal/engine/settings/"
+   ],
+   "tests": [
+    "tests/unit/engine/settings/"
+   ]
+  },
+  {
+   "name": "stats",
+   "sources": [
+    "internal/engine/stats/"
+   ],
+   "tests": [
+    "tests/unit/engine/stats/"
+   ]
+  },
+  {
+   "name": "telemetry",
+   "sources": [
+    "internal/engine/telemetry/"
+   ],
+   "tests": [
+    "tests/unit/engine/telemetry/"
+   ]
+  },
+  {
+   "name": "thumbnail",
+   "sources": [
+    "internal/engine/thumbnail/"
+   ],
+   "tests": [
+    "tests/unit/engine/thumbnail/"
+   ]
+  },
+  {
+   "name": "tools",
+   "sources": [
+    "internal/engine/tools/"
+   ],
+   "tests": [
+    "tests/unit/engine/tools/"
+   ]
+  },
+  {
+   "name": "zoom",
+   "sources": [
+    "internal/engine/zoom/"
+   ],
+   "tests": [
+    "tests/unit/engine/zoom/",
+    "tests/integration/inspect/"
+   ]
+  },
+  {
+   "name": "core",
+   "sources": [
+    "include/lens/core/"
+   ],
+   "tests": [
+    "tests/unit/core/"
+   ]
+  },
+  {
+   "name": "public-api",
+   "sources": [
+    "include/lens/Api.hpp",
+    "include/lens/Error.hpp",
+    "include/lens/Handles.hpp",
+    "include/lens/Ptr.hpp",
+    "include/lens/lens.hpp",
+    "internal/Api.cpp",
+    "main/"
+   ],
+   "tests": [
+    "tests/api/Api.test.cpp",
+    "tests/unit/Api.test.cpp"
+   ]
+  },
+  {
+   "name": "rhi",
+   "sources": [
+    "internal/rhi/"
+   ],
+   "tests": [
+    "tests/unit/rhi/"
+   ]
+  },
+  {
+   "name": "platform",
+   "sources": [
+    "internal/platform/"
+   ],
+   "tests": [
+    "tests/unit/platform/"
+   ]
+  },
+  {
+   "name": "util",
+   "sources": [
+    "internal/util/"
+   ],
+   "tests": [
+    "tests/unit/util/"
+   ]
+  },
+  {
+   "name": "backends",
+   "sources": [
+    "internal/backends/"
+   ],
+   "tests": [
+    "tests/unit/backends/"
+   ]
+  },
+  {
+   "name": "shaders",
+   "sources": [
+    "resources/shaders/"
+   ],
+   "tests": [
+    "tests/api/render/",
+    "tests/api/lighting/",
+    "tests/unit/engine/post/",
+    "tests/unit/engine/passes/"
+   ]
+  },
+  {
+   "name": "resources",
+   "sources": [
+    "resources/fonts/",
+    "resources/models/",
+    "resources/scenes/",
+    "resources/sounds/",
+    "resources/textures/"
+   ],
+   "tests": [
+    "tests/integration/"
+   ]
+  },
+  {
+   "name": "zoom-analyze",
+   "sources": [
+    "zoom/server/analyze/"
+   ],
+   "tests": [
+    "zoom/tests/unit/analyze/"
+   ]
+  },
+  {
+   "name": "zoom-capture",
+   "sources": [
+    "zoom/server/capture/"
+   ],
+   "tests": [
+    "zoom/tests/unit/capture/"
+   ]
+  },
+  {
+   "name": "zoom-events",
+   "sources": [
+    "zoom/server/events/"
+   ],
+   "tests": [
+    "zoom/tests/unit/events/"
+   ]
+  },
+  {
+   "name": "zoom-methods",
+   "sources": [
+    "zoom/server/methods/"
+   ],
+   "tests": [
+    "zoom/tests/unit/methods/"
+   ]
+  },
+  {
+   "name": "zoom-protocol",
+   "sources": [
+    "zoom/server/protocol/"
+   ],
+   "tests": [
+    "zoom/tests/unit/protocol/"
+   ]
+  },
+  {
+   "name": "zoom-session",
+   "sources": [
+    "zoom/server/session/"
+   ],
+   "tests": [
+    "zoom/tests/unit/session/"
+   ]
+  },
+  {
+   "name": "zoom-trace",
+   "sources": [
+    "zoom/server/trace/"
+   ],
+   "tests": [
+    "zoom/tests/unit/trace/"
+   ]
+  },
+  {
+   "name": "zoom-transport",
+   "sources": [
+    "zoom/server/transport/"
+   ],
+   "tests": [
+    "zoom/tests/unit/transport/"
+   ]
+  },
+  {
+   "name": "zoom-inspector",
+   "sources": [
+    "zoom/server/Inspector."
+   ],
+   "tests": [
+    "zoom/tests/unit/Inspector.test.cpp"
+   ]
+  },
+  {
+   "name": "zoom-client",
+   "sources": [
+    "zoom/client/"
+   ],
+   "tests": []
+  },
+  {
+   "name": "collector",
+   "sources": [
+    "games/collector/"
+   ],
+   "tests": [
+    "games/collector/tests/"
+   ]
+  },
+  {
+   "name": "bench",
+   "sources": [
+    "games/bench/"
+   ],
+   "tests": [
+    "games/bench/tests/"
+   ]
+  },
+  {
+   "name": "repo-tools",
+   "sources": [
+    "tools/",
+    "examples/"
+   ],
+   "tests": []
+  },
+  {
+   "name": "e2e",
+   "sources": [
+    "tests/e2e/"
+   ],
+   "tests": [
+    "tests/e2e/"
+   ]
+  }
+ ],
+ "full": [
+  "CMakeLists.txt",
+  "CMakePresets.json",
+  "cmake/",
+  "tests/CMakeLists.txt",
+  "tests/support/",
+  "tests/e2e/CMakeLists.txt",
+  "zoom/CMakeLists.txt",
+  "zoom/tests/support/"
+ ],
+ "ignore": [
+  "docs/",
+  ".claude/",
+  "tools/baselines/",
+  "mise.toml",
+  ".gitignore",
+  "CLAUDE.md",
+  "README.md",
+  "zoom/README.md",
+  "games/collector/README.md",
+  "tools/README.md",
+  "LICENSE",
+  "CHANGELOG.md"
+ ]
+}

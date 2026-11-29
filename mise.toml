@@ -17,6 +17,11 @@ run = "ctest --preset ${usage_layer}"
 description = "Build and test every required preset (debug, release, sanitize) quietly: one line each, compiler errors only, full logs in build-logs/. Exit code 1 if anything failed: mise run verify -- --presets debug,tsan"
 run = "python3 tools/verify.py"
 
+[tasks.check]
+description = "The tests the change needs, from git's diff: area (the areas that changed), dependents (and the areas that include them, the default), sanitize, or full (every preset): mise run check dependents"
+usage = 'arg "[tier]" help="area, dependents, sanitize or full" default="dependents"'
+run = "python3 tools/check.py ${usage_tier}"
+
 [tasks.qbuild]
 description = "Build one preset and print only the compiler's errors and a summary (full log in build-logs/): mise run qbuild release"
 usage = 'arg "[preset]" help="The CMake preset to build with" default="debug"'
