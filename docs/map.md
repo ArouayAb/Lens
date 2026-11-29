@@ -35,7 +35,7 @@ Main types:
 - `ControlHint` in `include/lens/app/Engine.hpp`: One line of the list of a game's controls, for the developer tools to show: the keys (any text: "W A S D", "Sp
 - `Engine` in `include/lens/app/Engine.hpp`: The entry point of Lens: a window, a graphics device, a scene and the assets, and the frame loop.
 
-Tests: `tests/unit/engine/app/`, `tests/api/app/` (7 files, 62 test cases)
+Tests: `tests/unit/engine/app/`, `tests/api/app/` (7 files, 63 test cases)
 
 ### assets
 
@@ -51,7 +51,7 @@ Main types:
 - `AssetLoader` in `internal/engine/assets/AssetLoader.hpp`: Loads of textures, models and environments that run in the background (Assets::loadModelAsync and its kind). A
 - `Shared` in `internal/engine/assets/AssetLoader.hpp`: What the worker writes and the engine's thread reads, handed over by `stage` (release by the worker, acquire b
 
-Tests: `tests/unit/engine/assets/`, `tests/api/assets/` (9 files, 112 test cases)
+Tests: `tests/unit/engine/assets/`, `tests/api/assets/` (9 files, 114 test cases)
 
 ### audio
 
@@ -183,7 +183,7 @@ Tests: `tests/unit/engine/fonts/` (3 files, 13 test cases)
 
 ### frame
 
-Sources: `internal/engine/frame/` (10 files)
+Sources: `internal/engine/frame/` (12 files)
 
 Main types:
 - `Camera` in `internal/engine/frame/CameraMath.hpp`: A camera looking at a point. It only does math; it knows nothing about the graphics API.
@@ -195,7 +195,7 @@ Main types:
 - `PassCount` in `internal/engine/frame/PassCount.hpp`: What a pass of the frame drew: the draw calls and triangles it recorded, and how many entities it looked at an
 - `RenderSettings` in `internal/engine/frame/RenderSettings.hpp`: How the renderer draws, as the settings say (see GraphicsSettings). One struct, set in one call: a new setting
 
-Tests: `tests/unit/engine/frame/` (7 files, 34 test cases)
+Tests: `tests/unit/engine/frame/` (8 files, 37 test cases)
 
 ### geometry
 
@@ -406,7 +406,7 @@ Tests: none mapped
 
 Sources: `resources/fonts/`, `resources/models/`, `resources/scenes/`, `resources/sounds/`, `resources/textures/` (0 files)
 
-Tests: `tests/integration/` (13 files, 68 test cases)
+Tests: `tests/integration/` (14 files, 72 test cases)
 
 ### rhi
 
@@ -432,11 +432,11 @@ Main types:
 - `Subsystems` in `internal/engine/runtime/Bootstrap.hpp`: Every part of a running engine. The members are in the order they are created, so they are destroyed in the op
 - `EngineImpl` in `internal/engine/runtime/EngineImpl.hpp`: The object behind the Engine interface: the public face of a running engine. It owns the parts (made by bootst
 
-Tests: `tests/unit/engine/runtime/`, `tests/integration/` (16 files, 96 test cases)
+Tests: `tests/unit/engine/runtime/`, `tests/integration/` (17 files, 100 test cases)
 
 ### scene
 
-Sources: `internal/engine/scene/`, `include/lens/scene/` (16 files)
+Sources: `internal/engine/scene/`, `include/lens/scene/` (18 files)
 
 Main types:
 - `Transform` in `include/lens/scene/Components.hpp`: Where an entity is, how it is turned and how big it is, relative to the world. Every entity has one.
@@ -448,7 +448,7 @@ Main types:
 - `LightProbeVolume` in `include/lens/scene/Components.hpp`: A box of the world that holds a grid of light probes: points that know what light arrives from every direction
 - `Collider` in `include/lens/scene/Components.hpp`: Gives an entity a shape that things can touch: for rays, for overlap tests, for events when things touch, and 
 
-Tests: `tests/unit/engine/scene/`, `tests/api/scene/` (16 files, 153 test cases)
+Tests: `tests/unit/engine/scene/`, `tests/api/scene/` (17 files, 163 test cases)
 
 ### screenspace
 
@@ -547,15 +547,19 @@ Tests: `tests/unit/util/` (10 files, 38 test cases)
 
 ### zoom
 
-Sources: `internal/engine/zoom/` (8 files)
+Sources: `internal/engine/zoom/` (12 files)
 
 Main types:
+- `WorldBox` in `internal/engine/zoom/WorldMath.hpp`: A box in the world, with its sides along the axes.
 - `ZoomFrameAdapter` in `internal/engine/zoom/ZoomFrameAdapter.hpp`: What the capture and measure methods of the inspection server ask of the engine: the scene drawn into a pictur
 - `ZoomSessionAdapter` in `internal/engine/zoom/ZoomSessionAdapter.hpp`: What the session methods of the inspection server ask of a running engine (the part of it they may touch, on t
 - `ZoomThumbnailAdapter` in `internal/engine/zoom/ZoomThumbnailAdapter.hpp`: What the analyze methods of the inspection server ask of the engine: the frame thumbnails the renderer keeps i
 - `ZoomTraceAdapter` in `internal/engine/zoom/ZoomTraceAdapter.hpp`: What the trace methods of the inspection server ask of the engine: the topics of the telemetry core, turning t
+- `ZoomWorldAdapter` in `internal/engine/zoom/ZoomWorldAdapter.hpp`: What the world methods of the inspection server ask of the engine: the scene's entities as entries of a scene 
+- `View` in `internal/engine/zoom/ZoomWorldAdapter.hpp`: A view on the way along a path.
+- `Path` in `internal/engine/zoom/ZoomWorldAdapter.hpp`
 
-Tests: `tests/unit/engine/zoom/`, `tests/integration/inspect/` (9 files, 62 test cases)
+Tests: `tests/unit/engine/zoom/`, `tests/integration/inspect/` (12 files, 83 test cases)
 
 ### zoom-analyze
 
@@ -692,3 +696,13 @@ Main types:
 - `Server` in `zoom/server/transport/Server.hpp`: What the Server does about the thread rule of the engine: one thread of its own reads and writes the socket an
 
 Tests: `zoom/tests/unit/transport/` (3 files, 50 test cases)
+
+### zoom-world
+
+Sources: `zoom/server/world/` (3 files)
+
+Main types:
+- `WorldFault` in `zoom/server/world/WorldHost.hpp`: What the world methods need from an engine: to look at the scene (its entities as scene-file entries, where th
+- `WorldHost` in `zoom/server/world/WorldHost.hpp`
+
+Tests: `zoom/tests/unit/world/` (1 files, 5 test cases)

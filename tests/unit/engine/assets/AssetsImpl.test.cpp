@@ -650,3 +650,19 @@ TEST_CASE("a mesh with levels of detail is made only if each level is whole tria
     zeroError.lods = {{six, 0.0f}};
     CHECK_THROWS_AS(static_cast<void>(assets.addMesh(zeroError, "f")), std::invalid_argument);
 }
+
+TEST_CASE("the names of the assets of a kind are listed, and a kind that is not one is refused with the choices")
+{
+    Rhi::Null::NullDevice device;
+    AssetsImpl assets(device);
+    MeshData triangle;
+    triangle.vertices = {{{0, 0, 0}, {0, 0, 1}, {0, 0}}, {{1, 0, 0}, {0, 0, 1}, {1, 0}}, {{0, 1, 0}, {0, 0, 1}, {0, 1}}};
+    triangle.indices = {0, 1, 2};
+    const MeshHandle mesh = assets.addMesh(triangle, "wedge");
+    const std::vector<std::string> meshes = assets.assetNames("mesh");
+    CHECK(std::find(meshes.begin(), meshes.end(), "wedge") != meshes.end());
+    CHECK(assets.meshName(mesh) == "wedge");
+    CHECK(assets.meshName(MeshHandle{}).empty());
+    for (const char* kind : {"material", "texture", "environment", "sound", "font"}) CHECK_NOTHROW((void)assets.assetNames(kind));
+    CHECK_THROWS_WITH_AS((void)assets.assetNames("sprite"), doctest::Contains("use mesh"), std::invalid_argument);
+}

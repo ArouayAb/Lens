@@ -1,4 +1,5 @@
 #include "engine/render/Renderer.hpp"
+#include "engine/frame/SceneCamera.hpp"
 #include "util/diagnostics/Log.hpp"
 
 #include <algorithm>
@@ -233,19 +234,8 @@ namespace Lens::Internal {
     Camera Renderer::cameraOf(const SceneImpl& scene) const
     {
         if (cameraOverride_ != nullptr) return *cameraOverride_;
-        Camera camera;
-        const EntityId cameraEntity = scene.activeCamera();
-        if (scene.hasCamera(cameraEntity)) {
-            const Transform transform = scene.worldTransform(cameraEntity); // in the world, under whatever the camera hangs from
-            const CameraSettings settings = scene.camera(cameraEntity);
-            camera.position = transform.position;
-            camera.target = transform.position + transform.forward();
-            camera.up = transform.up();
-            camera.fovY = settings.fovY;
-            camera.nearPlane = settings.nearPlane;
-            camera.farPlane = settings.farPlane;
-        }
-        return camera;
+        if (sessionCamera_ != nullptr && sessionCamera_->has_value()) return **sessionCamera_;
+        return sceneCamera(scene);
     }
 
     void Renderer::updateUniforms(uint32_t frame, const Camera& camera, const FrameLights& lights, const ShadowSet* shadows, const Environment* environment, const Fog& fog, const LightProbes::Baked* probes, float probeIntensity)

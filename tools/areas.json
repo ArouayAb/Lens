@@ -479,6 +479,15 @@
    "tests": [
     "tests/e2e/"
    ]
+  },
+  {
+   "name": "zoom-world",
+   "sources": [
+    "zoom/server/world/"
+   ],
+   "tests": [
+    "zoom/tests/unit/world/"
+   ]
   }
  ],
  "full": [

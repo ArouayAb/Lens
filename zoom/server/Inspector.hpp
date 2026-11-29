@@ -10,6 +10,7 @@
 #include "zoom/server/capture/FrameHost.hpp"
 #include "zoom/server/session/Session.hpp"
 #include "zoom/server/session/SessionHost.hpp"
+#include "zoom/server/world/WorldHost.hpp"
 #include "zoom/server/trace/TracePins.hpp"
 #include "zoom/server/trace/TraceSubscriptions.hpp"
 
@@ -20,6 +21,7 @@ namespace Zoom {
         FrameHost* frames{nullptr};          // an engine that can draw: the methods that capture, measure and compare with goldens
         TraceHost* trace{nullptr};           // an engine that tells of its decisions as records: the trace methods
         ThumbnailHost* thumbnails{nullptr};  // an engine that keeps frame thumbnails: the analyze methods and assert.stable
+        WorldHost* world{nullptr};           // an engine that can show and change its scene: the world, scene, assets and camera methods
     };
 
     struct InspectorConfig {
@@ -70,6 +72,7 @@ namespace Zoom {
         RunMode lastMode_{RunMode::Running};
         Work lastWork_;
         TraceHost* trace_;
+        WorldHost* world_;
         TraceSubscriptions subscriptions_;
         TracePins pins_;
         bool waitAtStart_;

@@ -9,6 +9,7 @@
 #include <stdexcept>
 #include "engine/assets/AssetsImpl.hpp"
 #include "engine/common/EnumNames.hpp"
+#include "engine/scene/EntityJson.hpp"
 #include "engine/scene/SceneImpl.hpp"
 #include "engine/scene/EntitySystem.hpp"
 #include "platform/files/ImageIO.hpp"
@@ -121,19 +122,20 @@ namespace Lens::Internal {
             // of the entity's object both use it, so a new kind of part is one more row and cannot be mistaken for a setting.
             struct PartKey {
                 const char* name;
+                ComponentKind kind;
                 void (SceneReader::*read)(EntityId, const Json& value) const;
             };
             static const std::array<PartKey, 9>& partKeys()
             {
-                static const std::array<PartKey, 9> keys{{{"camera", &SceneReader::readCamera},
-                                                          {"light", &SceneReader::readLight},
-                                                          {"pointLight", &SceneReader::readPointLight},
-                                                          {"spotLight", &SceneReader::readSpotLight},
-                                                          {"lightProbeVolume", &SceneReader::readLightProbeVolume},
-                                                          {"collider", &SceneReader::readCollider},
-                                                          {"rigidBody", &SceneReader::readRigidBody},
-                                                          {"audioSource", &SceneReader::readAudioSource},
-                                                          {"particleEmitter", &SceneReader::readParticleEmitter}}};
+                static const std::array<PartKey, 9> keys{{{"camera", ComponentKind::Camera, &SceneReader::readCamera},
+                                                          {"light", ComponentKind::DirectionalLight, &SceneReader::readLight},
+                                                          {"pointLight", ComponentKind::PointLight, &SceneReader::readPointLight},
+                                                          {"spotLight", ComponentKind::SpotLight, &SceneReader::readSpotLight},
+                                                          {"lightProbeVolume", ComponentKind::LightProbeVolume, &SceneReader::readLightProbeVolume},
+                                                          {"collider", ComponentKind::Collider, &SceneReader::readCollider},
+                                                          {"rigidBody", ComponentKind::RigidBody, &SceneReader::readRigidBody},
+                                                          {"audioSource", ComponentKind::AudioSource, &SceneReader::readAudioSource},
+                                                          {"particleEmitter", ComponentKind::ParticleEmitter, &SceneReader::readParticleEmitter}}};
                 return keys;
             }
             // The other keys the engine reads itself: what the entity is called, where it is, what it is drawn with, and which behaviour it has.
@@ -154,7 +156,10 @@ namespace Lens::Internal {
                 for (const Json& material : root.value("materials", Json::array())) readMaterial(material);
                 for (const Json& sound : root.value("sounds", Json::array())) readSound(sound);
                 for (const Json& placement : root.value("models", Json::array())) created += readModel(placement);
-                for (const Json& entity : root.value("entities", Json::array())) created += readEntity(entity);
+                for (const Json& entity : root.value("entities", Json::array())) {
+                    static_cast<void>(readEntity(entity));
+                    ++created;
+                }
                 return created;
             }
 
@@ -230,11 +235,22 @@ namespace Lens::Internal {
                 return scene.instantiate(model, reader.transform(placement), name.empty() ? nullptr : name.c_str(), nullptr, 0);
             }
 
-            // An entity: a name, a place, and whichever of mesh, camera, lights and behaviour the entry has. Returns 1 (the one entity made).
-            size_t readEntity(const Json& json) const
+            // An entity: a name, a place, and whichever of mesh, camera, lights and behaviour the entry has. Returns the entity made.
+            EntityId readEntity(const Json& json) const
             {
                 const std::string name = json.value("name", std::string{});
                 const EntityId entity = scene.createEntity(name.c_str());
+                try {
+                    fillEntity(entity, name, json);
+                } catch (...) {
+                    scene.destroy(entity); // an entry that is refused leaves no half-made entity behind
+                    throw;
+                }
+                return entity;
+            }
+
+            void fillEntity(EntityId entity, const std::string& name, const Json& json) const
+            {
                 scene.transform(entity) = reader.transform(json);
                 if (json.contains("parent")) readParent(entity, name, json["parent"]);
 
@@ -244,7 +260,6 @@ namespace Lens::Internal {
                 }
                 if (json.contains("scripts")) reader.fail("entity '" + name + "' has \"scripts\": scripts are gone, give the entity a \"type\" instead (see docs/entities.md)");
                 if (json.contains("type")) readBehaviour(entity, json);
-                return 1;
             }
 
             // Puts the entity under the entity of that name: one made earlier in the file, or an entity of a model placed in it. The entity's
@@ -566,7 +581,66 @@ namespace Lens::Internal {
             }
         };
 
+        // The keys of an entry that a patch may not change: they say which entity it is.
+        constexpr const char* fixedKeys[] = {"name", "parent", "type"};
+
+        // Reads the parts of an entry that has the keys of `patch` into the entity, through the readers of a scene file. A part whose member is gone from the merged entry is taken away.
+        void applyParts(const SceneReader& reader, const Json& patch, const Json& merged, EntityId entity, SceneImpl& scene)
+        {
+            if (patch.contains("transform")) scene.transform(entity) = reader.reader.transform(merged);
+            if (patch.contains("mesh") || patch.contains("material")) {
+                if (merged.contains("mesh")) reader.readMesh(entity, merged);
+                else scene.dropComponent(entity, ComponentKind::MeshRenderer);
+            }
+            for (const SceneReader::PartKey& part : SceneReader::partKeys()) {
+                if (!patch.contains(part.name)) continue;
+                if (merged.contains(part.name)) (reader.*part.read)(entity, merged[part.name]);
+                else scene.dropComponent(entity, part.kind);
+            }
+        }
+
     } // namespace
+
+    EntityId spawnEntity(const Json& entry, SceneImpl& scene, AssetsImpl& assets, const EntityTypeRegistry& types)
+    {
+        const Reader reader{"(an entity given to the engine)"};
+        try {
+            const SceneReader entries{reader, std::filesystem::path{}, scene, assets, types};
+            return entries.readEntity(entry);
+        } catch (const Json::exception& error) {
+            reader.fail(std::string("has a problem: ") + error.what());
+        }
+    }
+
+    void patchEntity(const Json& patch, EntityId entity, SceneImpl& scene, AssetsImpl& assets, const EntityTypeRegistry& types)
+    {
+        const Reader reader{"(a change to an entity)"};
+        if (!patch.is_object()) reader.fail("a change must be an object: the members to change");
+        for (const char* key : fixedKeys) {
+            if (patch.contains(key)) reader.fail(std::string("\"") + key + "\" cannot be changed: it says which entity this is");
+        }
+        for (const auto& [key, value] : patch.items()) {
+            static_cast<void>(value);
+            if (!SceneReader::isEngineKey(key)) reader.fail("\"" + key + "\" is not a part of an entity (name, parent, transform, mesh, material, camera, light, pointLight, spotLight, lightProbeVolume, collider, rigidBody, audioSource, particleEmitter)");
+        }
+        Json merged = entityToJson(scene, assets, entity).json;
+        merged.merge_patch(patch);
+        try {
+            const SceneReader entries{reader, std::filesystem::path{}, scene, assets, types};
+            // First on an entity made for the purpose, so that a patch that is refused changes nothing; then on the real one.
+            const EntityId trial = scene.createEntity("(trial)");
+            const auto discard = scopeExit([&] { scene.destroy(trial); });
+            Json trialPatch = patch;
+            Json trialEntry = merged;
+            for (Json* json : {&trialPatch, &trialEntry}) {
+                if (json->contains("camera") && (*json)["camera"].is_object()) (*json)["camera"]["active"] = false; // the trial must not take the view from the real camera
+            }
+            applyParts(entries, trialPatch, trialEntry, trial, scene);
+            applyParts(entries, patch, merged, entity, scene);
+        } catch (const Json::exception& error) {
+            reader.fail(std::string("has a problem: ") + error.what());
+        }
+    }
 
     size_t loadSceneFile(const std::filesystem::path& path, SceneImpl& scene, AssetsImpl& assets, const EntityTypeRegistry& types)
     {

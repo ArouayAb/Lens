@@ -94,6 +94,7 @@ namespace Lens::Internal {
             else if (name == "--inspect") options.inspect = value();
             else if (name == "--inspect-wait") options.inspectWait = true;
             else if (name == "--inspect-goldens") options.inspectGoldens = value();
+            else if (name == "--inspect-scenes") options.inspectScenes = value();
             else if (name == "--help" || name == "-h") options.help = true;
             else parsed.rest.push_back(arguments[i]);
         }
@@ -123,6 +124,7 @@ namespace Lens::Internal {
             "  --inspect PATH      listen on this Unix socket for the inspection tool (not in release builds)\n"
             "  --inspect-wait      with --inspect: hold the engine at frame 0 until the tool lets it run\n"
             "  --inspect-goldens DIR  with --inspect: the folder of golden pictures (default: goldens)\n"
+            "  --inspect-scenes DIR   with --inspect: the folder of scene files for scene.load and scene.save (default: scenes)\n"
             "  --help              this text\n");
     }
 

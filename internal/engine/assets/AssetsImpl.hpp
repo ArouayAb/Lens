@@ -91,6 +91,12 @@ namespace Lens::Internal {
         // The same without exceptions, for drawing: null where there is nothing, so that an entity that still names a released mesh is not drawn.
         [[nodiscard]] const Mesh* tryMesh(MeshHandle handle) const noexcept { return meshes_.find(handle); }
         // The material, or the default one for a handle that was not set or finds nothing.
+        // The names of the assets of a kind ("mesh", "material", "texture", "environment", "sound" or "font"), sorted. Throws std::invalid_argument for another kind.
+        [[nodiscard]] std::vector<std::string> assetNames(const std::string& kind) const;
+        // The names the assets were given (empty when there is none), to say what an entity is drawn with.
+        [[nodiscard]] const std::string& meshName(MeshHandle handle) const noexcept { return meshes_.nameOf(handle); }
+        [[nodiscard]] const std::string& materialName(MaterialHandle handle) const noexcept { return materials_.nameOf(handle); }
+        [[nodiscard]] const std::string& soundName(SoundHandle handle) const noexcept { return sounds_.nameOf(handle); }
         // The material of a handle, or null for one that names none (never made, or released).
         [[nodiscard]] const Material* tryMaterial(MaterialHandle handle) const noexcept { return materials_.find(handle); }
         [[nodiscard]] const Material& materialOrDefault(MaterialHandle handle) const noexcept;

@@ -74,6 +74,13 @@ TEST_CASE("--inspect-goldens names the folder of golden pictures, and is empty (
     CHECK_THROWS_AS(parse({"--inspect-goldens"}), std::invalid_argument);
 }
 
+TEST_CASE("--inspect-scenes names the folder of scene files of the inspection tool, and is empty (the default folder) without it")
+{
+    CHECK(parse({"--inspect=/tmp/a.sock"}).options.inspectScenes.empty());
+    CHECK(parse({"--inspect=/tmp/a.sock", "--inspect-scenes=/tmp/s"}).options.inspectScenes == "/tmp/s");
+    CHECK_THROWS_AS(parse({"--inspect-scenes"}), std::invalid_argument);
+}
+
 TEST_CASE("--inspect-wait without --inspect is refused, and says what it needs")
 {
     CHECK_THROWS_WITH_AS(parse({"--inspect-wait"}), doctest::Contains("needs --inspect PATH"), std::invalid_argument);

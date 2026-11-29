@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <cstdint>
 #include <lens/Handles.hpp>
 #include <memory>
@@ -56,6 +57,20 @@ namespace Lens::Internal {
         }
 
         [[nodiscard]] Handle byName(const std::string& name) const { return lookup(names_, name); }
+        // Every name in use, sorted.
+        [[nodiscard]] std::vector<std::string> names() const
+        {
+            std::vector<std::string> all;
+            for (const auto& entry : names_) all.push_back(entry.first);
+            std::sort(all.begin(), all.end());
+            return all;
+        }
+        // The name an asset was given, or empty for a handle that finds nothing and for an asset that has none.
+        [[nodiscard]] const std::string& nameOf(Handle handle) const noexcept
+        {
+            static const std::string none;
+            return find(handle) != nullptr ? slots_[handle.index].name : none;
+        }
         [[nodiscard]] Handle byKey(const std::string& key) const { return lookup(keys_, key); }
 
         // Adds a reference. False for a handle that refers to nothing.

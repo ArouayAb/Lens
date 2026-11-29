@@ -8,17 +8,19 @@
 #include "zoom/server/events/EventMethods.hpp"
 #include "zoom/server/session/SessionMethods.hpp"
 #include "zoom/server/trace/TraceMethods.hpp"
+#include "zoom/server/world/WorldMethods.hpp"
 
 namespace Zoom {
 
     Inspector::Inspector(InspectorConfig config, SessionHost& host, InspectorHosts hosts) :
-        host_(host), log_(std::make_shared<EventLog>()), trace_(hosts.trace), waitAtStart_(config.waitAtStart)
+        host_(host), log_(std::make_shared<EventLog>()), trace_(hosts.trace), world_(hosts.world), waitAtStart_(config.waitAtStart)
     {
         for (const InspectMode mode : host_.supportedModes()) config.connection.engine.modes.push_back(inspectModeName(mode)); // what hello says the engine can do
         registerSessionMethods(methods_, session_, host_);
         registerEventMethods(methods_, *log_);
         if (hosts.frames != nullptr) registerCaptureMethods(methods_, host_, *hosts.frames);
         if (hosts.thumbnails != nullptr) registerAnalyzeMethods(methods_, *hosts.thumbnails);
+        if (world_ != nullptr) registerWorldMethods(methods_, *world_, [log = log_](const std::string& kind, nlohmann::json data) { log->events().append(kind, std::move(data)); });
         registerAssertMethods(methods_, host_, hosts.thumbnails, hosts.frames, [log = log_](const std::string& kind, nlohmann::json data) { log->events().append(kind, std::move(data)); });
         if (trace_ != nullptr) registerTraceMethods(methods_, *trace_, subscriptions_, pins_);
         methods_.freeze(); // from here the table is only read, by the server's thread and the engine's
@@ -71,6 +73,7 @@ namespace Zoom {
             const Session::Tick tick = session_.atFrameStart(host_.frame());
             switch (tick.kind) {
                 case Kind::Proceed: {
+                    if (world_ != nullptr) world_->atFrameStart(); // the frame that runs now: a camera that follows a path moves one frame along it
                     if (trace_ != nullptr) {
                         const WorkClock::time_point traceStart = WorkClock::now();
                         subscriptions_.publish(*trace_, [this](uint64_t connection, const std::string& kind, const nlohmann::json& params) { return server_->sendEvent(connection, kind, params); });

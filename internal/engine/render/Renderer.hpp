@@ -102,6 +102,8 @@ namespace Lens::Internal {
 
         // Draws the scene from this camera instead of the scene's active one (a picture for a light probe, for example), or from the scene's own when null. Not owned.
         void setCameraOverride(const Camera* camera) noexcept { cameraOverride_ = camera; }
+        // The camera of the inspection session, when a tool has chosen one (see camera.set): drawn from instead of the scene's, unless an override is set. The renderer reads it every frame; null for none.
+        void setSessionCamera(const std::optional<Camera>* camera) noexcept { sessionCamera_ = camera; }
 
         // The image the scene was drawn into (HDR, before the tone mapping): readable once a frame has been drawn.
         [[nodiscard]] const Rhi::RenderTexture& sceneImage() const noexcept { return scenePass_->image(); }
@@ -172,6 +174,7 @@ namespace Lens::Internal {
         bool emptyAoNeedsClear_{true};
         const Rhi::Texture* boundAo_{nullptr};                 // the occlusion the frame groups point to
         const LightProbes* probes_{nullptr};                   // the baked light probes (not owned)
+        const std::optional<Camera>* sessionCamera_{nullptr};  // not owned
         const Camera* cameraOverride_{nullptr};                // a camera to draw from instead of the scene's (not owned)
         std::unique_ptr<SsgiPass> gi_;                         // made the first time global illumination is on
         std::unique_ptr<Rhi::RenderTexture> emptyGi_;          // one pixel, black: what the scene reads when there is no global illumination

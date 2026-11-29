@@ -36,6 +36,10 @@ mise run zoom -- call session.step '{"frames":120}'
 mise run zoom -- call analyze.temporal '{"threshold":0.05}'        # where and when the picture jumped, by numbers (a lamp that turned on, a flicker)
 mise run zoom -- call assert.record '{"golden":"start"}'           # keep the picture as it is now, in the folder goldens (--inspect-goldens DIR)
 mise run zoom -- call assert.image '{"golden":"start","tolerance":{"channel":2,"pixels":10}}'   # fails with a heatmap of where it differs
+mise run zoom -- call world.get '{"name":"Floor"}'                  # the entity as the entry of a scene file
+mise run zoom -- call world.set '{"entity":3,"patch":{"transform":{"position":[0,2,0]}}}'   # move it; the next capture shows it
+mise run zoom -- call world.query '{"near":{"point":[0,0,0],"radius":5}}'
+mise run zoom -- call camera.set '{"position":[0,8,8],"target":[0,0,0]}'   # draw from here until camera.clear
 mise run zoom -- call session.quit
 ```
 Pictures that a call returns are saved to the folder given with `--out` and their paths are printed. Exit codes: 0 done, 1 the engine refused (its error, with the advice, is printed), 2 wrong use.

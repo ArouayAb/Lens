@@ -68,6 +68,8 @@ namespace Lens {
         bool waitAtStart = false;
         // The folder of golden pictures (assert.image compares the scene with them, assert.record writes them): null or "" for a folder named "goldens" in the working directory. The inspection tool names a golden, never a path.
         const char* goldenDirectory = nullptr;
+        // The folder that scene.load and scene.save read and write scene files in: null or "" for a folder named "scenes" in the working directory. A tool names a file inside it, never a path outside.
+        const char* sceneDirectory = nullptr;
     };
 
     struct EngineConfig {

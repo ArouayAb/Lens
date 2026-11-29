@@ -334,6 +334,17 @@ namespace Lens::Internal {
         return *found;
     }
 
+    std::vector<std::string> AssetsImpl::assetNames(const std::string& kind) const
+    {
+        if (kind == "mesh") return meshes_.names();
+        if (kind == "material") return materials_.names();
+        if (kind == "texture") return textures_.names();
+        if (kind == "environment") return environments_.names();
+        if (kind == "sound") return sounds_.names();
+        if (kind == "font") return fonts_.names();
+        throw std::invalid_argument("there are no assets of the kind '" + kind + "' (use mesh, material, texture, environment, sound or font)");
+    }
+
     bool AssetsImpl::meshBounds(MeshHandle handle, Vec3* boxMin, Vec3* boxMax) const
     {
         const Mesh* mesh = meshes_.find(handle);

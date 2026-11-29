@@ -66,6 +66,8 @@ namespace {
         config.device.backend = Backend::Null;
         config.inspect.socket = path.c_str();
         config.inspect.waitAtStart = true;
+        const std::string scenes = (folder.path / "scenes").string(); // the example of scene.save writes a file: into the test's own folder
+        config.inspect.sceneDirectory = scenes.c_str();
         EngineImpl engine(config);
         std::thread client([&] {
             LensTest::InspectClient tool(path);

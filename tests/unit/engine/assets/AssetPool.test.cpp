@@ -116,3 +116,18 @@ TEST_CASE("the name of a released asset can be used again")
     CHECK(pool.byName("lamp") == second);
     CHECK(pool.find(first) == nullptr);
 }
+
+TEST_CASE("an asset's name is found from its handle, the names are listed sorted, and a released asset has none")
+{
+    Pool pool;
+    const auto zebra = pool.add(make(1), "zebra", "");
+    pool.add(make(2), "apple", "");
+    const auto anonymous = pool.add(make(3), "", "");
+    CHECK(pool.nameOf(zebra) == "zebra");
+    CHECK(pool.nameOf(anonymous).empty());
+    CHECK(pool.names() == std::vector<std::string>{"apple", "zebra"}); // the one with no name is not listed
+    CHECK(pool.nameOf(Pool::Handle{}).empty());
+    pool.release(zebra);
+    CHECK(pool.nameOf(zebra).empty());
+    CHECK(pool.names() == std::vector<std::string>{"apple"});
+}

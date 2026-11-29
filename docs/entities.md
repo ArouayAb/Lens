@@ -13,6 +13,10 @@ them every frame (like Unity and Unreal do).
 The engine does the rest: it reads the command line, finds `lens.json`, creates the window and the graphics, loads the player's settings, loads the
 start scene, runs the frame loop and quits. Run any Lens program with `--help` to see the options it understands.
 
+## Reading and changing entities from a tool
+
+The inspection server (`zoom/README.md`) tells an entity as one of these entries: `world.get` writes it (`internal/engine/scene/EntityJson.cpp`), and `world.spawn` and `world.set` read it through the loader's own readers, so there is one description of what a part looks like. A behaviour is written by its `type` only (its settings are not kept by the engine in a form it can write), and a mesh, material or sound made in code with no name is told in `unnamed` and left out.
+
 ## Parts, from code
 
 What a scene file calls "mesh", "camera", "light", "pointLight" and "spotLight" are the parts an entity can have; every entity also has a `Transform`. From code they are

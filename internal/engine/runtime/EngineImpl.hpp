@@ -17,6 +17,7 @@
 #include "engine/zoom/ZoomFrameAdapter.hpp"
 #include "engine/zoom/ZoomSessionAdapter.hpp"
 #include "engine/zoom/ZoomThumbnailAdapter.hpp"
+#include "engine/zoom/ZoomWorldAdapter.hpp"
 #include "engine/zoom/ZoomTraceAdapter.hpp"
 #include "zoom/server/Inspector.hpp"
 #endif
@@ -107,6 +108,7 @@ namespace Lens::Internal {
         std::unique_ptr<LightProbes> lightProbes_;  // after the device it makes textures with
         std::unique_ptr<PhysicsImpl> physics_;
         std::unique_ptr<AudioImpl> audio_; // after the scene and the assets it reads; before the renderer is irrelevant
+        std::optional<Camera> sessionCamera_;      // the camera a tool chose (camera.set): before the renderer, which reads it every frame
         std::unique_ptr<Renderer> renderer_;
         std::unique_ptr<StatsRecorder> stats_;
         std::unique_ptr<DeveloperTools> tools_;
@@ -122,6 +124,7 @@ namespace Lens::Internal {
         std::unique_ptr<ZoomFrameAdapter> frameHost_;
         std::unique_ptr<ZoomTraceAdapter> traceHost_;
         std::unique_ptr<ZoomThumbnailAdapter> thumbnailHost_;
+        std::unique_ptr<ZoomWorldAdapter> worldHost_;
         std::unique_ptr<Zoom::Inspector> inspector_;
 #endif
     };

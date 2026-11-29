@@ -64,7 +64,13 @@ namespace Lens::Internal {
                                        {}}; // the modes: the inspector asks the session adapter and fills them in
         traceHost_ = std::make_unique<ZoomTraceAdapter>(*telemetry_);
         thumbnailHost_ = std::make_unique<ZoomThumbnailAdapter>(*thumbnails_, *telemetry_, backend_);
-        inspector_ = std::make_unique<Zoom::Inspector>(std::move(inspector), *sessionHost_, Zoom::InspectorHosts{frameHost_.get(), traceHost_.get(), thumbnailHost_.get()});
+        const auto pictureSize = [this]() -> std::pair<uint32_t, uint32_t> {
+            const Zoom::Size size = frameHost_->defaultSize(); // the window's, or the fixed one without a window
+            return {size.width, size.height};
+        };
+        worldHost_ = std::make_unique<ZoomWorldAdapter>(*scene_, *assets_, *entityTypes_, sessionCamera_, pictureSize, config.sceneDirectory != nullptr && config.sceneDirectory[0] != '\0' ? config.sceneDirectory : "scenes");
+        if (renderer_) renderer_->setSessionCamera(&sessionCamera_);
+        inspector_ = std::make_unique<Zoom::Inspector>(std::move(inspector), *sessionHost_, Zoom::InspectorHosts{frameHost_.get(), traceHost_.get(), thumbnailHost_.get(), worldHost_.get()});
 #if LENS_LOGGING
         // The warnings and errors of the log are told to the inspector, whatever thread writes them, to be read as events and as the warnings of the answers (the tap keeps the event log alive).
         const std::shared_ptr<Zoom::EventLog> events = inspector_->eventLog();
@@ -384,6 +390,7 @@ namespace Lens::Internal {
             {
                 Renderer renderer(*device_, *target, *assets_, renderSettingsFrom(settings_->current().graphics)); // a picture looks like the window
                 renderer.setLightProbes(lightProbes_.get());
+                renderer.setSessionCamera(&sessionCamera_); // a picture is drawn from the camera a tool chose too
                 // The canvas is shown at the size that fits it in the picture (the same as the window's when the picture has the window's size).
                 const Size screen = canvas_->size();
                 const float fit = screen.width > 0.0f && screen.height > 0.0f
