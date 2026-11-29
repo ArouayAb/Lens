@@ -40,6 +40,7 @@ namespace Lens::Rhi::Vulkan {
         void drawIndexedInstanced(uint32_t indexCount, uint32_t instanceCount, uint32_t firstInstance) override;
         void draw(uint32_t vertexCount) override;
         void drawInstanced(uint32_t vertexCount, uint32_t instanceCount, uint32_t firstInstance) override;
+        void copyToBuffer(const Rhi::RenderTexture& source, Rhi::Buffer& destination) override;
 
     private:
         const Device* device_{nullptr};
@@ -54,6 +55,7 @@ namespace Lens::Rhi::Vulkan {
 
         uint32_t drawingFace_{0};                         // when the pass draws into one face and mip level of a cube
         uint32_t drawingMip_{0};
+        bool passOpen_{false};                            // between beginRendering and endRendering
         const VulkanRenderTexture* drawingInto_{nullptr}; // the render texture of the pass that is open, if it draws into one
         VkPipelineLayout pipelineLayout_{VK_NULL_HANDLE}; // of the pipeline that is currently set
         VkShaderStageFlags pushStages_{0};

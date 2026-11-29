@@ -1,5 +1,6 @@
 #pragma once
 
+#include <filesystem>
 #include <lens/app/Engine.hpp>
 #include "platform/window/GlfwWindow.hpp"
 #include "zoom/server/capture/FrameHost.hpp"
@@ -10,17 +11,21 @@ namespace Lens::Internal {
     // without), the size to use when none is asked for, PNG encoding, and the numbers of `stats()`. Built only with LENS_INSPECT.
     class ZoomFrameAdapter final : public Zoom::FrameHost {
     public:
-        ZoomFrameAdapter(Engine& engine, const GlfwWindow* window) : engine_(engine), window_(window) {}
+        // `goldens` is the only folder the golden pictures are read from and written to.
+        ZoomFrameAdapter(Engine& engine, const GlfwWindow* window, std::filesystem::path goldens) : engine_(engine), window_(window), goldens_(std::move(goldens)) {}
 
         [[nodiscard]] std::string unsupportedReason() const override;
         [[nodiscard]] Zoom::Image capture(uint32_t width, uint32_t height) override;
         [[nodiscard]] Zoom::Size defaultSize() const override;
         [[nodiscard]] std::vector<uint8_t> encodePng(const Zoom::Image& image) const override;
+        [[nodiscard]] std::optional<Zoom::Image> loadGolden(const std::string& name) const override;
+        void saveGolden(const std::string& name, const Zoom::Image& image) override;
         [[nodiscard]] nlohmann::json frameStats() const override;
 
     private:
         Engine& engine_;
         const GlfwWindow* window_;
+        std::filesystem::path goldens_;
     };
 
 } // Lens::Internal

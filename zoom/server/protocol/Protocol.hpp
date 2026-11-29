@@ -37,6 +37,7 @@ namespace Zoom {
         Timeout = 1007,
         Cancelled = 1008,
         Internal = 1009,
+        AssertionFailed = 1010, // an assert.* method found that what it checks does not hold (the data says how)
     };
     [[nodiscard]] const char* errorName(ErrorCode code) noexcept;
     // Every code, for the description of the protocol and for tests.

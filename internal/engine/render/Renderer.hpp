@@ -34,7 +34,9 @@
 #include "engine/scene/SceneImpl.hpp"
 #include "engine/geometry/ShadowMath.hpp"
 #include "engine/passes/ShadowPass.hpp"
+#include "engine/post/ThumbnailPass.hpp"
 #include "engine/post/ToneMapPass.hpp"
+#include "engine/thumbnail/ThumbnailRing.hpp"
 #include "engine/frame/ToneMapping.hpp"
 #include "rhi/Device.hpp"
 
@@ -108,7 +110,8 @@ namespace Lens::Internal {
         void setProfiler(Profiler* profiler) noexcept { profiler_ = profiler; }
 
         // Where the renderer's choices (the lights, the levels of detail, what is in view) are told as records (docs/telemetry.md). Optional; the topics are made in `core`, which must outlive the renderer.
-        void setTelemetry(Telemetry& core);
+        // `thumbnails` is where the frame thumbnails are kept while the topic `frame.thumbnail` is on (Watch): it must outlive the renderer too.
+        void setTelemetry(Telemetry& core, ThumbnailRing& thumbnails);
 
         // Draws and presents one frame. Does nothing (and returns only the waiting time) if the target cannot be drawn to
         // right now.
@@ -136,6 +139,9 @@ namespace Lens::Internal {
         void adapt(const Environment* environment, const LightProbes::Baked* probes);
         // The scene image is new (or the first): what reads it, the bloom and the tone mapping, reads that one.
         void useSceneImage();
+        // The frame thumbnail: reads the one whose frame has finished (in the frame's slot) into the ring, and records the pass that makes this frame's.
+        void keepThumbnail();
+        void recordThumbnail(Rhi::CommandList& commandList);
         // Makes the bloom pass if there is none, and the images of its chain for the scene image if they are not made yet, and tells the tone mapping where the glow is. Called when bloom is on.
         void prepareBloom();
         // The same for the reflections: the pass, its image for the scene image and the depth image, and where the tone mapping finds them.
@@ -201,6 +207,11 @@ namespace Lens::Internal {
         std::vector<ParticleSystem::Batch> particleBatches_;
         std::optional<LightTopics> lightTopics_;   // set with setTelemetry
         std::optional<SceneTopics> sceneTopics_;
+        Telemetry* telemetry_{nullptr};            // set with setTelemetry, as is what follows
+        ThumbnailRing* thumbnails_{nullptr};
+        Topic* thumbnailTopic_{nullptr};           // the frame thumbnail is made and kept while it is on
+        std::unique_ptr<ThumbnailPass> thumbnailPass_; // made when the thumbnail is first wanted
+        std::vector<uint8_t> thumbnailScratch_{std::vector<uint8_t>(thumbnailBytes)};
         std::vector<LightCandidate> lightScratch_; // the lights that may be the nearest, kept from one frame to the next so that gathering them allocates nothing
         // The scene's environment: the cubes bound in the frame groups (an empty one without).
         std::unique_ptr<Rhi::RenderTexture> emptyCube_;  // one pixel, black, per face

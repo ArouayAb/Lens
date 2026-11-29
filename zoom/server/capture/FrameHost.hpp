@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <nlohmann/json.hpp>
+#include <optional>
 #include <string>
 #include <vector>
 #include "zoom/server/capture/Image.hpp"
@@ -24,6 +25,13 @@ namespace Zoom {
         [[nodiscard]] virtual Size defaultSize() const = 0;
 
         [[nodiscard]] virtual std::vector<uint8_t> encodePng(const Image& image) const = 0;
+
+        // The golden picture of that name (see isGoldenName), or nothing when there is none. The engine keeps goldens in one folder of its own choosing and reads nothing outside it. Throws std::exception, saying why, when
+        // there is one that cannot be read.
+        [[nodiscard]] virtual std::optional<Image> loadGolden(const std::string& name) const = 0;
+
+        // Keeps `image` as the golden picture of that name, replacing one that is there. Throws std::exception, saying why, when it cannot.
+        virtual void saveGolden(const std::string& name, const Image& image) = 0;
 
         // The engine's numbers about its last frame (times, draw calls, memory...), as it chooses to say them.
         [[nodiscard]] virtual nlohmann::json frameStats() const = 0;

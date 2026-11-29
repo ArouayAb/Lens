@@ -31,6 +31,11 @@ mise run zoom -- call session.step '{"frames":60}'      # progress events on sta
 mise run zoom -- call session.hash
 mise run zoom -- call capture.frame '{"width":640,"height":360}' --out /tmp/shots     # a picture of the scene as it is now, saved as a PNG (needs a GPU backend: not --backend null)
 mise run zoom -- call measure.region '{"rect":{"x":0,"y":0,"width":640,"height":120},"stat":["mean","p50"]}'   # brightness of a region, as light
+mise run zoom -- call session.setInspectMode '{"mode":"Watch"}'    # from Watch the renderer keeps a thumbnail of every frame
+mise run zoom -- call session.step '{"frames":120}'
+mise run zoom -- call analyze.temporal '{"threshold":0.05}'        # where and when the picture jumped, by numbers (a lamp that turned on, a flicker)
+mise run zoom -- call assert.record '{"golden":"start"}'           # keep the picture as it is now, in the folder goldens (--inspect-goldens DIR)
+mise run zoom -- call assert.image '{"golden":"start","tolerance":{"channel":2,"pixels":10}}'   # fails with a heatmap of where it differs
 mise run zoom -- call session.quit
 ```
 Pictures that a call returns are saved to the folder given with `--out` and their paths are printed. Exit codes: 0 done, 1 the engine refused (its error, with the advice, is printed), 2 wrong use.

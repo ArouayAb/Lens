@@ -22,6 +22,8 @@ namespace Lens::Rhi {
         [[nodiscard]] virtual uint64_t size() const noexcept = 0;
         // Only for CpuWritable buffers.
         virtual void write(const void* data, uint64_t size, uint64_t offset = 0) = 0;
+        // Copies bytes out. Only for CpuReadable buffers, and only once the GPU has finished the frame whose commands filled it (the frame slot has come round again).
+        virtual void read(void* destination, uint64_t size, uint64_t offset = 0) const = 0;
     };
 
     // --- Textures -----------------------------------------------------------------------------------

@@ -64,7 +64,7 @@ namespace Lens::Rhi::Vulkan {
         const auto sampleFlag = static_cast<VkSampleCountFlagBits>(desc.samples); // the flag values are the counts
         if (!depthOnly) {
             color_ = std::make_unique<Image>(allocator, device, ImageInfo{
-                size, color, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_COLOR_BIT, desc.mipLevels,
+                size, color, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT, VK_IMAGE_ASPECT_COLOR_BIT, desc.mipLevels,
                 VK_SAMPLE_COUNT_1_BIT, desc.cube ? 6u : 1u, desc.cube});
             if (desc.cube) {
                 // One 2D view for every face and mip level: a pass draws into exactly one of them.

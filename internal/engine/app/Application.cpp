@@ -84,6 +84,7 @@ namespace Lens::Internal {
             if (!options.inspect.empty()) {
                 config.inspect.socket = options.inspect.c_str();
                 config.inspect.waitAtStart = options.inspectWait;
+                if (!options.inspectGoldens.empty()) config.inspect.goldenDirectory = options.inspectGoldens.c_str();
             }
             config.settings = project.settings;
             config.settingsFile = settingsFile.c_str();

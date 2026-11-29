@@ -57,6 +57,7 @@ namespace Zoom {
             case ErrorCode::Timeout: return "timeout";
             case ErrorCode::Cancelled: return "cancelled";
             case ErrorCode::Internal: return "internal";
+            case ErrorCode::AssertionFailed: return "assertion_failed";
         }
         return "internal";
     }
@@ -65,7 +66,7 @@ namespace Zoom {
     {
         static const std::vector<ErrorCode> codes = {ErrorCode::ParseError, ErrorCode::InvalidRequest, ErrorCode::MethodNotFound, ErrorCode::BadParams, ErrorCode::Busy,       ErrorCode::Forbidden,
                                                      ErrorCode::Version,    ErrorCode::NotPaused,      ErrorCode::BadEntity,      ErrorCode::Unsupported, ErrorCode::TooLarge, ErrorCode::Timeout,
-                                                     ErrorCode::Cancelled,  ErrorCode::Internal};
+                                                     ErrorCode::Cancelled,  ErrorCode::Internal,   ErrorCode::AssertionFailed};
         return codes;
     }
 

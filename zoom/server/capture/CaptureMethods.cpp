@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <stdexcept>
+#include "zoom/server/capture/CaptureParams.hpp"
 #include "zoom/server/capture/Image.hpp"
 #include "zoom/server/capture/Statistics.hpp"
 #include "zoom/server/protocol/Protocol.hpp"
@@ -11,81 +12,6 @@ namespace Zoom {
     namespace {
 
         using Json = nlohmann::json;
-
-        // How big a picture may be asked for, and the box a picture is brought down into when no size is asked (a big window is not drawn at its full size by default: the picture is for looking at).
-        constexpr uint32_t smallestSide = 16;
-        constexpr uint32_t largestSide = 4096;
-        constexpr uint32_t defaultBoxWidth = 1920;
-        constexpr uint32_t defaultBoxHeight = 1080;
-        constexpr uint32_t statisticCount = 5; // mean, min, max, p50, p99: a list of more is a mistake
-
-        Json sideSchema(const char* what)
-        {
-            return {{"type", "integer"}, {"minimum", smallestSide}, {"maximum", largestSide}, {"description", what}};
-        }
-
-        Json rectSchema()
-        {
-            const Json coordinate = {{"type", "integer"}, {"minimum", 0}, {"maximum", largestSide}};
-            const Json extent = {{"type", "integer"}, {"minimum", 1}, {"maximum", largestSide}};
-            return {{"type", "object"}, {"required", {"x", "y", "width", "height"}}, {"additionalProperties", false}, {"properties", {{"x", coordinate}, {"y", coordinate}, {"width", extent}, {"height", extent}}}};
-        }
-
-        // The params of a method that draws: the size of the picture (all coordinates in the method are in that picture), and what the method adds.
-        Json paramsWith(const Json& extra, const std::vector<std::string>& required = {})
-        {
-            Json properties = {{"width", sideSchema("the width of the picture to draw, in pixels; all coordinates are in this picture (default: the window's, brought down to fit 1920 by 1080)")},
-                               {"height", sideSchema("the height of the picture to draw, in pixels (default: the window's, brought down to fit 1920 by 1080)")}};
-            for (const auto& [key, value] : extra.items()) properties[key] = value;
-            Json schema = {{"type", "object"}, {"additionalProperties", false}, {"properties", properties}};
-            if (!required.empty()) schema["required"] = required;
-            return schema;
-        }
-
-        Rect rectOf(const Json& value)
-        {
-            return {value["x"].get<uint32_t>(), value["y"].get<uint32_t>(), value["width"].get<uint32_t>(), value["height"].get<uint32_t>()};
-        }
-
-        Json rectJson(const Rect& rect) { return {{"x", rect.x}, {"y", rect.y}, {"width", rect.width}, {"height", rect.height}}; }
-
-        // The size to draw at when a call gives none: the engine's own size, brought down (keeping its shape) to fit the default box, and never below the smallest picture.
-        Size defaultPicture(Size window)
-        {
-            if (window.width > defaultBoxWidth || window.height > defaultBoxHeight) {
-                const double scale = std::min(static_cast<double>(defaultBoxWidth) / window.width, static_cast<double>(defaultBoxHeight) / window.height);
-                window.width = static_cast<uint32_t>(window.width * scale);
-                window.height = static_cast<uint32_t>(window.height * scale);
-            }
-            return {std::max(window.width, smallestSide), std::max(window.height, smallestSide)};
-        }
-
-        // The picture the call asks for, drawn now. The size comes validated by the schema; where the engine cannot draw, the call is refused as `unsupported`.
-        Image captured(FrameHost& frames, const Json& params)
-        {
-            if (const std::string why = frames.unsupportedReason(); !why.empty()) throw MethodError(ErrorCode::Unsupported, why);
-            const Size fallback = defaultPicture(frames.defaultSize());
-            const uint32_t width = params.contains("width") ? params["width"].get<uint32_t>() : fallback.width;
-            const uint32_t height = params.contains("height") ? params["height"].get<uint32_t>() : fallback.height;
-            try {
-                return frames.capture(width, height);
-            } catch (const std::exception& error) {
-                throw MethodError(ErrorCode::Internal, std::string("the picture could not be drawn: ") + error.what());
-            }
-        }
-
-        Rect checkedRect(const Image& image, const Json& value, const char* what)
-        {
-            const Rect rect = rectOf(value);
-            if (!contains(image, rect)) {
-                throw MethodError(ErrorCode::BadParams, std::string(what) + " (x " + std::to_string(rect.x) + ", y " + std::to_string(rect.y) + ", " + std::to_string(rect.width) + " by " + std::to_string(rect.height) + ") is not inside the picture, which is " +
-                                                            std::to_string(image.width) + " by " + std::to_string(image.height) + ": ask for a rectangle inside it, or a bigger picture with width and height",
-                                  {{"picture", {{"width", image.width}, {"height", image.height}}}});
-            }
-            return rect;
-        }
-
-        Channel channelOf(const std::string& name) { return name == "r" ? Channel::Red : name == "g" ? Channel::Green : name == "b" ? Channel::Blue : Channel::Luma; }
 
         void addCaptureFrame(MethodTable& table, SessionHost& session, FrameHost& frames)
         {
@@ -106,7 +32,7 @@ namespace Zoom {
 
         void addMeasurePixel(MethodTable& table, SessionHost& session, FrameHost& frames)
         {
-            const Json coordinate = {{"type", "integer"}, {"minimum", 0}, {"maximum", largestSide}};
+            const Json coordinate = {{"type", "integer"}, {"minimum", 0}, {"maximum", largestPictureSide}};
             table.addCore(makeMethod(
                 "measure.pixel", "The colour of one pixel of the picture as the scene looks now: its red, green, blue and alpha (0 to 255) and its brightness (luma, 0 to 1), as encoded and as light.", Role::Observer,
                 paramsWith({{"x", coordinate}, {"y", coordinate}}, {"x", "y"}),
@@ -142,7 +68,7 @@ namespace Zoom {
                     HandlerResult result;
                     result.result = {{"rect", rectJson(rect)}, {"channel", channel}, {"space", space}, {"count", measured.count}, {"frame", uint64Text(session.frame())}};
                     for (const std::string& name : wanted) {
-                        result.result[name] = name == "mean" ? measured.mean : name == "min" ? measured.minimum : name == "max" ? measured.maximum : name == "p50" ? measured.p50 : measured.p99;
+                        result.result[name] = statisticOf(measured, name);
                     }
                     return result;
                 }));

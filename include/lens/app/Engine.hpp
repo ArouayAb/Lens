@@ -66,6 +66,8 @@ namespace Lens {
         const char* socket = nullptr;
         // The engine builds its world, then waits, held at frame 0, until a client lets it run or steps it (so a tool can start from the first frame).
         bool waitAtStart = false;
+        // The folder of golden pictures (assert.image compares the scene with them, assert.record writes them): null or "" for a folder named "goldens" in the working directory. The inspection tool names a golden, never a path.
+        const char* goldenDirectory = nullptr;
     };
 
     struct EngineConfig {

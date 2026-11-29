@@ -47,6 +47,7 @@ namespace Lens::Rhi::Vulkan {
     void VulkanCommandList::beginPass(VkImageView colorView, VkImageView resolveView, VkImageView depthView, VkExtent2D extent, const RenderingDesc& desc,
                                       bool keepDepth, std::span<const VkImageView> extraViews)
     {
+        passOpen_ = true;
         VkRenderingAttachmentInfo colorAttachment{};
         colorAttachment.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
         colorAttachment.imageView = colorView;
@@ -198,6 +199,7 @@ namespace Lens::Rhi::Vulkan {
     void VulkanCommandList::endRendering()
     {
         vkCmdEndRendering(commandBuffer_);
+        passOpen_ = false;
         if (drawingInto_ != nullptr) {
             // The texture is done: what the pass wrote becomes readable by fragment shaders in the passes that follow.
             if (drawingInto_->isCube()) {
@@ -274,6 +276,30 @@ namespace Lens::Rhi::Vulkan {
     void VulkanCommandList::drawInstanced(uint32_t vertexCount, uint32_t instanceCount, uint32_t firstInstance)
     {
         vkCmdDraw(commandBuffer_, vertexCount, instanceCount, 0, firstInstance);
+    }
+
+    void VulkanCommandList::copyToBuffer(const Rhi::RenderTexture& source, Rhi::Buffer& destination)
+    {
+        const VulkanRenderTexture& texture = expect<VulkanRenderTexture>(source);
+        const VulkanBuffer& buffer = expect<VulkanBuffer>(destination);
+        const Image* color = texture.color();
+        const uint32_t pixelBytes = bytesPerPixel(texture.colorFormat());
+        if (passOpen_) throw std::logic_error("copyToBuffer must be called outside a pass");
+        if (color == nullptr || texture.isCube() || texture.samples() != 1 || pixelBytes == 0) throw std::invalid_argument("copyToBuffer needs a flat, single-sample colour texture of an uncompressed format");
+        if (!buffer.isReadable()) throw std::invalid_argument("copyToBuffer needs a CpuReadable buffer");
+        const Rhi::Extent size = texture.extent();
+        if (buffer.size() < static_cast<uint64_t>(size.width) * size.height * pixelBytes) throw std::invalid_argument("copyToBuffer: the buffer is too small for the texture");
+
+        // Shaders read the texture; for the copy it is a transfer source, and then it goes back to being read by shaders.
+        transitionImage(commandBuffer_, {color->handle(), VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                                         VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_READ_BIT});
+        VkBufferImageCopy region{};
+        region.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+        region.imageExtent = {size.width, size.height, 1};
+        vkCmdCopyImageToBuffer(commandBuffer_, color->handle(), VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, buffer.native().handle(), 1, &region);
+        transitionImage(commandBuffer_, {color->handle(), VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                                         VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_READ_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT});
+        // The write into the buffer reaches the CPU when the frame's fence is signalled; no barrier is needed for that.
     }
 
     void VulkanCommandList::drawIndexed(uint32_t indexCount)

@@ -77,7 +77,8 @@ namespace Lens::Rhi {
 
     // Where a buffer lives. GpuOnly is fastest to read for the GPU but can only be filled when created.
     // CpuWritable can be rewritten any time from the CPU (uniforms that change every frame).
-    enum class MemoryKind { GpuOnly, CpuWritable };
+    // CpuReadable is for results: the GPU fills it (CommandList::copyToBuffer) and the CPU reads it back once the frame that wrote it has finished.
+    enum class MemoryKind { GpuOnly, CpuWritable, CpuReadable };
 
     enum class BindingType { UniformBuffer, SampledTexture };
 

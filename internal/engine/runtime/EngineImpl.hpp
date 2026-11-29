@@ -16,6 +16,7 @@
 #if LENS_INSPECT
 #include "engine/zoom/ZoomFrameAdapter.hpp"
 #include "engine/zoom/ZoomSessionAdapter.hpp"
+#include "engine/zoom/ZoomThumbnailAdapter.hpp"
 #include "engine/zoom/ZoomTraceAdapter.hpp"
 #include "zoom/server/Inspector.hpp"
 #endif
@@ -88,6 +89,7 @@ namespace Lens::Internal {
         std::string settingsFile_;
 
         std::unique_ptr<Telemetry> telemetry_;   // first: what emits signals points to it
+        std::unique_ptr<ThumbnailRing> thumbnails_; // the renderer writes it
         std::unique_ptr<ProfilerImpl> profiler_; // what times itself points to it
         std::unique_ptr<TelemetryMeter> meter_;  // the core measuring itself (after the core)
         std::unique_ptr<InputImpl> input_;
@@ -119,6 +121,7 @@ namespace Lens::Internal {
         std::unique_ptr<ZoomSessionAdapter> sessionHost_;
         std::unique_ptr<ZoomFrameAdapter> frameHost_;
         std::unique_ptr<ZoomTraceAdapter> traceHost_;
+        std::unique_ptr<ZoomThumbnailAdapter> thumbnailHost_;
         std::unique_ptr<Zoom::Inspector> inspector_;
 #endif
     };

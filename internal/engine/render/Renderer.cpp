@@ -310,10 +310,30 @@ namespace Lens::Internal {
         frames_[frame].uniforms->write(&uniforms, sizeof(uniforms));
     }
 
-    void Renderer::setTelemetry(Telemetry& core)
+    void Renderer::setTelemetry(Telemetry& core, ThumbnailRing& thumbnails)
     {
         lightTopics_ = registerLightTopics(core);
         sceneTopics_ = registerSceneTopics(core);
+        telemetry_ = &core;
+        thumbnails_ = &thumbnails;
+        thumbnailTopic_ = &core.topics().add({thumbnailTopicName, SignalKind::Metric, "render", TelemetryMode::Watch, false, std::nullopt, "", "Picture brightness (thumbnail)"});
+    }
+
+    void Renderer::keepThumbnail()
+    {
+        if (!thumbnailPass_) return;
+        // The thumbnail of a frame that finished since is read now, when the target gives its slot out again: the GPU is done with it, and nothing waits.
+        const std::optional<uint64_t> taken = thumbnailPass_->collect(target_.frameIndex(), thumbnailScratch_);
+        if (!taken || !thumbnailTopic_->on()) return;
+        thumbnails_->add(*taken, thumbnailScratch_);
+        LENS_METRIC(*thumbnailTopic_, thumbnailMeanLuma(thumbnailScratch_));
+    }
+
+    void Renderer::recordThumbnail(Rhi::CommandList& commandList)
+    {
+        if (!thumbnailPass_) thumbnailPass_ = std::make_unique<ThumbnailPass>(device_, toneMap_->layout(), target_.framesInFlight());
+        const bool blurred = settings_.dof || settings_.motionBlur;
+        thumbnailPass_->record(commandList, toneMap_->sceneBindings(blurred), settings_.hdr ? settings_.exposureStops : 0.0f, settings_.hdr ? settings_.toneMapper : ToneMapper::Linear, target_.frameIndex(), telemetry_->store().currentFrame().frame());
     }
 
     RenderStats Renderer::drawFrame(const SceneImpl& scene, const OverlayFrame* overlay, const std::vector<DebugVertex>* debugLines, const CanvasFrame* canvas, const ParticleSystem* particles)
@@ -336,6 +356,10 @@ namespace Lens::Internal {
             return stats; // minimized or being resized: skip this frame
         }
         ++frameNumber_;
+        if (thumbnails_ != nullptr) {
+            LENS_PROFILE(profiler_, "Thumbnail: collect");
+            keepThumbnail();
+        }
 
         Environment* environment = settings_.environmentLighting ? assets_.environment(scene.environment()) : nullptr;
         const LightProbes::Baked* baked = probes_ != nullptr ? probes_->active(scene) : nullptr;
@@ -510,6 +534,11 @@ namespace Lens::Internal {
             LENS_PROFILE(profiler_, "Record bloom");
             prepareBloom();
             bloom_->record(*commandList);
+        }
+
+        if (thumbnailTopic_ != nullptr && thumbnailTopic_->on()) {
+            LENS_PROFILE(profiler_, "Record thumbnail");
+            recordThumbnail(*commandList);
         }
 
         // The picture: the scene image through the exposure and the tone curve, into the target.

@@ -51,7 +51,7 @@ namespace Lens::Internal {
         if (config.socket == nullptr || config.socket[0] == '\0') return;
 #if LENS_INSPECT
         sessionHost_ = std::make_unique<ZoomSessionAdapter>(*frame_, *scene_, *bodies_, window_.get(), *telemetry_);
-        frameHost_ = std::make_unique<ZoomFrameAdapter>(*this, window_.get());
+        frameHost_ = std::make_unique<ZoomFrameAdapter>(*this, window_.get(), config.goldenDirectory != nullptr && config.goldenDirectory[0] != '\0' ? config.goldenDirectory : "goldens");
         Zoom::InspectorConfig inspector;
         inspector.socketPath = config.socket;
         inspector.waitAtStart = config.waitAtStart;
@@ -63,7 +63,8 @@ namespace Lens::Internal {
 #endif
                                        {}}; // the modes: the inspector asks the session adapter and fills them in
         traceHost_ = std::make_unique<ZoomTraceAdapter>(*telemetry_);
-        inspector_ = std::make_unique<Zoom::Inspector>(std::move(inspector), *sessionHost_, frameHost_.get(), traceHost_.get());
+        thumbnailHost_ = std::make_unique<ZoomThumbnailAdapter>(*thumbnails_, *telemetry_, backend_);
+        inspector_ = std::make_unique<Zoom::Inspector>(std::move(inspector), *sessionHost_, Zoom::InspectorHosts{frameHost_.get(), traceHost_.get(), thumbnailHost_.get()});
 #if LENS_LOGGING
         // The warnings and errors of the log are told to the inspector, whatever thread writes them, to be read as events and as the warnings of the answers (the tap keeps the event log alive).
         const std::shared_ptr<Zoom::EventLog> events = inspector_->eventLog();
@@ -85,6 +86,7 @@ namespace Lens::Internal {
         gpuName_(parts.device->name()),
         settingsFile_(std::move(parts.settingsFile)),
         telemetry_(std::move(parts.telemetry)),
+        thumbnails_(std::move(parts.thumbnails)),
         profiler_(std::move(parts.profiler)),
         meter_(std::make_unique<TelemetryMeter>(*telemetry_)),
         input_(std::move(parts.input)),

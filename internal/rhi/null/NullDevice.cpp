@@ -36,6 +36,17 @@ namespace Lens::Rhi::Null {
                 std::memcpy(bytes_.data() + offset, data, size);
             }
 
+            void read(void* destination, uint64_t size, uint64_t offset) const override
+            {
+                if (memory_ != MemoryKind::CpuReadable) throw std::logic_error("read() needs a CpuReadable buffer");
+                if (offset + size > bytes_.size()) throw std::out_of_range("read() past the end of the buffer");
+                std::memcpy(destination, bytes_.data() + offset, size);
+            }
+
+            [[nodiscard]] bool isReadable() const noexcept { return memory_ == MemoryKind::CpuReadable; }
+            // What a copy leaves in the buffer: the null backend draws nothing, so the pixels are zeros.
+            void clear() { std::fill(bytes_.begin(), bytes_.end(), std::byte{0}); }
+
         private:
             std::vector<std::byte> bytes_;
             MemoryKind memory_;
@@ -376,6 +387,18 @@ namespace Lens::Rhi::Null {
                 ++stats_.unindexedDraws;
                 stats_.vertices += static_cast<size_t>(vertexCount) * instanceCount;
                 stats_.instances += instanceCount;
+            }
+
+            void copyToBuffer(const Rhi::RenderTexture& source, Rhi::Buffer& destination) override
+            {
+                if (rendering_) throw std::logic_error("copyToBuffer must be called outside a pass");
+                auto* buffer = dynamic_cast<NullBuffer*>(&destination);
+                if (buffer == nullptr || !buffer->isReadable()) throw std::invalid_argument("copyToBuffer needs a CpuReadable buffer");
+                const uint32_t pixelBytes = bytesPerPixel(source.colorFormat());
+                if (source.isCube() || source.samples() != 1 || pixelBytes == 0) throw std::invalid_argument("copyToBuffer needs a flat, single-sample colour texture of an uncompressed format");
+                if (buffer->size() < static_cast<uint64_t>(source.extent().width) * source.extent().height * pixelBytes) throw std::invalid_argument("copyToBuffer: the buffer is too small for the texture");
+                buffer->clear();
+                ++stats_.copiesToBuffer;
             }
 
             void drawIndexed(uint32_t indexCount) override { drawIndexedInstanced(indexCount, 1, 0); }

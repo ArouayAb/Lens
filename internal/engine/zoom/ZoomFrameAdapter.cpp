@@ -3,6 +3,7 @@
 #include <stdexcept>
 #include <vector>
 #include "platform/files/ImageIO.hpp"
+#include "zoom/server/analyze/ImageCompare.hpp"
 #include "util/files/Pixels.hpp"
 
 namespace Lens::Internal {
@@ -47,6 +48,36 @@ namespace Lens::Internal {
         data.height = image.height;
         data.pixels = image.rgba;
         return Lens::encodePng(data);
+    }
+
+    namespace {
+
+        // The file of a golden: inside the folder of goldens, by a name that cannot leave it (the methods check the name too; this is the second lock).
+        std::filesystem::path goldenFile(const std::filesystem::path& folder, const std::string& name)
+        {
+            if (!Zoom::isGoldenName(name)) throw std::invalid_argument("not a golden's name: " + name);
+            return folder / (name + ".png");
+        }
+
+    } // namespace
+
+    std::optional<Zoom::Image> ZoomFrameAdapter::loadGolden(const std::string& name) const
+    {
+        const std::filesystem::path file = goldenFile(goldens_, name);
+        if (!std::filesystem::is_regular_file(file)) return std::nullopt;
+        const ImageData data = loadImage(file);
+        return Zoom::Image{data.width, data.height, data.pixels};
+    }
+
+    void ZoomFrameAdapter::saveGolden(const std::string& name, const Zoom::Image& image)
+    {
+        const std::filesystem::path file = goldenFile(goldens_, name);
+        std::filesystem::create_directories(goldens_);
+        ImageData data;
+        data.width = image.width;
+        data.height = image.height;
+        data.pixels = image.rgba;
+        savePng(file, data);
     }
 
     nlohmann::json ZoomFrameAdapter::frameStats() const

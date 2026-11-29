@@ -54,6 +54,23 @@ namespace Lens::Internal {
         dropGroups();
     }
 
+    std::unique_ptr<Rhi::BindGroup>& ToneMapPass::groupFor(bool blurred, bool withBloom, bool reflections)
+    {
+        std::unique_ptr<Rhi::BindGroup>& group = groups_[blurred ? 1 : 0][withBloom ? 1 : 0][reflections ? 1 : 0];
+        if (!group) {
+            const Rhi::BindGroupEntry entries[] = {{0, nullptr, blurred ? blurred_ : scene_}, {1, nullptr, withBloom ? bloom_ : scene_}, {2, nullptr, reflections ? reflections_ : scene_}};
+            group = device_.createBindGroup(*layout_, entries);
+        }
+        return group;
+    }
+
+    const Rhi::BindGroup& ToneMapPass::sceneBindings(bool blurred)
+    {
+        if (scene_ == nullptr) throw std::logic_error("ToneMapPass::sceneBindings needs setSource first");
+        if (blurred && blurred_ == nullptr) throw std::logic_error("ToneMapPass::sceneBindings with the depth of field needs setBlurred first");
+        return *groupFor(blurred, false, false);
+    }
+
     void ToneMapPass::draw(Rhi::CommandList& commandList, float exposureStops, ToneMapper mapper, float bloom, bool reflections, bool blurred, const ColorGrade& grade)
     {
         if (scene_ == nullptr) throw std::logic_error("ToneMapPass::draw needs setSource first");
@@ -61,15 +78,11 @@ namespace Lens::Internal {
         if (withBloom && bloom_ == nullptr) throw std::logic_error("ToneMapPass::draw with bloom needs setBloom first");
         if (reflections && reflections_ == nullptr) throw std::logic_error("ToneMapPass::draw with reflections needs setReflections first");
         if (blurred && blurred_ == nullptr) throw std::logic_error("ToneMapPass::draw with the depth of field needs setBlurred first");
-        std::unique_ptr<Rhi::BindGroup>& group = groups_[blurred ? 1 : 0][withBloom ? 1 : 0][reflections ? 1 : 0];
-        if (!group) {
-            const Rhi::BindGroupEntry entries[] = {{0, nullptr, blurred ? blurred_ : scene_}, {1, nullptr, withBloom ? bloom_ : scene_}, {2, nullptr, reflections ? reflections_ : scene_}};
-            group = device_.createBindGroup(*layout_, entries);
-        }
+        const Rhi::BindGroup& group = *groupFor(blurred, withBloom, reflections);
         const Push push{exposureFactor(exposureStops), static_cast<uint32_t>(mapper), withBloom ? bloom : 0.0f, reflections ? 1.0f : 0.0f,
                          {grade.contrast, grade.saturation, grade.warmth, grade.vignette}, {grade.vignetteRadius, 0.0f, 0.0f, 0.0f}};
         commandList.setPipeline(*pipeline_);
-        commandList.setBindGroup(0, *group);
+        commandList.setBindGroup(0, group);
         commandList.pushConstants(&push, sizeof(push));
         commandList.draw(3);
     }

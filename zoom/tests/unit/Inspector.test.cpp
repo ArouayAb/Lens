@@ -55,6 +55,8 @@ namespace {
         Image capture(uint32_t width, uint32_t height) override { return {width, height, std::vector<uint8_t>(static_cast<size_t>(width) * height * 4, 128)}; }
         Size defaultSize() const override { return {64, 32}; }
         std::vector<uint8_t> encodePng(const Image&) const override { return {0x89, 'P', 'N', 'G'}; }
+        std::optional<Image> loadGolden(const std::string&) const override { return std::nullopt; }
+        void saveGolden(const std::string&, const Image&) override {}
         nlohmann::json frameStats() const override { return {{"drawCalls", 1}}; }
     };
 
@@ -75,7 +77,7 @@ namespace {
             InspectorConfig config;
             config.socketPath = folder.socket();
             config.waitAtStart = wait;
-            inspector = std::make_unique<Inspector>(std::move(config), host, frames);
+            inspector = std::make_unique<Inspector>(std::move(config), host, InspectorHosts{frames, nullptr, nullptr});
             engine = std::thread([this] {
                 while (true) {
                     inspector->atFrameStart();
@@ -351,7 +353,9 @@ TEST_CASE("the picture and measure methods exist only when the engine can draw: 
     Rig with(true, &frames);
     const auto some = methodsOf(with);
     for (const char* name : {"capture.frame", "measure.pixel", "measure.region", "measure.frame"}) CHECK(std::find(some.begin(), some.end(), name) != some.end());
-    CHECK(some.size() == none.size() + 4);
+    for (const char* name : {"assert.image", "assert.record", "assert.measure"}) CHECK(std::find(some.begin(), some.end(), name) != some.end()); // comparing and measuring need the same host
+    CHECK(std::count_if(none.begin(), none.end(), [](const std::string& n) { return n.rfind("assert.", 0) == 0; }) == 0);
+    CHECK(some.size() == none.size() + 7);
 }
 
 TEST_CASE("hello says the modes the engine has, and a client can change the mode over the socket and read it back")

@@ -34,6 +34,8 @@ namespace Lens::Rhi::Null {
         size_t bindGroupBinds{0};
         size_t pushConstantBytes{0};
         size_t regions{0};         // beginRegion calls
+        size_t copiesToBuffer{0};  // copyToBuffer calls
+        size_t waitIdles{0};       // times the CPU was asked to wait for the whole GPU
         size_t viewports{0};       // setViewport calls
         size_t draws{0};           // drawIndexed calls
         size_t indices{0};         // total indices drawn (the indices of the mesh, times its instances)
@@ -71,7 +73,7 @@ namespace Lens::Rhi::Null {
         void setAnisotropyCeiling(float ceiling) override;
         [[nodiscard]] Rhi::MemoryUsage memoryUsage() const override { return {stats_.bytesInUse, 0}; }
 
-        void waitIdle() override {}
+        void waitIdle() override { ++stats_.waitIdles; }
         [[nodiscard]] std::vector<uint8_t> readRenderTexture(const RenderTexture& texture, uint32_t attachment) override;
 
     private:

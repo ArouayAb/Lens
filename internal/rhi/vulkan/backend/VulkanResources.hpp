@@ -26,11 +26,14 @@ namespace Lens::Rhi::Vulkan {
 
         [[nodiscard]] uint64_t size() const noexcept override { return buffer_->size(); }
         void write(const void* data, uint64_t size, uint64_t offset = 0) override;
+        void read(void* destination, uint64_t size, uint64_t offset = 0) const override;
+        [[nodiscard]] bool isReadable() const noexcept { return readable_; }
 
         [[nodiscard]] const Vulkan::Buffer& native() const noexcept { return *buffer_; }
 
     private:
         std::unique_ptr<Vulkan::Buffer> buffer_;
+        bool readable_{false};
     };
 
     class VulkanTexture;

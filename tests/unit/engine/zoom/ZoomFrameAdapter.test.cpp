@@ -6,6 +6,8 @@
 
 #include "engine/runtime/EngineImpl.hpp"
 #include "engine/zoom/ZoomFrameAdapter.hpp"
+#include <unistd.h>
+#include <filesystem>
 #include "platform/files/ImageIO.hpp"
 
 using namespace Lens;
@@ -22,9 +24,20 @@ namespace {
     }
 
     struct Fixture {
+        std::filesystem::path goldens{std::filesystem::temp_directory_path() / ("lens-goldens-" + std::to_string(::getpid()))};
         EngineImpl engine{nullEngineConfig()}; // the engine the adapter draws and reads statistics through
-        ZoomFrameAdapter host{engine, nullptr};
+        ZoomFrameAdapter host{engine, nullptr, goldens};
+        ~Fixture() { std::filesystem::remove_all(goldens); }
     };
+
+    Zoom::Image smallPicture()
+    {
+        Zoom::Image image;
+        image.width = 2;
+        image.height = 2;
+        for (uint8_t i = 0; i < 4; ++i) image.rgba.insert(image.rgba.end(), {static_cast<uint8_t>(i * 50), 10, 20, 255});
+        return image;
+    }
 
 } // namespace
 
@@ -55,6 +68,29 @@ TEST_CASE("a picture is encoded as a PNG that decodes to the same pixels")
     CHECK(decoded.width == 3);
     CHECK(decoded.height == 2);
     CHECK(decoded.pixels == image.rgba);
+}
+
+TEST_CASE("a golden that is saved is found again by its name, and a name that is not there is nothing")
+{
+    Fixture f;
+    CHECK_FALSE(f.host.loadGolden("lights-on").has_value());
+    const Zoom::Image saved = smallPicture();
+    f.host.saveGolden("lights-on", saved);
+    const std::optional<Zoom::Image> loaded = f.host.loadGolden("lights-on");
+    REQUIRE(loaded.has_value());
+    CHECK(loaded->width == 2);
+    CHECK(loaded->rgba == saved.rgba);
+}
+
+TEST_CASE("a golden name that could leave the folder is refused by the adapter, for reading and for writing")
+{
+    Fixture f;
+    for (const char* name : {"../escape", "a/b", "..", "", ".hidden", "name with space"}) {
+        CAPTURE(name);
+        CHECK_THROWS_AS((void)f.host.loadGolden(name), std::invalid_argument);
+        CHECK_THROWS_AS(f.host.saveGolden(name, smallPicture()), std::invalid_argument);
+    }
+    CHECK_FALSE(std::filesystem::exists(f.goldens.parent_path() / "escape.png"));
 }
 
 TEST_CASE("the frame statistics say the numbers of the engine's last frame, by name")

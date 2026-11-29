@@ -22,6 +22,7 @@ namespace Lens::Internal {
         long long profileWarmup{0};  // --profile-warmup N: with --profile-out, the first N frames are not recorded
         std::optional<double> fixedTime; // --fixed-time SECONDS: make time() constant (the same picture every run)
         std::string inspect;         // --inspect PATH: listen for the inspection tool on this Unix socket (builds with LENS_INSPECT only)
+        std::string inspectGoldens;  // --inspect-goldens DIR: the folder of golden pictures of the inspection tool (default: "goldens")
         bool inspectWait{false};     // --inspect-wait: hold the engine at frame 0 until the tool lets it run (needs --inspect)
         bool help{false};            // --help
     };

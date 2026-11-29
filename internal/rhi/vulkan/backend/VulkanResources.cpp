@@ -78,7 +78,10 @@ namespace Lens::Rhi::Vulkan {
     VulkanBuffer::VulkanBuffer(const Allocator& allocator, const Device& device, const BufferDesc& desc, const void* initialData)
     {
         const VkBufferUsageFlags usage = toVk(desc.usage);
-        if (desc.memory == MemoryKind::CpuWritable) {
+        if (desc.memory == MemoryKind::CpuReadable) {
+            readable_ = true;
+            buffer_ = std::make_unique<Vulkan::Buffer>(allocator, desc.size, usage | VK_BUFFER_USAGE_TRANSFER_DST_BIT, BufferMemory::HostReadable);
+        } else if (desc.memory == MemoryKind::CpuWritable) {
             buffer_ = std::make_unique<Vulkan::Buffer>(allocator, desc.size, usage, BufferMemory::HostWritable);
             if (initialData != nullptr) {
                 buffer_->write(initialData, desc.size);
@@ -94,6 +97,12 @@ namespace Lens::Rhi::Vulkan {
     void VulkanBuffer::write(const void* data, uint64_t size, uint64_t offset)
     {
         buffer_->write(data, size, offset);
+    }
+
+    void VulkanBuffer::read(void* destination, uint64_t size, uint64_t offset) const
+    {
+        if (!readable_) throw std::logic_error("read() needs a CpuReadable buffer");
+        buffer_->read(destination, size, offset);
     }
 
     // --- Texture ----------------------------------------------------------------------------------

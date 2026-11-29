@@ -56,6 +56,10 @@ namespace Lens::Rhi {
         // The same `instanceCount` times in one call, without an index buffer: the vertices of each instance are made by the vertex shader from the vertex number (a pipeline with no vertex layout), and
         // the per-instance data are read from the instance buffer at position firstInstance + i (billboards, particles).
         virtual void drawInstanced(uint32_t vertexCount, uint32_t instanceCount, uint32_t firstInstance) = 0;
+
+        // Copies the colour image of a render texture into a CpuReadable buffer, row after row without padding (Buffer::read then gives the pixels, once the frame is finished). Outside a pass. The texture must be flat,
+        // single-sample, of a format with a size per pixel (not compressed), and have been drawn into already; it stays readable by shaders. Throws when the buffer is too small or is not CpuReadable.
+        virtual void copyToBuffer(const RenderTexture& source, Buffer& destination) = 0;
     };
 
 } // Lens::Rhi

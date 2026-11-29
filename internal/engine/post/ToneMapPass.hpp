@@ -31,8 +31,14 @@ namespace Lens::Internal {
         // scene after the depth of field instead of the sharp one; it needs setBlurred first.
         void draw(Rhi::CommandList& commandList, float exposureStops, ToneMapper mapper, float bloom = 0.0f, bool reflections = false, bool blurred = false, const ColorGrade& grade = {});
 
+        // What a pass that reads the scene alone (no glow, no reflections) binds: the scene image, or the blurred one. The group belongs to this pass and is dropped when an input changes, so take it again
+        // each frame. `layout()` is the layout of the group.
+        [[nodiscard]] const Rhi::BindGroup& sceneBindings(bool blurred);
+        [[nodiscard]] const Rhi::BindGroupLayout& layout() const noexcept { return *layout_; }
+
     private:
         void dropGroups();
+        [[nodiscard]] std::unique_ptr<Rhi::BindGroup>& groupFor(bool blurred, bool withBloom, bool reflections);
 
         // What the shader reads as push constants. Must match `Push` in tonemap.frag.
         struct Push {

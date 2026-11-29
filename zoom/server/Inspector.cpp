@@ -2,6 +2,7 @@
 
 #include <chrono>
 
+#include "zoom/server/analyze/AnalyzeMethods.hpp"
 #include "zoom/server/protocol/Protocol.hpp"
 #include "zoom/server/capture/CaptureMethods.hpp"
 #include "zoom/server/events/EventMethods.hpp"
@@ -10,13 +11,15 @@
 
 namespace Zoom {
 
-    Inspector::Inspector(InspectorConfig config, SessionHost& host, FrameHost* frames, TraceHost* trace) :
-        host_(host), log_(std::make_shared<EventLog>()), trace_(trace), waitAtStart_(config.waitAtStart)
+    Inspector::Inspector(InspectorConfig config, SessionHost& host, InspectorHosts hosts) :
+        host_(host), log_(std::make_shared<EventLog>()), trace_(hosts.trace), waitAtStart_(config.waitAtStart)
     {
         for (const InspectMode mode : host_.supportedModes()) config.connection.engine.modes.push_back(inspectModeName(mode)); // what hello says the engine can do
         registerSessionMethods(methods_, session_, host_);
         registerEventMethods(methods_, *log_);
-        if (frames != nullptr) registerCaptureMethods(methods_, host_, *frames);
+        if (hosts.frames != nullptr) registerCaptureMethods(methods_, host_, *hosts.frames);
+        if (hosts.thumbnails != nullptr) registerAnalyzeMethods(methods_, *hosts.thumbnails);
+        registerAssertMethods(methods_, host_, hosts.thumbnails, hosts.frames, [log = log_](const std::string& kind, nlohmann::json data) { log->events().append(kind, std::move(data)); });
         if (trace_ != nullptr) registerTraceMethods(methods_, *trace_, subscriptions_);
         methods_.freeze(); // from here the table is only read, by the server's thread and the engine's
         config.connection.warnings = log_.get();

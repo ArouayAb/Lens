@@ -40,6 +40,25 @@ TEST_CASE("the pass cannot draw before it has a source, and then draws one trian
     CHECK(nullDevice.stats().pipelines == 1);
 }
 
+TEST_CASE("the scene bindings are the group of the scene image alone, and need the inputs they name")
+{
+    Rhi::Null::NullDevice nullDevice;
+    Rhi::Device& device = nullDevice;
+    auto target = device.createOffscreenTarget({16, 16});
+    Rhi::RenderTextureDesc desc;
+    desc.extent = {16, 16};
+    const auto scene = device.createRenderTexture(desc);
+    ToneMapPass pass(device, *target);
+    CHECK_THROWS_AS((void)pass.sceneBindings(false), std::logic_error); // no source yet
+    pass.setSource(*scene);
+    const Rhi::BindGroup& first = pass.sceneBindings(false);
+    CHECK(&pass.sceneBindings(false) == &first);                        // made once, handed out again
+    CHECK_THROWS_AS((void)pass.sceneBindings(true), std::logic_error);  // the blurred image was not set
+    const auto blurred = device.createRenderTexture(desc);
+    pass.setBlurred(*blurred);
+    CHECK_NOTHROW((void)pass.sceneBindings(true));
+}
+
 TEST_CASE("a new source can be set when the scene image is made again")
 {
     Rhi::Null::NullDevice nullDevice;

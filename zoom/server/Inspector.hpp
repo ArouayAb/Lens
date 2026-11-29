@@ -3,6 +3,7 @@
 #include <chrono>
 #include <memory>
 #include <string>
+#include "zoom/server/analyze/AnalyzeMethods.hpp"
 #include "zoom/server/events/EventLog.hpp"
 #include "zoom/server/methods/MethodTable.hpp"
 #include "zoom/server/transport/Server.hpp"
@@ -12,6 +13,13 @@
 #include "zoom/server/trace/TraceSubscriptions.hpp"
 
 namespace Zoom {
+
+    // What the engine can tell and show, each optional: a method group is registered only for the hosts that are given.
+    struct InspectorHosts {
+        FrameHost* frames{nullptr};          // an engine that can draw: the methods that capture, measure and compare with goldens
+        TraceHost* trace{nullptr};           // an engine that tells of its decisions as records: the trace methods
+        ThumbnailHost* thumbnails{nullptr};  // an engine that keeps frame thumbnails: the analyze methods and assert.stable
+    };
 
     struct InspectorConfig {
         std::string socketPath;
@@ -25,9 +33,7 @@ namespace Zoom {
     class Inspector {
     public:
         // Throws std::runtime_error with what to do when the socket cannot be made.
-        // `frames` is optional: an engine that can draw gives it, and the methods that capture and measure are registered; without it there are none.
-        // `trace` is optional too: an engine that tells of its decisions as records gives it, and the trace methods are registered; without it there are none.
-        Inspector(InspectorConfig config, SessionHost& host, FrameHost* frames = nullptr, TraceHost* trace = nullptr);
+        Inspector(InspectorConfig config, SessionHost& host, InspectorHosts hosts = {});
 
         // Call at the start of every frame. Returns when the engine should run the frame (or quit: check quitRequested).
         void atFrameStart();

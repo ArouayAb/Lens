@@ -7,6 +7,7 @@
 #include "engine/assets/AssetsImpl.hpp"
 #include "engine/audio/AudioImpl.hpp"
 #include "engine/canvas/CanvasImpl.hpp"
+#include "engine/thumbnail/ThumbnailRing.hpp"
 #include "engine/tools/DeveloperTools.hpp"
 #include "engine/common/FrameLoop.hpp"
 #include "engine/profiling/ProfilerImpl.hpp"
@@ -28,6 +29,7 @@ namespace Lens::Internal {
     // (also when creating one of them fails halfway): a part never outlives what it needs.
     struct Subsystems {
         std::unique_ptr<Telemetry> telemetry;   // first: the profiler and what is inspected hold a reference to it
+        std::unique_ptr<ThumbnailRing> thumbnails; // the renderer keeps the frame thumbnails here, and the inspection server reads them
         std::unique_ptr<ProfilerImpl> profiler; // second: the parts that time themselves hold a pointer to it
         std::unique_ptr<InputImpl> input;
         std::unique_ptr<ActionsImpl> actions;

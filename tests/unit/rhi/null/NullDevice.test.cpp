@@ -810,3 +810,70 @@ TEST_CASE("a render texture can be drawn over once it has been drawn into, but a
     target->endFrame();
 }
 
+
+TEST_CASE("a CpuReadable buffer is read back, and the other kinds of buffer refuse it")
+{
+    Rhi::Null::NullDevice nullDevice;
+    Rhi::Device& device = nullDevice;
+    const auto readable = device.createBuffer({16, Rhi::BufferUsage::Uniform, Rhi::MemoryKind::CpuReadable}, nullptr);
+    uint8_t bytes[16];
+    CHECK_NOTHROW(readable->read(bytes, 16));
+    CHECK_NOTHROW(readable->read(bytes, 4, 12));
+    CHECK_THROWS_AS(readable->read(bytes, 4, 14), std::out_of_range);
+    CHECK_THROWS_AS(readable->write(bytes, 16), std::logic_error); // the GPU writes it, not the CPU
+    const auto writable = device.createBuffer({16, Rhi::BufferUsage::Uniform, Rhi::MemoryKind::CpuWritable}, nullptr);
+    CHECK_THROWS_AS(writable->read(bytes, 16), std::logic_error);
+}
+
+TEST_CASE("copyToBuffer fills a CpuReadable buffer outside a pass, and refuses what cannot be copied")
+{
+    Rhi::Null::NullDevice nullDevice;
+    Rhi::Device& device = nullDevice;
+    auto target = device.createOffscreenTarget({16, 16});
+    Rhi::RenderTextureDesc desc;
+    desc.extent = {4, 2};
+    desc.colorFormat = Rhi::Format::Rgba8Unorm;
+    const auto image = device.createRenderTexture(desc);
+    const auto big = device.createBuffer({4 * 2 * 4, Rhi::BufferUsage::Uniform, Rhi::MemoryKind::CpuReadable}, nullptr);
+    const auto small = device.createBuffer({4 * 2 * 4 - 1, Rhi::BufferUsage::Uniform, Rhi::MemoryKind::CpuReadable}, nullptr);
+    const auto notReadable = device.createBuffer({64, Rhi::BufferUsage::Uniform, Rhi::MemoryKind::CpuWritable}, nullptr);
+    Rhi::CommandList* commands = target->beginFrame();
+    REQUIRE(commands != nullptr);
+    commands->beginRendering(*image, {});
+    commands->endRendering();
+
+    CHECK_NOTHROW(commands->copyToBuffer(*image, *big));
+    CHECK(nullDevice.stats().copiesToBuffer == 1);
+    CHECK_THROWS_AS(commands->copyToBuffer(*image, *small), std::invalid_argument);
+    CHECK_THROWS_AS(commands->copyToBuffer(*image, *notReadable), std::invalid_argument);
+    commands->beginRendering({});
+    CHECK_THROWS_AS(commands->copyToBuffer(*image, *big), std::logic_error); // a pass is open
+    commands->endRendering();
+    target->endFrame();
+}
+
+TEST_CASE("copyToBuffer refuses a cube, an anti-aliased texture and a depth texture")
+{
+    Rhi::Null::NullDevice nullDevice;
+    Rhi::Device& device = nullDevice;
+    auto target = device.createOffscreenTarget({16, 16});
+    const auto buffer = device.createBuffer({4096, Rhi::BufferUsage::Uniform, Rhi::MemoryKind::CpuReadable}, nullptr);
+    Rhi::RenderTextureDesc cube;
+    cube.extent = {4, 4};
+    cube.cube = true;
+    Rhi::RenderTextureDesc multisampled;
+    multisampled.extent = {4, 4};
+    multisampled.samples = 4;
+    multisampled.depthFormat = Rhi::Format::Depth32Float;
+    Rhi::RenderTextureDesc depth;
+    depth.extent = {4, 4};
+    depth.colorFormat = Rhi::Format::Undefined;
+    depth.depthFormat = Rhi::Format::Depth32Float;
+    Rhi::CommandList* commands = target->beginFrame();
+    REQUIRE(commands != nullptr);
+    for (const Rhi::RenderTextureDesc& desc : {cube, multisampled, depth}) {
+        const auto texture = device.createRenderTexture(desc);
+        CHECK_THROWS_AS(commands->copyToBuffer(*texture, *buffer), std::invalid_argument);
+    }
+    target->endFrame();
+}

@@ -109,6 +109,17 @@
       "noiseMs": 5.407649999999999e-05,
       "pairs": 100,
       "scenario": "inspect-modes"
+    },
+    {
+      "date": "2026-11-29",
+      "highMs": 0.002339881258333333,
+      "lowMs": 0.0022366341166666663,
+      "machine": "Darwin arm64",
+      "meanMs": 0.0022883333250000005,
+      "mode": "watch",
+      "noiseMs": 9.472576666666697e-05,
+      "pairs": 60,
+      "scenario": "thumbnail"
     }
   ]
 }

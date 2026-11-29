@@ -18,6 +18,7 @@ namespace Lens::Internal {
 
         // The input comes first: the player's bindings in the settings file go to the actions, which wait for the game to define them.
         parts.telemetry = std::make_unique<Telemetry>();
+        parts.thumbnails = std::make_unique<ThumbnailRing>();
         parts.profiler = std::make_unique<ProfilerImpl>(*parts.telemetry);
         parts.input = std::make_unique<InputImpl>();
         parts.actions = std::make_unique<ActionsImpl>(*parts.input);
@@ -79,7 +80,7 @@ namespace Lens::Internal {
             parts.renderer = std::make_unique<Renderer>(*parts.device, *parts.target, *parts.assets,
                                                         renderSettingsFrom(parts.settings->current().graphics));
             parts.renderer->setProfiler(parts.profiler.get());
-            parts.renderer->setTelemetry(*parts.telemetry);
+            parts.renderer->setTelemetry(*parts.telemetry, *parts.thumbnails);
             parts.settings->setRenderer(parts.renderer.get());
         }
         parts.settings->setAssets(parts.assets.get());

@@ -768,3 +768,91 @@ TEST_CASE("a renderer that never uses depth of field makes none of its images or
     CHECK(world.device.stats().pipelines == before.pipelines);
     CHECK(world.device.stats().renderTextures == before.renderTextures);
 }
+
+TEST_CASE("the frame thumbnail is made only while its topic is on, and is kept in the ring when the frame's slot comes round again")
+{
+    NullWorld world;
+    Telemetry core;
+    ThumbnailRing ring(8 * thumbnailBytes);
+    world.renderer.setTelemetry(core, ring);
+    Topic* topic = core.topics().find("frame.thumbnail");
+    REQUIRE(topic != nullptr);
+    CHECK(topic->level() == TelemetryMode::Watch);
+
+    uint64_t frame = 0;
+    const auto draw = [&] {
+        core.beginFrame(++frame);
+        world.renderer.drawFrame(world.scene);
+        core.endFrame();
+    };
+    for (int i = 0; i < 4; ++i) draw();
+    CHECK(world.device.stats().copiesToBuffer == 0); // Armed and Off cost nothing: no pass, no copy
+    CHECK(ring.empty());
+
+    core.setMode(TelemetryMode::Watch);
+    const size_t idleWaitsBefore = world.device.stats().waitIdles;
+    for (int i = 0; i < 6; ++i) draw(); // frames 5 to 10
+    CHECK(world.device.stats().copiesToBuffer == 6);
+    CHECK(world.device.stats().waitIdles == idleWaitsBefore); // the thumbnails are read when their slot comes round: the engine never waits for the GPU for them
+    REQUIRE(ring.size() == 4);          // frames 5 to 8: those of 9 and 10 are still on their way, in their slots
+    CHECK(ring.oldest() == 5);
+    CHECK(ring.newest() == 8);
+    CHECK(topic->signals() >= 4);       // the brightness of each frame that came back
+}
+
+TEST_CASE("the thumbnails stop when the topic is turned off, and the frame that was still on its way is not kept")
+{
+    NullWorld world;
+    Telemetry core;
+    ThumbnailRing ring(8 * thumbnailBytes);
+    world.renderer.setTelemetry(core, ring);
+    core.setMode(TelemetryMode::Watch);
+    uint64_t frame = 0;
+    const auto draw = [&] {
+        core.beginFrame(++frame);
+        world.renderer.drawFrame(world.scene);
+        core.endFrame();
+    };
+    for (int i = 0; i < 5; ++i) draw();
+    const size_t kept = ring.size();
+    const size_t copies = world.device.stats().copiesToBuffer;
+    core.setMode(TelemetryMode::Armed);
+    for (int i = 0; i < 4; ++i) draw();
+    CHECK(world.device.stats().copiesToBuffer == copies);
+    CHECK(ring.size() == kept);
+}
+
+TEST_CASE("a minimized window records and collects no thumbnail, and the frame numbers of the ring stay in order")
+{
+    Rhi::Null::NullDevice device;
+    Rhi::Extent windowSize{800, 600};
+    const Rhi::NativeWindow window{nullptr, [&]() { return windowSize; }};
+    auto target = device.createWindowTarget(window);
+    AssetsImpl assets(device);
+    EntityTypeRegistry registry;
+    SceneImpl scene(assets, registry);
+    Renderer renderer(device, *target, assets);
+    Telemetry core;
+    ThumbnailRing ring(8 * thumbnailBytes);
+    renderer.setTelemetry(core, ring);
+    core.setMode(TelemetryMode::Watch);
+    uint64_t frame = 0;
+    const auto draw = [&] {
+        core.beginFrame(++frame);
+        renderer.drawFrame(scene);
+        core.endFrame();
+    };
+    draw();
+    windowSize = {0, 0};
+    draw();
+    draw();
+    windowSize = {800, 600};
+    for (int i = 0; i < 4; ++i) draw();
+    uint64_t previous = 0;
+    for (uint64_t f = 1; f <= frame; ++f) {
+        if (ring.pixels(f).empty()) continue;
+        CHECK(f > previous);
+        previous = f;
+    }
+    CHECK(ring.size() >= 2);
+}

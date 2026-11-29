@@ -54,6 +54,8 @@ namespace {
             bytes.push_back(static_cast<uint8_t>(image.height));
             return bytes;
         }
+        std::optional<Image> loadGolden(const std::string&) const override { return std::nullopt; }
+        void saveGolden(const std::string&, const Image&) override {}
         Json frameStats() const override { return {{"drawCalls", 7}, {"fps", 60.0}}; }
     };
 

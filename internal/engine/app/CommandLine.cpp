@@ -93,6 +93,7 @@ namespace Lens::Internal {
             else if (name == "--fixed-time") options.fixedTime = toSeconds(name, value());
             else if (name == "--inspect") options.inspect = value();
             else if (name == "--inspect-wait") options.inspectWait = true;
+            else if (name == "--inspect-goldens") options.inspectGoldens = value();
             else if (name == "--help" || name == "-h") options.help = true;
             else parsed.rest.push_back(arguments[i]);
         }
@@ -121,6 +122,7 @@ namespace Lens::Internal {
             "  --fixed-time S      make the time constant, so every run draws the same picture\n"
             "  --inspect PATH      listen on this Unix socket for the inspection tool (not in release builds)\n"
             "  --inspect-wait      with --inspect: hold the engine at frame 0 until the tool lets it run\n"
+            "  --inspect-goldens DIR  with --inspect: the folder of golden pictures (default: goldens)\n"
             "  --help              this text\n");
     }
 

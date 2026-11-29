@@ -181,3 +181,39 @@ TEST_CASE("the real mesh pipeline draws a triangle, with an instance buffer and 
     CHECK(at(8, 24) == 0);
     CHECK(at(24, 24) == 0);
 }
+
+TEST_CASE("copyToBuffer on a real GPU brings a drawn colour to a CpuReadable buffer, and refuses what the null backend refuses")
+{
+    REQUIRE_VULKAN_DEVICE(device);
+    const auto target = device->createOffscreenTarget({16, 16});
+    RenderTextureDesc desc;
+    desc.extent = {4, 2};
+    desc.colorFormat = Format::Rgba8Unorm;
+    const auto image = device->createRenderTexture(desc);
+    const auto readable = device->createBuffer({4 * 2 * 4, BufferUsage::Uniform, MemoryKind::CpuReadable}, nullptr);
+    const auto small = device->createBuffer({4 * 2 * 4 - 1, BufferUsage::Uniform, MemoryKind::CpuReadable}, nullptr);
+    const auto writable = device->createBuffer({64, BufferUsage::Uniform, MemoryKind::CpuWritable}, nullptr);
+
+    CommandList* commands = target->beginFrame();
+    REQUIRE(commands != nullptr);
+    commands->beginRendering(*image, {{1.0f, 0.0f, 0.0f, 1.0f}, 1.0f}); // red
+    commands->endRendering();
+    CHECK_THROWS_AS(commands->copyToBuffer(*image, *small), std::invalid_argument);
+    CHECK_THROWS_AS(commands->copyToBuffer(*image, *writable), std::invalid_argument);
+    commands->copyToBuffer(*image, *readable);
+    commands->copyToBuffer(*image, *readable); // the texture is readable again after a copy, so a second one is fine
+    commands->beginRendering({});
+    CHECK_THROWS_AS(commands->copyToBuffer(*image, *readable), std::logic_error); // a pass is open on the target (a render texture pass would be refused too)
+    commands->endRendering();
+    target->endFrame();
+    device->waitIdle();
+
+    std::vector<uint8_t> pixels(4 * 2 * 4);
+    readable->read(pixels.data(), pixels.size());
+    for (size_t pixel = 0; pixel < 8; ++pixel) {
+        CHECK(pixels[pixel * 4 + 0] == 255);
+        CHECK(pixels[pixel * 4 + 1] == 0);
+        CHECK(pixels[pixel * 4 + 2] == 0);
+    }
+    CHECK_THROWS_AS(writable->read(pixels.data(), 4), std::logic_error);
+}
