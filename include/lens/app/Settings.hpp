@@ -139,9 +139,8 @@ namespace Lens {
         // Whether objects that are drawn the same way (the same mesh and the same material) are drawn together, in one call to the GPU with one instance for each: a thousand crates are one draw
         // call and not a thousand. The picture is the same (a test compares them); off, every object is a draw call of its own, which is what the GPU's driver pays for. For comparing.
         bool instancing = true;
-        // Whether each part of the picture only looks at the point lights that can reach it (the picture is cut in 16 by 9 tiles, each with its own list of at most 32 lights, the nearest
-        // to the camera first). The picture is the same when no more than 32 lights share a tile (a test compares them); off, every tile lists the 32 nearest lights, which is what every
-        // pixel then checks. For comparing.
+        // Whether each part of the picture only looks at the point lights that can reach it (the picture is cut in 16 by 9 tiles, each with a mask of the lights that reach it, so no tile leaves a
+        // light out). The picture is the same as checking every light at every pixel (a test compares them); off, every pixel checks every light. For comparing.
         bool lightCulling = true;
     };
 

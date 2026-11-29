@@ -355,7 +355,7 @@ GPU time of the Scene pass at 100,000 cubes, 1280 by 720, 4x anti-aliasing, medi
 | 128 | 1.6 ms | 3.8 ms (the 32 nearest only) |
 
 **128 lights cost what 16 did**, and the 16 are cheaper than before (2.1 ms with the check of reach alone). The picture is the same as with every pixel checking every light, to the last bit, for scenes where
-no tile has more than 32 lights (a GPU test with 12 lights in a grid and 28 scattered ones, which also fails when the rectangle of a light is deliberately made too small). A property test checks, for random
+no tile has more than 32 lights (a GPU test with 12 lights in a grid and 28 scattered ones, which also fails when the rectangle of a light is deliberately made too small). That limit is gone (the lights popping, #16 (lights that appear and disappear): the tiles have masks of 128 bits now, and the picture is the same for any scene). A property test checks, for random
 cameras and lights, that every point inside a light's reach has the light in its tile's list.
 
 ## Motion blur

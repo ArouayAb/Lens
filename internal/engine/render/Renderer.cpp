@@ -272,7 +272,11 @@ namespace Lens::Internal {
         for (uint32_t i = 0; i < lights.pointLightCount; ++i) {
             uniforms.pointLights[i] = lights.pointLights[i];
         }
-        buildLightTiles(lights, uniforms.view, plainProjection, camera.nearPlane, settings_.lightCulling, uniforms.lightTiles);
+        // How busy the tiles are is worked out only while someone reads it (its topic is on).
+        const bool tellTiles = lightTopics_ && lightTopics_->tileMostWanted->on();
+        LightTileStats tileStats;
+        buildLightTiles(lights, uniforms.view, plainProjection, camera.nearPlane, settings_.lightCulling, uniforms.lightTiles, tellTiles ? &tileStats : nullptr);
+        if (tellTiles) recordLightTiles(*lightTopics_, tileStats);
         if (shadows != nullptr) {
             // y: how wide the light is, as the tangent of half the sun's size in the sky (a point on a surface sees the sun as a disc this wide, so the shadow edge is this much wider for each metre between the
             // thing and the surface)

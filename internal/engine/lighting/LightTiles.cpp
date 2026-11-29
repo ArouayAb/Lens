@@ -1,7 +1,7 @@
 #include "engine/lighting/LightTiles.hpp"
 
 #include <algorithm>
-#include <array>
+#include <bit>
 #include <cmath>
 #include <cstring>
 
@@ -53,30 +53,39 @@ namespace Lens::Internal {
 
     } // namespace
 
-    void buildLightTiles(const FrameLights& lights, const Mat4& view, const Mat4& projection, float nearPlane, bool cullLights, LightTileData& tiles)
+    void buildLightTiles(const FrameLights& lights, const Mat4& view, const Mat4& projection, float nearPlane, bool cullLights, LightTileData& tiles, LightTileStats* stats)
     {
-        std::memset(&tiles, 0xFF, sizeof(tiles)); // every slot is the end mark until a light is put in it
-        std::array<uint8_t, lightTileCount> filled{};
+        std::memset(&tiles, 0, sizeof(tiles)); // no light reaches any tile until its bit is set
         for (uint32_t light = 0; light < lights.pointLightCount; ++light) {
             const TileRect rect = cullLights ? rectOf(lights.pointLights[light], view, projection, nearPlane) : everything;
             if (!rect.any) continue;
+            const uint32_t word = light / lightsPerMaskWord;
+            const uint32_t bit = 1u << (light % lightsPerMaskWord);
             for (uint32_t y = rect.y0; y <= rect.y1; ++y) {
-                for (uint32_t x = rect.x0; x <= rect.x1; ++x) {
-                    const uint32_t tile = y * lightTilesX + x;
-                    if (filled[tile] >= lightTileSlots) continue; // a full list keeps the nearest lights, which came first
-                    const uint32_t slot = filled[tile]++;
-                    uint32_t& word = tiles.words[tile * (lightTileSlots / 4) + slot / 4];
-                    const uint32_t shift = (slot % 4) * 8;
-                    word = (word & ~(0xFFu << shift)) | (light << shift);
-                }
+                for (uint32_t x = rect.x0; x <= rect.x1; ++x) tiles.words[(y * lightTilesX + x) * lightMaskWords + word] |= bit;
+            }
+        }
+        if (stats != nullptr) {
+            *stats = {};
+            for (uint32_t tile = 0; tile < lightTileCount; ++tile) {
+                uint32_t wanted = 0;
+                for (uint32_t word = 0; word < lightMaskWords; ++word) wanted += static_cast<uint32_t>(std::popcount(tiles.words[tile * lightMaskWords + word]));
+                stats->mostWanted = std::max(stats->mostWanted, wanted);
             }
         }
     }
 
     uint32_t lightTileEntry(const LightTileData& tiles, uint32_t tile, uint32_t slot)
     {
-        const uint32_t word = tiles.words[tile * (lightTileSlots / 4) + slot / 4];
-        return (word >> ((slot % 4) * 8)) & 0xFFu;
+        uint32_t seen = 0;
+        for (uint32_t word = 0; word < lightMaskWords; ++word) {
+            uint32_t bits = tiles.words[tile * lightMaskWords + word];
+            while (bits != 0) {
+                if (seen++ == slot) return word * lightsPerMaskWord + static_cast<uint32_t>(std::countr_zero(bits));
+                bits &= bits - 1; // the lowest set bit is done
+            }
+        }
+        return lightTileEnd;
     }
 
 } // Lens::Internal

@@ -41,7 +41,7 @@ namespace {
     std::vector<uint32_t> listOf(const LightTileData& tiles, uint32_t tile)
     {
         std::vector<uint32_t> list;
-        for (uint32_t slot = 0; slot < lightTileSlots; ++slot) {
+        for (uint32_t slot = 0; slot < maxPointLights; ++slot) {
             const uint32_t entry = lightTileEntry(tiles, tile, slot);
             if (entry == lightTileEnd) break;
             list.push_back(entry);
@@ -120,27 +120,47 @@ TEST_CASE("a light wholly outside the picture is in no list")
     for (uint32_t tile = 0; tile < lightTileCount; ++tile) CHECK(listOf(tiles, tile).empty());
 }
 
-TEST_CASE("a tile keeps the first 32 lights that reach it, which are the nearest, and the lists end with the mark when they are not full")
+TEST_CASE("a tile has every light that reaches it, however many, nearest first: the cap of 32 that made lights pop is gone")
 {
     const Camera camera = makeCamera();
     FrameLights lights;
-    for (uint32_t i = 0; i < 60; ++i) { // 60 lights that all reach the middle of the picture, nearest first
-        lights.pointLights[i].positionRadius = {0.0f, 0.0f, -5.0f - static_cast<float>(i) * 0.1f, 3.0f};
+    for (uint32_t i = 0; i < maxPointLights; ++i) { // 128 lights that all reach the middle of the picture, nearest first
+        lights.pointLights[i].positionRadius = {0.0f, 0.0f, -5.0f - static_cast<float>(i) * 0.05f, 3.0f};
     }
-    lights.pointLightCount = 60;
+    lights.pointLightCount = maxPointLights;
+    LightTileData tiles;
+    LightTileStats stats;
+    buildLightTiles(lights, camera.view(), camera.projection(aspect), nearPlane, true, tiles, &stats);
+    const int middle = tileOfWorldPoint({0.0f, 0.0f, -5.0f}, camera.view(), camera.projection(aspect));
+    REQUIRE(middle >= 0);
+    const std::vector<uint32_t> list = listOf(tiles, static_cast<uint32_t>(middle));
+    REQUIRE(list.size() == maxPointLights);
+    for (uint32_t slot = 0; slot < maxPointLights; ++slot) CHECK(list[slot] == slot); // lights 0 to 127, in order: none left out
+    CHECK(stats.mostWanted == maxPointLights);
+    // A tile that few lights reach ends at once.
+    const FrameLights one = lightsAt({{0.0f, 0.0f, -10.0f, 0.5f}});
+    buildLightTiles(one, camera.view(), camera.projection(aspect), nearPlane, true, tiles, &stats);
+    CHECK(listOf(tiles, static_cast<uint32_t>(middle)).size() <= 1);
+    CHECK(lightTileEntry(tiles, static_cast<uint32_t>(middle), maxPointLights - 1) == lightTileEnd);
+    CHECK(stats.mostWanted == 1);
+}
+
+TEST_CASE("a light's place in the mask is its number: the bit of its word, in the tiles it reaches, and the entries come out in order")
+{
+    const Camera camera = makeCamera();
+    FrameLights lights;
+    lights.pointLightCount = 70; // two words and a part of a third
+    for (uint32_t i = 0; i < lights.pointLightCount; ++i) lights.pointLights[i].positionRadius = {500.0f, 0.0f, -10.0f, 0.5f}; // far to the side: none reaches the picture
+    lights.pointLights[3].positionRadius = {0.0f, 0.0f, -5.0f, 2.0f};
+    lights.pointLights[33].positionRadius = {0.0f, 0.0f, -5.0f, 2.0f};
+    lights.pointLights[69].positionRadius = {0.0f, 0.0f, -5.0f, 2.0f};
     LightTileData tiles;
     buildLightTiles(lights, camera.view(), camera.projection(aspect), nearPlane, true, tiles);
     const int middle = tileOfWorldPoint({0.0f, 0.0f, -5.0f}, camera.view(), camera.projection(aspect));
     REQUIRE(middle >= 0);
-    const std::vector<uint32_t> list = listOf(tiles, static_cast<uint32_t>(middle));
-    REQUIRE(list.size() == lightTileSlots);
-    for (uint32_t slot = 0; slot < lightTileSlots; ++slot) CHECK(list[slot] == slot); // lights 0 to 31, in order
-    // A tile that few lights reach ends its list at once.
-    const FrameLights one = lightsAt({{0.0f, 0.0f, -10.0f, 0.5f}});
-    buildLightTiles(one, camera.view(), camera.projection(aspect), nearPlane, true, tiles);
-    const std::vector<uint32_t> short1 = listOf(tiles, static_cast<uint32_t>(middle));
-    CHECK(short1.size() <= 1);
-    CHECK(lightTileEntry(tiles, static_cast<uint32_t>(middle), lightTileSlots - 1) == lightTileEnd);
+    CHECK(listOf(tiles, static_cast<uint32_t>(middle)) == std::vector<uint32_t>{3, 33, 69});
+    CHECK((tiles.words[static_cast<uint32_t>(middle) * lightMaskWords + 1] & (1u << 1)) != 0); // light 33: bit 1 of word 1
+    CHECK(lightTileEntry(tiles, static_cast<uint32_t>(middle), 3) == lightTileEnd);
 }
 
 TEST_CASE("every pixel a light reaches has it in its list: random lights and cameras, and points inside each light's reach")
@@ -175,7 +195,6 @@ TEST_CASE("every pixel a light reaches has it in its list: random lights and cam
                 const Vec3 point = Vec3{light.x, light.y, light.z} + offset * light.w;
                 const int tile = tileOfWorldPoint(point, view, projection);
                 if (tile < 0) continue;
-                // Skip a light that more than 32 others share a tile with: the tile keeps only 32, which is allowed. (20 lights here, so it never is.)
                 CHECK(contains(listOf(tiles, static_cast<uint32_t>(tile)), i));
                 ++checked;
             }
@@ -184,7 +203,7 @@ TEST_CASE("every pixel a light reaches has it in its list: random lights and cam
     CHECK(checked > 500); // the test looked at something
 }
 
-TEST_CASE("with light culling off every light is in every list, nearest first, up to 32")
+TEST_CASE("with light culling off every light is in every list, nearest first")
 {
     const Camera camera = makeCamera();
     FrameLights lights;
@@ -196,8 +215,8 @@ TEST_CASE("with light culling off every light is in every list, nearest first, u
     buildLightTiles(lights, camera.view(), camera.projection(aspect), nearPlane, false, tiles);
     for (uint32_t tile = 0; tile < lightTileCount; ++tile) {
         const std::vector<uint32_t> list = listOf(tiles, tile);
-        REQUIRE(list.size() == lightTileSlots);
+        REQUIRE(list.size() == lights.pointLightCount);
         CHECK(list.front() == 0);
-        CHECK(list.back() == lightTileSlots - 1);
+        CHECK(list.back() == lights.pointLightCount - 1);
     }
 }

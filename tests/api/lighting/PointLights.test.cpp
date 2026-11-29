@@ -145,6 +145,22 @@ TEST_CASE("more lights than the old limit of sixteen all shine")
     for (const int column : {8, 20, 48, 76, 88}) CHECK(brightness(column) > dark(column) * 1.5f + 0.5f);
 }
 
+TEST_CASE("a crowd of lights over one place never leaves out a light that is farther from the camera: the floor under it is lit")
+{
+    // Forty small lamps hang between the camera and one spot of the floor, so that they are all in the mask of the tile of that spot and all nearer to the camera than the lamp on the floor. A tile that
+    // kept only the 32 nearest lights would cut that lamp, and which lamp is cut changes as the camera moves: lights would pop. The floor is dark except under the lamp.
+    std::vector<Lamp> lamps;
+    for (int i = 0; i < 40; ++i) lamps.push_back({{0.05f * static_cast<float>(i % 8) - 0.2f, 3.0f + 0.05f * static_cast<float>(i / 8), 0.05f * static_cast<float>(i % 5) - 0.1f}, 0.6f});
+    lamps.push_back({{0.0f, 0.6f, 0.0f}, 2.5f}); // the lamp on the floor: the farthest of them all from the camera
+    const std::vector<uint8_t> lit = renderLamps(lamps);
+    if (lit.empty()) return; // no GPU
+    const std::vector<uint8_t> dark = renderLamps({});
+    const size_t centre = (static_cast<size_t>(height / 2) * width + static_cast<size_t>(width / 2)) * 4;
+    CHECK(linear(lit[centre]) > linear(dark[centre]) * 1.5f + 0.05f);
+    // And the picture is what checking every light at every pixel gives.
+    CHECK(differing(lit, renderLamps(lamps, 0.05f, false)) == 0);
+}
+
 TEST_CASE("light culling is a graphics setting: on by default, and applied while the game runs")
 {
     EngineSettings defaults;

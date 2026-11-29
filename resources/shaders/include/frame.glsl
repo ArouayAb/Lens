@@ -5,11 +5,10 @@
 const uint MAX_POINT_LIGHTS = 128;
 const uint MAX_CASCADES = 4; // must match maxShadowCascades in internal/engine/ShadowMath.hpp
 
-// The point lights that reach each part of the picture: 16 by 9 tiles, a list of up to 32 light numbers (a byte each, 255 ends a short list) for every tile. Must match
-// internal/engine/LightTiles.hpp.
+// The point lights that reach each part of the picture: 16 by 9 tiles, a mask of 128 bits (a uvec4, a bit for each light) for every tile: no light is ever left out of a tile. Must match
+// internal/engine/lighting/LightTiles.hpp.
 const uint TILES_X = 16;
 const uint TILES_Y = 9;
-const uint TILE_SLOTS = 32;
 
 struct PointLight {
     vec4 positionRadius; // xyz: where it is, w: how far it reaches
@@ -40,7 +39,7 @@ layout(set = 0, binding = 0) uniform FrameData {
     vec4 fogColor;         // rgb: the colour of the fog
     vec4 fogParams;        // x: the density (0: no fog), y: where it starts (metres from the camera), z: the height falloff
     PointLight pointLights[MAX_POINT_LIGHTS];
-    uvec4 lightTiles[TILES_X * TILES_Y * TILE_SLOTS / 16]; // 16 bytes in a uvec4: two of them are the list of one tile
+    uvec4 lightTiles[TILES_X * TILES_Y]; // the mask of the lights of each tile: a uvec4, bit (light % 32) of component (light / 32)
     mat4 previousViewProjection; // last frame's projection times view, without the shift of temporal anti-aliasing: where things were
     vec4 motionParams;     // xy: the shift of this frame's projection in clip space (the velocity takes it out)
 } frame;

@@ -54,6 +54,7 @@ The engine tells of its decisions as records (#8). Where it decides, it calls `L
 |---|---|---|
 | `lights.kept` | record, Watch | the lights in the 128 that are drawn: the subject is the entity, `values` are `{rank, is a spot light, 0, 0}`; stores a light entering, leaving, or moving in the nearest-first order |
 | `lights.candidates`, `lights.keptCount`, `lights.keptImportanceMin`, `lights.droppedImportanceMax` | metric, Watch | how many lights there were and were kept, and how close to the cutoff the choice was (none grows with the scene) |
+| `lights.tileMostWanted` | metric, Watch | the most lights that reach one tile of the picture (how many the busiest tile's loop in the shader goes through; a tile holds every light that reaches it) |
 | `lights.dropped` | record, Deep | every light left out, with `{importance, distance in metres}` (the first 1024) |
 | `cull.drawn` | record, Deep | the things in view (entering and leaving) |
 | `lod.level` | record, Deep | the level of detail chosen for each thing, `{level, next level, how much of the next one shows}` |
@@ -62,7 +63,7 @@ The engine tells of its decisions as records (#8). Where it decides, it calls `L
 
 The inspection server reads them through four methods, which know no topic by name (a new topic needs no change to the protocol): `trace.topics` (the topics, their kind, owner, label, unit, level and mode), `trace.enable {topics, mode?}` (Armed, Watch, Deep, Off, or Auto to let the engine's mode decide again; takes effect at the next frame), `trace.query {topics?, from?, to?, filter?, limit?}` (the records of frames already gone by, with no subscription: the store holds the last frames up to its byte cap, `TelemetryLimits`) and `trace.subscribe {topics, filter?}` (a `trace` event with the records of each new frame, at most 500). A record is told as `{frame, topic, data}`; `data` of a record is `{change, subject, values}`. The frame numbers are those of `session.state`. Reading is for observers; turning topics on and subscribing are for the controller. `TraceAdapter` (internal/engine/runtime) is the engine's side; `zoom/server/trace` is the server's.
 
-Debugging the lights popping (#16) goes like this: `session.setInspectMode Watch`, `trace.enable lights.kept`, step, `trace.query {topics:["lights.kept"], filter:{changes:["entered","left"]}}`; the metrics say how close the cutoff was.
+Debugging the lights popping (#16) went like this (it found the cause: the lists of 32 lights a tile of the picture, now masks): `session.setInspectMode Watch`, `trace.enable lights.kept`, step, `trace.query {topics:["lights.kept"], filter:{changes:["entered","left"]}}`; the metrics say how close the cutoff was.
 
 ## What is not here yet
 

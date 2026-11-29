@@ -244,30 +244,32 @@ void main() {
     light += indirect.rgb * diffuseColor;
     light += direct(N, V, -normalize(frame.lightDirection.xyz), frame.lightColor.rgb * sunVisibility(worldPosition, N), diffuseColor, F0, roughness);
 
-    // Only the lights that reach this part of the picture: the list of the tile this pixel is in.
+    // Only the lights that reach this part of the picture: the mask of the tile this pixel is in.
     uvec2 tile = min(uvec2(gl_FragCoord.xy * vec2(float(TILES_X), float(TILES_Y)) / vec2(frame.counts.yz)), uvec2(TILES_X - 1u, TILES_Y - 1u));
-    uint listStart = (tile.y * TILES_X + tile.x) * (TILE_SLOTS / 16u);
-    for (uint slot = 0u; slot < TILE_SLOTS; ++slot) {
-        uvec4 word = frame.lightTiles[listStart + slot / 16u];
-        uint i = (word[(slot / 4u) % 4u] >> ((slot % 4u) * 8u)) & 255u;
-        if (i == 255u) break; // the end of a list that is not full
-        vec3 toLight = frame.pointLights[i].positionRadius.xyz - worldPosition;
-        float radius = frame.pointLights[i].positionRadius.w;
-        float distance2 = dot(toLight, toLight);
-        if (distance2 >= radius * radius) continue; // beyond its reach the light is nothing: skip the whole of the lighting for it
-        float distance = sqrt(distance2);
-        // Fades smoothly to nothing at the radius, and with the square of the distance before that.
-        float ratio2 = distance2 / (radius * radius);
-        float window = 1.0 - ratio2 * ratio2;
-        float attenuation = window * window / (distance * distance + 1.0);
-        // A spot light: full inside the inner cone, fading to nothing at the outer one (squared, a soft edge). A point light has no cone.
-        vec4 spot = frame.pointLights[i].spot;
-        if (spot.w > -1.5) {
-            float inCone = dot(spot.xyz, -toLight / max(distance, 0.0001));
-            float fade = clamp((inCone - spot.w) / max(frame.pointLights[i].colorIntensity.w - spot.w, 1e-4), 0.0, 1.0);
-            attenuation *= fade * fade;
+    uvec4 mask = frame.lightTiles[tile.y * TILES_X + tile.x]; // one bit for each light that reaches the tile: 128 bits, no light is left out
+    for (uint part = 0u; part < 4u; ++part) {
+        uint bits = mask[part];
+        while (bits != 0u) {
+            uint i = part * 32u + uint(findLSB(bits));
+            bits &= bits - 1u; // this light is done
+            vec3 toLight = frame.pointLights[i].positionRadius.xyz - worldPosition;
+            float radius = frame.pointLights[i].positionRadius.w;
+            float distance2 = dot(toLight, toLight);
+            if (distance2 >= radius * radius) continue; // beyond its reach the light is nothing: skip the whole of the lighting for it
+            float distance = sqrt(distance2);
+            // Fades smoothly to nothing at the radius, and with the square of the distance before that.
+            float ratio2 = distance2 / (radius * radius);
+            float window = 1.0 - ratio2 * ratio2;
+            float attenuation = window * window / (distance * distance + 1.0);
+            // A spot light: full inside the inner cone, fading to nothing at the outer one (squared, a soft edge). A point light has no cone.
+            vec4 spot = frame.pointLights[i].spot;
+            if (spot.w > -1.5) {
+                float inCone = dot(spot.xyz, -toLight / max(distance, 0.0001));
+                float fade = clamp((inCone - spot.w) / max(frame.pointLights[i].colorIntensity.w - spot.w, 1e-4), 0.0, 1.0);
+                attenuation *= fade * fade;
+            }
+            light += direct(N, V, toLight / max(distance, 0.0001), frame.pointLights[i].colorIntensity.rgb * attenuation, diffuseColor, F0, roughness);
         }
-        light += direct(N, V, toLight / max(distance, 0.0001), frame.pointLights[i].colorIntensity.rgb * attenuation, diffuseColor, F0, roughness);
     }
 
     vec3 emitted = material.emissive.rgb * texture(emissiveMap, uv).rgb;

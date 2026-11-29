@@ -30,6 +30,7 @@ namespace Lens::Internal {
         topics.keptCount = makeTopic(core, "lights.keptCount", SignalKind::Metric, TelemetryMode::Watch, "Lights kept (count)");
         topics.keptImportanceMin = makeTopic(core, "lights.keptImportanceMin", SignalKind::Metric, TelemetryMode::Watch, "Least important kept light");
         topics.droppedImportanceMax = makeTopic(core, "lights.droppedImportanceMax", SignalKind::Metric, TelemetryMode::Watch, "Most important dropped light");
+        topics.tileMostWanted = makeTopic(core, "lights.tileMostWanted", SignalKind::Metric, TelemetryMode::Watch, "Most lights reaching one tile");
         return topics;
     }
 
@@ -58,6 +59,11 @@ namespace Lens::Internal {
                 LENS_RECORD(*topics.dropped, [&] { return RecordFields{light.entity, {light.importance, std::sqrt(light.distanceSquared), 0.0f, 0.0f}}; });
             }
         }
+    }
+
+    void recordLightTiles(const LightTopics& topics, const LightTileStats& stats)
+    {
+        LENS_METRIC(*topics.tileMostWanted, static_cast<double>(stats.mostWanted));
     }
 
 } // Lens::Internal
