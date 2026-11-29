@@ -11,7 +11,7 @@ target_link_libraries(zoom_server PUBLIC nlohmann_json::nlohmann_json)
 set_target_properties(zoom_server PROPERTIES POSITION_INDEPENDENT_CODE ON CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON)
 lens_enable_warnings(zoom_server)
 
-lens_add_test_suite(zoom_unit_tests "zoom unit" ROOT ${CMAKE_CURRENT_SOURCE_DIR}/tests/unit LABEL unit zoom LIBS zoom_server INCLUDES ${CMAKE_CURRENT_SOURCE_DIR}/tests/support)
+lens_add_test_suite(zoom_unit_tests "zoom unit" ROOT ${CMAKE_CURRENT_SOURCE_DIR}/tests/unit LABEL unit zoom LIBS zoom_server INCLUDES ${CMAKE_CURRENT_SOURCE_DIR}/tests/support DEFINES ZOOM_PLANS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/plans")
 
 # The client's tests (TypeScript, Node's own test runner): its type check and its tests, with the real engine (lens_hello) for the contract tests. Skipped, and said so, without node or before `mise run zoom:setup`.
 find_program(LENS_NODE node)

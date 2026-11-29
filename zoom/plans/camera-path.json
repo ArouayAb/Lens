@@ -1,0 +1,15 @@
+{
+  "about": "A camera moves round the scene: a picture at two places on the way, each lit (not black, not white), and the whole run the same every time (fixed clock). Run it with: zoom call plan.run \"$(cat zoom/plans/camera-path.json)\" (the engine must be paused).",
+  "onFail": "stop",
+  "steps": [
+    {"session": "setClock", "params": {"fixedDelta": 0.016666666666666666}},
+    {"camera": "follow", "params": {"points": [{"position": [0, 5, 8], "target": [0, 0, 0]}, {"position": [8, 5, 0], "target": [0, 0, 0]}], "framesPerSegment": 60}},
+    {"step": 30},
+    {"capture": "frame", "params": {"width": 320, "height": 180}},
+    {"assert": "measure", "params": {"width": 320, "height": 180, "rect": {"x": 0, "y": 0, "width": 320, "height": 180}, "stat": "mean", "min": 0.02, "max": 0.9}},
+    {"step": 30},
+    {"capture": "frame", "params": {"width": 320, "height": 180}},
+    {"assert": "measure", "params": {"width": 320, "height": 180, "rect": {"x": 0, "y": 0, "width": 320, "height": 180}, "stat": "mean", "min": 0.02, "max": 0.9}},
+    {"camera": "clear"}
+  ]
+}

@@ -10,6 +10,7 @@
 #include "zoom/server/capture/FrameHost.hpp"
 #include "zoom/server/session/Session.hpp"
 #include "zoom/server/session/SessionHost.hpp"
+#include "zoom/server/plan/PlanRunner.hpp"
 #include "zoom/server/world/WorldHost.hpp"
 #include "zoom/server/trace/TracePins.hpp"
 #include "zoom/server/trace/TraceSubscriptions.hpp"
@@ -75,6 +76,7 @@ namespace Zoom {
         WorldHost* world_;
         TraceSubscriptions subscriptions_;
         TracePins pins_;
+        std::unique_ptr<PlanRunner> plan_; // made after the method table: it runs the handlers in it
         bool waitAtStart_;
         bool started_{false};
         Session session_;

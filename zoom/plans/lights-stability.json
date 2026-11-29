@@ -1,0 +1,12 @@
+{
+  "about": "Lights do not pop: three seconds of the scene as it is, then where and when the picture jumped, and that the middle of the picture never changes by more than a fifth from one frame to the next. Needs an engine with a window (the thumbnails). Run it with: zoom call plan.run \"$(cat zoom/plans/lights-stability.json)\" (the engine must be paused).",
+  "onFail": "continue",
+  "steps": [
+    {"session": "setClock", "params": {"fixedDelta": 0.016666666666666666}},
+    {"session": "setInspectMode", "params": {"mode": "Watch"}},
+    {"step": 10},
+    {"step": 180},
+    {"analyze": "temporal", "params": {"threshold": 0.08}},
+    {"assert": "stable", "params": {"region": {"x": 16, "y": 9, "width": 32, "height": 18}, "maxDelta": 0.2}}
+  ]
+}

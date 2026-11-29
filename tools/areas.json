@@ -488,6 +488,16 @@
    "tests": [
     "zoom/tests/unit/world/"
    ]
+  },
+  {
+   "name": "zoom-plan",
+   "sources": [
+    "zoom/server/plan/",
+    "zoom/plans/"
+   ],
+   "tests": [
+    "zoom/tests/unit/plan/"
+   ]
   }
  ],
  "full": [

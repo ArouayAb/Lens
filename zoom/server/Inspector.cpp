@@ -7,6 +7,7 @@
 #include "zoom/server/capture/CaptureMethods.hpp"
 #include "zoom/server/events/EventMethods.hpp"
 #include "zoom/server/session/SessionMethods.hpp"
+#include "zoom/server/plan/PlanMethods.hpp"
 #include "zoom/server/trace/TraceMethods.hpp"
 #include "zoom/server/world/WorldMethods.hpp"
 
@@ -23,6 +24,10 @@ namespace Zoom {
         if (world_ != nullptr) registerWorldMethods(methods_, *world_, [log = log_](const std::string& kind, nlohmann::json data) { log->events().append(kind, std::move(data)); });
         registerAssertMethods(methods_, host_, hosts.thumbnails, hosts.frames, [log = log_](const std::string& kind, nlohmann::json data) { log->events().append(kind, std::move(data)); });
         if (trace_ != nullptr) registerTraceMethods(methods_, *trace_, subscriptions_, pins_);
+        plan_ = std::make_unique<PlanRunner>(methods_, session_, host_,
+                                             PlanRunner::Hooks{[this](uint64_t owner, const HandlerResult& result) { server_->finishDeferred(owner, result); }, [this](uint64_t owner, const Error& error) { server_->failDeferred(owner, error); },
+                                                               [this](const std::string& kind, nlohmann::json data) { emit(kind, std::move(data)); }});
+        registerPlanMethods(methods_, *plan_);
         methods_.freeze(); // from here the table is only read, by the server's thread and the engine's
         config.connection.warnings = log_.get();
         const std::shared_ptr<EventLog> log = log_;
@@ -68,6 +73,7 @@ namespace Zoom {
             const WorkClock::time_point workStart = WorkClock::now();
             publish();
             server_->pump();
+            plan_->advance(); // a plan that is running goes on with the steps that need no frames
             if (trace_ != nullptr) pins_.releaseGone(*trace_, [this](uint64_t connection) { return server_->connected(connection); }); // a client that went away gives back what it turned on, also while the engine is held
             lastWork_.pumpMs += millisecondsSince(workStart); // the waiting below is not work
             const Session::Tick tick = session_.atFrameStart(host_.frame());
@@ -86,10 +92,18 @@ namespace Zoom {
                     return;
                 }
                 case Kind::StepFinished:
+                    if (tick.owner == PlanRunner::stepOwner) { // the frames of a plan's step: the plan goes on, no client is answered
+                        plan_->stepEnded(true, tick.framesDone);
+                        break;
+                    }
                     host_.setManualDelta(session_.fixedDelta()); // the clock goes back to what the client chose
                     server_->finishDeferred(tick.owner, HandlerResult{{{"frames", tick.framesDone}, {"frame", uint64Text(host_.frame())}, {"time", host_.time()}}, {}, false});
                     break; // paused now: the loop holds, and runs whatever came in meanwhile
                 case Kind::StepCancelled:
+                    if (tick.owner == PlanRunner::stepOwner) {
+                        plan_->stepEnded(false, tick.framesDone);
+                        break;
+                    }
                     host_.setManualDelta(session_.fixedDelta());
                     server_->failDeferred(tick.owner, {ErrorCode::Cancelled, "the step was cancelled after " + std::to_string(tick.framesDone) + " frames", {{"framesDone", tick.framesDone}, {"frame", uint64Text(host_.frame())}}});
                     break;

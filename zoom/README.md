@@ -40,6 +40,7 @@ mise run zoom -- call world.get '{"name":"Floor"}'                  # the entity
 mise run zoom -- call world.set '{"entity":3,"patch":{"transform":{"position":[0,2,0]}}}'   # move it; the next capture shows it
 mise run zoom -- call world.query '{"near":{"point":[0,0,0],"radius":5}}'
 mise run zoom -- call camera.set '{"position":[0,8,8],"target":[0,0,0]}'   # draw from here until camera.clear
+mise run zoom -- call plan.run '{"steps":[{"step":60},{"capture":"frame","params":{"width":320,"height":180}},{"measure":"frame"}]}'   # a plan: steps in one request, one answer with every result
 mise run zoom -- call session.quit
 ```
 Pictures that a call returns are saved to the folder given with `--out` and their paths are printed. Exit codes: 0 done, 1 the engine refused (its error, with the advice, is printed), 2 wrong use.

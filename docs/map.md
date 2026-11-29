@@ -406,7 +406,7 @@ Tests: none mapped
 
 Sources: `resources/fonts/`, `resources/models/`, `resources/scenes/`, `resources/sounds/`, `resources/textures/` (0 files)
 
-Tests: `tests/integration/` (14 files, 72 test cases)
+Tests: `tests/integration/` (15 files, 77 test cases)
 
 ### rhi
 
@@ -432,7 +432,7 @@ Main types:
 - `Subsystems` in `internal/engine/runtime/Bootstrap.hpp`: Every part of a running engine. The members are in the order they are created, so they are destroyed in the op
 - `EngineImpl` in `internal/engine/runtime/EngineImpl.hpp`: The object behind the Engine interface: the public face of a running engine. It owns the parts (made by bootst
 
-Tests: `tests/unit/engine/runtime/`, `tests/integration/` (17 files, 100 test cases)
+Tests: `tests/unit/engine/runtime/`, `tests/integration/` (18 files, 105 test cases)
 
 ### scene
 
@@ -559,7 +559,7 @@ Main types:
 - `View` in `internal/engine/zoom/ZoomWorldAdapter.hpp`: A view on the way along a path.
 - `Path` in `internal/engine/zoom/ZoomWorldAdapter.hpp`
 
-Tests: `tests/unit/engine/zoom/`, `tests/integration/inspect/` (12 files, 83 test cases)
+Tests: `tests/unit/engine/zoom/`, `tests/integration/inspect/` (13 files, 88 test cases)
 
 ### zoom-analyze
 
@@ -637,6 +637,19 @@ Main types:
 - `MethodSource` in `zoom/server/methods/Methods.hpp`: Where methods are found. The one implementation is MethodTable (MethodTable.hpp); the core only needs this muc
 
 Tests: `zoom/tests/unit/methods/` (2 files, 15 test cases)
+
+### zoom-plan
+
+Sources: `zoom/server/plan/`, `zoom/plans/` (6 files)
+
+Main types:
+- `PlanStep` in `zoom/server/plan/Plan.hpp`
+- `Plan` in `zoom/server/plan/Plan.hpp`
+- `PlanRunner` in `zoom/server/plan/PlanRunner.hpp`: Runs a plan: step after step, on the engine's thread at the inspection point, with the same handlers a client 
+- `Hooks` in `zoom/server/plan/PlanRunner.hpp`: How a plan's answer reaches the client that asked, and how events are told.
+- `Run` in `zoom/server/plan/PlanRunner.hpp`
+
+Tests: `zoom/tests/unit/plan/` (3 files, 21 test cases)
 
 ### zoom-protocol
 
