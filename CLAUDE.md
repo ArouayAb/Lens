@@ -50,6 +50,7 @@ The usual order: **launch** the program (`zoom_launch`, or `mise run zoom -- lau
 
 * `docs/conventions.md`: coordinate system, math types, **code practices** (read before writing code).
 * `docs/testing.md`, `docs/logging.md`, `docs/threading.md`, `docs/assets.md`, `docs/entities.md`, `docs/canvas.md`, `docs/input.md`, `docs/physics.md`, `docs/audio.md`: one area each.
+* `docs/map.md`: the map of the code, generated from the source (`mise run map`; a test fails when it is stale): each area with its folders, main types, programs and tests. Read it to find a name or a file.
 * `docs/roadmap.md`: what is done and what is next. `docs/poc-decisions.md`: why things are the way they are (a history; see its "Superseded since" table).
 
 ## Known facts

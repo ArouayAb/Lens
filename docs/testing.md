@@ -56,6 +56,10 @@ Two checks run with the tests (label `checks`):
 
 The map is checked by `check_script_works` (python `tools/test_check.py`): every source and test file must be in an area, `full` or `ignore`, so a new folder fails the check until it is mapped. The same test is the lint that a test that makes a folder in the temp folder gives it a unique name (`uniqueName`); the files that still do not are in `tools/temp_folder_baseline.txt` (ticket #201) and the lint fails for any new one.
 
+### The map of the code
+
+`docs/map.md` is generated (`mise run map`, `tools/codemap.py`) from the source tree and the areas of `tools/areas.json`: every area with its folders, its main types and the comment above each, the programs, and the tests that cover it (files and test cases). It has no date and is in sorted order, so the same tree gives the same file; `map_script_works` (`tools/test_codemap.py`) fails when the committed map is stale, so a change that adds a type is committed with the new map.
+
 ### How test cases are registered
 
 doctest lists the cases of each executable after it is built, and CMake makes one CTest test of each (named `<layer>: <case name>`).

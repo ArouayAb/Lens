@@ -22,6 +22,10 @@ description = "The tests the change needs, from git's diff: area (the areas that
 usage = 'arg "[tier]" help="area, dependents, sanitize or full" default="dependents"'
 run = "python3 tools/check.py ${usage_tier}"
 
+[tasks.map]
+description = "Write docs/map.md, the map of the code made from the source (areas, main types, programs, tests); a test fails when the committed one is stale"
+run = "python3 tools/codemap.py"
+
 [tasks.qbuild]
 description = "Build one preset and print only the compiler's errors and a summary (full log in build-logs/): mise run qbuild release"
 usage = 'arg "[preset]" help="The CMake preset to build with" default="debug"'
