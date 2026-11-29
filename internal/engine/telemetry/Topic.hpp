@@ -41,6 +41,8 @@ namespace Lens::Internal {
         [[nodiscard]] bool on() const noexcept { return mode_ != TelemetryMode::Off; }
         [[nodiscard]] TelemetryMode mode() const noexcept { return mode_; }
         [[nodiscard]] bool deep() const noexcept { return mode_ == TelemetryMode::Deep; }
+        // The mode someone set by hand (the protocol, a setting), or none when the engine's own mode decides.
+        [[nodiscard]] std::optional<TelemetryMode> pin() const noexcept { return pin_; }
 
         [[nodiscard]] uint32_t id() const noexcept { return id_; }
         [[nodiscard]] const std::string& name() const noexcept { return name_; }

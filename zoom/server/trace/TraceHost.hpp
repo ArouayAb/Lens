@@ -22,6 +22,7 @@ namespace Zoom {
         std::string mode;   // what it is doing now ("Off", "Armed", "Watch", "Deep")
         uint64_t signals{0}; // the signals it has written since the start, and what they took in the engine's store: the work the topic costs, counted
         uint64_t bytes{0};
+        bool pinned{false};  // somebody set its mode by hand (a client with trace.enable, or the engine's own setting): the engine's mode no longer decides it
     };
 
     // What to look for in the frames the engine remembers.
@@ -47,6 +48,8 @@ namespace Zoom {
         [[nodiscard]] virtual std::vector<TraceTopic> topics() const = 0;
         // Turns topics on in `mode` ("Armed", "Watch" or "Deep"), off ("Off") or back to what the engine's own mode decides ("Auto"); an empty mode means the level of each topic. Returns the names that are not topics (nothing is done for them).
         virtual std::vector<std::string> enable(const std::vector<std::string>& names, const std::string& mode) = 0;
+        // Gives back topics that a client turned on and has gone: each returns to what it was before the client (the engine's own mode, or the engine's own pin when it had one). Names that the client did not turn on are left as they are.
+        virtual void release(const std::vector<std::string>& names) = 0;
         [[nodiscard]] virtual TraceAnswer query(const TraceQuery& query) const = 0;
     };
 

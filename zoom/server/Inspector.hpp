@@ -10,6 +10,7 @@
 #include "zoom/server/capture/FrameHost.hpp"
 #include "zoom/server/session/Session.hpp"
 #include "zoom/server/session/SessionHost.hpp"
+#include "zoom/server/trace/TracePins.hpp"
 #include "zoom/server/trace/TraceSubscriptions.hpp"
 
 namespace Zoom {
@@ -70,6 +71,7 @@ namespace Zoom {
         Work lastWork_;
         TraceHost* trace_;
         TraceSubscriptions subscriptions_;
+        TracePins pins_;
         bool waitAtStart_;
         bool started_{false};
         Session session_;

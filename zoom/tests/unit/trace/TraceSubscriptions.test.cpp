@@ -14,6 +14,7 @@ namespace {
         std::vector<std::pair<uint64_t, int>> frames; // frame number, how many records
         std::vector<TraceTopic> topics() const override { return {}; }
         std::vector<std::string> enable(const std::vector<std::string>&, const std::string&) override { return {}; }
+        void release(const std::vector<std::string>&) override {}
         TraceAnswer query(const TraceQuery& query) const override
         {
             TraceAnswer answer;

@@ -1,5 +1,7 @@
 #pragma once
 
+#include <map>
+#include <optional>
 #include "engine/telemetry/Telemetry.hpp"
 #include "zoom/server/trace/TraceHost.hpp"
 
@@ -18,10 +20,16 @@ namespace Lens::Internal {
 
         [[nodiscard]] std::vector<Zoom::TraceTopic> topics() const override;
         std::vector<std::string> enable(const std::vector<std::string>& names, const std::string& mode) override;
+        void release(const std::vector<std::string>& names) override;
         [[nodiscard]] Zoom::TraceAnswer query(const Zoom::TraceQuery& query) const override;
 
     private:
+        // Puts a topic back to what it was before a client chose its mode.
+        void giveBack(const std::string& name);
+
         Telemetry& core_;
+        // The topics a client turned on, and the pin each had before (none: the engine's own mode decided it), so that releasing one does not take away a pin the engine itself had set.
+        std::map<std::string, std::optional<TelemetryMode>> held_;
     };
 
 } // Lens::Internal

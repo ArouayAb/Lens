@@ -47,6 +47,8 @@ namespace Zoom {
         void finishDeferred(uint64_t connection, const HandlerResult& result);
         void failDeferred(uint64_t connection, const Error& error);
         // Returns false when the connection is gone (so that whoever keeps a list of listeners can drop it).
+        // Whether the connection is still there (the engine learns that a client has gone by asking).
+        [[nodiscard]] bool connected(uint64_t connection) const { return find(connection) != nullptr; }
         bool sendEvent(uint64_t connection, const std::string& kind, const nlohmann::json& params);
         // Sends the same event, with the number `sequence`, to every client that has said hello (the events that are kept: they have their number already).
         void broadcastEvent(uint64_t sequence, const std::string& kind, const nlohmann::json& params);

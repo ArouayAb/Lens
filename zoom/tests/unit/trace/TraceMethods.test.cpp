@@ -28,6 +28,8 @@ namespace {
             enabledMode = mode;
             return unknown;
         }
+        std::vector<std::string> released;
+        void release(const std::vector<std::string>& names) override { released.insert(released.end(), names.begin(), names.end()); }
         TraceAnswer query(const TraceQuery& query) const override
         {
             const_cast<FakeTrace*>(this)->lastQuery = query;
@@ -38,8 +40,9 @@ namespace {
     struct Fixture {
         FakeTrace host;
         TraceSubscriptions subscriptions;
+        TracePins pins;
         MethodTable table;
-        Fixture() { registerTraceMethods(table, host, subscriptions); }
+        Fixture() { registerTraceMethods(table, host, subscriptions, pins); }
 
         HandlerResult call(const std::string& name, const Json& params = Json::object(), Role role = Role::Controller, uint64_t connection = 5)
         {
@@ -64,6 +67,18 @@ namespace {
     };
 
 } // namespace
+
+TEST_CASE("the topics a client turned on are remembered for it, and a mode of Auto takes them out again")
+{
+    Fixture f;
+    CHECK(f.pins.count() == 0);
+    static_cast<void>(f.call("trace.enable", {{"topics", {"lights.kept", "frame.time"}}, {"mode", "Watch"}}, Role::Controller, 5));
+    CHECK(f.pins.count() == 2);
+    static_cast<void>(f.call("trace.enable", {{"topics", {"frame.time"}}, {"mode", "Auto"}}, Role::Controller, 5));
+    CHECK(f.pins.count() == 1);
+    CHECK(f.refusal("trace.enable", {{"topics", {"nope"}}}, 6) == ErrorCode::BadParams);
+    CHECK(f.pins.count() == 1); // a refused call pins nothing
+}
 
 TEST_CASE("the four trace methods are registered, each with a summary, a schema and an example that the handler really satisfies")
 {

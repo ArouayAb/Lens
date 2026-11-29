@@ -228,3 +228,41 @@ TEST_CASE("a flood of failing calls is rate-limited as events, and every line is
 }
 
 #endif // LENS_LOGGING
+
+TEST_CASE("a topic a client turned on is given back when the client disconnects, over a real socket, and the engine's own pin of it is back, not removed")
+{
+    LensTest::SocketFolder folder;
+    const std::string path = folder.socket();
+    EngineConfig config;
+    config.headless = true;
+    config.device.backend = Backend::Null;
+    config.inspect.socket = path.c_str();
+    config.inspect.waitAtStart = true;
+    config.settings.developer.profiler = true; // makes the topic frame.time
+    EngineImpl engine(config);
+    const auto modeOf = [](LensTest::InspectClient& tool, const std::string& topic) {
+        const Json listed = call(tool, 20, "trace.topics"); // kept in a variable: a range-for over a temporary's member would read freed memory
+        for (const Json& entry : listed["result"]["topics"]) {
+            if (entry["name"] == topic) return entry["mode"].get<std::string>() + (entry["pinned"].get<bool>() ? ", pinned" : "");
+        }
+        return std::string("missing");
+    };
+    std::thread client([&] {
+        {
+            LensTest::InspectClient first(path);
+            first.controller();
+            call(first, 4, "session.step", R"({"frames":2})"); // the first frames make the engine's mode take effect
+            CHECK(modeOf(first, "frame.time") == "Armed, pinned"); // the profiler's own pin: the engine pins its topics itself
+            CHECK(call(first, 2, "trace.enable", R"({"topics":["frame.time"],"mode":"Deep"})").contains("result"));
+            call(first, 3, "session.step", R"({"frames":2})");
+            CHECK(modeOf(first, "frame.time") == std::string("Deep, pinned"));
+        } // the first client leaves without turning the topic back
+        LensTest::InspectClient second(path);
+        second.controller();
+        call(second, 2, "session.step", R"({"frames":2})");
+        CHECK(modeOf(second, "frame.time") == "Armed, pinned"); // not off and not unpinned: what the engine had set is back
+        call(second, 3, "session.quit");
+    });
+    while (engine.beginFrame()) engine.endFrame();
+    client.join();
+}

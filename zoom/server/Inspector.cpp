@@ -20,7 +20,7 @@ namespace Zoom {
         if (hosts.frames != nullptr) registerCaptureMethods(methods_, host_, *hosts.frames);
         if (hosts.thumbnails != nullptr) registerAnalyzeMethods(methods_, *hosts.thumbnails);
         registerAssertMethods(methods_, host_, hosts.thumbnails, hosts.frames, [log = log_](const std::string& kind, nlohmann::json data) { log->events().append(kind, std::move(data)); });
-        if (trace_ != nullptr) registerTraceMethods(methods_, *trace_, subscriptions_);
+        if (trace_ != nullptr) registerTraceMethods(methods_, *trace_, subscriptions_, pins_);
         methods_.freeze(); // from here the table is only read, by the server's thread and the engine's
         config.connection.warnings = log_.get();
         const std::shared_ptr<EventLog> log = log_;
@@ -66,6 +66,7 @@ namespace Zoom {
             const WorkClock::time_point workStart = WorkClock::now();
             publish();
             server_->pump();
+            if (trace_ != nullptr) pins_.releaseGone(*trace_, [this](uint64_t connection) { return server_->connected(connection); }); // a client that went away gives back what it turned on, also while the engine is held
             lastWork_.pumpMs += millisecondsSince(workStart); // the waiting below is not work
             const Session::Tick tick = session_.atFrameStart(host_.frame());
             switch (tick.kind) {

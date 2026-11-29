@@ -406,7 +406,7 @@ Tests: none mapped
 
 Sources: `resources/fonts/`, `resources/models/`, `resources/scenes/`, `resources/sounds/`, `resources/textures/` (0 files)
 
-Tests: `tests/integration/` (13 files, 67 test cases)
+Tests: `tests/integration/` (13 files, 68 test cases)
 
 ### rhi
 
@@ -432,7 +432,7 @@ Main types:
 - `Subsystems` in `internal/engine/runtime/Bootstrap.hpp`: Every part of a running engine. The members are in the order they are created, so they are destroyed in the op
 - `EngineImpl` in `internal/engine/runtime/EngineImpl.hpp`: The object behind the Engine interface: the public face of a running engine. It owns the parts (made by bootst
 
-Tests: `tests/unit/engine/runtime/`, `tests/integration/` (16 files, 95 test cases)
+Tests: `tests/unit/engine/runtime/`, `tests/integration/` (16 files, 96 test cases)
 
 ### scene
 
@@ -555,7 +555,7 @@ Main types:
 - `ZoomThumbnailAdapter` in `internal/engine/zoom/ZoomThumbnailAdapter.hpp`: What the analyze methods of the inspection server ask of the engine: the frame thumbnails the renderer keeps i
 - `ZoomTraceAdapter` in `internal/engine/zoom/ZoomTraceAdapter.hpp`: What the trace methods of the inspection server ask of the engine: the topics of the telemetry core, turning t
 
-Tests: `tests/unit/engine/zoom/`, `tests/integration/inspect/` (9 files, 59 test cases)
+Tests: `tests/unit/engine/zoom/`, `tests/integration/inspect/` (9 files, 62 test cases)
 
 ### zoom-analyze
 
@@ -664,17 +664,18 @@ Tests: `zoom/tests/unit/session/` (4 files, 30 test cases)
 
 ### zoom-trace
 
-Sources: `zoom/server/trace/` (5 files)
+Sources: `zoom/server/trace/` (7 files)
 
 Main types:
 - `TraceTopic` in `zoom/server/trace/TraceHost.hpp`: One topic as a client is told about it.
 - `TraceQuery` in `zoom/server/trace/TraceHost.hpp`: What to look for in the frames the engine remembers.
 - `TraceAnswer` in `zoom/server/trace/TraceHost.hpp`
 - `TraceHost` in `zoom/server/trace/TraceHost.hpp`
+- `TracePins` in `zoom/server/trace/TracePins.hpp`: Which topics each client turned on with `trace.enable`, so that when a client goes away without turning them o
 - `TraceSubscriptions` in `zoom/server/trace/TraceSubscriptions.hpp`: Who has asked to be told of the records of every new frame (`trace.subscribe`), and what. One subscription for
 - `Subscription` in `zoom/server/trace/TraceSubscriptions.hpp`
 
-Tests: `zoom/tests/unit/trace/` (2 files, 15 test cases)
+Tests: `zoom/tests/unit/trace/` (3 files, 19 test cases)
 
 ### zoom-transport
 

@@ -233,12 +233,49 @@ TEST_CASE("the names of the changes of a record are the ones the protocol accept
     Fixture f;
     Zoom::MethodTable table;
     Zoom::TraceSubscriptions subscriptions;
-    Zoom::registerTraceMethods(table, f.adapter, subscriptions);
+    Zoom::TracePins pins;
+    Zoom::registerTraceMethods(table, f.adapter, subscriptions, pins);
     const Json allowed = table.find("trace.query")->info.paramsSchema["properties"]["filter"]["properties"]["changes"]["items"]["enum"];
     for (const RecordChange change : {RecordChange::Entered, RecordChange::Left, RecordChange::Changed, RecordChange::Snapshot}) {
         CHECK(std::find(allowed.begin(), allowed.end(), Json(recordChangeName(change))) != allowed.end());
     }
     CHECK(allowed.size() == 4);
+}
+
+TEST_CASE("topics a client turned on are released to the engine's own mode, but a pin the engine had set itself stays")
+{
+    Fixture f;
+    f.core.setMode(TelemetryMode::Armed);
+    f.core.pinTopic("physics.step", TelemetryMode::Deep); // the engine's own pin (what a setting does)
+    f.adapter.enable({"lights.kept", "physics.step"}, "Watch");
+    f.core.beginFrame(1);
+    f.core.endFrame();
+    CHECK(f.kept.mode() == TelemetryMode::Watch);
+    CHECK(f.step.mode() == TelemetryMode::Watch);
+    CHECK(f.adapter.topics()[0].pinned);
+
+    f.adapter.release({"lights.kept", "physics.step", "frame.cost"}); // a name the client did not turn on is left alone
+    f.core.beginFrame(2);
+    f.core.endFrame();
+    CHECK(f.kept.mode() == TelemetryMode::Off); // Armed engine, level Watch: the engine's own choice
+    CHECK_FALSE(f.adapter.topics()[0].pinned);
+    CHECK(f.step.mode() == TelemetryMode::Deep); // the engine's pin is back
+    CHECK(f.adapter.topics()[2].pinned);
+    CHECK(f.cost.mode() == TelemetryMode::Armed);
+}
+
+TEST_CASE("a topic that was released is not released again, and Auto from the client gives the engine's pin back too")
+{
+    Fixture f;
+    f.core.pinTopic("physics.step", TelemetryMode::Armed);
+    f.adapter.enable({"physics.step"}, "Deep");
+    f.adapter.enable({"physics.step"}, "Auto");
+    f.core.beginFrame(1);
+    f.core.endFrame();
+    CHECK(f.step.pin() == TelemetryMode::Armed);
+    f.core.pinTopic("physics.step", TelemetryMode::Watch); // something else pinned it since
+    f.adapter.release({"physics.step"});                  // not the client's any more: untouched
+    CHECK(f.step.pin() == TelemetryMode::Watch);
 }
 
 #endif // LENS_INSPECT

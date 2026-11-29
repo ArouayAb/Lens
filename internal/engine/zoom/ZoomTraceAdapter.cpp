@@ -36,7 +36,7 @@ namespace Lens::Internal {
         const TopicRegistry& registry = core_.topics();
         for (size_t i = 0; i < registry.size(); ++i) {
             const Topic& topic = registry.at(i);
-            list.push_back({topic.name(), signalKindName(topic.kind()), topic.owner(), topic.label(), topic.unit(), telemetryModeName(topic.level()), telemetryModeName(topic.mode()), topic.signals(), topic.bytes()});
+            list.push_back({topic.name(), signalKindName(topic.kind()), topic.owner(), topic.label(), topic.unit(), telemetryModeName(topic.level()), telemetryModeName(topic.mode()), topic.signals(), topic.bytes(), topic.pin().has_value()});
         }
         return list;
     }
@@ -51,13 +51,32 @@ namespace Lens::Internal {
                 continue;
             }
             if (mode == "Auto") {
-                core_.unpinTopic(name);
+                giveBack(name);
             } else {
+                held_.try_emplace(name, topic->pin()); // the first time a client chooses it: what it was before
                 const std::optional<TelemetryMode> wanted = mode.empty() ? std::optional<TelemetryMode>(topic->level()) : telemetryModeFromName(mode);
                 core_.pinTopic(name, wanted.value_or(topic->level()));
             }
         }
         return unknown;
+    }
+
+    void ZoomTraceAdapter::giveBack(const std::string& name)
+    {
+        const auto held = held_.find(name);
+        if (held != held_.end() && held->second) {
+            core_.pinTopic(name, *held->second); // the engine had pinned it itself: that stays
+        } else {
+            core_.unpinTopic(name);
+        }
+        if (held != held_.end()) held_.erase(held);
+    }
+
+    void ZoomTraceAdapter::release(const std::vector<std::string>& names)
+    {
+        for (const std::string& name : names) {
+            if (held_.count(name) != 0) giveBack(name);
+        }
     }
 
     Zoom::TraceAnswer ZoomTraceAdapter::query(const Zoom::TraceQuery& query) const

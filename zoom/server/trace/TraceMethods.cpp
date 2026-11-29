@@ -51,14 +51,14 @@ namespace Zoom {
 
         Json topicJson(const TraceTopic& topic)
         {
-            return {{"name", topic.name}, {"kind", topic.kind}, {"owner", topic.owner}, {"label", topic.label}, {"unit", topic.unit}, {"level", topic.level}, {"mode", topic.mode}, {"signals", topic.signals}, {"bytes", topic.bytes}};
+            return {{"name", topic.name}, {"kind", topic.kind}, {"owner", topic.owner}, {"label", topic.label}, {"unit", topic.unit}, {"level", topic.level}, {"mode", topic.mode}, {"signals", topic.signals}, {"bytes", topic.bytes}, {"pinned", topic.pinned}};
         }
 
         void addTopics(MethodTable& table, TraceHost& host)
         {
-            const Json topicSchema = Json::parse(R"({"type":"object","required":["name","kind","owner","label","unit","level","mode","signals","bytes"],"properties":{"name":{"type":"string"},"kind":{"type":"string"},"owner":{"type":"string"},"label":{"type":"string"},"unit":{"type":"string"},"level":{"type":"string"},"mode":{"type":"string"},"signals":{"type":"integer","minimum":0},"bytes":{"type":"integer","minimum":0}}})");
+            const Json topicSchema = Json::parse(R"({"type":"object","required":["name","kind","owner","label","unit","level","mode","signals","bytes"],"properties":{"name":{"type":"string"},"kind":{"type":"string"},"owner":{"type":"string"},"label":{"type":"string"},"unit":{"type":"string"},"level":{"type":"string"},"mode":{"type":"string"},"signals":{"type":"integer","minimum":0},"bytes":{"type":"integer","minimum":0},"pinned":{"type":"boolean"}}})");
             const Json result = {{"type", "object"}, {"required", {"topics"}}, {"properties", {{"topics", {{"type", "array"}, {"items", topicSchema}}}}}};
-            const Json example = {{"topics", {{{"name", "lights.kept"}, {"kind", "record"}, {"owner", "lighting"}, {"label", "Lights kept"}, {"unit", ""}, {"level", "Watch"}, {"mode", "Off"}, {"signals", 0}, {"bytes", 0}}}}};
+            const Json example = {{"topics", {{{"name", "lights.kept"}, {"kind", "record"}, {"owner", "lighting"}, {"label", "Lights kept"}, {"unit", ""}, {"level", "Watch"}, {"mode", "Off"}, {"signals", 0}, {"bytes", 0}, {"pinned", false}}}}};
             table.addCore(makeMethod("trace.topics", "Lists every topic the engine can tell about (a span, a metric or a record), who owns it, the cheapest mode it runs in (its level) and what it is doing now. A new topic of the engine appears here with no change to the protocol.", Role::Observer,
                                      Json::parse(R"({"type":"object","additionalProperties":false,"properties":{}})"), result, Json::array({{{"params", Json::object()}, {"result", example}}}), {}, [&host](const Request&, CallContext&) {
                                          Json topics = Json::array();
@@ -67,16 +67,18 @@ namespace Zoom {
                                      }));
         }
 
-        void addEnable(MethodTable& table, TraceHost& host)
+        void addEnable(MethodTable& table, TraceHost& host, TracePins& pins)
         {
             const Json params = {{"type", "object"}, {"required", {"topics"}}, {"additionalProperties", false},
                                  {"properties", {{"topics", topicNamesSchema("the names of the topics (see trace.topics)", 1)}, {"mode", {{"enum", {"Armed", "Watch", "Deep", "Off", "Auto"}}, {"description", "the mode to run them in; Off turns them off; Auto lets the engine's own mode decide again. Default: the level of each topic"}}}}}};
             const Json result = Json::parse(R"({"type":"object","required":["enabled"],"properties":{"enabled":{"type":"array","items":{"type":"string"}}}})");
-            table.addCore(makeMethod("trace.enable", "Turns topics on (in the mode given, or the level of each), off, or back to the engine's own choice. The change takes effect at the start of the next frame, and what the topics store is kept by the engine for the frames it remembers. A name that is not a topic is refused.", Role::Controller, params, result,
-                                     Json::array({{{"params", {{"topics", {"lights.kept"}}}}, {"result", {{"enabled", {"lights.kept"}}}}}}), {ErrorCode::BadParams}, [&host](const Request& request, CallContext&) {
+            table.addCore(makeMethod("trace.enable", "Turns topics on (in the mode given, or the level of each), off, or back to the engine's own choice. When the client that turned them on goes away they go back to the engine's own choice at the next frame. The change takes effect at the start of the next frame, and what the topics store is kept by the engine for the frames it remembers. A name that is not a topic is refused.", Role::Controller, params, result,
+                                     Json::array({{{"params", {{"topics", {"lights.kept"}}}}, {"result", {{"enabled", {"lights.kept"}}}}}}), {ErrorCode::BadParams}, [&host, &pins](const Request& request, CallContext& context) {
                                          const std::vector<std::string> names = namesOf(request.params, "topics");
-                                         const std::vector<std::string> unknown = host.enable(names, request.params.value("mode", std::string()));
+                                         const std::string mode = request.params.value("mode", std::string());
+                                         const std::vector<std::string> unknown = host.enable(names, mode);
                                          if (!unknown.empty()) throw MethodError(ErrorCode::BadParams, "there is no topic named " + unknown.front() + ": trace.topics lists them", {{"unknown", unknown}});
+                                         pins.chose(context.connection, names, mode == "Auto");
                                          return HandlerResult{{{"enabled", names}}, {}, false};
                                      }));
         }
@@ -120,10 +122,10 @@ namespace Zoom {
 
     } // namespace
 
-    void registerTraceMethods(MethodTable& table, TraceHost& host, TraceSubscriptions& subscriptions)
+    void registerTraceMethods(MethodTable& table, TraceHost& host, TraceSubscriptions& subscriptions, TracePins& pins)
     {
         addTopics(table, host);
-        addEnable(table, host);
+        addEnable(table, host, pins);
         addQuery(table, host);
         addSubscribe(table, host, subscriptions);
     }
