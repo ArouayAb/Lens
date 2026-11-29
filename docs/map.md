@@ -406,7 +406,7 @@ Tests: none mapped
 
 Sources: `resources/fonts/`, `resources/models/`, `resources/scenes/`, `resources/sounds/`, `resources/textures/` (0 files)
 
-Tests: `tests/integration/` (15 files, 77 test cases)
+Tests: `tests/integration/` (15 files, 79 test cases)
 
 ### rhi
 
@@ -432,7 +432,7 @@ Main types:
 - `Subsystems` in `internal/engine/runtime/Bootstrap.hpp`: Every part of a running engine. The members are in the order they are created, so they are destroyed in the op
 - `EngineImpl` in `internal/engine/runtime/EngineImpl.hpp`: The object behind the Engine interface: the public face of a running engine. It owns the parts (made by bootst
 
-Tests: `tests/unit/engine/runtime/`, `tests/integration/` (18 files, 105 test cases)
+Tests: `tests/unit/engine/runtime/`, `tests/integration/` (18 files, 107 test cases)
 
 ### scene
 
@@ -559,7 +559,7 @@ Main types:
 - `View` in `internal/engine/zoom/ZoomWorldAdapter.hpp`: A view on the way along a path.
 - `Path` in `internal/engine/zoom/ZoomWorldAdapter.hpp`
 
-Tests: `tests/unit/engine/zoom/`, `tests/integration/inspect/` (13 files, 88 test cases)
+Tests: `tests/unit/engine/zoom/`, `tests/integration/inspect/` (13 files, 90 test cases)
 
 ### zoom-analyze
 
@@ -579,16 +579,18 @@ Tests: `zoom/tests/unit/analyze/` (5 files, 42 test cases)
 
 ### zoom-capture
 
-Sources: `zoom/server/capture/` (9 files)
+Sources: `zoom/server/capture/` (11 files)
 
 Main types:
 - `FrameHost` in `zoom/server/capture/FrameHost.hpp`: What the capture and measure methods need from an engine, and nothing more: a picture of the scene as it is no
 - `Rect` in `zoom/server/capture/Image.hpp`: A picture and a part of it, as the capture and measure methods use them. The pixels are 8 bits a channel, red 
 - `Size` in `zoom/server/capture/Image.hpp`: How big a picture is.
 - `Image` in `zoom/server/capture/Image.hpp`
+- `SheetCell` in `zoom/server/capture/Sheet.hpp`: A contact sheet: several pictures of the same size in one, in rows, each with its frame number drawn at its to
+- `SheetLayout` in `zoom/server/capture/Sheet.hpp`
 - `RegionStats` in `zoom/server/capture/Statistics.hpp`
 
-Tests: `zoom/tests/unit/capture/` (4 files, 32 test cases)
+Tests: `zoom/tests/unit/capture/` (5 files, 38 test cases)
 
 ### zoom-client
 
@@ -640,7 +642,7 @@ Tests: `zoom/tests/unit/methods/` (2 files, 15 test cases)
 
 ### zoom-plan
 
-Sources: `zoom/server/plan/`, `zoom/plans/` (6 files)
+Sources: `zoom/server/plan/`, `zoom/plans/` (8 files)
 
 Main types:
 - `PlanStep` in `zoom/server/plan/Plan.hpp`
@@ -649,7 +651,7 @@ Main types:
 - `Hooks` in `zoom/server/plan/PlanRunner.hpp`: How a plan's answer reaches the client that asked, and how events are told.
 - `Run` in `zoom/server/plan/PlanRunner.hpp`
 
-Tests: `zoom/tests/unit/plan/` (3 files, 21 test cases)
+Tests: `zoom/tests/unit/plan/` (4 files, 30 test cases)
 
 ### zoom-protocol
 

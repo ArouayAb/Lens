@@ -40,6 +40,7 @@ mise run zoom -- call world.get '{"name":"Floor"}'                  # the entity
 mise run zoom -- call world.set '{"entity":3,"patch":{"transform":{"position":[0,2,0]}}}'   # move it; the next capture shows it
 mise run zoom -- call world.query '{"near":{"point":[0,0,0],"radius":5}}'
 mise run zoom -- call camera.set '{"position":[0,8,8],"target":[0,0,0]}'   # draw from here until camera.clear
+mise run zoom -- call capture.sheet '{"every":20,"count":12,"columns":4,"scale":0.3}' --out /tmp/shots   # twelve frames in one picture, the frame numbers on them
 mise run zoom -- call plan.run '{"steps":[{"step":60},{"capture":"frame","params":{"width":320,"height":180}},{"measure":"frame"}]}'   # a plan: steps in one request, one answer with every result
 mise run zoom -- call session.quit
 ```

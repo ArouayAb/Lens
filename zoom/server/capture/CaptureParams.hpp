@@ -23,6 +23,8 @@ namespace Zoom {
     [[nodiscard]] Rect rectOf(const nlohmann::json& value);
     [[nodiscard]] nlohmann::json rectJson(const Rect& rect);
 
+    // The size a call draws at: the width and height it gives, or the engine's own size brought down to fit a reasonable box.
+    [[nodiscard]] Size pictureSize(const FrameHost& frames, const nlohmann::json& params);
     // The picture the call asks for, drawn now (at the size it gives, or the engine's own brought down to fit a reasonable box). Throws MethodError `unsupported` where the engine cannot draw.
     [[nodiscard]] Image captured(FrameHost& frames, const nlohmann::json& params);
     // The rectangle in the call's value, checked to lie inside the picture (MethodError `bad_params` saying where it is wrong when not).

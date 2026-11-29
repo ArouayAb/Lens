@@ -1,5 +1,6 @@
 #pragma once
 
+#include <functional>
 #include <nlohmann/json.hpp>
 #include <string>
 #include <vector>
@@ -26,6 +27,8 @@ namespace Zoom {
         std::string method;          // the method it calls, such as "capture.frame" or "session.step"
         nlohmann::json params;
         std::string label;           // how it is told in the results: the family and the method, such as "capture.frame"
+        // A step that is work of the engine's own and not a call of a method (what capture.sheet takes a picture with): when set, `method` is empty. It runs on the engine's thread, may throw MethodError, and gives the result of the step.
+        std::function<nlohmann::json()> native;
     };
 
     struct Plan {

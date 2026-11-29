@@ -46,11 +46,11 @@ namespace Zoom {
             if (isFrames) {
                 if (!step["step"].is_number_unsigned() || step["step"].get<uint64_t>() == 0) throw std::invalid_argument(stepError(index, "step needs a number of frames, 1 or more"));
                 if (step.size() != 1) throw std::invalid_argument(stepError(index, "a {step: frames} has nothing else in it"));
-                return {"session.step", {{"frames", step["step"]}}, "step"};
+                return {"session.step", {{"frames", step["step"]}}, "step", {}};
             }
             if (isSet) {
                 if (!step["set"].is_object() || step.size() != 1) throw std::invalid_argument(stepError(index, "set is the params of world.set: {\"set\": {\"entity\": 3, \"patch\": {...}}}"));
-                return {"world.set", step["set"], "set"};
+                return {"world.set", step["set"], "set", {}};
             }
             if (!step[family->name].is_string()) throw std::invalid_argument(stepError(index, std::string(family->name) + " names the method: {\"" + family->name + "\": \"" + family->methods.front() + "\", \"params\": {...}}"));
             const std::string suffix = step[family->name].get<std::string>();
@@ -62,7 +62,7 @@ namespace Zoom {
             const Json params = step.value("params", Json::object());
             if (!params.is_object()) throw std::invalid_argument(stepError(index, "params must be an object"));
             const std::string method = std::string(family->name) + "." + suffix;
-            return {method, params, method};
+            return {method, params, method, {}};
         }
 
     } // namespace

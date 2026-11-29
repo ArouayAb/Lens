@@ -57,12 +57,18 @@ namespace Zoom {
 
     nlohmann::json rectJson(const Rect& rect) { return {{"x", rect.x}, {"y", rect.y}, {"width", rect.width}, {"height", rect.height}}; }
 
+    Size pictureSize(const FrameHost& frames, const nlohmann::json& params)
+    {
+        const Size fallback = defaultPicture(frames.defaultSize());
+        return {params.contains("width") ? params["width"].get<uint32_t>() : fallback.width, params.contains("height") ? params["height"].get<uint32_t>() : fallback.height};
+    }
+
     Image captured(FrameHost& frames, const nlohmann::json& params)
     {
         if (const std::string why = frames.unsupportedReason(); !why.empty()) throw MethodError(ErrorCode::Unsupported, why);
-        const Size fallback = defaultPicture(frames.defaultSize());
-        const uint32_t width = params.contains("width") ? params["width"].get<uint32_t>() : fallback.width;
-        const uint32_t height = params.contains("height") ? params["height"].get<uint32_t>() : fallback.height;
+        const Size size = pictureSize(frames, params);
+        const uint32_t width = size.width;
+        const uint32_t height = size.height;
         try {
             return frames.capture(width, height);
         } catch (const std::exception& error) {

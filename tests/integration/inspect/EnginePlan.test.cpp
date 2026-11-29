@@ -162,3 +162,41 @@ TEST_CASE("a plan that is cancelled midway answers cancelled with what it did an
         call(tool, 99, "session.quit");
     });
 }
+
+TEST_CASE("a contact sheet of 12 frames is one image with the frame numbers, the same bytes again from the same start, and the engine is left paused")
+{
+    std::vector<std::string> sheets;
+    for (int run = 0; run < 2; ++run) {
+        const bool drawn = withEngine(Backend::Vulkan, [&](LensTest::InspectClient& tool) {
+            tool.controller();
+            REQUIRE(call(tool, 2, "session.setClock", {{"fixedDelta", 0.016666666666666666}}).contains("result"));
+            const Json answer = call(tool, 3, "capture.sheet", {{"every", 4}, {"count", 12}, {"columns", 4}, {"width", 120}, {"height", 68}});
+            REQUIRE(answer.contains("result"));
+            CHECK(answer["result"]["frames"].size() == 12);
+            CHECK(answer["result"]["frames"][11] == "44");
+            CHECK(answer["result"]["frame"] == "44");
+            CHECK(answer["result"]["columns"] == 4);
+            CHECK(answer["result"]["rows"] == 3);
+            CHECK(answer["result"]["width"] == 4 * (120 + 2) + 2);
+            REQUIRE(answer["blobs"].size() == 1);
+            sheets.push_back(answer["blobs"][0]["data"].get<std::string>());
+            CHECK(call(tool, 4, "session.state")["result"]["state"] == "paused");
+            CHECK(call(tool, 5, "session.state")["result"]["frame"] == "44");
+            call(tool, 99, "session.quit");
+        });
+        if (!drawn) return;
+    }
+    REQUIRE(sheets.size() == 2);
+    CHECK(sheets[0] == sheets[1]); // the same scene, the same clock: the same bytes
+}
+
+TEST_CASE("a sheet on the null backend says it cannot draw, before it steps anything")
+{
+    withEngine(Backend::Null, [](LensTest::InspectClient& tool) {
+        tool.controller();
+        const Json answer = call(tool, 2, "capture.sheet", {{"every", 2}, {"count", 3}});
+        CHECK(answer["error"]["name"] == "unsupported");
+        CHECK(call(tool, 3, "session.state")["result"]["frame"] == "0");
+        call(tool, 99, "session.quit");
+    });
+}

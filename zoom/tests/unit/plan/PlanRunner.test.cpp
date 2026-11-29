@@ -247,3 +247,43 @@ TEST_CASE("the same plan run twice from the same start gives the same answer")
     }
     CHECK(first == second);
 }
+
+TEST_CASE("a native step runs the engine's own work and tells its result, and one that throws fails like any step")
+{
+    Rig rig;
+    Plan plan;
+    plan.steps.push_back({"", Json::object(), "work", [] { return Json{{"done", true}}; }});
+    plan.steps.push_back({"", Json::object(), "refused", []() -> Json { throw MethodError(ErrorCode::TooLarge, "too big"); }});
+    plan.steps.push_back({"", Json::object(), "broken", []() -> Json { throw std::runtime_error("boom"); }});
+    plan.stopOnFail = false;
+    rig.runner->start(std::move(plan), 7, nullptr);
+    rig.run();
+    const Json& results = rig.answers.at(0).second.result["results"];
+    CHECK(results[0]["result"]["done"] == true);
+    CHECK(results[1]["error"]["code"] == "too_large");
+    CHECK(results[2]["error"]["code"] == "internal");
+    CHECK(rig.answers[0].second.result["failedAt"] == 1);
+}
+
+TEST_CASE("a finisher makes the answer from the plan's own, and one that throws is told as an internal error and does not escape")
+{
+    Rig rig;
+    Plan plan;
+    plan.steps.push_back({"", Json::object(), "work", [] { return Json{{"done", true}}; }});
+    bool seenOk = false;
+    rig.runner->start(plan, 7, nullptr, [&](const Json& answer, std::vector<Blob>&, uint64_t owner, const PlanRunner::Hooks& hooks) {
+        seenOk = answer["ok"].get<bool>();
+        hooks.finish(owner, HandlerResult{{{"mine", 1}}, {}, false});
+    });
+    rig.run();
+    CHECK(seenOk);
+    REQUIRE(rig.answers.size() == 1);
+    CHECK(rig.answers[0].second.result == Json({{"mine", 1}}));
+
+    rig.runner->start(plan, 8, nullptr, [](const Json&, std::vector<Blob>&, uint64_t, const PlanRunner::Hooks&) { throw std::runtime_error("cannot compose"); });
+    CHECK_NOTHROW(rig.run());
+    REQUIRE(rig.failures.size() == 1);
+    CHECK(rig.failures[0].second.code == ErrorCode::Internal);
+    CHECK(rig.failures[0].second.message.find("cannot compose") != std::string::npos);
+    CHECK_FALSE(rig.runner->running());
+}

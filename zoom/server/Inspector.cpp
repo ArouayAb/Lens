@@ -8,6 +8,7 @@
 #include "zoom/server/events/EventMethods.hpp"
 #include "zoom/server/session/SessionMethods.hpp"
 #include "zoom/server/plan/PlanMethods.hpp"
+#include "zoom/server/plan/SheetMethods.hpp"
 #include "zoom/server/trace/TraceMethods.hpp"
 #include "zoom/server/world/WorldMethods.hpp"
 
@@ -28,6 +29,7 @@ namespace Zoom {
                                              PlanRunner::Hooks{[this](uint64_t owner, const HandlerResult& result) { server_->finishDeferred(owner, result); }, [this](uint64_t owner, const Error& error) { server_->failDeferred(owner, error); },
                                                                [this](const std::string& kind, nlohmann::json data) { emit(kind, std::move(data)); }});
         registerPlanMethods(methods_, *plan_);
+        if (hosts.frames != nullptr) registerSheetMethods(methods_, *plan_, *hosts.frames, host_);
         methods_.freeze(); // from here the table is only read, by the server's thread and the engine's
         config.connection.warnings = log_.get();
         const std::shared_ptr<EventLog> log = log_;

@@ -32,7 +32,7 @@ namespace Zoom {
 
     } // namespace
 
-    void PlanRunner::start(Plan plan, uint64_t owner, std::shared_ptr<const std::atomic<bool>> cancelled)
+    void PlanRunner::start(Plan plan, uint64_t owner, std::shared_ptr<const std::atomic<bool>> cancelled, Finisher finisher)
     {
         if (run_) throw MethodError(ErrorCode::Busy, "a plan is running: wait for it, or cancel it");
         if (session_.mode() != RunMode::Paused) throw MethodError(ErrorCode::NotPaused, "the engine must be paused to run a plan: call session.pause first", {{"state", runModeName(session_.mode())}});
@@ -41,6 +41,7 @@ namespace Zoom {
         run.owner = owner;
         run.cancelled = std::move(cancelled);
         run_ = std::move(run);
+        finisher_ = std::move(finisher);
         blobBytes_ = 0;
     }
 
@@ -64,6 +65,16 @@ namespace Zoom {
         result.result = {{"ok", !run.failed}, {"stepsRun", run.results.size()}, {"stepsTotal", run.plan.steps.size()}, {"results", std::move(run.results)}, {"frame", uint64Text(host_.frame())}};
         if (run.failedAt) result.result["failedAt"] = *run.failedAt;
         result.blobs = std::move(run.blobs);
+        if (finisher_) {
+            Finisher finisher = std::move(finisher_);
+            finisher_ = nullptr;
+            try {
+                finisher(result.result, result.blobs, run.owner, hooks_);
+            } catch (const std::exception& error) { // a plan that cannot make its answer says so: it must not end the engine's loop
+                hooks_.fail(run.owner, {ErrorCode::Internal, std::string("the answer could not be made: ") + error.what(), nullptr});
+            }
+            return;
+        }
         hooks_.finish(run.owner, result);
     }
 
@@ -71,6 +82,7 @@ namespace Zoom {
     {
         Run run = std::move(*run_);
         run_.reset();
+        finisher_ = nullptr;
         hooks_.fail(run.owner, {ErrorCode::Cancelled, why, {{"stepsRun", run.results.size()}, {"stepsTotal", run.plan.steps.size()}, {"results", std::move(run.results)}, {"frame", uint64Text(host_.frame())}, {"state", runModeName(session_.mode())}}});
     }
 
@@ -79,6 +91,16 @@ namespace Zoom {
         Run& run = *run_;
         const size_t index = run.next++;
         const PlanStep& step = run.plan.steps[index];
+        if (step.native) { // work of the engine's own: no method, no params to check
+            try {
+                record(index, step.label, step.native(), true);
+            } catch (const MethodError& error) {
+                record(index, step.label, errorJson(error.error()), false);
+            } catch (const std::exception& error) {
+                record(index, step.label, errorJson({ErrorCode::Internal, error.what(), nullptr}), false);
+            }
+            return;
+        }
         const Method* method = methods_.find(step.method);
         if (method == nullptr) { // an engine that has no such method (no renderer, no thumbnails): the step fails and says so
             record(index, step.label, errorJson({ErrorCode::Unsupported, "this engine has no method " + step.method, nullptr}), false);

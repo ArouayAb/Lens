@@ -355,7 +355,8 @@ TEST_CASE("the picture and measure methods exist only when the engine can draw: 
     for (const char* name : {"capture.frame", "measure.pixel", "measure.region", "measure.frame"}) CHECK(std::find(some.begin(), some.end(), name) != some.end());
     for (const char* name : {"assert.image", "assert.record", "assert.measure"}) CHECK(std::find(some.begin(), some.end(), name) != some.end()); // comparing and measuring need the same host
     CHECK(std::count_if(none.begin(), none.end(), [](const std::string& n) { return n.rfind("assert.", 0) == 0; }) == 0);
-    CHECK(some.size() == none.size() + 7);
+    CHECK(std::find(some.begin(), some.end(), "capture.sheet") != some.end()); // the sheet takes pictures too
+    CHECK(some.size() == none.size() + 8);
 }
 
 TEST_CASE("hello says the modes the engine has, and a client can change the mode over the socket and read it back")

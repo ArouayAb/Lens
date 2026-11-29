@@ -39,7 +39,9 @@ namespace Zoom {
         [[nodiscard]] bool running() const noexcept { return run_.has_value(); }
 
         // Starts a plan for the connection `owner`. Throws MethodError: Busy when one is running, NotPaused when the engine is not held (a plan runs frames with the session, which needs it paused).
-        void start(Plan plan, uint64_t owner, std::shared_ptr<const std::atomic<bool>> cancelled);
+        // `finisher`, when given, makes the answer from the plan's own answer (the one a plan.run gives) and tells it through the hooks itself, as a method that is made of a plan does (capture.sheet).
+        using Finisher = std::function<void(const nlohmann::json& answer, std::vector<Blob>& blobs, uint64_t owner, const Hooks& hooks)>;
+        void start(Plan plan, uint64_t owner, std::shared_ptr<const std::atomic<bool>> cancelled, Finisher finisher = {});
 
         // Runs the steps that do not wait, until one waits for frames or the plan is over (and answered). Call it every time the inspector looks at its requests.
         void advance();
@@ -70,6 +72,7 @@ namespace Zoom {
         SessionHost& host_;
         Hooks hooks_;
         size_t maxBlobBytes_;
+        Finisher finisher_;
         size_t blobBytes_{0}; // what the plan running now has brought so far
         std::optional<Run> run_;
     };
