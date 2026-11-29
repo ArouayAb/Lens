@@ -85,6 +85,7 @@ namespace Lens::Internal {
         settingsFile_(std::move(parts.settingsFile)),
         telemetry_(std::move(parts.telemetry)),
         profiler_(std::move(parts.profiler)),
+        meter_(std::make_unique<TelemetryMeter>(*telemetry_)),
         input_(std::move(parts.input)),
         actions_(std::move(parts.actions)),
         window_(std::move(parts.window)),
@@ -203,6 +204,13 @@ namespace Lens::Internal {
 #endif
         profiler_->configure(static_cast<size_t>(settings_->current().developer.historyFrames), settings_->current().developer.hitchMs);
         profiler_->startFrame(settings_->current().developer.profiler, frame_->frameCount());
+#if LENS_INSPECT
+        if (inspector_) { // what the inspection point cost this frame's thread, as scopes of the profile (the hold, waiting for the tool, is not counted)
+            const Zoom::Inspector::Work work = inspector_->lastWork();
+            profiler_->recordScope("Inspect: pump", 0.0, work.pumpMs);
+            profiler_->recordScope("Inspect: trace", 0.0, work.traceMs);
+        }
+#endif
         allocationsAtStart_ = allocationTotals();
         {
             LENS_PROFILE(*profiler_, "Canvas screen");
@@ -345,6 +353,7 @@ namespace Lens::Internal {
             stats_->setAllocations({allocationsAreCounted(), allocationsNow.allocations - allocationsAtStart_.allocations, allocationsNow.bytes - allocationsAtStart_.bytes});
             stats_->frameFinished(developer.collectStats, figures);
         }
+        meter_->emit();
         profiler_->finishFrame(stats_->stats());
     }
 

@@ -13,6 +13,7 @@ namespace Lens::Internal {
     class TopicRegistry {
     public:
         static constexpr size_t maxTopics = 256;
+        static_assert(maxTopics == FrameStore::maxTopicsCounted, "the store counts the work of every topic the registry can hold");
         static constexpr size_t maxNameLength = 64;
         static constexpr size_t maxLabelLength = 64;
         static constexpr size_t maxUnitLength = 8;

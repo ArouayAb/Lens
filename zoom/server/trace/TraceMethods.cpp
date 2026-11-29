@@ -51,14 +51,14 @@ namespace Zoom {
 
         Json topicJson(const TraceTopic& topic)
         {
-            return {{"name", topic.name}, {"kind", topic.kind}, {"owner", topic.owner}, {"label", topic.label}, {"unit", topic.unit}, {"level", topic.level}, {"mode", topic.mode}};
+            return {{"name", topic.name}, {"kind", topic.kind}, {"owner", topic.owner}, {"label", topic.label}, {"unit", topic.unit}, {"level", topic.level}, {"mode", topic.mode}, {"signals", topic.signals}, {"bytes", topic.bytes}};
         }
 
         void addTopics(MethodTable& table, TraceHost& host)
         {
-            const Json topicSchema = Json::parse(R"({"type":"object","required":["name","kind","owner","label","unit","level","mode"],"properties":{"name":{"type":"string"},"kind":{"type":"string"},"owner":{"type":"string"},"label":{"type":"string"},"unit":{"type":"string"},"level":{"type":"string"},"mode":{"type":"string"}}})");
+            const Json topicSchema = Json::parse(R"({"type":"object","required":["name","kind","owner","label","unit","level","mode","signals","bytes"],"properties":{"name":{"type":"string"},"kind":{"type":"string"},"owner":{"type":"string"},"label":{"type":"string"},"unit":{"type":"string"},"level":{"type":"string"},"mode":{"type":"string"},"signals":{"type":"integer","minimum":0},"bytes":{"type":"integer","minimum":0}}})");
             const Json result = {{"type", "object"}, {"required", {"topics"}}, {"properties", {{"topics", {{"type", "array"}, {"items", topicSchema}}}}}};
-            const Json example = {{"topics", {{{"name", "lights.kept"}, {"kind", "record"}, {"owner", "lighting"}, {"label", "Lights kept"}, {"unit", ""}, {"level", "Watch"}, {"mode", "Off"}}}}};
+            const Json example = {{"topics", {{{"name", "lights.kept"}, {"kind", "record"}, {"owner", "lighting"}, {"label", "Lights kept"}, {"unit", ""}, {"level", "Watch"}, {"mode", "Off"}, {"signals", 0}, {"bytes", 0}}}}};
             table.addCore(makeMethod("trace.topics", "Lists every topic the engine can tell about (a span, a metric or a record), who owns it, the cheapest mode it runs in (its level) and what it is doing now. A new topic of the engine appears here with no change to the protocol.", Role::Observer,
                                      Json::parse(R"({"type":"object","additionalProperties":false,"properties":{}})"), result, Json::array({{{"params", Json::object()}, {"result", example}}}), {}, [&host](const Request&, CallContext&) {
                                          Json topics = Json::array();

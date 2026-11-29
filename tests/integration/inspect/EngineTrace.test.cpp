@@ -3,6 +3,7 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <map>
 #include <set>
 #include <thread>
 #include "InspectClient.hpp"
@@ -52,6 +53,29 @@ TEST_CASE("the engine's topics are listed with trace.topics, and they are in des
         CHECK(names.count("draw.calls") == 1);
         for (const char* method : {"trace.topics", "trace.enable", "trace.query", "trace.subscribe"}) CHECK(call(tool, 3, "describe", std::string("{\"method\":\"") + method + "\"}").contains("result"));
         call(tool, 4, "session.quit");
+    });
+}
+
+TEST_CASE("the inspector's own work is in the profile as scopes, and the topics say the work they cost")
+{
+    withEngine([](LensTest::InspectClient& tool) {
+        tool.controller();
+        CHECK(call(tool, 2, "session.setClock", R"({"fixedDelta":0.016666666666666666})").contains("result"));
+        CHECK(call(tool, 3, "session.step", R"({"frames":20})").contains("result"));
+        const Json topics = call(tool, 4, "trace.topics")["result"]["topics"];
+        std::map<std::string, Json> byName;
+        for (const Json& topic : topics) byName[topic["name"].get<std::string>()] = topic;
+        REQUIRE(byName.count("Inspect: pump") == 1);
+        REQUIRE(byName.count("Inspect: trace") == 1);
+        CHECK(byName["Inspect: pump"]["kind"] == "span");
+        CHECK(byName["Inspect: pump"]["signals"].get<int>() >= 10); // one a frame, from the first the profiler was on
+        CHECK(byName["Inspect: pump"]["bytes"].get<int>() == byName["Inspect: pump"]["signals"].get<int>() * 48);
+        REQUIRE(byName.count("telemetry.signals") == 1); // the core measuring itself
+        const Json meter = call(tool, 5, "trace.query", R"({"topics":["telemetry.signals","telemetry.ringUsed"],"limit":100})")["result"];
+        double most = 0.0;
+        for (const Json& record : meter["records"]) most = std::max(most, record["data"]["value"].get<double>());
+        CHECK(most > 5.0); // a frame writes its profiler scopes and its statistics: tens of signals
+        call(tool, 6, "session.quit");
     });
 }
 

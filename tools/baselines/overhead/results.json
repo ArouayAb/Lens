@@ -87,6 +87,28 @@
       "noiseMs": 0.0,
       "pairs": 240,
       "scenario": "lights-record"
+    },
+    {
+      "date": "2026-11-29",
+      "highMs": 9.956583999999994e-05,
+      "lowMs": 2.2084880000000032e-05,
+      "machine": "Darwin arm64",
+      "meanMs": 5.915403999999994e-05,
+      "mode": "armed",
+      "noiseMs": 5.407649999999999e-05,
+      "pairs": 100,
+      "scenario": "inspect-modes"
+    },
+    {
+      "date": "2026-11-29",
+      "highMs": 5.379506000000002e-05,
+      "lowMs": -2.700506000000001e-05,
+      "machine": "Darwin arm64",
+      "meanMs": 1.3395099999999995e-05,
+      "mode": "watch",
+      "noiseMs": 5.407649999999999e-05,
+      "pairs": 100,
+      "scenario": "inspect-modes"
     }
   ]
 }

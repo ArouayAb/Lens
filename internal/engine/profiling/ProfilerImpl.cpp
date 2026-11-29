@@ -250,6 +250,22 @@ namespace Lens::Internal {
         open_.push_back({topic, token, allocationTotals().allocations, bookkeeping_});
     }
 
+    void ProfilerImpl::recordScope(const char* name, double startMs, double durationMs)
+    {
+        if (!enabled_) return;
+        if (scopesThisFrame_ >= maxScopes) {
+            ++dropped_;
+            return;
+        }
+        Topic* topic = topicFor(name);
+        if (topic == nullptr || !topic->on()) {
+            ++dropped_;
+            return;
+        }
+        ++scopesThisFrame_;
+        topic->addSpan(startMs, durationMs, 0);
+    }
+
     void ProfilerImpl::end()
     {
         if (!enabled_) return;

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <chrono>
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <vector>
@@ -56,6 +57,18 @@ namespace Lens::Internal {
         [[nodiscard]] SpanToken beginSpan(uint32_t topic);
         // `detail` is kept with the span (Signal::record.subject).
         void endSpan(const SpanToken& token, uint64_t detail = 0);
+        // A span that was timed by someone else (a stretch of the frame that happened before the core's frame began, or on another clock): written already finished, at depth 0. Dropped like any signal when it does not fit.
+        void addFinishedSpan(uint32_t topic, double startMs, double durationMs, uint64_t detail = 0);
+
+        // --- What the store has done: the work counters (the method of #167 (overhead method) counts work, not only time) ---
+        // The topics that are counted: the ids below this (the registry holds as many; a test of the registry checks they agree).
+        static constexpr size_t maxTopicsCounted = 256;
+        // Signals written for a topic since the store was made (dropped ones are not counted), and all of them.
+        [[nodiscard]] uint64_t signalsOf(uint32_t topic) const { return topic < written_.size() ? written_[topic] : 0; }
+        [[nodiscard]] uint64_t totalSignals() const { return nextSequence_; }
+        // Signals in the frame that is running, and how much of the ring holds a signal (0 to 1): the room the cap leaves.
+        [[nodiscard]] size_t signalsThisFrame() const { return inFrame_ ? static_cast<size_t>(nextSequence_ - frameBeginSequence_) : 0; }
+        [[nodiscard]] double ringUsed() const { return static_cast<double>(std::min<uint64_t>(nextSequence_, ring_.size())) / static_cast<double>(ring_.size()); }
 
         // --- Reading: the finished frames, oldest first ---
         // The frame that is running, as far as it has got (empty when none is). Valid until the next signal is written.
@@ -82,6 +95,7 @@ namespace Lens::Internal {
         [[nodiscard]] FrameView viewOf(uint64_t frame, uint64_t beginSequence, uint64_t endSequence) const;
 
         std::vector<Signal> ring_;
+        std::vector<uint64_t> written_; // signals written for each topic, by id: reserved once, so counting allocates nothing
         std::vector<FrameEntry> table_;
         size_t tableHead_{0};  // the oldest frame
         size_t tableCount_{0};

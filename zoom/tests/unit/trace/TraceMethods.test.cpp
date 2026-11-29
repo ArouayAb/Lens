@@ -11,7 +11,7 @@ using Json = nlohmann::json;
 namespace {
 
     struct FakeTrace final : TraceHost {
-        std::vector<TraceTopic> list{{"lights.kept", "record", "lighting", "Lights kept", "", "Watch", "Off"}, {"frame.time", "metric", "stats", "Frame time", "ms", "Armed", "Armed"}};
+        std::vector<TraceTopic> list{{"lights.kept", "record", "lighting", "Lights kept", "", "Watch", "Off", 0, 0}, {"frame.time", "metric", "stats", "Frame time", "ms", "Armed", "Armed", 120, 5760}};
         std::vector<std::string> enabled;
         std::string enabledMode;
         TraceQuery lastQuery;
@@ -92,6 +92,9 @@ TEST_CASE("topics lists every topic of the host with what it is and what it does
     CHECK(topics[0]["level"] == "Watch");
     CHECK(topics[0]["mode"] == "Off");
     CHECK(topics[1]["unit"] == "ms");
+    CHECK(topics[1]["signals"] == 120); // the work the topic has cost, counted
+    CHECK(topics[1]["bytes"] == 5760);
+    CHECK(topics[0]["signals"] == 0);
 }
 
 TEST_CASE("enable passes the names and the mode to the host, and a name that is not a topic is refused with the name in the data")

@@ -241,3 +241,71 @@ TEST_CASE("writing signals allocates nothing")
     }
     CHECK(allocationTotals().allocations == before.allocations);
 }
+
+TEST_CASE("the work of each topic is counted exactly: the signals written for it, the total, and the frame so far, and dropped ones are not counted")
+{
+    FrameStore store(smallRing, 4);
+    store.beginFrame(1);
+    store.addMetric(3, 1.0);
+    store.addMetric(3, 2.0);
+    store.addRecord(5, RecordChange::Entered, {1, {}});
+    store.endSpan(store.beginSpan(7));
+    CHECK(store.signalsThisFrame() == 4);
+    store.endFrame();
+    CHECK(store.signalsThisFrame() == 0);
+    CHECK(store.signalsOf(3) == 2);
+    CHECK(store.signalsOf(5) == 1);
+    CHECK(store.signalsOf(7) == 1);
+    CHECK(store.signalsOf(4) == 0);
+    CHECK(store.signalsOf(99999) == 0); // not a topic that is counted: nothing, not an error
+    CHECK(store.totalSignals() == 4);
+    store.addMetric(3, 1.0); // outside a frame: dropped, not counted
+    CHECK(store.signalsOf(3) == 2);
+    store.beginFrame(2);
+    for (size_t i = 0; i < store.signalCapacity() + 10; ++i) store.addMetric(8, 0.0); // more than the ring holds: the extra are dropped
+    CHECK(store.signalsOf(8) == store.signalCapacity());
+}
+
+TEST_CASE("the share of the ring in use grows from 0 to 1 and stays at 1 when the ring has wrapped")
+{
+    FrameStore store(smallRing, 100);
+    CHECK(store.ringUsed() == 0.0);
+    store.beginFrame(1);
+    for (int i = 0; i < 8; ++i) store.addMetric(1, 0.0);
+    store.endFrame();
+    CHECK(store.ringUsed() == doctest::Approx(8.0 / static_cast<double>(store.signalCapacity())));
+    for (uint64_t frame = 2; frame < 20; ++frame) addFrame(store, frame, 8);
+    CHECK(store.ringUsed() == 1.0);
+}
+
+TEST_CASE("counting the work allocates nothing")
+{
+    FrameStore store(smallRing, 8);
+    addFrame(store, 1, 3);
+    if (!allocationsAreCounted()) return;
+    const AllocationTotals before = allocationTotals();
+    for (uint64_t frame = 2; frame < 300; ++frame) addFrame(store, frame, 5);
+    CHECK(allocationTotals().allocations == before.allocations);
+}
+
+TEST_CASE("a span timed by someone else is stored finished, at depth 0, with its own start and duration, and counted")
+{
+    FrameStore store(smallRing, 4);
+    store.addFinishedSpan(1, 0.0, 1.0); // outside a frame: dropped
+    CHECK(store.droppedSignals() == 1);
+    store.beginFrame(1);
+    store.addFinishedSpan(4, 0.25, 1.5, 9);
+    const auto open = store.beginSpan(5); // a span that is open does not change the depth of the one written finished
+    store.addFinishedSpan(6, 0.5, 2.0);
+    store.endSpan(open);
+    store.endFrame();
+    const FrameStore::FrameView frame = store.frameAt(0);
+    REQUIRE(frame.size() == 3);
+    CHECK(frame[0].kind == SignalKind::Span);
+    CHECK(frame[0].first == 0.25);
+    CHECK(frame[0].second == 1.5);
+    CHECK(frame[0].depth == 0);
+    CHECK(frame[0].record.subject == 9);
+    CHECK(frame[2].depth == 0);
+    CHECK(store.signalsOf(4) == 1);
+}

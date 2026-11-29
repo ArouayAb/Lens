@@ -48,6 +48,9 @@ namespace Lens::Internal {
         [[nodiscard]] SignalKind kind() const noexcept { return kind_; }
         [[nodiscard]] TelemetryMode level() const noexcept { return level_; }
         [[nodiscard]] bool escalates() const noexcept { return escalates_; }
+        // The work of the topic: signals written since the start, and what they took in the store.
+        [[nodiscard]] uint64_t signals() const { return store_->signalsOf(id_); }
+        [[nodiscard]] uint64_t bytes() const { return signals() * sizeof(Signal); }
         [[nodiscard]] const std::string& unit() const noexcept { return unit_; }
         [[nodiscard]] const std::string& label() const noexcept { return label_; }
 
@@ -68,6 +71,11 @@ namespace Lens::Internal {
             return store_->beginSpan(id_);
         }
         void endSpan(const FrameStore::SpanToken& token, uint64_t detail = 0) { store_->endSpan(token, detail); }
+        void addSpan(double startMs, double durationMs, uint64_t detail = 0)
+        {
+            assert(kind_ == SignalKind::Span);
+            store_->addFinishedSpan(id_, startMs, durationMs, detail);
+        }
 
     private:
         friend class TopicRegistry;

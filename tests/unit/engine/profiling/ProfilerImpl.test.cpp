@@ -623,3 +623,34 @@ TEST_CASE("a scope named like the topic of unnamed scopes is not mistaken for it
         CHECK(profiler.droppedScopes() == 1);
     }
 }
+
+TEST_CASE("a scope timed by someone else is in the frame like any other, with its own times, and a profiler that is off takes none")
+{
+    ProfilerImpl profiler;
+    profiler.startFrame(true);
+    profiler.recordScope("Inspect: pump", 0.0, 1.25);
+    {
+        LENS_PROFILE(profiler, "Own");
+    }
+    profiler.finishFrame();
+    REQUIRE(profiler.scopeCount() == 2);
+    CHECK(std::string(profiler.scopes()[0].name) == "Inspect: pump");
+    CHECK(profiler.scopes()[0].durationMs == 1.25);
+    CHECK(profiler.scopes()[0].depth == 0);
+
+    profiler.startFrame(false);
+    profiler.recordScope("Inspect: pump", 0.0, 1.25);
+    profiler.finishFrame();
+    CHECK(profiler.scopeCount() == 0);
+}
+
+TEST_CASE("scopes timed by someone else count toward the most a frame holds, and a name the core refuses is left out and counted")
+{
+    ProfilerImpl profiler;
+    profiler.startFrame(true);
+    for (size_t i = 0; i < Profiler::maxScopes + 3; ++i) profiler.recordScope("Many", 0.0, 0.1);
+    profiler.recordScope("caf\xC3\xA9", 0.0, 0.1); // not printable ASCII
+    profiler.finishFrame();
+    CHECK(profiler.scopeCount() == Profiler::maxScopes);
+    CHECK(profiler.droppedScopes() == 4);
+}

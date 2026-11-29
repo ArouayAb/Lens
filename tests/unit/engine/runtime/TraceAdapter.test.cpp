@@ -50,6 +50,21 @@ TEST_CASE("the topics are listed with their kind, owner, label, unit, level and 
     CHECK(topics[2].kind == "span");
 }
 
+TEST_CASE("the topics say the work they have cost: the signals written for each and their bytes")
+{
+    Fixture f;
+    f.adapter.enable({"lights.kept", "frame.cost"}, "");
+    f.frame(1, 0, 3);
+    f.frame(2, 0, 3);
+    f.frame(3, 1, 4);
+    const auto topics = f.adapter.topics();
+    CHECK(topics[1].signals == 3); // frame.cost: one a frame
+    CHECK(topics[1].bytes == 3 * sizeof(Signal));
+    CHECK(topics[0].signals > 3);  // lights.kept: the entries of the first frame and the changes after
+    CHECK(topics[0].bytes == topics[0].signals * sizeof(Signal));
+    CHECK(topics[2].signals == 0); // physics.step was not enabled: no work
+}
+
 TEST_CASE("enabling turns a topic on at the next frame, in its level when no mode is given, and the name that is not a topic is returned")
 {
     Fixture f;

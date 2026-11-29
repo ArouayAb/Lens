@@ -37,6 +37,14 @@ namespace Zoom {
         // Keeps an event (`state`, `hitch`...) and pushes it to the connected clients at the next inspection point. Safe to call from any thread.
         void emit(const std::string& kind, nlohmann::json data) { log_->events().append(kind, std::move(data)); }
 
+        // What the last inspection point cost the engine's thread, in milliseconds: running the requests and pushing the events (`pump`), and sending the trace subscriptions (`trace`). The time spent holding
+        // the engine, waiting for the tool, is not work and is not here: a paused engine does not look slow.
+        struct Work {
+            double pumpMs{0.0};
+            double traceMs{0.0};
+        };
+        [[nodiscard]] Work lastWork() const noexcept { return lastWork_; }
+
         [[nodiscard]] Session& session() noexcept { return session_; }
         [[nodiscard]] Server& server() noexcept { return *server_; }
 
@@ -53,6 +61,7 @@ namespace Zoom {
         std::shared_ptr<EventLog> log_; // before the server: its connections read from it
         uint64_t pushedThrough_{0};      // the number of the last event pushed
         RunMode lastMode_{RunMode::Running};
+        Work lastWork_;
         TraceHost* trace_;
         TraceSubscriptions subscriptions_;
         bool waitAtStart_;

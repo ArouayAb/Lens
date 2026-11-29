@@ -12,6 +12,7 @@ namespace Lens::Internal {
         if (signals < minimumSignals) throw std::invalid_argument("FrameStore: a cap of " + std::to_string(byteCap) + " bytes holds fewer than " + std::to_string(minimumSignals) + " signals; give it more");
         if (maxFrames == 0) throw std::invalid_argument("FrameStore: it must keep at least one frame");
         ring_.resize(signals);
+        written_.assign(maxTopicsCounted, 0);
         table_.resize(maxFrames);
     }
 
@@ -59,6 +60,7 @@ namespace Lens::Internal {
         Signal& signal = slot(nextSequence_);
         ++nextSequence_;
         evictOverwrittenFrames();
+        if (topic < written_.size()) ++written_[topic];
         signal = Signal{};
         signal.topic = topic;
         signal.kind = kind;
@@ -84,6 +86,15 @@ namespace Lens::Internal {
         if (Signal* signal = push(topic, SignalKind::Record)) {
             signal->change = change;
             signal->record = fields;
+        }
+    }
+
+    void FrameStore::addFinishedSpan(uint32_t topic, double startMs, double durationMs, uint64_t detail)
+    {
+        if (Signal* signal = push(topic, SignalKind::Span)) {
+            signal->first = startMs;
+            signal->second = durationMs;
+            signal->record.subject = detail;
         }
     }
 

@@ -41,6 +41,10 @@ namespace Lens::Internal {
         // startFrame to now) and the figures of `stats`, which are what the engine measured for this frame.
         void finishFrame(const EngineStats& stats = {});
 
+        // A scope that was timed by something else: it is in the frame like one made with begin and end (at depth 0, with this start in milliseconds from the start of the frame). For the work that happens before the
+        // frame begins, such as the inspection point, whose time is measured by the inspector. Does nothing while the profiler is off.
+        void recordScope(const char* name, double startMs, double durationMs);
+
         [[nodiscard]] bool enabled() const override { return enabled_; }
         void begin(const char* name) override;
         void end() override;

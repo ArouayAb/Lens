@@ -36,7 +36,7 @@ namespace Lens::Internal {
         const TopicRegistry& registry = core_.topics();
         for (size_t i = 0; i < registry.size(); ++i) {
             const Topic& topic = registry.at(i);
-            list.push_back({topic.name(), signalKindName(topic.kind()), topic.owner(), topic.label(), topic.unit(), telemetryModeName(topic.level()), telemetryModeName(topic.mode())});
+            list.push_back({topic.name(), signalKindName(topic.kind()), topic.owner(), topic.label(), topic.unit(), telemetryModeName(topic.level()), telemetryModeName(topic.mode()), topic.signals(), topic.bytes()});
         }
         return list;
     }

@@ -9,6 +9,7 @@
 #include "engine/lighting/LightProbes.hpp"
 #include "engine/scene/ParticleSystem.hpp"
 #include "engine/telemetry/Telemetry.hpp"
+#include "engine/telemetry/TelemetryMeter.hpp"
 #include "util/diagnostics/AllocationCounter.hpp"
 #include "util/threading/ThreadGuard.hpp"
 
@@ -87,6 +88,7 @@ namespace Lens::Internal {
 
         std::unique_ptr<Telemetry> telemetry_;   // first: what emits signals points to it
         std::unique_ptr<ProfilerImpl> profiler_; // what times itself points to it
+        std::unique_ptr<TelemetryMeter> meter_;  // the core measuring itself (after the core)
         std::unique_ptr<InputImpl> input_;
         std::unique_ptr<ActionsImpl> actions_;
         std::unique_ptr<GlfwWindow> window_; // before the device: the device's surface needs the window to exist

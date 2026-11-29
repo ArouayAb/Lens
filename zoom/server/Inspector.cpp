@@ -1,5 +1,7 @@
 #include "zoom/server/Inspector.hpp"
 
+#include <chrono>
+
 #include "zoom/server/protocol/Protocol.hpp"
 #include "zoom/server/capture/CaptureMethods.hpp"
 #include "zoom/server/events/EventMethods.hpp"
@@ -38,23 +40,44 @@ namespace Zoom {
         }
     }
 
+    namespace {
+
+        using WorkClock = std::chrono::steady_clock;
+
+        double millisecondsSince(WorkClock::time_point start)
+        {
+            return std::chrono::duration<double, std::milli>(WorkClock::now() - start).count();
+        }
+
+    } // namespace
+
     void Inspector::atFrameStart()
     {
+        lastWork_ = {};
         if (!started_) {
             started_ = true;
             if (waitAtStart_) session_.pause(); // the engine has built its world: it waits at frame 0
         }
         using Kind = Session::Tick::Kind;
         for (;;) {
+            const WorkClock::time_point workStart = WorkClock::now();
             publish();
             server_->pump();
+            lastWork_.pumpMs += millisecondsSince(workStart); // the waiting below is not work
             const Session::Tick tick = session_.atFrameStart(host_.frame());
             switch (tick.kind) {
-                case Kind::Proceed:
-                    if (trace_ != nullptr) subscriptions_.publish(*trace_, [this](uint64_t connection, const std::string& kind, const nlohmann::json& params) { return server_->sendEvent(connection, kind, params); });
+                case Kind::Proceed: {
+                    if (trace_ != nullptr) {
+                        const WorkClock::time_point traceStart = WorkClock::now();
+                        subscriptions_.publish(*trace_, [this](uint64_t connection, const std::string& kind, const nlohmann::json& params) { return server_->sendEvent(connection, kind, params); });
+                        lastWork_.traceMs = millisecondsSince(traceStart);
+                    }
+                    const WorkClock::time_point pushStart = WorkClock::now();
                     if (tick.progress) emit("progress", {{"framesDone", tick.framesDone}, {"framesTotal", tick.framesTotal}, {"frame", uint64Text(host_.frame())}, {"owner", tick.owner}});
                     publish();
+                    lastWork_.pumpMs += millisecondsSince(pushStart);
                     return;
+                }
                 case Kind::StepFinished:
                     host_.setManualDelta(session_.fixedDelta()); // the clock goes back to what the client chose
                     server_->finishDeferred(tick.owner, HandlerResult{{{"frames", tick.framesDone}, {"frame", uint64Text(host_.frame())}, {"time", host_.time()}}, {}, false});

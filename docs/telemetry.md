@@ -69,6 +69,10 @@ Debugging the lights popping (#16) went like this (it found the cause: the lists
 
 Beside the records, the inspection server keeps **events** (`events.read {since?, max?}`): a ring with a cap of 256 KB and 2,000 events, every one with a number that is never used twice in the session (a client that reads with the last number it saw gets exactly what is new, also after a reconnect; `lost` says when what it missed was overwritten). The kinds: `state` (running, paused or stepping), `progress` (a long step), `hitch` (a frame much slower than the ones before, found by the profiler while `developer.profiler` is on), and `log` (the warnings and errors of the log, rate-limited, see `logging.md`). They are also pushed to every connected client as they happen. The trace events (`trace.subscribe`) are pushed and not kept: what they say is in the store (`trace.query`). `engine.log {level?, since?, max?}` reads the recent lines of the log from a ring of its own (a flood of lines does not push the events out). The answers carry `warnings`, the warnings and errors since that client's last answer (at most 20 at once; the rest come with the next). Not built yet: the kinds `assert` (#168), `edit` (#9) and `disconnect`, and an event every K frames.
 
+## The work the core does, counted
+
+The overhead of the inspection is judged by counting the work first (decision #162, the method of #167 (overhead method)): `trace.topics` gives each topic's `signals` (written since the start, dropped ones not counted) and `bytes` (a signal is 48 bytes); the metrics `telemetry.signals`, `telemetry.bytes` and `telemetry.ringUsed` (a percent) say what the last frame wrote and how full the store's ring is. The inspector's own work is in the profile as the scopes `Inspect: pump` and `Inspect: trace` (see `profiling.md`).
+
 ## What is not here yet
 
 The `physics`, `assets` and `log` topics of the ticket, the thumbnail of Watch and the events of the log are not built (#168 and #169). The renderer's topics exist only in an engine that has a renderer (a window): a headless engine tells of its profiler and its statistics only.

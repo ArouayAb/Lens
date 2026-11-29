@@ -68,6 +68,7 @@ namespace {
         std::unique_ptr<Inspector> inspector;
         std::thread engine;
         std::atomic<bool> finished{false};
+        std::atomic<double> mostPumpMs{0.0}; // the most the engine's thread worked at one inspection point
 
         explicit Rig(bool wait = true, FrameHost* frames = nullptr)
         {
@@ -78,6 +79,10 @@ namespace {
             engine = std::thread([this] {
                 while (true) {
                     inspector->atFrameStart();
+                    const double pumped = inspector->lastWork().pumpMs;
+                    double seen = mostPumpMs.load();
+                    while (pumped > seen && !mostPumpMs.compare_exchange_weak(seen, pumped)) {
+                    }
                     if (host.quitRequested()) break;
                     host.runFrame();
                     std::this_thread::sleep_for(100us);
@@ -422,4 +427,22 @@ TEST_CASE("a change of the state is an event, and a line of the log becomes a wa
     const Json lines = client->call(R"({"id":5,"method":"engine.log","params":{"level":"error"}})")["result"];
     REQUIRE(lines["lines"].size() == 1);
     CHECK(lines["lines"][0]["level"] == "error");
+}
+
+TEST_CASE("the time the engine is held waiting for the tool is not the work of the inspection point")
+{
+    Rig rig; // held at frame 0
+    auto client = rig.connect();
+    client->controller();
+    std::this_thread::sleep_for(300ms); // the engine waits all this time at its first inspection point
+    CHECK(client->call(R"({"id":2,"method":"session.run"})").contains("result"));
+    std::this_thread::sleep_for(50ms);
+    CHECK(rig.mostPumpMs.load() < 100.0); // a wait of 300 ms is not in it: the work of the requests is a few milliseconds at most
+}
+
+TEST_CASE("an inspection point with nothing to do costs next to nothing")
+{
+    Rig rig(false); // not held
+    std::this_thread::sleep_for(200ms);
+    CHECK(rig.mostPumpMs.load() < 20.0);
 }

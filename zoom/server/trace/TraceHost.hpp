@@ -20,6 +20,8 @@ namespace Zoom {
         std::string unit;
         std::string level;  // the cheapest inspect mode that runs it ("Armed", "Watch", "Deep")
         std::string mode;   // what it is doing now ("Off", "Armed", "Watch", "Deep")
+        uint64_t signals{0}; // the signals it has written since the start, and what they took in the engine's store: the work the topic costs, counted
+        uint64_t bytes{0};
     };
 
     // What to look for in the frames the engine remembers.
