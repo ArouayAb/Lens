@@ -126,6 +126,16 @@ TEST_CASE("the names of the choices are what the command line takes, and --help 
     }
 }
 
+TEST_CASE("--check-world takes one word and is off by default")
+{
+    Options options;
+    std::string error;
+    CHECK_FALSE(options.checkWorld);
+    CHECK(read(options, {"--check-world"}, &error) == 1);
+    CHECK(options.checkWorld);
+    CHECK(error.empty());
+}
+
 TEST_CASE("--check-camera takes one word")
 {
     Options options;

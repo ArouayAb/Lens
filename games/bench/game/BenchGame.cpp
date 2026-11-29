@@ -8,6 +8,7 @@
 #include <fstream>
 #include <iostream>
 #include "CameraCheck.hpp"
+#include "FloatingCheck.hpp"
 #include "Presets.hpp"
 #include "References.hpp"
 #include "Scoring.hpp"
@@ -127,8 +128,8 @@ namespace Bench {
         if (plan_.done()) {
             buildSeconds_ = std::chrono::duration<double>(std::chrono::steady_clock::now() - buildStart_).count();
             std::cout << "    built in " << buildSeconds_ << " s" << std::endl;
-            if (options_.checkCamera) {
-                checkSceneCamera();
+            if (options_.checkCamera || options_.checkWorld) {
+                checkAfterBuild();
                 ++sceneIndex_;
                 state_ = State::Between;
                 return;
@@ -138,6 +139,58 @@ namespace Bench {
             engine_->profiler().startRecording(static_cast<uint32_t>(warmupFrames));
             state_ = State::Running;
         }
+    }
+
+    // The checks that run on a scene that was just built (--check-camera, --check-world).
+    void BenchGame::checkAfterBuild()
+    {
+        if (options_.checkCamera) checkSceneCamera();
+        if (options_.checkWorld) checkSceneWorld();
+    }
+
+    namespace {
+
+        constexpr float farAway = 1e30f; // further than anything in a scene: the start of a search for the lowest or the least
+
+        // The box of an entity's mesh in the world (false for one that has none).
+        bool worldBox(Lens::Engine& engine, Lens::EntityId entity, Lens::Vec3& boxMin, Lens::Vec3& boxMax)
+        {
+            Lens::Scene& world = engine.scene();
+            Lens::Vec3 low, high;
+            if (!world.hasMesh(entity) || !engine.assets().meshBounds(world.meshRenderer(entity).mesh, &low, &high)) return false;
+            const Lens::Mat4 matrix = world.worldMatrix(entity);
+            boxMin = {farAway, farAway, farAway};
+            boxMax = {-farAway, -farAway, -farAway};
+            for (int corner = 0; corner < 8; ++corner) {
+                const Lens::Vec3 point = matrix.transformPoint({(corner & 1) != 0 ? high.x : low.x, (corner & 2) != 0 ? high.y : low.y, (corner & 4) != 0 ? high.z : low.z});
+                boxMin = {std::min(boxMin.x, point.x), std::min(boxMin.y, point.y), std::min(boxMin.z, point.z)};
+                boxMax = {std::max(boxMax.x, point.x), std::max(boxMax.y, point.y), std::max(boxMax.z, point.z)};
+            }
+            return true;
+        }
+
+    } // namespace
+
+    // Every model that was placed on the ground rests on it: the lowest point of its meshes in the world is within 5 cm of the ground it was placed on.
+    void BenchGame::checkSceneWorld()
+    {
+        std::vector<PlacedProp> props;
+        for (const SceneContext::PropRecord& record : context_->props()) {
+            float lowest = farAway;
+            for (const Lens::EntityId entity : record.entities) {
+                Lens::Vec3 boxMin, boxMax;
+                if (worldBox(*engine_, entity, boxMin, boxMax)) lowest = std::min(lowest, boxMin.y);
+            }
+            if (lowest < farAway) props.push_back({record.model, record.groundY, lowest});
+        }
+        const std::vector<FloatingProp> floating = findFloating(props);
+        worldProblems_ += floating.size();
+        if (floating.empty()) {
+            std::cout << "    world: " << props.size() << " props, every one rests on the ground" << std::endl;
+            return;
+        }
+        std::cout << "    world: " << floating.size() << " of " << props.size() << " props float more than " << floatingTolerance * 100.0f << " cm above the ground:" << std::endl;
+        for (const FloatingProp& prop : floating) std::cout << "      " << prop.name << ": " << prop.height << " m above the ground" << std::endl;
     }
 
     // The solid things of the world as boxes (what has a mesh, as it is placed), and the camera's path walked through them.
@@ -157,15 +210,8 @@ namespace Bench {
             // What is not in the way of a camera: the sea (it moves, and is flat to look at), and what moves by itself.
             if (name.find("ea") != std::string::npos && (name.find("Sea") != std::string::npos || name.find("sea") != std::string::npos)) return;
             if (name == "Worker" || name == "Guard" || name == "Drone" || name == "Dust" || name == "Rain" || name == "Wrecking block") return;
-            Lens::Vec3 low, high;
-            if (!engine_->assets().meshBounds(world.meshRenderer(entity).mesh, &low, &high)) return;
-            const Lens::Mat4 matrix = world.worldMatrix(entity);
-            Lens::Vec3 boxMin{1e30f, 1e30f, 1e30f}, boxMax{-1e30f, -1e30f, -1e30f};
-            for (int corner = 0; corner < 8; ++corner) {
-                const Lens::Vec3 point = matrix.transformPoint({(corner & 1) != 0 ? high.x : low.x, (corner & 2) != 0 ? high.y : low.y, (corner & 4) != 0 ? high.z : low.z});
-                boxMin = {std::min(boxMin.x, point.x), std::min(boxMin.y, point.y), std::min(boxMin.z, point.z)};
-                boxMax = {std::max(boxMax.x, point.x), std::max(boxMax.y, point.y), std::max(boxMax.z, point.z)};
-            }
+            Lens::Vec3 boxMin, boxMax;
+            if (!worldBox(*engine_, entity, boxMin, boxMax)) return;
             solids.push_back({boxMin, boxMax, name});
         });
         const std::vector<CameraClash> clashes = checkCamera(*path, static_cast<float>(scene.seconds()), solids);
@@ -309,9 +355,11 @@ namespace Bench {
 
     void BenchGame::finishRun()
     {
-        if (options_.checkCamera) {
-            std::cout << (cameraClashes_ == 0 ? "\nEvery camera path is clear.\n" : "\nSome camera paths go through or too near things.\n") << std::flush;
-            std::exit(cameraClashes_ == 0 ? 0 : 1);
+        if (options_.checkCamera || options_.checkWorld) {
+            if (options_.checkCamera) std::cout << (cameraClashes_ == 0 ? "\nEvery camera path is clear.\n" : "\nSome camera paths go through or too near things.\n");
+            if (options_.checkWorld) std::cout << (worldProblems_ == 0 ? "\nEvery prop rests on the ground.\n" : "\nSome props float above the ground.\n");
+            std::cout << std::flush;
+            std::exit(cameraClashes_ == 0 && worldProblems_ == 0 ? 0 : 1);
         }
         std::vector<WeightedScore> scores;
         for (const SceneResult& r : results_) {

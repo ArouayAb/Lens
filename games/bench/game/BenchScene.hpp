@@ -37,6 +37,14 @@ namespace Bench {
         }
         void keep(const std::vector<Lens::EntityId>& entities) { spawned_.insert(spawned_.end(), entities.begin(), entities.end()); }
         [[nodiscard]] const std::vector<Lens::EntityId>& spawned() const { return spawned_; }
+        // A model that was placed on the ground: its entities and the height of the ground, for --check-world.
+        struct PropRecord {
+            std::string model;
+            std::vector<Lens::EntityId> entities;
+            float groundY{0.0f};
+        };
+        void noteProp(const std::string& model, const std::vector<Lens::EntityId>& entities, float groundY) { props_.push_back({model, entities, groundY}); }
+        [[nodiscard]] const std::vector<PropRecord>& props() const { return props_; }
         // The assets a scene makes belong to the scene: they are made without names (names are one to an asset in the engine, and a second scene would find them taken) and given back by clear(),
         // after the entities that show them. What is loaded from a file (a model, a texture, a sky) is shared by the engine, so each load is remembered here and given back once.
         Lens::MeshHandle makeMesh(const Lens::MeshData& data)
@@ -70,6 +78,7 @@ namespace Bench {
                 if (engine_.scene().exists(entity)) engine_.scene().destroy(entity);
             }
             spawned_.clear();
+            props_.clear();
             Lens::Assets& assets = engine_.assets();
             for (const Lens::MaterialHandle h : materials_) assets.release(h);
             for (const Lens::TextureHandle h : textures_) assets.release(h);
@@ -93,6 +102,7 @@ namespace Bench {
         const Options& options_;
         std::mt19937 random_;
         std::vector<Lens::EntityId> spawned_;
+        std::vector<PropRecord> props_;
         std::vector<Lens::MeshHandle> meshes_;
         std::vector<Lens::MaterialHandle> materials_;
         std::vector<Lens::TextureHandle> textures_;

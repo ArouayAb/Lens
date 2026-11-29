@@ -76,19 +76,19 @@ Tests: `tests/unit/backends/` (2 files, 7 test cases)
 
 ### bench
 
-Sources: `games/bench/` (86 files)
+Sources: `games/bench/` (89 files)
 
 Main types:
 - `YardRegion` in `games/bench/game/Avalanche.hpp`: Where the cargo stands: the rectangle on the ground, from x0 to x1 and z0 (near) to z1 (far).
 - `CargoYard` in `games/bench/game/Avalanche.hpp`: The yard of crates and what goes on in it, as a part that other scenes can have too (the finale): the crates, 
 - `BenchGame` in `games/bench/game/BenchGame.hpp`: The benchmark: runs its scenes one after the other, each for a fixed time of its own, measures every frame, an
 - `SceneContext` in `games/bench/game/BenchScene.hpp`: What a scene is given to build its world in: the engine, the choices of the run, and the list the runner clear
+- `PropRecord` in `games/bench/game/BenchScene.hpp`: A model that was placed on the ground: its entities and the height of the ground, for --check-world.
 - `BenchScene` in `games/bench/game/BenchScene.hpp`: One scene of the benchmark: builds a world, moves things in it, and says what its score is made from.
 - `DocksLayout` in `games/bench/game/Docks.hpp`: The world of the demo: the Drowned Docks, an abandoned industrial waterfront at night, in fog. Concrete aprons
 - `Alley` in `games/bench/game/Docks.hpp`
-- `DocksParts` in `games/bench/game/Docks.hpp`: How much of the world to make: the beauty shots want all of it, a physics scene only the ground.
 
-Tests: `games/bench/tests/` (29 files, 142 test cases)
+Tests: `games/bench/tests/` (30 files, 146 test cases)
 
 ### canvas
 

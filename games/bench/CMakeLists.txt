@@ -6,6 +6,7 @@ add_library(bench_logic STATIC
     logic/LoadingLayout.cpp
     logic/CameraCheck.cpp
     logic/CameraPath.cpp
+    logic/FloatingCheck.cpp
     logic/Geometry.cpp
     logic/Lightning.cpp
     logic/Options.cpp

@@ -58,6 +58,40 @@ namespace Bench {
         const Building frontRow[] = {{"ruin_polygraphenwerk", 36.0f, 0.0f, 2.0f}, {"storefront_garage", 14.0f, 0.0f, 0.0f}, {"apartment_complex", 28.0f, 0.0f, 0.0f}, {"storefront_shop", 12.0f, 0.0f, 7.0f},
                                      {"soviet_apartment", 30.0f, 0.0f, 0.0f}, {"speicher_leipzig", 28.0f, 0.0f, 2.0f}, {"postwar_residential", 40.0f, 0.0f, 7.0f}};
 
+        // How a building model is made to fit a length along the street: the long side of the model runs along the street, whichever way it was made, and no building is taller than `maxHeight`.
+        struct BuildingFit {
+            float scale;
+            float length;   // along the street, after scaling
+            float thin;     // across it
+            bool turned;    // the model was made with its long side along z
+        };
+        BuildingFit fitBuilding(const ModelBox& box, float width, float maxHeight)
+        {
+            const bool turned = box.depth() > box.width();
+            const float longSide = turned ? box.depth() : box.width();
+            const float scale = std::min(width / longSide, maxHeight / std::max(box.height(), 1.0e-3f));
+            return {scale, longSide * scale, (turned ? box.width() : box.depth()) * scale, turned};
+        }
+        constexpr float tallestBuilding = 26.0f;
+
+        // Places a building model fitted to `width` along the street, with its centre where `centre` says for that fit (it knows how deep the building came out), and turned further by `yaw`; counts it in the layout when it was
+        // placed. Returns the fit (how much room the building takes), or nothing when the size of the model is missing.
+        std::optional<BuildingFit> placeBuilding(SceneContext& context, DocksLayout& layout, const char* model, float width, float yaw, const std::function<Vec3(const BuildingFit&)>& centre)
+        {
+            const ModelBox* box = findModelBox(model);
+            if (box == nullptr) {
+                noteMissing(std::string("the size of the model ") + model + " (run tools/measure_bench_models.py)");
+                return std::nullopt;
+            }
+            const BuildingFit fit = fitBuilding(*box, width, tallestBuilding);
+            if (!placeFitted(context, model, fitAt(centre(fit), fit.length, fit.turned ? FitBy::Depth : FitBy::Width, (fit.turned ? 90.0f : 0.0f) + yaw)).isNull()) ++layout.buildings;
+            return fit;
+        }
+        constexpr float backRowWidth = 53.0f;   // the buildings behind the street, side by side: each this wide
+        constexpr float backRowZ = -76.0f;
+        constexpr float sideBuildingWidth = 51.0f;
+        constexpr float sideBuildingZ = -90.0f;
+
         // How a car lies: the cars whose long side runs along z are turned a quarter to lie along the street.
         float carYaw(const char* model)
         {
@@ -107,33 +141,23 @@ namespace Bench {
             plan.add("Buildings, front row", [c, layout, quay, lowX] {
                 float cursor = lowX;
                 for (const Building& b : frontRow) {
-                    const ModelBox* box = findModelBox(b.model);
-                    if (box == nullptr) {
-                        noteMissing(std::string("the size of the model ") + b.model + " (run tools/measure_bench_models.py)");
-                        cursor += b.width + b.gap;
-                        continue;
-                    }
-                    // The long side of the model runs along the street, whichever way it was made; and no building is taller than 26 m.
-                    const bool turned = box->depth() > box->width();
-                    const float longSide = turned ? box->depth() : box->width();
-                    const float thin = turned ? box->width() : box->depth();
-                    float scale = b.width / longSide;
-                    scale = std::min(scale, 26.0f / std::max(box->height(), 1.0e-3f));
-                    const float length = longSide * scale;
-                    const Vec3 at{cursor + length * 0.5f, quay, layout->buildingFront - thin * scale * 0.5f};
-                    if (!placeFitted(*c, b.model, fitAt(at, length, turned ? FitBy::Depth : FitBy::Width, (turned ? 90.0f : 0.0f) + b.yaw)).isNull()) ++layout->buildings;
-                    if (b.gap >= 6.0f) layout->alleys.push_back({cursor + length + b.gap * 0.5f, layout->buildingFront - 14.0f, b.gap});
+                    const std::optional<BuildingFit> fit = placeBuilding(*c, *layout, b.model, b.width, b.yaw, [&](const BuildingFit& f) { return Vec3{cursor + f.length * 0.5f, quay, layout->buildingFront - f.thin * 0.5f}; });
+                    const float length = fit ? fit->length : b.width;
+                    if (fit && b.gap >= 6.0f) layout->alleys.push_back({cursor + length + b.gap * 0.5f, layout->buildingFront - 14.0f, b.gap});
                     cursor += length + b.gap;
                 }
             }, 40.0);
         }
         if (parts.backBuildings) {
             plan.add("Buildings, behind", [c, layout, quay] {
+                // Whole buildings, each a scanned or modelled model fitted to its place: the modular facades of the asset list are kits of pieces laid out for choosing, not buildings, and drawn as one they are
+                // a scatter of floating windows and walls.
+                const char* const backRow[] = {"speicher_leipzig", "soviet_apartment", "ruin_polygraphenwerk", "postwar_residential", "apartment_complex"};
                 for (int i = 0; i < 5; ++i) {
-                    if (!placeFitted(*c, "modular_factory_facade", fitAt({-106.0f + 53.0f * static_cast<float>(i), quay, -76.0f}, 53.0f, FitBy::Width, 0.0f)).isNull()) ++layout->buildings;
+                    static_cast<void>(placeBuilding(*c, *layout, backRow[i], backRowWidth, 0.0f, [&](const BuildingFit&) { return Vec3{-106.0f + backRowWidth * static_cast<float>(i), quay, backRowZ}; }));
                 }
-                for (const float x : {-132.0f, 132.0f}) {
-                    if (!placeFitted(*c, "modular_urban_apartments_facade", fitAt({x, quay, -90.0f}, 51.0f, FitBy::Width, x < 0.0f ? 90.0f : -90.0f)).isNull()) ++layout->buildings;
+                for (const auto& [model, x] : {std::pair{"postwar_residential", -132.0f}, std::pair{"soviet_apartment", 132.0f}}) {
+                    static_cast<void>(placeBuilding(*c, *layout, model, sideBuildingWidth, x < 0.0f ? 90.0f : -90.0f, [&](const BuildingFit&) { return Vec3{x, quay, sideBuildingZ}; }));
                 }
                 for (const auto& [model, x, z, size] : {std::tuple{"destroyed_manufactory", 70.0f, -92.0f, 14.0f}, std::tuple{"abandoned_factory_b", 104.0f, -100.0f, 30.0f}}) {
                     if (!placeFitted(*c, model, fitAt({x, quay, z}, size, FitBy::LongestSide, 0.0f)).isNull()) ++layout->buildings;

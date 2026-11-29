@@ -132,6 +132,7 @@ namespace Bench {
         }
         const std::vector<Lens::EntityId> entities = engine.scene().instantiate(engine.assets(), handle, fitTransform(*box, fit), model.c_str());
         context.keep(entities);
+        if (fit.onGround && !entities.empty()) context.noteProp(model, entities, fit.position.y - fit.sink);
         return entities.empty() ? Lens::EntityId{} : entities.front();
     }
 
@@ -164,6 +165,7 @@ namespace Bench {
             scene.transform(entity).position = t.position;
             scene.transform(entity).rotation = t.rotation;
             scene.transform(entity).scale = t.scale;
+            if (fit.onGround) context.noteProp(pack + "/" + part, {entity}, fit.position.y - fit.sink);
             return context.keep(entity);
         }
         noteMissing("the part " + part + " in the file of " + pack);

@@ -73,6 +73,10 @@ namespace Bench {
             options.checkCamera = true;
             return 1;
         }
+        if (name == "--check-world") {
+            options.checkWorld = true;
+            return 1;
+        }
         if (name == "--stress") {
             options.stress = true;
             return 1;
@@ -159,6 +163,7 @@ namespace Bench {
                "  --seconds N       how long each scene runs, in seconds (default: its own length)\n"
                "  --quick           a few seconds of every scene, to try things: not a score\n"
                "  --load X          the load of the physics, patrol and storm scenes as a multiple of the reference (default 1; no score unless 1)\n"
+               "  --check-world     build each scene and check that no prop floats more than 5 cm above the ground it was placed on, then stop (the exit code says)\n"
                "  --check-camera    build each scene and check that the camera never goes through or too near anything, then stop (the exit code says)\n"
                "  --stress          run those scenes with more and more load until each is twice as slow as the reference, and say what limited it\n"
                "  --results FILE    write the results as JSON\n"

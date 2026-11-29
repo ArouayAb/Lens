@@ -37,6 +37,8 @@ namespace Bench {
         void finishRun();
         void applyCamera(double time);
         void checkSceneCamera();
+        void checkSceneWorld();
+        void checkAfterBuild();
 
         Options options_;
         std::string optionError_;
@@ -60,6 +62,7 @@ namespace Bench {
         std::vector<SceneResult> results_;
         std::vector<RampResult> ramps_;   // the stress ramp: what each scene found
         size_t rampIndex_{0};
+        size_t worldProblems_{0};         // --check-world: how many props float
         size_t cameraClashes_{0};         // --check-camera: how many moments of how many paths went wrong             // the scale of the ramp that runs now
         RunInfo run_;
         std::string assetDirectory_;

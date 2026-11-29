@@ -32,6 +32,7 @@ namespace Bench {
         std::string resultsFile;                  // where the results are written as JSON ("" for none)
         std::string profileDirectory;             // where the profile of each scene is saved ("" for none)
         std::string assetDirectory;               // where the downloaded models, textures, skies and sounds are ("" is the assets folder of the project)
+        bool checkWorld{false};                   // build each scene and check that no prop floats above the ground it was placed on, then stop (no run, no score)
         bool checkCamera{false};                  // build each scene and check that its camera path does not go through anything, then stop (no run, no score)
         bool stress{false};                       // the stress ramp: the scalable scenes again and again with more load, until each breaks
         float loadScale{1.0f};                    // a share of the load of the reference (the counts of bodies, walkers and particles)
