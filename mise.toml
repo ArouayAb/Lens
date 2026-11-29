@@ -13,6 +13,15 @@ depends = ["build"]
 usage = 'arg "[layer]" help="Only this layer of tests" default="debug"'
 run = "ctest --preset ${usage_layer}"
 
+[tasks.verify]
+description = "Build and test every required preset (debug, release, sanitize) quietly: one line each, compiler errors only, full logs in build-logs/. Exit code 1 if anything failed: mise run verify -- --presets debug,tsan"
+run = "python3 tools/verify.py"
+
+[tasks.qbuild]
+description = "Build one preset and print only the compiler's errors and a summary (full log in build-logs/): mise run qbuild release"
+usage = 'arg "[preset]" help="The CMake preset to build with" default="debug"'
+run = "python3 tools/verify.py --build-only --presets ${usage_preset}"
+
 [tasks.run]
 description = "Build and launch the demo"
 depends = ["build"]

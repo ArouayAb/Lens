@@ -25,3 +25,4 @@ games/bench/assets/
 
 # Zoom client dependencies
 zoom/client/node_modules/
+build-logs/

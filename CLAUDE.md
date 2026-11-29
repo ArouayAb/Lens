@@ -21,6 +21,8 @@ A small game engine in C++20 (Vulkan, with a null backend for tests). Public API
 
 ```
 mise run build                        # configure and build (debug, in build/)
+mise run verify                       # debug, release and sanitize: build and test each, one line per preset, compiler errors only, logs in build-logs/ (exit 1 if anything failed)
+mise run qbuild release               # a quiet build of one preset
 mise run test                         # all tests; mise run test unit | integration | api | e2e | checks
 ctest --preset window                 # the tests that open windows (they flash the screen; run them after touching windows or program output)
 cmake --workflow --preset release     # optimised, warnings are errors

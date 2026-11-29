@@ -31,6 +31,11 @@ add_test(NAME test_files_match_sources COMMAND ${CMAKE_COMMAND} -DSOURCE_DIR=${C
 set_tests_properties(test_files_match_sources PROPERTIES LABELS checks)
 
 # A test name must not hold a semicolon: ctest splits it in two and neither can be run.
+find_program(LENS_PYTHON python3)
+if(LENS_PYTHON)
+    add_test(NAME verify_script_works COMMAND ${LENS_PYTHON} ${CMAKE_SOURCE_DIR}/tools/test_verify.py)
+    set_tests_properties(verify_script_works PROPERTIES LABELS checks)
+endif()
 add_test(NAME test_names_have_no_semicolon COMMAND ${CMAKE_COMMAND} -DSOURCE_DIR=${CMAKE_SOURCE_DIR} -P ${CMAKE_SOURCE_DIR}/cmake/CheckTestNames.cmake)
 set_tests_properties(test_names_have_no_semicolon PROPERTIES LABELS checks)
 

@@ -46,6 +46,10 @@ Two checks run with the tests (label `checks`):
   has no test file at the same place, and when a test file belongs to nothing. A new class needs its test file in the same commit.
 * **The library exports only its public entry points** (`cmake/CheckExports.cmake`).
 
+### One verdict for all the presets, and a quiet build
+
+`mise run verify` (`tools/verify.py`) configures, builds and tests debug, release and sanitize one after the other, and prints one line for each (`release  build ok, tests 1894/1894 ok (212s)`), then `verdict: all fine` or `FAILED`; the exit code is 1 if anything failed. One failing preset does not stop the others. A build that fails shows the compiler's errors (at most 8 lines, each once) and a test that fails is named (at most 5); the whole output of every step is in `build-logs/<preset>-<step>.log`. `mise run verify -- --presets debug,tsan,profile` chooses the presets, `--build-only` skips the tests. `mise run qbuild release` is the quiet build of one preset. The parsing is tested by `verify_script_works` (python3 `tools/test_verify.py`, label `checks`).
+
 ### How test cases are registered
 
 doctest lists the cases of each executable after it is built, and CMake makes one CTest test of each (named `<layer>: <case name>`).
